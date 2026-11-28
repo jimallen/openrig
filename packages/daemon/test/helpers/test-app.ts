@@ -1,5 +1,8 @@
 import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
 import { senderAlias } from "./sender-alias.js";
+import type { ProtectedPaths } from "../../src/domain/files/path-safety.js";
+import { instanceCredentialPaths } from "../../src/domain/instance-credential-paths.js";
+import { getOpenRigHome } from "../../src/openrig-compat.js";
 import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
@@ -307,6 +310,8 @@ export function createTestApp(
     notifyHeldSeats?: (rigId: import("../../src/domain/rig-id.js").RigId, snapshotId: string, attemptId: number, result: import("../../src/domain/restore-result.js").RestoreResult) => void | Promise<void>;
     adapters?: Partial<Record<string, RuntimeAdapter>>;
     activityHookToken?: string;
+    /** workspaces-lxf5 R5: the credential paths the file routes refuse; by default the instance's own under the hermetic test home. */
+    protectedPaths?: ProtectedPaths;
     activityFreshnessMs?: number;
     /** 5b82324b — inject a structural activity cache so route tests can prove the default /nodes ACTIVITY consumes it. */
     seatStructuralActivityService?: import("../../src/domain/seat-structural-activity-service.js").SeatStructuralActivityService;
@@ -506,6 +511,7 @@ export function createTestApp(
 
   const hostEnvironment = fixedHostEnvironment();
   const fileIo = createNodeFileIo();
+  const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome());
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   const testAppDeps = {
@@ -513,6 +519,7 @@ export function createTestApp(
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     hostEnvironment,
     fileIo,
+    protectedPaths,
     sessionRecords,
     launchGenerations,
     listProcesses, resolveHomeDirByPid,
@@ -571,7 +578,7 @@ export function createTestApp(
   const app = built.app;
   return {
     seatLookup, piUsage, pdaUsage,
-    app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

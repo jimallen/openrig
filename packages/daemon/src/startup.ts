@@ -285,6 +285,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
+import { instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
@@ -1834,6 +1835,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatInventory,
     seatWriter,
     fileIo,
+    // workspaces-lxf5 R5: the instance's credential files, refused by the file, plugin and skill routes under every root.
+    protectedPaths: instanceCredentialPaths(OPENRIG_HOME),
     authStatusCommand,
     sessionRecords,
     launchGenerations,
@@ -2621,7 +2624,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // seat within a single second collapse to one tmux capture.
     const { PreviewRateLimiter } = await import("./domain/preview/preview-rate-limiter.js");
     deps.previewRateLimiter = new PreviewRateLimiter(1000);
-    const pathSafety = PathSafety.fromRaw(cfg.filesAllowlistRaw, fileIo.reader);
+    const pathSafety = PathSafety.fromRaw(cfg.filesAllowlistRaw, fileIo.reader, deps.protectedPaths);
     const filesAllowlist = pathSafety.allowlist;
     deps.filesAllowlist = filesAllowlist;
     deps.fileWriteService = filesAllowlist.length > 0

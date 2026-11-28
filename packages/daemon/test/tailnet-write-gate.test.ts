@@ -1,6 +1,7 @@
 // workspaces-annq review F1 (Jim, 2026-11-26: "stay on tailnet, reads open by design, tokens gate writes"): on a listener that is not
-// loopback every write needs a token this daemon holds, and none held refuses it; reads stay open; loopback is unchanged. The peer is
-// the connection's remote address, given here as the request env @hono/node-server hands every request it accepted (env.incoming).
+// loopback every write needs a token this daemon holds, and none held refuses it; reads stay open. workspaces-lxf5 (option C): loopback
+// writes need the token too. The peer is the connection's remote address, given here as the request env @hono/node-server hands every
+// request it accepted (env.incoming).
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -35,10 +36,13 @@ describe("the tailnet write gate (createApp)", () => {
     expect((await write(a, "/api/queue/create", TAILNET_PEER, OPERATOR)).status).not.toBe(401);
   });
 
-  it("control: the same write from loopback needs no token", async () => {
+  // workspaces-lxf5 (option C) reversed annq's loopback exemption: the same write from loopback needs the token too
+  // (loopback-write-gate.test.ts holds the loopback rows).
+  it("control: the same write from loopback passes with the terminal token and is refused without it", async () => {
     const a = app({ terminalBearerToken: TERMINAL, missionControlBearerToken: null });
     for (const address of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
-      expect((await write(a, "/api/queue/create", address)).status).not.toBe(401);
+      expect((await write(a, "/api/queue/create", address, TERMINAL)).status).not.toBe(401);
+      expect((await write(a, "/api/queue/create", address)).status).toBe(401);
     }
   });
 
@@ -47,12 +51,12 @@ describe("the tailnet write gate (createApp)", () => {
     expect((await write(a, "/api/queue/create", undefined)).status).toBe(401);
   });
 
-  it("a daemon holding no token refuses every write from the tailnet, whatever it presents", async () => {
+  it("a daemon holding no token refuses every write, from the tailnet and from loopback, whatever it presents", async () => {
     const a = app({ terminalBearerToken: null, missionControlBearerToken: null });
     const refused = await write(a, "/api/queue/create", TAILNET_PEER, TERMINAL);
     expect(refused.status).toBe(401);
-    expect(await refused.json()).toMatchObject({ what_failed: "this daemon holds no token, so writes are refused beyond loopback" });
-    expect((await write(a, "/api/queue/create", "127.0.0.1")).status).not.toBe(401);
+    expect(await refused.json()).toMatchObject({ what_failed: "this daemon holds no token, so writes are refused" });
+    expect((await write(a, "/api/queue/create", "127.0.0.1")).status).toBe(401);
   });
 
   it("reads stay open from the tailnet with no token", async () => {
@@ -66,8 +70,9 @@ describe("the tailnet write gate (createApp)", () => {
     expect(refused.status).toBe(401);
     expect(await refused.json()).toMatchObject({ what_failed: "this daemon holds no operator token, so its operator routes are refused beyond loopback" });
     expect((await write(a, "/api/mission-control/action", TAILNET_PEER)).status).toBe(401);
-    // control: from loopback the tokenless operator route still passes, as before.
-    expect((await write(a, "/api/mission-control/action", "127.0.0.1")).status).not.toBe(401);
+    // control: from loopback, with the terminal token the write gate asks for since workspaces-lxf5, the operator route (no operator
+    // token configured) still passes its own guard, as before.
+    expect((await write(a, "/api/mission-control/action", "127.0.0.1", TERMINAL)).status).not.toBe(401);
   });
 
   it("the pairing request stays reachable from another host with no token (its own refusal answers, not the gate)", async () => {

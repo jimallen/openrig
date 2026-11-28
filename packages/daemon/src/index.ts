@@ -359,12 +359,10 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     // Default path — the plan already computed loopback + tailscale-when-active.
     bindHosts = bindPlan.hosts;
   }
-  // workspaces-o9o.78 (Jim, 2026-11-17: "Token when non-loopback"): beyond loopback (the tailnet included) the terminal token is required;
-  // with no OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent. workspaces-annq (Jim, 2026-11-26:
-  // "Always hold the token"): a default bind holds it even while loopback-only, since it opens the tailnet listener when the address
-  // appears; only an explicit loopback bind stays tokenless.
+  // workspaces-lxf5 (option C): every daemon holds the terminal token, since the write gate asks loopback writes for it too. With no
+  // OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent (workspaces-o9o.78, workspaces-annq).
   const terminalBearerToken = decideTerminalToken({
-    bindHosts, defaultBind: bindPlan.mode === "default", envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,
+    envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,
     readOrCreateFile: () => readOrCreateTerminalToken(OPENRIG_HOME),
   });
 

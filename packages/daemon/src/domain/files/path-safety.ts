@@ -38,7 +38,7 @@ export interface AllowlistRoot {
 
 export class FilePathSafetyError extends Error {
   constructor(
-    public readonly code: "root_unknown" | "path_escape" | "path_invalid" | "stat_failed" | "not_a_file" | "not_a_directory",
+    public readonly code: "root_unknown" | "path_escape" | "path_invalid" | "path_protected" | "stat_failed" | "not_a_file" | "not_a_directory",
     message: string,
     public readonly details?: Record<string, unknown>,
   ) {
@@ -214,6 +214,47 @@ export function resolveAllowedDirectory(
 }
 
 /**
+ * Paths no allowlist root may serve or write, whatever root reaches them (workspaces-lxf5 R5): the instance's own credential files
+ * (the terminal token, the activity hook token and the endpoint file that carries it) and the folder of paired host tokens. Since every
+ * loopback write needs the terminal token, a file route that served that file to a caller would hand it the key to every write. The
+ * composition root names them (startup.ts); each is compared by its real path at every check, so a link to one under a root, or a root
+ * that is itself the instance folder, is refused too. A hard link to one is a different path and is not caught (named in the bead).
+ */
+export interface ProtectedPaths {
+  /** Files refused by their own real path. */
+  readonly files: readonly string[];
+  /** Folders refused with everything under them. */
+  readonly folders: readonly string[];
+}
+
+/** Narrows a value read from an untyped request context to the protected paths, without a cast. */
+export function isProtectedPaths(value: unknown): value is ProtectedPaths {
+  return typeof value === "object" && value !== null && "files" in value && "folders" in value
+    && Array.isArray(value.files) && Array.isArray(value.folders);
+}
+
+/** No protected paths: for a surface that serves no instance folder (tests of the path rules alone, or a synthetic root). */
+export const NO_PROTECTED_PATHS: ProtectedPaths = { files: [], folders: [] };
+
+function underOrAt(candidate: string, folder: string): boolean {
+  if (candidate === folder) return true;
+  return candidate.startsWith(folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`);
+}
+
+/** Throws path_protected when `resolved` (a real path, as the resolvers return it) is a protected file or lies in a protected folder. */
+function refuseProtected(resolution: Pick<PathResolution, "realPath">, protectedPaths: ProtectedPaths, resolved: string, rootName: string, relativePath: string): void {
+  const hit = protectedPaths.files.some((f) => realpathOfNearestAncestor(resolution, f) === resolved)
+    || protectedPaths.folders.some((d) => underOrAt(resolved, realpathOfNearestAncestor(resolution, d)));
+  if (hit) {
+    throw new FilePathSafetyError(
+      "path_protected",
+      `'${relativePath}' under root '${rootName}' is one of this daemon's credential files; the file routes never serve or write it.`,
+      { rootName, relativePath },
+    );
+  }
+}
+
+/**
  * The allowlist and the resolution it is judged against, built once in the composition root (workspaces-egy6.1 S2a). Callers take this one
  * value instead of an allowlist plus a file-system dependency; the rules above are unchanged.
  */
@@ -221,27 +262,34 @@ export class PathSafety {
   constructor(
     readonly allowlist: AllowlistRoot[],
     private readonly resolution: PathResolution,
+    /** workspaces-lxf5 R5: refused under every root. Required, so no surface leaves the instance's credential files out by omission. */
+    private readonly protectedPaths: ProtectedPaths,
   ) {}
 
   /** The canonical roots from a raw `name:/abs/path,...` string, resolved against `resolution` once. */
-  static fromRaw(raw: string, resolution: PathResolution): PathSafety {
-    return new PathSafety(decodeAllowlist(raw, resolution), resolution);
+  static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPaths): PathSafety {
+    return new PathSafety(decodeAllowlist(raw, resolution), resolution, protectedPaths);
   }
 
-  /** The same resolution over a different allowlist (a plugin's or a skill library's own roots). */
+  /** The same resolution and the same protected paths over a different allowlist (a plugin's or a skill library's own roots). */
   withAllowlist(allowlist: AllowlistRoot[]): PathSafety {
-    return new PathSafety(allowlist, this.resolution);
+    return new PathSafety(allowlist, this.resolution, this.protectedPaths);
   }
 
   resolvePath(rootName: string, relativePath: string): string {
-    return resolveAllowedPath(this.allowlist, this.resolution, rootName, relativePath);
+    return this.unprotected(resolveAllowedPath(this.allowlist, this.resolution, rootName, relativePath), rootName, relativePath);
   }
 
   resolveFile(rootName: string, relativePath: string): string {
-    return resolveAllowedFile(this.allowlist, this.resolution, rootName, relativePath);
+    return this.unprotected(resolveAllowedFile(this.allowlist, this.resolution, rootName, relativePath), rootName, relativePath);
   }
 
   resolveDirectory(rootName: string, relativePath: string): string {
-    return resolveAllowedDirectory(this.allowlist, this.resolution, rootName, relativePath);
+    return this.unprotected(resolveAllowedDirectory(this.allowlist, this.resolution, rootName, relativePath), rootName, relativePath);
+  }
+
+  private unprotected(resolved: string, rootName: string, relativePath: string): string {
+    refuseProtected(this.resolution, this.protectedPaths, resolved, rootName, relativePath);
+    return resolved;
   }
 }

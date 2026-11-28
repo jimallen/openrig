@@ -1,0 +1,202 @@
+// workspaces-lxf5 R5: every loopback write now needs the terminal token, so a file route that served the token file to a caller would
+// hand it every write. The file, plugin and skill routes refuse the instance's credential files under every root, compared by real path,
+// for reads and writes: the terminal token, the activity hook token, the activity endpoint file (it carries the hook token) and the
+// paired host tokens folder. An ordinary file beside them still reads (the positive control).
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { FileWriteService } from "../src/domain/files/file-write-service.js";
+import type { FileIo } from "../src/domain/files/files-ports.js";
+import { FilePathSafetyError, NO_PROTECTED_PATHS, PathSafety, type AllowlistRoot, type ProtectedPaths } from "../src/domain/files/path-safety.js";
+import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
+import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
+import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { filesRoutes } from "../src/routes/files.js";
+import { pluginsRoutes } from "../src/routes/plugins.js";
+import { skillsRoutes } from "../src/routes/skills.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+
+/** Each credential the census found, as a path relative to the instance home. */
+const CREDENTIALS = ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token"] as const;
+
+type FilesVars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+
+function codeOf(fn: () => unknown): string {
+  try { fn(); } catch (e) { return e instanceof FilePathSafetyError ? e.code : `other:${String(e)}`; }
+  return "resolved";
+}
+
+describe("workspaces-lxf5 R5: the instance's credential files are refused under every root", () => {
+  let dir: string;
+  let home: string;
+  let workspace: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "lxf5-r5-"));
+    home = join(dir, "openrig-home");
+    workspace = join(dir, "workspace");
+    mkdirSync(join(home, "secrets"), { recursive: true });
+    mkdirSync(workspace, { recursive: true });
+    for (const name of CREDENTIALS) writeFileSync(join(home, name), `secret-${name}`);
+    writeFileSync(join(home, "ordinary.md"), "# ordinary\n");
+    symlinkSync(join(home, "terminal-token"), join(workspace, "token-link"));
+    writeFileSync(join(workspace, "notes.md"), "# notes\n");
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const io = () => createNodeFileIo();
+  const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home));
+  const homeRoot = (): AllowlistRoot[] => [{ name: "home", canonicalPath: realpathSync(home) }];
+
+  it.each(CREDENTIALS)("%s, under a root that is the instance home, is refused for a read and for a write", (name) => {
+    const safety = safetyOver(homeRoot());
+    expect(codeOf(() => safety.resolveFile("home", name))).toBe("path_protected");
+    expect(codeOf(() => safety.resolvePath("home", name))).toBe("path_protected");
+  });
+
+  it("the paired host tokens folder is refused as a directory, and a token not yet written in it is refused for a write", () => {
+    const safety = safetyOver(homeRoot());
+    expect(codeOf(() => safety.resolveDirectory("home", "secrets"))).toBe("path_protected");
+    expect(codeOf(() => safety.resolvePath("home", "secrets/host-new.token"))).toBe("path_protected");
+  });
+
+  it("a link to the terminal token, under a root that holds both the link and the token, is refused by its real path", () => {
+    // A root that also holds the instance home (a user's whole home folder, say) keeps the link inside the root, so the path rules
+    // pass it; only the real-path comparison with the protected file refuses it.
+    const safety = safetyOver([{ name: "all", canonicalPath: realpathSync(dir) }]);
+    expect(codeOf(() => safety.resolveFile("all", "workspace/token-link"))).toBe("path_protected");
+    expect(codeOf(() => safety.resolvePath("all", "workspace/token-link"))).toBe("path_protected");
+    // Under a root that does not hold the home, the same link is already refused as an escape, before the protected paths are read.
+    expect(codeOf(() => safetyOver([{ name: "ws", canonicalPath: realpathSync(workspace) }]).resolveFile("ws", "token-link"))).toBe("path_escape");
+  });
+
+  it("a protected file named through a linked alias of the home is still refused (each protected path is compared by its real path)", () => {
+    const alias = join(dir, "home-alias");
+    symlinkSync(home, alias);
+    const safety = new PathSafety(homeRoot(), io().reader, instanceCredentialPaths(alias));
+    expect(codeOf(() => safety.resolveFile("home", "terminal-token"))).toBe("path_protected");
+  });
+
+  it("positive control: an ordinary file beside them, and one under another root, still resolve", () => {
+    expect(safetyOver(homeRoot()).resolveFile("home", "ordinary.md")).toBe(join(realpathSync(home), "ordinary.md"));
+    expect(safetyOver([{ name: "ws", canonicalPath: realpathSync(workspace) }]).resolveFile("ws", "notes.md")).toBe(join(realpathSync(workspace), "notes.md"));
+  });
+
+  it("control: with no protected paths the same token file resolves (the refusal comes from the protected paths, not the path rules)", () => {
+    const safety = new PathSafety(homeRoot(), io().reader, NO_PROTECTED_PATHS);
+    expect(codeOf(() => safety.resolveFile("home", "terminal-token"))).toBe("resolved");
+  });
+
+  describe("through the routes", () => {
+    const filesApp = (protectedPaths: ProtectedPaths | null) => {
+      const roots = homeRoot();
+      const writeService = new FileWriteService({ pathSafety: new PathSafety(roots, io().reader, protectedPaths ?? NO_PROTECTED_PATHS), io: io(), auditFilePath: join(dir, "audit.jsonl") });
+      const app = new Hono<FilesVars>();
+      app.use("*", async (c, next) => {
+        c.set("filesAllowlist", roots);
+        c.set("fileIo", io());
+        if (protectedPaths) c.set("protectedPaths", protectedPaths);
+        c.set("fileWriteService", writeService);
+        await next();
+      });
+      app.route("/api/files", filesRoutes());
+      return app;
+    };
+    const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+    it("GET /api/files/read and /asset refuse the terminal token with 403 path_protected; the ordinary file reads", async () => {
+      const app = filesApp(instanceCredentialPaths(home));
+      for (const route of ["read", "asset"]) {
+        const res = await app.request(`/api/files/${route}?root=home&path=terminal-token`);
+        expect(res.status).toBe(403);
+        const text = await res.text();
+        expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+        expect(text).not.toContain("secret-terminal-token");
+      }
+      expect((await app.request("/api/files/read?root=home&path=ordinary.md")).status).toBe(200);
+    });
+
+    it("GET /api/files/list refuses the host tokens folder with 403", async () => {
+      const res = await filesApp(instanceCredentialPaths(home)).request("/api/files/list?root=home&path=secrets");
+      expect(res.status).toBe(403);
+    });
+
+    it("POST /api/files/write refuses the activity hook token with 403 and leaves it unchanged", async () => {
+      const app = filesApp(instanceCredentialPaths(home));
+      const res = await app.request("/api/files/write", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ root: "home", path: "activity-hook-token", content: "attacker", expectedMtime: "2099-01-01T00:00:00.000Z", expectedContentHash: sha("secret-activity-hook-token"), actor: "test@r" }),
+      });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: "path_protected" });
+      expect((await app.request("/api/files/read?root=home&path=activity-hook-token")).status).toBe(403);
+      expect(readFileSync(join(home, "activity-hook-token"), "utf8")).toBe("secret-activity-hook-token");
+    });
+
+    it("through the full app (createApp wires the protected paths into every request), the token is refused and the ordinary file reads", async () => {
+      const db = createFullTestDb();
+      try {
+        const { app } = createTestApp(db, { protectedPaths: instanceCredentialPaths(home), appDeps: { filesAllowlist: homeRoot() } });
+        const refused = await app.request("/api/files/read?root=home&path=terminal-token");
+        expect(refused.status).toBe(403);
+        expect(await refused.json()).toMatchObject({ error: "path_protected" });
+        expect((await app.request("/api/files/read?root=home&path=ordinary.md")).status).toBe(200);
+      } finally {
+        db.close();
+      }
+    });
+
+    it("the files routes fail closed (503) when the protected paths are not wired", async () => {
+      expect((await filesApp(null).request("/api/files/read?root=home&path=ordinary.md")).status).toBe(503);
+    });
+
+    it("GET /api/skills/:id/files/read refuses a credential file inside a skill folder with 403", async () => {
+      const shared = join(dir, "shared-skills");
+      const skillDir = join(shared, "core", "s1");
+      mkdirSync(skillDir, { recursive: true });
+      writeFileSync(join(skillDir, "SKILL.md"), "# s1\n");
+      writeFileSync(join(skillDir, "terminal-token"), "secret-in-skill");
+      const service = new SkillLibraryDiscoveryService({ sharedSkillsDir: shared, filesAllowlist: [] });
+      const app = new Hono<{ Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+      app.use("*", async (c, next) => {
+        c.set("skillLibraryDiscoveryService", service);
+        c.set("fileIo", io());
+        c.set("protectedPaths", instanceCredentialPaths(skillDir));
+        await next();
+      });
+      app.route("/api/skills", skillsRoutes());
+      const id = encodeURIComponent("openrig-managed:core/s1");
+      const refused = await app.request(`/api/skills/${id}/files/read?path=terminal-token`);
+      expect(refused.status).toBe(403);
+      expect((await app.request(`/api/skills/${id}/files/read?path=SKILL.md`)).status).toBe(200);
+    });
+
+    it("GET /api/plugins/:id/files/read refuses a credential file inside a plugin folder with 403", async () => {
+      const pluginsDir = join(dir, "openrig-plugins");
+      const pluginDir = join(pluginsDir, "p1");
+      mkdirSync(join(pluginDir, ".claude-plugin"), { recursive: true });
+      writeFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "p1", version: "1.0.0", description: "p1" }));
+      writeFileSync(join(pluginDir, "README.md"), "# p1\n");
+      writeFileSync(join(pluginDir, "activity-hook-token"), "secret-in-plugin");
+      for (const sub of ["claude-cache", "codex-cache", "specs"]) mkdirSync(join(dir, sub), { recursive: true });
+      const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
+      const app = new Hono<{ Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
+      app.use("*", async (c, next) => {
+        c.set("pluginDiscoveryService", service);
+        c.set("fileIo", io());
+        c.set("protectedPaths", instanceCredentialPaths(pluginDir));
+        await next();
+      });
+      app.route("/api/plugins", pluginsRoutes());
+      const refused = await app.request("/api/plugins/p1/files/read?path=activity-hook-token");
+      expect(refused.status).toBe(403);
+      expect((await app.request("/api/plugins/p1/files/read?path=README.md")).status).toBe(200);
+    });
+  });
+});

@@ -10,6 +10,23 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Every daemon holds a token, and every write presents it, from loopback too (workspaces-lxf5)
+
+- **Breaking for tokenless local callers.** Another OS user on the same host reaches `127.0.0.1:<port>` like any local process, so a
+  loopback peer is no longer trusted. Every daemon now holds its terminal token on every bind, an explicit loopback bind
+  (`OPENRIG_BIND_HOST=127.0.0.1`) included, and makes `<OPENRIG_HOME>/terminal-token` at start when it is absent.
+- Every request but GET and HEAD needs `Authorization: Bearer <token>` for a token the daemon holds, from loopback as from the tailnet.
+  Unchanged: in-process calls, the open-read POSTs, the pairing request, and the activity routes the same host's hooks and runners post
+  to, which check the activity hook token in their handler (`domain/hook-checked-post-routes.ts`). `POST /api/wake-resolve` (it can
+  return a resume token) needs the bearer from loopback too.
+- Terminal-class routes (transport, messages, compaction, the terminal WebSocket, seat operations, transcripts, ask) require the terminal
+  token from every peer, GETs included, since every daemon now holds one. Other GET reads stay open (follow-up workspaces-uxth).
+- The file, plugin and skill routes refuse, under every root and by real path, the terminal token, the activity hook token, the
+  activity endpoint file and the paired host tokens folder (`<OPENRIG_HOME>/secrets`): `403 path_protected`, for reads and writes.
+- Nothing to do for `rig` and the TUI on the daemon's host: they already send the token on every request. A script of your own that
+  writes to the local daemon now gets 401 with "missing Authorization header"; send the token from `<OPENRIG_HOME>/terminal-token`.
+- Known gap: the web UI's writes answer 401 until its pages send the token (follow-up workspaces-nrr0).
+
 ### On macOS the worktree recovery sweep reads process cwds with lsof (workspaces-o2ic.3)
 
 - The daemon's worktree recovery sweep (o2ic U2) now reads this user's process working directories on macOS with

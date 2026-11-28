@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FilePathSafetyError, PathSafety, resolveAllowedPath } from "../src/domain/files/path-safety.js";
+import { FilePathSafetyError, PathSafety, resolveAllowedPath, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { FileWriteError, FileWriteService } from "../src/domain/files/file-write-service.js";
 
@@ -69,7 +69,7 @@ describe("a missing path is judged by its nearest existing ancestor's realpath",
   });
 
   describe("through the real FileWriteService", () => {
-    const service = (): FileWriteService => new FileWriteService({ pathSafety: new PathSafety(allowlist, io.reader), io, auditFilePath: join(tempDir, "audit.jsonl") });
+    const service = (): FileWriteService => new FileWriteService({ pathSafety: new PathSafety(allowlist, io.reader, NO_PROTECTED_PATHS), io, auditFilePath: join(tempDir, "audit.jsonl") });
     const request = (path: string) => ({ rootName: "ws", path, content: "private outside sentinel\n", actor: "test" });
 
     it("createAtomic refuses a missing leaf under the outside symlink and writes nothing outside the root", () => {

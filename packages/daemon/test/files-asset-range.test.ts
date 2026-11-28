@@ -5,6 +5,7 @@
 // 100 bytes, not the whole file". Range lands on THIS route only.
 // FR-11: .html serves text/html ONLY under the explicit ?render=1 opt-in.
 
+import { NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -14,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 
-type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo } };
+type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 describe("GET /api/files/asset — Range + render opt-in", () => {
   let root: string;
@@ -32,6 +33,7 @@ describe("GET /api/files/asset — Range + render opt-in", () => {
       c.set("filesAllowlist", allowlist);
       c.set("fileWriteService", null);
       c.set("fileIo", createNodeFileIo());
+      c.set("protectedPaths", NO_PROTECTED_PATHS);
       await next();
     });
     app.route("/api/files", filesRoutes());

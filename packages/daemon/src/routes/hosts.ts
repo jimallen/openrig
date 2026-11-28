@@ -38,6 +38,7 @@ import { Hono } from "hono";
 import { PAIR_REQUEST_ROUTE } from "./hosts-paths.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { HOST_TOKENS_FOLDER } from "../domain/instance-credential-paths.js";
 import { randomUUID, randomInt } from "node:crypto";
 import { connect } from "node:net";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
@@ -282,7 +283,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
     // target), and a pre-existing token file is pre-existing CREDENTIAL
     // STATE: rejected, never overwritten, never deleted by this pairing.
     const hostId = (body.id ?? "").trim() || deriveHostId(target);
-    const tokenPath = join(getOpenRigHome(), "secrets", `host-${hostId}.token`);
+    const tokenPath = join(getOpenRigHome(), HOST_TOKENS_FOLDER, `host-${hostId}.token`);
     {
       const registryPath = getDefaultOpenRigPath("hosts.yaml");
       let existing: HostEntry[] = [];
@@ -398,7 +399,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
     // filesystem, so creation SUCCESS is the proof of ownership the
     // cleanup relies on), then the registry entry through the ONE write
     // contract. addHostEntry re-validates authoritatively.
-    const secretsDir = join(getOpenRigHome(), "secrets");
+    const secretsDir = join(getOpenRigHome(), HOST_TOKENS_FOLDER);
     const tokenPath = join(secretsDir, `host-${rec.hostId}.token`);
     try {
       mkdirSync(secretsDir, { recursive: true, mode: 0o700 });

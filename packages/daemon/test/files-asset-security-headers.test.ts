@@ -1,4 +1,5 @@
 // Explicit previews retain their content type and scripts; ordinary HTML reads stay text.
+import { NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -12,7 +13,7 @@ const html = '<!doctype html><p id="preview">waiting</p><script>document.getElem
 const script = 'document.getElementById("preview").textContent="ready";';
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle cx="50" cy="50" r="40" fill="red"/></svg>';
 
-type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo } };
+type Vars = { Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 describe("GET /api/files/asset — previews and retained boundaries", () => {
   let root: string;
@@ -33,6 +34,7 @@ describe("GET /api/files/asset — previews and retained boundaries", () => {
       c.set("filesAllowlist", [{ name: "ws", canonicalPath: realpathSync(root) }]);
       c.set("fileWriteService", null);
       c.set("fileIo", createNodeFileIo());
+      c.set("protectedPaths", NO_PROTECTED_PATHS);
       await next();
     });
     app.route("/api/files", filesRoutes());

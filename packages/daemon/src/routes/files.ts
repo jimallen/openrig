@@ -25,7 +25,9 @@ import { resolveActorWithDeferral } from "./require-sender-identity.js";
 import {
   PathSafety,
   FilePathSafetyError,
+  isProtectedPaths,
   type AllowlistRoot,
+  type ProtectedPaths,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
 import {
@@ -41,6 +43,8 @@ export interface FilesRoutesDeps {
   writeService: FileWriteService | null;
   /** The file system the routes read through (workspaces-egy6.1 S2a). */
   fileIo: FileIo;
+  /** workspaces-lxf5 R5: the instance's credential files, refused under every root. */
+  protectedPaths: ProtectedPaths;
 }
 
 /** Operator Surface Reconciliation v0 item 5: file-read truncation
@@ -57,14 +61,16 @@ export function filesRoutes(): Hono {
     const allowlist = c.get("filesAllowlist" as never) as AllowlistRoot[] | undefined;
     const writeService = c.get("fileWriteService" as never) as FileWriteService | null | undefined;
     const fileIo = c.get("fileIo");
-    if (!allowlist || !isFileIo(fileIo)) return null;
-    return { allowlist, writeService: writeService ?? null, fileIo };
+    const protectedPaths = c.get("protectedPaths");
+    if (!allowlist || !isFileIo(fileIo) || !isProtectedPaths(protectedPaths)) return null;
+    return { allowlist, writeService: writeService ?? null, fileIo, protectedPaths };
   }
 
   function pathSafetyErrorResponse(c: { json: (body: unknown, status?: number) => Response }, err: FilePathSafetyError): Response {
     const status =
       err.code === "root_unknown" ? 400
       : err.code === "path_invalid" || err.code === "path_escape" ? 400
+      : err.code === "path_protected" ? 403
       : err.code === "stat_failed" ? 404
       : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
       : 500;
@@ -92,7 +98,7 @@ export function filesRoutes(): Hono {
     const relativePath = c.req.query("path") ?? "";
     if (!rootName) return c.json({ error: "root_required" }, 400);
     try {
-      const resolved = new PathSafety(deps.allowlist, deps.fileIo.reader).resolveDirectory(rootName, relativePath);
+      const resolved = new PathSafety(deps.allowlist, deps.fileIo.reader, deps.protectedPaths).resolveDirectory(rootName, relativePath);
       const entries = fs.readdirSync(resolved, { withFileTypes: true });
       return c.json({
         root: rootName,
@@ -133,7 +139,7 @@ export function filesRoutes(): Hono {
     const relativePath = c.req.query("path") ?? "";
     if (!rootName || !relativePath) return c.json({ error: "root_and_path_required" }, 400);
     try {
-      return c.json(readAllowedFile(new PathSafety(deps.allowlist, deps.fileIo.reader), deps.fileIo.reader, rootName, relativePath));
+      return c.json(readAllowedFile(new PathSafety(deps.allowlist, deps.fileIo.reader, deps.protectedPaths), deps.fileIo.reader, rootName, relativePath));
     } catch (err) {
       if (err instanceof FilePathSafetyError) return pathSafetyErrorResponse(c, err);
       return c.json({ error: "read_failed", message: err instanceof Error ? err.message : String(err) }, 500);
@@ -147,7 +153,7 @@ export function filesRoutes(): Hono {
     const relativePath = c.req.query("path") ?? "";
     if (!rootName || !relativePath) return c.json({ error: "root_and_path_required" }, 400);
     try {
-      const resolved = new PathSafety(deps.allowlist, deps.fileIo.reader).resolveFile(rootName, relativePath);
+      const resolved = new PathSafety(deps.allowlist, deps.fileIo.reader, deps.protectedPaths).resolveFile(rootName, relativePath);
       const size = fs.statSync(resolved).size;
       let contentType = inferContentType(resolved);
       // OPR.0.4.4.20 FR-11: .html renders as text/html ONLY under the explicit

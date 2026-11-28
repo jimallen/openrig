@@ -16,15 +16,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FILE_READ_TRUNCATION_BYTES, filesRoutes } from "../src/routes/files.js";
 import { readAllowedFile } from "../src/local-reading-surface.js";
-import { PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
+import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 
-type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: null; fileIo: FileIo } };
+type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 function buildApp(allowlist: AllowlistRoot[]): Hono<Vars> {
   const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
     c.set("filesAllowlist", allowlist);
     c.set("fileIo", createNodeFileIo());
+    c.set("protectedPaths", NO_PROTECTED_PATHS);
     c.set("fileWriteService", null);
     await next();
   });
@@ -97,7 +98,7 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
       const response = await app.request("/api/files/read?root=ws&path=unicode.md");
       expect(response.status).toBe(200);
       const http = await response.json();
-      const local = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "unicode.md");
+      const local = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), createNodeFileIo().reader, "ws", "unicode.md");
       for (const result of [http, local]) {
         expect(Buffer.byteLength(result.content)).toBe(Buffer.byteLength(prefix));
         expect(createHash("sha256").update(result.content).digest("hex")).toBe(createHash("sha256").update(prefix).digest("hex"));
@@ -112,14 +113,14 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
 
   it("classifies a valid UTF-8 file containing a NUL byte as binary", () => {
     writeFileSync(join(tempDir, "ws", "nul.dat"), Buffer.from("abc\0def"));
-    expect(readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "nul.dat").binary).toBe(true);
+    expect(readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), createNodeFileIo().reader, "ws", "nul.dat").binary).toBe(true);
   });
 
   it("keeps the byte cap and binary classification for an invalid UTF-8 file", () => {
     const bytes = Buffer.alloc(FILE_READ_TRUNCATION_BYTES + 2, 0x61);
     bytes[FILE_READ_TRUNCATION_BYTES - 1] = 0xff;
     writeFileSync(join(tempDir, "ws", "binary.dat"), bytes);
-    const result = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader), createNodeFileIo().reader, "ws", "binary.dat");
+    const result = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), createNodeFileIo().reader, "ws", "binary.dat");
     expect(result.binary).toBe(true);
     expect(result.truncatedAtBytes).toBe(FILE_READ_TRUNCATION_BYTES);
     expect(result.contentHash).toBe(createHash("sha256").update(bytes).digest("hex"));

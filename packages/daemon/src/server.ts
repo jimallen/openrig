@@ -360,6 +360,8 @@ export interface AppDeps {
   filesAllowlist?: import("./domain/files/path-safety.js").AllowlistRoot[];
   /** The files context's file system (workspaces-egy6.1 S2a), built once in startup.ts. */
   fileIo: FileIo;
+  /** workspaces-lxf5 R5: the instance's credential files, which the file, plugin and skill routes refuse under every root. */
+  protectedPaths: import("./domain/files/path-safety.js").ProtectedPaths;
   /** UI Enhancement Pack v0 — atomic write service (item 4). */
   fileWriteService?: import("./domain/files/file-write-service.js").FileWriteService | null;
   /** UI Enhancement Pack v0 — workspace PROGRESS.md indexer (item 1B). */
@@ -732,6 +734,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("terminalService" as never, deps.terminalService);
     c.set("filesAllowlist" as never, deps.filesAllowlist);
     c.set("fileIo" as never, deps.fileIo);
+    c.set("protectedPaths" as never, deps.protectedPaths);
     c.set("settingsStore" as never, deps.settingsStore);
     c.set("previewRateLimiter" as never, deps.previewRateLimiter);
     c.set("fileWriteService" as never, deps.fileWriteService);

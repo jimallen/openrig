@@ -4,6 +4,7 @@
 // header. This test file exercises the two new endpoints + the additive
 // PluginEntry.skillCount field.
 
+import { NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -24,7 +25,7 @@ interface TestEnv {
   specLibraryDir: string;
 }
 
-type Vars = { Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo } };
+type Vars = { Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 function setup(): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "plugin-files-routes-"));
@@ -56,6 +57,7 @@ function createApp(service: PluginDiscoveryService): Hono<Vars> {
   app.use("*", async (c, next) => {
     c.set("pluginDiscoveryService", service);
     c.set("fileIo", createNodeFileIo());
+    c.set("protectedPaths", NO_PROTECTED_PATHS);
     await next();
   });
   app.route("/api/plugins", pluginsRoutes());

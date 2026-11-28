@@ -3,14 +3,17 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
-import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError } from "@openrig/daemon/local-reading";
+import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths } from "@openrig/daemon/local-reading";
+import { getOpenRigHome } from "./openrig-compat.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 
 export function localRead(request: LocalRequest) {
   const config = new ConfigStore().resolve();
   const io = createNodeFileIo();
-  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader);
+  // workspaces-lxf5 R5: the instance's credential files are refused here as by the daemon's file routes, so a root that holds
+  // OPENRIG_HOME never puts a token on the TUI's screen.
+  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(getOpenRigHome()));
   const roots = safety.allowlist;
   if (request.op === "roots") {
     const targets = [

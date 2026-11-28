@@ -21,9 +21,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
-import { PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
+import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 
-type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo } };
+type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null } | null): Hono<Vars> {
   const app = new Hono<Vars>();
@@ -31,6 +31,7 @@ function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteSer
     if (opts) {
       c.set("filesAllowlist", opts.allowlist);
       c.set("fileIo", createNodeFileIo());
+      c.set("protectedPaths", NO_PROTECTED_PATHS);
       c.set("fileWriteService", opts.writeService);
     }
     await next();
@@ -58,7 +59,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     writeFileSync(join(tempDir, "workspace", "image.png"), Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
     allowlist = [{ name: "workspace", canonicalPath: realpathSync(join(tempDir, "workspace")) }];
     writeService = new FileWriteService({
-      pathSafety: new PathSafety(allowlist, createNodeFileIo().reader),
+      pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
       io: createNodeFileIo(),
       auditFilePath: join(tempDir, "audit.jsonl"),
     });

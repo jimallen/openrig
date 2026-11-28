@@ -26,6 +26,7 @@ import { isTailnetAddress, tailnetAddressAmong } from "../domain/tailnet-address
 import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
+import { isHookCheckedPostRoute } from "../domain/hook-checked-post-routes.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dns } from "node:dns";
@@ -69,13 +70,13 @@ const UNAUTHORIZED_COPY: Record<BearerCredential, { prefix: string; why: string;
   },
   write: {
     prefix: "Write refused",
-    why: "This daemon listens beyond loopback (the tailnet), where reads are open but every write needs a token this daemon holds: its terminal token, or its operator token when one is configured.",
-    todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host. From another host, point the hosts.yaml entry for this daemon at a copy of that file with `bearer_file: <path>`. A request from the daemon's own host over loopback needs no token.",
+    why: "Every write to this daemon needs a token it holds, from loopback as from the tailnet: its terminal token, or its operator token when one is configured. Reads are open.",
+    todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host. From another host, point the hosts.yaml entry for this daemon at a copy of that file with `bearer_file: <path>`. The rig CLI and the TUI on the daemon's own host send it already.",
   },
   terminal: {
     prefix: "Terminal auth failed",
     why: "Routes that act on a seat or its terminal (put text in front of an agent, read its screen, run a shell) require the daemon's terminal bearer token.",
-    todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host (a daemon that listens beyond loopback, the tailnet included, makes that file at start). The rig CLI on that host sends it already. From ANOTHER host: copy that file to the calling host and point the hosts.yaml entry for this daemon at the copy with `bearer_file: <path to the copy>` (cross-host send, walk, doctor --host and the daemons' message pump all use it). The operator token (OPENRIG_AUTH_BEARER_TOKEN) is not the terminal token, on any bind.",
+    todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host (every daemon makes that file at start when it is absent). The rig CLI on that host sends it already. From ANOTHER host: copy that file to the calling host and point the hosts.yaml entry for this daemon at the copy with `bearer_file: <path to the copy>` (cross-host send, walk, doctor --host and the daemons' message pump all use it). The operator token (OPENRIG_AUTH_BEARER_TOKEN) is not the terminal token, on any bind.",
   },
 };
 
@@ -175,14 +176,16 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** The anti-corruption step for the write rule: an HTTP method and path become a domain action. A trailing slash is folded first, so the
  *  gate never decides by it (the router then decides whether that path exists). Only POST to the pairing request route is it; a POST to a
- *  route of the daemon's read-only list (domain/read-only-post-routes.ts) is an open read or a credential read (workspaces-annq review
- *  F2); any other method on those paths writes (fail closed). */
+ *  hook-checked activity route (domain/hook-checked-post-routes.ts) is a hook-checked write (workspaces-lxf5); a POST to a route of the
+ *  daemon's read-only list (domain/read-only-post-routes.ts) is an open read or a credential read (workspaces-annq review F2); any other
+ *  method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
   const verb = method.toUpperCase();
   if (READ_METHODS.has(verb)) return "read";
   const route = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (verb !== "POST") return "write";
   if (route === `${HOSTS_MOUNT}${PAIR_REQUEST_ROUTE}`) return "pairing-request";
+  if (isHookCheckedPostRoute(route)) return "hook-checked-write";
   const read = readOnlyPostRoute(route);
   return read === "open-read" ? "read" : read === "credential-read" ? "credential-read" : "write";
 }
@@ -200,10 +203,11 @@ export function presentedBearer(header: string | undefined, held: readonly strin
 }
 
 /**
- * workspaces-annq review F1: the global write gate on /api/*. A write carried by a non-loopback listener (the tailnet, at startup or
- * once the late listener opens) needs a bearer matching a token this daemon holds (the terminal token, or the operator token when one
- * is configured); with no token held it is refused. Reads, loopback and in-process requests and the pairing bootstrap pass
- * (domain/remote-write-policy.ts). Route guards still apply after it: an operator route still needs the operator token itself.
+ * workspaces-annq review F1: the global write gate on /api/*. A write carried by any listener (loopback since workspaces-lxf5, and the
+ * tailnet, at startup or once the late listener opens) needs a bearer matching a token this daemon holds (the terminal token, or the
+ * operator token when one is configured); with no token held it is refused. Reads, in-process requests, the pairing bootstrap and a
+ * loopback hook-checked write (its handler checks the hook token) pass (domain/remote-write-policy.ts). Route guards still apply after
+ * it: an operator route still needs the operator token itself.
  */
 export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string | null | undefined> }): MiddlewareHandler {
   const held = opts.tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
@@ -213,14 +217,14 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
       action: requestAction(c.req.method, c.req.path),
       peer,
       heldTokens: held.length,
-      bearer: peer === "remote" ? presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) : "absent",
+      bearer: peer === "in-process" ? "absent" : presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held),
     });
     if (verdict.allow) {
       await next();
       return;
     }
     const reason = verdict.reason === "no_token_held"
-      ? "this daemon holds no token, so writes are refused beyond loopback"
+      ? "this daemon holds no token, so writes are refused"
       : verdict.reason === "missing_bearer" ? "missing Authorization header" : "bearer token does not match a token this daemon holds";
     return c.json(unauthorizedBody(reason, "write"), 401);
   };
@@ -246,7 +250,7 @@ export function isLoopbackBind(host: string | undefined | null): boolean {
  * only; hostname callers must first resolve via {@link resolveToIpOrNull}.
  *
  * Rationale: tailscale's WireGuard mesh + ACLs decide who can reach a tailnet bind, so the startup check below lets a tailnet bind
- * start without an operator token. It is not the write boundary: beyond loopback every write still needs a token the daemon holds
+ * start without an operator token. It is not the write boundary: every write, from loopback or beyond, still needs a token the daemon holds
  * (remoteWriteGateMiddleware, workspaces-annq review F1). The CGNAT IPv4 range and ULA IPv6 prefix are reserved by tailscale and
  * documented; collisions on real-world networks are essentially zero.
  *

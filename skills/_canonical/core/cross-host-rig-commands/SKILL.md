@@ -51,10 +51,10 @@ hosts:
 
 The registry requires a hosts array, unique non-empty ids and a supported
 transport. SSH needs a non-empty target; user and notes are optional. HTTP needs
-a URL and accepts at most one of bearer_env or bearer_file. Omitting both is
-valid only for a tokenless target: a daemon that listens beyond loopback (the
-tailnet included) requires its terminal token on every terminal-class route, so
-copy that host's `<OPENRIG_HOME>/terminal-token` here (owner-only, e.g.
+a URL and accepts at most one of bearer_env or bearer_file. Every daemon holds
+a terminal token and requires it on every write and every terminal-class route,
+so an http entry needs a bearer: omitting both suits only an older daemon that
+holds none. Copy that host's `<OPENRIG_HOME>/terminal-token` here (owner-only, e.g.
 `~/.openrig/peers/<host-id>.token`) and set `bearer_file:` to the copy. A
 configured but unavailable bearer is a permission failure, not anonymous
 fallback. Host ids also have reserved-name validation;

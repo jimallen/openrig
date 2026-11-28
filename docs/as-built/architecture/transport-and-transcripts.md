@@ -190,21 +190,27 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   http-only (no ssh path exists for them); on an ssh host they fail with a
   structured error naming the transport requirement
   (`remote-host-ops.ts:47`), never a fallback.
-- **Terminal-bearer posture (workspaces-o9o.78; Jim, 2026-11-17: "Token when non-loopback").** Terminal-class routes (attach,
-  type into a seat, read its screen: `/api/transport/*`, `/api/messages/*`, `/api/compaction/*`, the terminal WebSocket, the
-  `/api/sessions/:s/*` seat operations, terminal open, host readiness, `/api/transcripts/*` and `/api/ask`) require the daemon's
-  terminal token whenever it LISTENS BEYOND LOOPBACK, the tailnet included. A daemon that listens on loopback only stays tokenless,
-  except a default bind (below).
-  - **A default bind always holds the token** (workspaces-annq; Jim, 2026-11-26: "Always hold the token"). A default bind (no
-    `OPENRIG_BIND_HOST`) that starts with no tailnet address listens on loopback only, then opens its tailnet listener when the address
-    appears (`index.ts` startTailnetListenerWatch, every 15 s; `domain/bind-plan.ts` tailnetListenerToOpen). So it holds the terminal
-    token from the start, even while loopback-only, and the late listener passes the listener check above. Only an explicit loopback
-    bind (`OPENRIG_BIND_HOST=127.0.0.1`) stays tokenless. `/healthz` `bind.tailnet` names the state (`off` for an explicit bind,
-    `waiting` for loopback-only, `bound`), and `rig status` and `rig host list` say when other hosts cannot reach the daemon.
-  One pure function decides at start from the bind plan (`domain/terminal-token-policy.ts` decideTerminalToken), and every listener's
-  actual address is checked against that decision when it comes up: a listener beyond loopback with no token stops the daemon
-  (`index.ts`, listenerTokenProblem). The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set; else `<OPENRIG_HOME>/terminal-token`,
-  which the daemon makes at start when absent (64 hex characters, mode 0600; `adapters/terminal-token-file.ts`).
+- **Terminal-bearer posture (workspaces-o9o.78; workspaces-lxf5, Jim, 2026-11-28: every daemon holds a token, and every loopback
+  write presents it).** Every daemon holds its terminal token, on every bind, an explicit loopback bind (`OPENRIG_BIND_HOST=127.0.0.1`)
+  included: another OS user on the same host reaches `127.0.0.1:<port>` like any local process, so a loopback peer is not trusted.
+  - **Writes.** Every request but GET and HEAD needs a bearer for a token the daemon holds, from loopback as from the tailnet
+    (`middleware/auth-bearer-token.ts`, `domain/remote-write-policy.ts` writeVerdict). The exceptions: an in-process call (no listener
+    carried it), the open-read POSTs, the pairing request, and the activity routes the same host's hooks and runners post to
+    (`domain/hook-checked-post-routes.ts`), which check the activity hook token in their handler and stay open to that check only from
+    loopback. A credential read, `POST /api/wake-resolve`, needs the bearer from loopback too.
+  - **Terminal-class routes** (attach, type into a seat, read its screen: `/api/transport/*`, `/api/messages/*`, `/api/compaction/*`,
+    the terminal WebSocket, the `/api/sessions/:s/*` seat operations, terminal open, host readiness, `/api/transcripts/*` and `/api/ask`)
+    require the terminal token from every peer, a GET included, since the daemon always holds one. Other GET reads from loopback stay
+    open (follow-up workspaces-uxth).
+  - The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set, else `<OPENRIG_HOME>/terminal-token`, which the daemon makes at start when
+    absent (64 hex characters, mode 0600; `adapters/terminal-token-file.ts`; the choice is `domain/terminal-token-policy.ts`
+    decideTerminalToken). Every listener's address is still checked when it comes up (`index.ts`, listenerTokenProblem). A default bind
+    with no tailnet address yet opens its tailnet listener when one appears (`index.ts` startTailnetListenerWatch); `/healthz`
+    `bind.tailnet` names the state (`off`, `waiting`, `bound`).
+  - **The file routes never serve the credential files** (workspaces-lxf5 R5). The file, plugin and skill routes refuse, under every
+    root and by real path, the terminal token, the activity hook token, the activity endpoint file and the paired host tokens folder
+    (`domain/instance-credential-paths.ts`, PathSafety `path_protected`, 403), for reads and writes alike.
+  - **The web UI's writes answer 401 for now** (follow-up workspaces-nrr0): its page carries the token only for the terminal routes.
   - **Never the operator token** (review F3, CoS decision (c)). `OPENRIG_AUTH_BEARER_TOKEN` gates the operator (mission-control) routes and
     never stands in for the terminal token, on any bind: a public or LAN bind takes the token file like the tailnet does. The CLI, the
     TUI and `rig mcp serve` read exactly those two sources, so they agree with the daemon by construction; and the file other hosts are
@@ -212,7 +218,7 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   - **One loopback rule** (review F1). `isLoopbackAddress` (127.0.0.0/8, `::1`, an IPv4-mapped loopback, `localhost`) decides every bind
     check: the bind invariant (`isLoopbackBind` delegates to it), the terminal-token policy and the web UI's peer check.
   - **Same host.** The rig CLI and the TUI already send the token (`cli/src/client.ts` terminalAuthHeaders: the variable, else that
-    file), and so does `rig mcp serve`. Nothing to do.
+    file), and so does `rig mcp serve`; both send it to loopback on every request, so `rig` and the TUI need nothing under lxf5.
   - **Another host (provisioning, required before a release with this change).** Copy the daemon host's
     `<OPENRIG_HOME>/terminal-token` to the calling host (owner-only, e.g. `~/.openrig/peers/<host-id>.token`, mode 0600) and point
     that host's `hosts.yaml` entry at the copy: `bearer_file: ~/.openrig/peers/<host-id>.token`. Cross-host `rig send --host`, `rig

@@ -3,26 +3,45 @@
 import { describe, expect, it } from "vitest";
 import { writeVerdict } from "../src/domain/remote-write-policy.js";
 import { requestAction } from "../src/middleware/auth-bearer-token.js";
+import { HOOK_CHECKED_POST_ROUTES } from "../src/domain/hook-checked-post-routes.js";
+import { activityRoutes } from "../src/routes/activity.js";
 
 describe("writeVerdict (the pure rule)", () => {
   const base = { action: "write" as const, peer: "remote" as const, heldTokens: 1, bearer: "matches" as const };
-  it("a read passes on every listener; loopback and in-process writes pass; a remote write needs a held token's bearer", () => {
+  it("a read passes on every listener; an in-process write passes; a loopback or remote write needs a held token's bearer (workspaces-lxf5)", () => {
     expect(writeVerdict({ ...base, action: "read", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
     expect(writeVerdict(base)).toEqual({ allow: true });
     expect(writeVerdict({ ...base, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
     expect(writeVerdict({ ...base, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
     expect(writeVerdict({ ...base, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
-    expect(writeVerdict({ ...base, peer: "loopback", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
     expect(writeVerdict({ ...base, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
   });
-  it("a credential read is gated like a write beyond loopback; loopback and in-process pass (workspaces-annq review F2)", () => {
+  it("workspaces-lxf5 (option C): a loopback write is judged as a remote one; a loopback peer is not trusted", () => {
+    const loop = { ...base, peer: "loopback" as const };
+    expect(writeVerdict(loop)).toEqual({ allow: true });
+    expect(writeVerdict({ ...loop, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
+    expect(writeVerdict({ ...loop, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
+    expect(writeVerdict({ ...loop, heldTokens: 0, bearer: "absent" })).toEqual({ allow: false, reason: "no_token_held" });
+  });
+  it("a credential read is gated like a write from loopback and beyond; in-process passes (workspaces-annq F2, workspaces-lxf5 F1)", () => {
     const read = { ...base, action: "credential-read" as const };
-    expect(writeVerdict(read)).toEqual({ allow: true });
-    expect(writeVerdict({ ...read, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
-    expect(writeVerdict({ ...read, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
-    expect(writeVerdict({ ...read, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
-    expect(writeVerdict({ ...read, peer: "loopback", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
+    for (const peer of ["remote", "loopback"] as const) {
+      expect(writeVerdict({ ...read, peer })).toEqual({ allow: true });
+      expect(writeVerdict({ ...read, peer, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
+      expect(writeVerdict({ ...read, peer, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
+      expect(writeVerdict({ ...read, peer, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
+    }
     expect(writeVerdict({ ...read, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
+  });
+  it("a hook-checked write passes from loopback and in-process to its handler's own hook-token check; beyond loopback it is a write", () => {
+    const hook = { ...base, action: "hook-checked-write" as const, bearer: "absent" as const };
+    expect(writeVerdict({ ...hook, peer: "loopback" })).toEqual({ allow: true });
+    expect(writeVerdict({ ...hook, peer: "loopback", heldTokens: 0 })).toEqual({ allow: true });
+    expect(writeVerdict({ ...hook, peer: "in-process" })).toEqual({ allow: true });
+    expect(writeVerdict({ ...hook, peer: "remote" })).toEqual({ allow: false, reason: "missing_bearer" });
+    expect(writeVerdict({ ...hook, peer: "remote", bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
+    expect(writeVerdict({ ...hook, peer: "remote", heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
+    expect(writeVerdict({ ...hook, peer: "remote", bearer: "matches" })).toEqual({ allow: true });
   });
   it("the pairing request passes with no token, even on a daemon holding none", () => {
     expect(writeVerdict({ ...base, action: "pairing-request", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
@@ -50,5 +69,24 @@ describe("requestAction (the adapter's translation)", () => {
     for (const method of ["PUT", "PATCH", "DELETE"]) expect(requestAction(method, "/api/agents/validate")).toBe("write");
     expect(requestAction("POST", "/api/agents/validate/x")).toBe("write");
     expect(requestAction("POST", "/api/agents")).toBe("write");
+  });
+  it("a POST to a hook-checked activity route is a hook-checked write; another method on it writes (workspaces-lxf5)", () => {
+    for (const route of HOOK_CHECKED_POST_ROUTES) {
+      expect(requestAction("POST", route)).toBe("hook-checked-write");
+      expect(requestAction("post", `${route}/`)).toBe("hook-checked-write");
+      expect(requestAction("PUT", route)).toBe("write");
+      expect(requestAction("POST", `${route}/x`)).toBe("write");
+    }
+    expect(requestAction("POST", "/api/activity")).toBe("write");
+  });
+});
+
+// workspaces-lxf5: the hook-checked list is exactly the POST routes the activity router registers, each of which checks the local hook
+// token in its handler. A new activity POST that is not listed meets the write gate from loopback; one listed that is gone is stale.
+describe("HOOK_CHECKED_POST_ROUTES (census against routes/activity.ts)", () => {
+  it("equals the set of POST routes registered on activityRoutes, mounted at /api/activity", () => {
+    const registered = activityRoutes.routes.filter((r) => r.method === "POST").map((r) => `/api/activity${r.path}`).sort();
+    expect(registered.length).toBeGreaterThan(0);
+    expect([...HOOK_CHECKED_POST_ROUTES].sort()).toEqual(registered);
   });
 });

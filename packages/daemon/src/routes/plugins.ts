@@ -49,7 +49,9 @@ import type {
 import {
   PathSafety,
   FilePathSafetyError,
+  isProtectedPaths,
   type AllowlistRoot,
+  type ProtectedPaths,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
 import { sha256Hex } from "../domain/files/file-write-service.js";
@@ -63,6 +65,13 @@ function fileIoOf(c: { get: ContextGetter }): FileIo {
   const io = c.get("fileIo");
   if (!isFileIo(io)) throw new Error("the file system is not wired into this app (createApp needs fileIo)");
   return io;
+}
+
+/** workspaces-lxf5 R5: the instance's credential files, refused under every root, as server.ts wires them. */
+function protectedPathsOf(c: { get: ContextGetter }): ProtectedPaths {
+  const paths = c.get("protectedPaths");
+  if (!isProtectedPaths(paths)) throw new Error("the protected paths are not wired into this app (createApp needs protectedPaths)");
+  return paths;
 }
 
 function getService(c: { get: ContextGetter }): PluginDiscoveryService | undefined {
@@ -106,6 +115,7 @@ function pathSafetyErrorResponse(
   const status =
     err.code === "root_unknown" ? 400
     : err.code === "path_invalid" || err.code === "path_escape" ? 400
+    : err.code === "path_protected" ? 403
     : err.code === "stat_failed" ? 404
     : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
     : 500;
@@ -161,7 +171,7 @@ export function pluginsRoutes(): Hono {
     const relativePath = c.req.query("path") ?? "";
     try {
       const allowlist = pluginRootAllowlist(detail.entry.path);
-      const resolved = new PathSafety(allowlist, fileIoOf(c).reader).resolveDirectory("plugin", relativePath);
+      const resolved = new PathSafety(allowlist, fileIoOf(c).reader, protectedPathsOf(c)).resolveDirectory("plugin", relativePath);
       const entries = fs.readdirSync(resolved, { withFileTypes: true });
       return c.json({
         pluginId: id,
@@ -204,7 +214,7 @@ export function pluginsRoutes(): Hono {
     if (!relativePath) return c.json({ error: "path_required" }, 400);
     try {
       const allowlist = pluginRootAllowlist(detail.entry.path);
-      const resolved = new PathSafety(allowlist, fileIoOf(c).reader).resolveFile("plugin", relativePath);
+      const resolved = new PathSafety(allowlist, fileIoOf(c).reader, protectedPathsOf(c)).resolveFile("plugin", relativePath);
       const stat = fs.statSync(resolved);
       const fullContent = fs.readFileSync(resolved);
       const truncated = stat.size > FILE_READ_TRUNCATION_BYTES;

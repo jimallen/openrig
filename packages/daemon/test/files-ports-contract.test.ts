@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo, FileSnapshot } from "../src/domain/files/files-ports.js";
 import { FileWriteError, FileWriteService, WriteConflictError, sha256Hex } from "../src/domain/files/file-write-service.js";
-import { PathSafety } from "../src/domain/files/path-safety.js";
+import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { FakeFileIo } from "./helpers/fake-file-io.js";
 
 interface Harness {
@@ -214,7 +214,7 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
 
   describe("the files domain over these ports", () => {
     const service = (extra?: { now?: () => Date }) => new FileWriteService({
-      pathSafety: new PathSafety([{ name: "ws", canonicalPath: h.dir }], h.io.reader), io: h.io, auditFilePath: `${h.dir}/audit.jsonl`, ...extra,
+      pathSafety: new PathSafety([{ name: "ws", canonicalPath: h.dir }], h.io.reader, NO_PROTECTED_PATHS), io: h.io, auditFilePath: `${h.dir}/audit.jsonl`, ...extra,
     });
 
     it("writeAtomic replaces the file, preserves its mode, and appends one audit row naming both hashes", () => {
@@ -318,7 +318,7 @@ describe("the files domain over the fake: an audit append failure", () => {
     const f = fake.reader.facts("/fake/ws/S.md");
     if (f.kind === "unreadable") throw new Error("seed unreadable");
     fake.fail = { append: "EIO: i/o error" };
-    const svc = new FileWriteService({ pathSafety: new PathSafety([{ name: "ws", canonicalPath: "/fake/ws" }], fake.reader), io: fake, auditFilePath: "/fake/ws/audit.jsonl" });
+    const svc = new FileWriteService({ pathSafety: new PathSafety([{ name: "ws", canonicalPath: "/fake/ws" }], fake.reader, NO_PROTECTED_PATHS), io: fake, auditFilePath: "/fake/ws/audit.jsonl" });
     expect(() => svc.writeAtomic({ rootName: "ws", path: "S.md", content: "after", expectedMtime: f.mtime, expectedContentHash: sha256Hex("before"), actor: "t" }))
       .toThrow(expect.objectContaining({ code: "audit_write_failed" }));
     expect(new TextDecoder().decode((fake.reader.readBytes("/fake/ws/S.md") as { bytes: Uint8Array }).bytes)).toBe("after");

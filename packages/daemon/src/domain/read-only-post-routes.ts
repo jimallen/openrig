@@ -3,8 +3,8 @@
 // A POST is a read ONLY if its handler, followed to the end, writes no durable state of any kind (rows, events, files, logs that
 // matter); when in doubt it is a write (workspaces-o9o.169, CoS ruling 2026-11-18; the per-route call closure is on that bead). Every
 // POST not listed here is a write. Two readers use this list, and neither keeps its own copy:
-// - the tailnet write gate (middleware/auth-bearer-token.ts requestAction): an open read passes beyond loopback with no token, as
-//   GET does; a credential read needs a token like a write (domain/remote-write-policy.ts);
+// - the write gate (middleware/auth-bearer-token.ts requestAction): an open read passes with no token from any peer, as GET does;
+//   a credential read needs a token like a write, from loopback too (domain/remote-write-policy.ts, workspaces-lxf5);
 // - the CLI (cli/src/client.ts, through the daemon's `read-only-post-routes` surface): a POST listed here that loses its response
 //   did not write, so its outcome is not "unknown".
 // Paths are the full request path, matched exactly (the caller strips the query string and folds a trailing slash).
@@ -19,8 +19,8 @@ export const OPEN_READ_POST_ROUTES = [
   "/api/workspace/doctor", // reads files and settings
 ] as const;
 
-/** POST routes that only read but can return a credential. They write nothing, yet they stay behind the token beyond loopback: an
- *  unauthenticated tailnet peer must not be handed a secret it could act with. */
+/** POST routes that only read but can return a credential. They write nothing, yet they stay behind the token from every peer, loopback
+ *  included (workspaces-lxf5): a caller without the token must not be handed a secret it could act with. */
 export const CREDENTIAL_READ_POST_ROUTES = [
   // Returns the seat's resume token (wake-resolver); a resume token lets its holder resume that seat's conversation.
   "/api/wake-resolve",

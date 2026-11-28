@@ -3,6 +3,7 @@
 // SC-29 EXCEPTION #11 cumulative (verbatim declaration at
 // packages/daemon/src/routes/plugins.ts header).
 
+import { NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -20,7 +21,7 @@ interface TestEnv {
   service: SkillLibraryDiscoveryService;
 }
 
-type Vars = { Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo } };
+type Vars = { Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
 function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
   const root = mkdtempSync(join(tmpdir(), "skill-library-routes-"));
@@ -43,6 +44,7 @@ function createApp(service: SkillLibraryDiscoveryService): Hono<Vars> {
   app.use("*", async (c, next) => {
     c.set("skillLibraryDiscoveryService", service);
     c.set("fileIo", createNodeFileIo());
+    c.set("protectedPaths", NO_PROTECTED_PATHS);
     await next();
   });
   app.route("/api/skills", skillsRoutes());

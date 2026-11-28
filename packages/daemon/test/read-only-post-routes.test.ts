@@ -2,6 +2,8 @@
 // (domain/read-only-post-routes.ts). The open reads answer a tokenless tailnet peer, as they did before the gate (verify-sec probe:
 // POST /api/agents/validate 200 at de90a1509, 401 at aba3bfd3b); the credential read (wake-resolve, which can return a resume token)
 // stays behind the token. Every row runs through the real middleware stack (createApp), for a tokenless tailnet peer and for loopback.
+// workspaces-lxf5 (option C): loopback is no longer trusted, so the credential read is gated from loopback too (verify-sec2 F1); an
+// open read stays open from loopback.
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CREDENTIAL_READ_POST_ROUTES, OPEN_READ_POST_ROUTES, READ_ONLY_POST_ROUTES, readOnlyPostRoute } from "../src/domain/read-only-post-routes.js";
@@ -38,7 +40,7 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
   });
 
   for (const [route, kind] of Object.entries(ROWS)) {
-    it(`${route} (${kind}): a tokenless tailnet peer is ${kind === "open" ? "answered" : "refused"}; loopback and the terminal token are answered`, async () => {
+    it(`${route} (${kind}): a tokenless tailnet or loopback peer is ${kind === "open" ? "answered" : "refused"}; the terminal token is answered`, async () => {
       const a = app();
       const remote = await post(a, route, TAILNET_PEER);
       if (kind === "open") expect(remote.status).not.toBe(401);
@@ -48,10 +50,17 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
         expect((await post(a, route, TAILNET_PEER, "not-a-token")).status).toBe(401);
         expect((await post(a, route, TAILNET_PEER, TERMINAL)).status).not.toBe(401);
       }
-      // the route exists (not the router's 404), and loopback passes with no token.
+      // the route exists (not the router's 404); from loopback an open read passes with no token, a credential read needs the bearer.
       expect(remote.status).not.toBe(404);
       const local = await post(a, route, "127.0.0.1");
-      expect(local.status).not.toBe(401);
+      if (kind === "open") expect(local.status).not.toBe(401);
+      else {
+        expect(local.status).toBe(401);
+        expect(await local.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
+        const authorised = await post(a, route, "127.0.0.1", TERMINAL);
+        expect(authorised.status).not.toBe(401);
+        expect(authorised.status).not.toBe(404);
+      }
       expect(local.status).not.toBe(404);
     });
   }

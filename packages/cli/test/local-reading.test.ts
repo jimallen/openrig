@@ -32,3 +32,17 @@ it("reads configured local sources with the HTTP reader's containment, binary an
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `other:${path.join(home, "elsewhere")}`);
   expect((localRead({ op: "roots" }) as any).entries[0].error).toContain("outside files.allowlist");
 });
+
+it("workspaces-lxf5 R5: refuses the instance's credential files under a root that holds OPENRIG_HOME; an ordinary file beside them reads", () => {
+  fs.mkdirSync(path.join(home, "secrets"), { recursive: true });
+  for (const name of ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token"]) fs.writeFileSync(path.join(home, name), `secret-${name}`);
+  fs.writeFileSync(path.join(home, "ordinary.md"), "# ordinary\n");
+  vi.stubEnv("OPENRIG_HOME", home);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `home:${home}`);
+  const read = (name: string) => localRead({ op: "read", root: "home", path: name }) as { content?: string };
+  for (const name of ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token"]) {
+    expect(() => read(name), name).toThrow(expect.objectContaining({ code: "path_protected" }));
+  }
+  expect(() => localRead({ op: "list", root: "home", path: "secrets" })).toThrow(expect.objectContaining({ code: "path_protected" }));
+  expect(read("ordinary.md").content).toContain("# ordinary");
+});
