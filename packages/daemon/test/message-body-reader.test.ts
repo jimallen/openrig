@@ -11,6 +11,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -40,12 +41,13 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, watchdogJobsSchema,
-      inboxEntriesSchema, outboxEntriesSchema, queueTargetRepoSchema, i3IdentityProvenanceSchema]);
+      inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, i3IdentityProvenanceSchema]);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     const inbox = new InboxHandler(db, bus, queueRepo);
     const outbox = new OutboxHandler(db);
-    queueRepo.attachOutbox(outbox);
+    // workspaces-qat8: the outbox's seat directory. This lean database has no seat tables, so a fixture one, as p18-provenance-thread uses.
+    queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) });
     app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (key: string, value: unknown) => void;
