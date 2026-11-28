@@ -1,5 +1,6 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
 import { TargetNodeAdmissionError, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
+import { storedInstantOf } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./codex-pane-patterns.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
@@ -1044,6 +1045,8 @@ export function isPumpableText(text: string): boolean {
 }
 
 export interface SendOpts {
+  /** Internal: a replay may type only into the node whose identity it checked. */
+  expectedNodeId?: NodeId;
   /** Internal managed lifecycle prerequisite; never accepted from HTTP send options. */
   beforeWrite?: () => void;
   /** Stable caller request ID, reused for readback after transport uncertainty. */
@@ -1840,7 +1843,10 @@ export class SessionTransport {
       if (native) return native;
     }
     const guard = this.tmuxAdapter.deliveryGuard;
-    if (!guard) return this.sendUnguarded(sessionName, text, opts);
+    if (!guard) {
+      if (opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
+      return this.sendUnguarded(sessionName, text, opts);
+    }
     const outbox = this.outboxPorts.outbox;
     const ids = opts?.committedOutboxIds ?? [opts?.deliveryId ?? mintMessageId()];
     const retainedResult = (): SendResult => ({ ok: true, sessionName, outcome: "retained", sent: false, verified: false,
@@ -1902,7 +1908,22 @@ export class SessionTransport {
           sendOpts = { ...opts, preWaitedIdle: pre.evidence, preWaitBound: pre.bound };
         }
       }
-      return await guard.operation(sessionName, () => this.sendUnguarded(sessionName, text, sendOpts), async target => {
+      const targetChanged = () => {
+        const nodeId = guard.target(sessionName).nodeId;
+        if (opts?.expectedNodeId !== undefined && nodeId !== opts.expectedNodeId) return true;
+        return opts?.committedOutboxIds?.some((id) => {
+          const entry = outbox.getById(id);
+          if (!entry) return true;
+          const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
+            acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
+            guardNodeId: entry.guardBinding?.nodeId ?? null });
+          return fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
+        }) ?? false;
+      };
+      return await guard.operation(sessionName, () => targetChanged()
+        ? Promise.resolve({ ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." })
+        : this.sendUnguarded(sessionName, text, sendOpts), async target => {
+        if (targetChanged()) return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was retained." };
         if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
         this.db.transaction(() => {
           for (const id of ids) {

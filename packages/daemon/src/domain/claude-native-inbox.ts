@@ -16,6 +16,8 @@
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
 import { targetNode } from "./seat-messaging/target-node.js";
+import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
+import { storedInstantOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
@@ -69,6 +71,7 @@ export interface NativeSeatGate {
 /** OS and tmux access, injected so tests never reach a live seat, socket or process. */
 export interface NativeInboxDeps {
   db: Database.Database;
+  seatDirectory: SeatDirectory;
   /** The rig event log the inbox asks about recorded hook activity; it must write through `db` (checked at construction). */
   eventLog: RigEventLog;
   outbox: OutboxCustody;
@@ -145,7 +148,7 @@ export interface NativeDeliverResult {
 
 /** One tmux resend after a proven non-take. `outboxIds` are the rows it settles: one, or (`wake`) every row of a wake
  *  group that was written as one text, in which case `body` is that text and `outboxId` the first row (OF-180 N7). */
-export interface NativeFallback { outboxId: string; outboxIds: string[]; sessionName: string; senderSession: string; body: string; auditPointer: string | null; wake: boolean }
+export interface NativeFallback { outboxId: string; outboxIds: string[]; sessionName: string; senderSession: string; body: string; auditPointer: string | null; wake: boolean; expectedNodeId?: NodeId }
 
 /** OF-191: the probe results that say only "the binary file could not be re-read or re-run now", which tells nothing about
  *  a process already proven. `fail:inject_format_absent` and `fail:no_claude_pid` are not among them and always stand. */
@@ -164,7 +167,7 @@ function groupFallbacks(rows: OutboxEntry[]): NativeFallback[] {
   const groups = new Map<string, NativeFallback>();
   for (const row of rows) {
     const wake = row.outboxId.startsWith(WAKE_INTENT_PREFIX);
-    const key = wake ? JSON.stringify([row.destinationSession, row.senderSession, row.nativeWrittenAtText]) : null;
+    const key = wake ? JSON.stringify([row.destinationSession, row.senderSession, row.nativeWrittenAtText, row.targetNode]) : null;
     const group = key ? groups.get(key) : undefined;
     if (group) {
       group.outboxIds.push(row.outboxId);
@@ -535,6 +538,18 @@ export class ClaudeNativeInbox {
     for (const row of pending) {
       const writtenAt = Date.parse(row.nativeWrittenAt ?? "");
       if (!Number.isFinite(writtenAt) || now - writtenAt < this.deadlineMs) continue;
+      const fate = this.deps.seatDirectory.fate(row.destinationSession, {
+        generation: row.occupantGeneration ?? null, acceptedAt: storedInstantOf(row.tsDispatched), admitted: row.targetNode,
+        previousOccupant: row.previousOccupant, guardNodeId: row.guardBinding?.nodeId ?? null,
+      });
+      if (fate.kind === "unknown") continue;
+      if (fate.kind === "removed") {
+        if (this.deps.outbox.settleNative(row.outboxId, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason })) {
+          this.notify(row.outboxId, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
+          settled.push({ outboxId: row.outboxId, state: "failed", evidence: "target_replaced" });
+        }
+        continue;
+      }
       const seat = this.seatOf(row.destinationSession);
       const endpoint = seat ? this.endpointFor(seat.nodeId) : null;
       // S2: the seat's own record, which needs no daemon, so it outlives an ack and a boundary event the daemon was down for. A record

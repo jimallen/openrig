@@ -1803,6 +1803,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({
     db,
+    seatDirectory,
     eventLog: eventBus.eventLog,
     gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), processIsAlive),
     onGateCleared: (_seat, marker) => { if (messagePumpEnabled) seatMessages.reopenCleared(messageId(marker.id), marker.nonce); },
@@ -2707,7 +2708,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const { fallbacks } = claudeNativeInbox.sweep();
         // OF-180 N7: a wake group goes out once, as the one text it was written as; every row of it settles on the result.
         await failOverToTmux(nativeSettlementDeps, {
-          send: (f) => sessionTransport.send(f.sessionName, f.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: f.senderSession, auditPointer: f.auditPointer ?? undefined }),
+          seatDirectory,
+          send: (f) => sessionTransport.send(f.sessionName, f.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: f.senderSession, auditPointer: f.auditPointer ?? undefined, expectedNodeId: f.expectedNodeId }),
           labelFor: labelForTmuxSend,
           settleFallback: (id, state, label) => outboxHandlerInstance.settleFallback(id, state, label),
           getById: (id) => outboxHandlerInstance.getById(id),

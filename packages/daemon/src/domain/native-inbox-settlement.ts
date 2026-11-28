@@ -8,6 +8,8 @@ import type { NativeFallback, NativeSettlement } from "./claude-native-inbox.js"
 import { inertStartupText } from "./packet-text.js";
 import { isWakeTimeoutSignal } from "./queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
+import { storedInstantOf } from "./time-values.js";
 
 export interface NativeSettlementDeps {
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem (a watchdog job id). */
@@ -76,6 +78,7 @@ export async function recordNativeFallback(deps: NativeSettlementDeps, row: Outb
 
 /** What the deadline sweeper's tmux resend needs from the daemon. */
 export interface NativeFailoverIo {
+  seatDirectory: SeatDirectory;
   send: (fallback: NativeFallback) => Promise<{ ok: boolean; verified?: boolean; outcome?: string; reason?: string; error?: string; outboxIds?: string[] }>;
   labelFor: (res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string }) => OutboxOutcomeLabel;
   settleFallback: (outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => unknown;
@@ -86,9 +89,26 @@ export interface NativeFailoverIo {
  *  result and is reported to its own qitem and sender. */
 export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailoverIo, fallbacks: NativeFallback[]): Promise<void> {
   for (const f of fallbacks) {
-    const res = await io.send(f);
-    const outcome = nativeFallbackOutcome(res, io.labelFor(res));
+    const safe: OutboxEntry[] = [];
+    let expectedNodeId: import("./node-id.js").NodeId | undefined;
     for (const id of f.outboxIds) {
+      const entry = io.getById(id);
+      if (!entry) continue;
+      const fate = io.seatDirectory.fate(entry.destinationSession, { generation: entry.occupantGeneration ?? null,
+        acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
+        guardNodeId: entry.guardBinding?.nodeId ?? null });
+      if (fate.kind === "removed") {
+        io.settleFallback(id, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason });
+      } else if (fate.kind !== "unknown") {
+        if (fate.kind === "live" && fate.nodeId !== undefined) expectedNodeId = fate.nodeId;
+        safe.push(entry);
+      }
+    }
+    if (safe.length === 0) continue;
+    const first = safe[0]!;
+    const res = await io.send({ ...f, outboxId: first.outboxId, outboxIds: safe.map((entry) => entry.outboxId), body: safe.map((entry) => entry.body).join("\n"), auditPointer: first.auditPointer, ...(expectedNodeId ? { expectedNodeId } : {}) });
+    const outcome = nativeFallbackOutcome(res, io.labelFor(res));
+    for (const { outboxId: id } of safe) {
       io.settleFallback(id, outcome.state, outcome.label);
       const entry = io.getById(id);
       if (entry) await recordNativeFallback(deps, entry, res, outcome);

@@ -60,7 +60,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { storedInstantMs } from "./time-values.js";
+import { storedInstantMs, storedInstantOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -1242,6 +1242,17 @@ export class QueueRepository {
     // original frozen intent and audit pointer survives; only transport coalesces.
     let superseded = false;
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
+      const fate = this.seatDirectory!.fate(entry.destinationSession, {
+        generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
+        previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
+      });
+      if (fate.kind === "unknown") return false;
+      if (fate.kind === "removed") {
+        const changed = this.outbox!.failSupersededWake(entry.outboxId, entry.tags ?? []);
+        if (changed) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });
+        superseded ||= changed;
+        return false;
+      }
       const current = this.whyWakeNotWanted(entry.outboxId, entry.auditPointer ?? null) === null;
       if (!current) {
         // Existing failed state means the requested old delivery was refused;
@@ -1270,7 +1281,11 @@ export class QueueRepository {
         nameRowsThrottled(`wake-peers:${correlation}`, skippedPeers, (due, total) => {
           console.error(`[queue] wake group ${JSON.stringify(correlation)}: ${namedRows(due, total)} not grouped with ${first.outboxId}: saved tags are not readable JSON (each is delivered on its own; repair or remove the row)`);
         });
-        for (const peer of peers) if (actionable(this.outbox!.getById(peer)!) && this.outbox!.claimForDelivery(peer)) intents.push(this.outbox!.getById(peer)!);
+        for (const peer of peers) {
+          const entry = this.outbox!.getById(peer)!;
+          const sameTarget = entry.targetNode.kind === first.targetNode.kind && (entry.targetNode.kind !== "node" || (first.targetNode.kind === "node" && entry.targetNode.nodeId === first.targetNode.nodeId));
+          if (actionable(entry) && sameTarget && this.outbox!.claimForDelivery(peer)) intents.push(this.outbox!.getById(peer)!);
+        }
       }
       // OF-190: one text, written in staging order whichever row started the delivery; the tmux resend of a failed-over
       // native write is rebuilt from the rows in the same order (nothing else of the order is stored).

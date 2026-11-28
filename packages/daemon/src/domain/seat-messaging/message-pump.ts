@@ -205,7 +205,7 @@ export class MessagePump {
     if (!gate) {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
       // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
-      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt }) : null;
+      const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
       return fate?.kind === "gone" || fate?.kind === "removed" ? this.end(message, fate.reason) : "stop";
     }
     const lookup = await this.readGate(gate, message);
@@ -220,7 +220,7 @@ export class MessagePump {
       return "next";
     }
     if (this.endIfNoLongerWanted(message)) return "next";
-    const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt });
+    const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
     if (fate.kind === "removed") return this.end(message, fate.reason);
     // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.
     // This line comes before the lifecycle ends below, on purpose: lifecycle-class text and a previous-occupant copy for a vacant seat also WAIT (they are
@@ -323,7 +323,7 @@ export class MessagePump {
       }
       if (lookup.kind === "seen") this.deps.store.recordReceived(lookup.record, gate.version);
       else {
-        const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt });
+        const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt, admitted: member.targetNode, previousOccupant: member.previousOccupant, guardNodeId: member.guardNodeId });
         if (fate.kind === "removed") {
           if (await this.end(member, fate.reason, false) === "stop") return null;
         } else if (!this.endIfNoLongerWanted(member)) rows.push(member);
