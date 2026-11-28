@@ -7716,11 +7716,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/codex-paste-hop.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 3
-    }
-  },
   "packages/daemon/test/codex-profile-preflight.test.ts": {
     "@typescript-eslint/require-await": {
       "count": 12

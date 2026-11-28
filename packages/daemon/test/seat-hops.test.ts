@@ -109,7 +109,7 @@ describe("the hops", () => {
     call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
       terminalsRead.push(`${method}:${params?.terminal}`);
       if (params?.terminal !== hcTerminalName(SEAT)) throw new Error(`no such terminal: ${params?.terminal}`);
-      return (method === "terminal.get" ? { state: terminalState, status: { state: status }, foreground } : { text: screen }) as T;
+      return (method === "terminal.get" ? { state: terminalState, cols: 80, status: { state: status }, foreground } : { text: screen }) as T;
     },
   };
   const input = {

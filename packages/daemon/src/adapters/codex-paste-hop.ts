@@ -22,6 +22,9 @@ import type { LastHop, LastHopResult, SeatMessage } from "../domain/seat-messagi
 const PROMPT_LINE = /^\s*› ?(.*)$/;
 /** Codex's empty composer (0.166.0, s0 M4). */
 const EMPTY_COMPOSER = "Ask Codex to do anything";
+// The reader recognizes the whole placeholder after the prompt glyph and its separating space. If it cannot fit on one line,
+// a bare prompt can conceal a wrapped draft on the next line; never treat that pane as empty.
+const MIN_READABLE_COLUMNS = Array.from(`› ${EMPTY_COMPOSER}`).length;
 /** hc statuses of a seat at its prompt, no turn running. `error` is a turn that ended in an error, for example a Codex content-safety block:
  *  the seat is back at its prompt and takes input (workspaces-b0jr: read as busy, it held a seat's messages for 4.5 h). The composer checks
  *  below still decide what may be typed. hc-delivery's own at-rest set leaves `error` out on purpose: it proves a send was lost. */
@@ -48,6 +51,9 @@ export function readCodexComposer(screen: string): ComposerRead {
     if (line.trim() === "" || line.includes(" · ") || !line.startsWith("  ")) break;
     block.push(line.trim());
   }
+  // An unindented line directly after a bare prompt could be wrapped or multiline draft text. Its boundary is unknown, so neither paste nor Enter is safe.
+  const next = lines[start + 1];
+  if (first === "" && block.length === 1 && next !== undefined && next.trim() !== "" && !next.startsWith("  ")) return { kind: "unreadable" };
   return first === "" && block.length === 1 ? { kind: "empty" } : { kind: "text", lines: block, below: [first, ...lines.slice(start + 1).map((line) => line.trim())] };
 }
 
@@ -89,7 +95,8 @@ export interface CodexPasteInput {
 }
 
 export class CodexPasteHop implements LastHop {
-  constructor(private readonly client: Pick<HcClient, "call">, private readonly input: CodexPasteInput) {}
+  constructor(private readonly client: Pick<HcClient, "call">, private readonly input: CodexPasteInput,
+    private readonly log: (line: string) => void = (line) => console.warn(line)) {}
 
   /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
   goesWithoutSpool(): boolean { return true; }
@@ -112,9 +119,15 @@ export class CodexPasteHop implements LastHop {
     const steer = message.urgency === "urgent" && status === "working";
     if (!steer && (status === null || !AT_REST.has(status))) return { kind: "paused", reason: "busy" };
 
+    const unreadable = (): LastHopResult => {
+      const width = Number.isInteger(seat.cols) && seat.cols > 0 ? `${seat.cols} columns wide` : "width unknown";
+      this.log(`codex-paste-hop: ${message.seat} screen_unreadable: pane ${width}`);
+      return { kind: "paused", reason: "screen_unreadable" };
+    };
+    if (!Number.isInteger(seat.cols) || seat.cols <= 0 || seat.cols < MIN_READABLE_COLUMNS) return unreadable();
     const decision = decideStagedAttempt(readCodexComposer(screen), message.body);
     if (decision === "draft") return { kind: "paused", reason: "draft" };
-    if (decision === "unreadable") return { kind: "paused", reason: "screen_unreadable" };
+    if (decision === "unreadable") return unreadable();
     const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"])
       : await this.input.submitText(message.seat, message.body, ...(steer ? [{ ifStatus: "working" as const }] : []));
     if (sent.ok) return { kind: "sent" };

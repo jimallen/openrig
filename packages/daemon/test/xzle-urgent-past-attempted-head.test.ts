@@ -47,7 +47,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}): MessagePump {
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
-      ? { state: "live", status: { state: status } }
+      ? { state: "live", cols: 80, status: { state: status } }
       : { text: screen(composer) }) as T) };
     const hop = new CodexPasteHop(client, {
       submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return Promise.resolve({ ok: true as const }); },

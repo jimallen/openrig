@@ -45,7 +45,7 @@ function codexHop(opts: { status: string | null; composer?: string | null; sent?
   const calls: string[] = [];
   const client = { call: <T,>(method: string): Promise<T> => {
     const reply = method === "terminal.get"
-      ? { state: "live", status: opts.status === null ? null : { state: opts.status } }
+      ? { state: "live", cols: 80, status: opts.status === null ? null : { state: opts.status } }
       : { text: opts.composer === null ? "Welcome to Codex\n" : screen(opts.composer ?? "› Ask Codex to do anything") };
     return Promise.resolve(reply as T);
   } };

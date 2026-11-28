@@ -1,6 +1,7 @@
 // S2, the Codex last hop. An attempt that pastes over a staged copy types the message twice, and one that presses Enter on a person's
 // draft sends their words. The screens here are as measured on Codex 0.166.0 (s0 M4, M8).
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { CodexPasteHop, composerHoldsMessage, decideStagedAttempt, readCodexComposer } from "../src/adapters/codex-paste-hop.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { HcError, HcUnavailableError } from "../src/adapters/hc-client.js";
@@ -62,17 +63,17 @@ describe("what is staged", () => {
 
 function hop(opts: { status?: string | null; state?: string; composer?: string; sent?: { ok: true } | { ok: false; code: string; message: string }; get?: Error }) {
   const calls: string[] = [];
-  const client = { call: async <T,>(method: string): Promise<T> => {
-    if (opts.get) throw opts.get;
+  const client = { call: <T,>(method: string): Promise<T> => {
+    if (opts.get) return Promise.reject(opts.get);
     const reply = method === "terminal.get"
-      ? { state: opts.state ?? "live", status: opts.status === null ? null : { state: opts.status ?? "idle" } }
+      ? { state: opts.state ?? "live", cols: 80, status: opts.status === null ? null : { state: opts.status ?? "idle" } }
       : { text: opts.composer === undefined ? EMPTY : screen(opts.composer) };
-    return reply as T;
+    return Promise.resolve(reply as T);
   } };
   const sent = opts.sent ?? { ok: true as const };
   return { calls, hop: new CodexPasteHop(client, {
-    submitText: async (_seat, text) => { calls.push(`paste:${text.length}`); return sent; },
-    sendKeys: async (_seat, keys) => { calls.push(`keys:${keys.join("+")}`); return sent; },
+    submitText: (_seat, text) => { calls.push(`paste:${text.length}`); return Promise.resolve(sent); },
+    sendKeys: (_seat, keys) => { calls.push(`keys:${keys.join("+")}`); return Promise.resolve(sent); },
   }) };
 }
 const message = (body: string): SeatMessage => ({ ids: [messageId("m-1")], seat: "dev@rig", body, messageClass: "content", lane: 2 });
@@ -118,7 +119,7 @@ describe("b0jr: a turn that ended in an error leaves the seat at rest", () => {
   function recorded(composer?: string, wholeScreen?: string) {
     const typed: Array<{ length: number; ifStatus: string | undefined }> = [];
     const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
-      ? { state: "live", status: { state: "error" } }
+      ? { state: "live", cols: 80, status: { state: "error" } }
       : { text: wholeScreen ?? (composer === undefined ? EMPTY : screen(composer)) }) as T) };
     const hopped = new CodexPasteHop(client, {
       submitText: (_seat, text, options) => { typed.push({ length: text.length, ifStatus: options?.ifStatus }); return Promise.resolve({ ok: true as const }); },
@@ -142,5 +143,64 @@ describe("b0jr: a turn that ended in an error leaves the seat at rest", () => {
     const unreadable = recorded(undefined, "Welcome to Codex\n");
     await expect(unreadable.hopped.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
     expect([...draft.typed, ...unreadable.typed]).toEqual([]);
+  });
+});
+
+// Captured with rig capture --host stu verify-qa@eztrack, 2026-11-28; the capture has maximum displayed line width two and no visible composer; cols is supplied by the fake hc terminal.
+describe("r8w6: the unreadable narrow pane names its width without typing", () => {
+  const captured = readFileSync(new URL("./fixtures/codex-narrow-r8w6.txt", import.meta.url), "utf8");
+  it.each([2, 3])("reports the terminal width %i and does not paste into the unseen composer", async (cols) => {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols }
+      : { text: captured }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, (line) => logs.push(line));
+    await expect(h.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(calls).toEqual([]);
+    expect(logs).toEqual([`codex-paste-hop: dev@rig screen_unreadable: pane ${cols} columns wide`]);
+  });
+  it.each([2, 26])("does not paste over an unindented draft at %i columns", async (cols) => {
+    const calls: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols }
+      : { text: "›\nx\n" }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    });
+    const result = await h.attempt(message(SHORT));
+    expect(calls).toEqual([]);
+    expect(result.kind).toBe("paused");
+  });
+  it.each([[25, "paused"], [26, "sent"]] as const)("the full empty prompt fits only at %i columns (%s)", async (cols, expected) => {
+    const calls: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols }
+      : { text: "› Ask Codex to do anything\n" }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, () => {});
+    expect((await h.attempt(message(SHORT))).kind).toBe(expected);
+    expect(calls).toEqual(expected === "sent" ? ["paste"] : []);
+  });
+
+  it.each([undefined, 0, -1])("does not type when the pane width is unavailable (%s)", async (cols) => {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", status: { state: "idle" }, cols }
+      : { text: "› Ask Codex to do anything\n" }) as T) };
+    const h = new CodexPasteHop(client, {
+      submitText: () => { calls.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true as const }); },
+    }, (line) => logs.push(line));
+    expect(await h.attempt(message(SHORT))).toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(calls).toEqual([]);
+    expect(logs).toEqual(["codex-paste-hop: dev@rig screen_unreadable: pane width unknown"]);
   });
 });
