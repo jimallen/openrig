@@ -325,6 +325,22 @@ describe("a stream host: honest closes", () => {
 // ---- lifecycle ---------------------------------------------------------------------------------------------------------
 
 describe("a stream host: lifecycle", () => {
+  it("closes every live viewer when a co-waiter's open rejects through the registry", async () => {
+    const host = new FakeHost();
+    const registry = new TerminalBrokerRegistry(host);
+    const first = makeSub();
+    const second = makeSub();
+    await registry.attach(mintSessionName("dev@rig"), first);
+    await registry.attach(mintSessionName("dev@rig"), second);
+    vi.spyOn(host, "view").mockRejectedValueOnce(new Error("view failed"));
+
+    await expect(registry.attach(mintSessionName("dev@rig"), makeSub())).rejects.toThrow("view failed");
+    expect(registry.size).toBe(0);
+    expect(host.views.map(view => view.closes)).toEqual([1, 1]);
+    expect(first.closed).toEqual([{ code: 1011, reason: "terminal broker unavailable" }]);
+    expect(second.closed).toEqual([{ code: 1011, reason: "terminal broker unavailable" }]);
+  });
+
   it("survives while subscribers remain, and the last detach closes the views and evicts the broker", async () => {
     const host = new FakeHost();
     const gone: string[] = [];

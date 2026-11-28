@@ -208,8 +208,7 @@ export class HcStreamSession {
 
   dispose(): void {
     if (this.torndown) return;
-    this.releaseAll();
-    this.teardown({ code: 1011, reason: "terminal broker unavailable" });
+    this.closeAll({ code: 1011, reason: "terminal broker unavailable" });
   }
 
   private ended(end: ViewEnd): void {
