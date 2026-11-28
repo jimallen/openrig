@@ -154,13 +154,15 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(typed).toEqual([]);
   });
 
-  it("P11: an urgent row already typed past the head is never typed again while the head still waits", async () => {
-    typedEarlier("r1", now + 60_000);
+  it("P11: an urgent row already typed past the head is not typed again past it, even once its own retry is due, while the head still waits", async () => {
+    typedEarlier("r1", now + 3_600_000);
     accept("u1", "urgent");
     const p = pump();
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
-    now += 10_000;
+    const due = Date.parse((db.prepare("SELECT next_attempt_at AS at FROM outbox_entries WHERE outbox_id = 'u1'").get() as { at: string }).at);
+    expect(due).toBeLessThan(now + 3_600_000);
+    now = due + 1;
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
   });

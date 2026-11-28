@@ -181,14 +181,13 @@ export class MessagePump {
     }
   }
 
-  /** The urgent row that may go after `stopped` held the pass, or null. Either the head is now an urgent row not yet attempted (the stop gave the
-   *  head's attempt back, so the order already puts it first), or the head is a routine row already attempted, waiting for its record, with no
-   *  text in the seat's spool (a long row's parts are marked before its spool is written), and the hop says the urgent text puts none there. The
-   *  head is never passed over for its own Enter: it stays the head, and goes when due (invariant 5). */
+  /** The urgent row that may go after `stopped` held the pass, or null. Only while `stopped` is still the head, and is a routine row already
+   *  attempted (waiting for its record or its backoff), with no text in the seat's spool (a long row's parts are marked before its spool is
+   *  written), and the hop says the urgent text puts none there. The head is never passed over for its own Enter: it stays the head, and goes
+   *  when due (invariant 5). A head that changed in the stopped visit ends the pass; the next pass starts from the new head. */
   private urgentPast(stopped: StoredMessage): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
-    if (!head) return null;
-    if (head.id !== stopped.id) return head.urgency === "urgent" && head.attempts === 0 ? head : null;
+    if (!head || head.id !== stopped.id) return null;
     if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
     const urgent = this.deps.store.urgentBehind(head);
     if (!urgent) return null;
