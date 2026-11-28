@@ -1294,6 +1294,7 @@ export class StartupOrchestrator {
     const id = messageId(startupTextId(occupantGeneration, input.startupAttemptId, sendOrder));
     const accepted = handOff.accept({ id, seat, sender: STARTUP_TEXT_SENDER, body: text, messageClass: "lifecycle", occupantGeneration, identityProvenance: "transport:v1" });
     if (accepted.kind === "conflict") return { error: `message ${id} already names other text` };
+    if (accepted.kind === "ambiguous") return { error: accepted.reason };
     if (accepted.kind === "ended") return accepted.received ? null : { error: `message ${id} ended without arriving` };
     let outcome = await this.awaitStartupText(input, id, text);
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.

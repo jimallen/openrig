@@ -20,6 +20,7 @@
 // first attempt `firstDelayMs` out, bound to the occupant, and the pump carries it until the gate records it. The loop, the window and the
 // row written after the send are for a seat with no gate, until S5. A later occupant ends the row (`whyNoLongerWanted`), with no notice.
 import { labelForTmuxSend, type OutboxEntry, type OutboxRecordInput, type OutboxOutcomeLabel } from "./outbox-handler.js";
+import { targetNode } from "./seat-messaging/target-node.js";
 import { inertStartupText } from "./packet-text.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { messageId } from "./seat-messaging/ports.js";
@@ -58,7 +59,7 @@ export interface PostRestartDeps {
   send: (sessionName: SessionName, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
   outbox: {
     getById: (outboxId: string) => OutboxEntry | null;
-    record: (input: OutboxRecordInput) => OutboxEntry;
+    record: (input: OutboxRecordInput, target: import("./seat-messaging/target-node.js").TargetNode) => OutboxEntry;
     markDelivered: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
     markFailed: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
     markIndeterminate: (outboxId: string, label?: OutboxOutcomeLabel) => OutboxEntry;
@@ -160,6 +161,7 @@ export class PostRestartNotifier {
       auditPointer: deliveryId, identityProvenance: "transport:v1", messageClass: "content", occupantGeneration: this.deps.occupantGenerationOf?.(session.name) ?? null,
       firstAttemptAtMs: this.now().getTime() + this.firstDelayMs,
     });
+    if (accepted.kind === "ambiguous") return { nodeId, sessionName: session.name, outcome: "undelivered", attempts: 0, detail: accepted.reason };
     return { nodeId, sessionName: session.name, outcome: accepted.kind === "accepted" ? "accepted" : "already_sent", attempts: 0 };
   }
 
@@ -205,7 +207,7 @@ export class PostRestartNotifier {
           if (last.ok) {
             // The tmux path records nothing itself; record and settle the row as the send route does.
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
-              auditPointer: deliveryId, identityProvenance: "transport:v1" });
+              auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
             this.deps.outbox.markDelivered(deliveryId, labelForTmuxSend(last));
             return { nodeId, sessionName, outcome: "delivered", attempts };
           }
@@ -214,7 +216,7 @@ export class PostRestartNotifier {
           // (indeterminate, with the pending record a sweep settles by).
           if (last.path === "hc" && (last.reason === "waiting_on_person" || last.reason === "delivery_outcome_unknown")) {
             this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: session.name, body: text,
-              auditPointer: deliveryId, identityProvenance: "transport:v1" });
+              auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
             this.deps.outbox.markIndeterminate(deliveryId, labelForTmuxSend(last));
             this.deps.log?.(`[post-restart] ${sessionName}: ${last.reason}; not retried (it may still arrive)`);
             return { nodeId, sessionName, outcome: "unconfirmed", attempts, detail: last.reason };
@@ -231,7 +233,7 @@ export class PostRestartNotifier {
       const detail = last ? (last.reason ?? last.error ?? "not delivered") : "no running session";
       if (sessionName) {
         this.deps.outbox.record({ outboxId: deliveryId, senderSession: POST_RESTART_SENDER, destinationSession: sessionName, body: text,
-          auditPointer: deliveryId, identityProvenance: "transport:v1" });
+          auditPointer: deliveryId, identityProvenance: "transport:v1" }, targetNode.node(nodeId));
         this.deps.outbox.markFailed(deliveryId, { path: "none", evidence: "send_failed", detail: `post-restart window closed: ${detail}` });
       }
       this.deps.log?.(`[post-restart] node ${nodeId}: not delivered within the window (${detail})`);

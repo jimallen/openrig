@@ -1,4 +1,5 @@
 import { setOff } from "./active-occupant.js";
+import { TargetNodeAdmissionError, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
@@ -17,7 +18,7 @@ import { markableIdPart } from "./seat-messaging/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
-import type { MessageObligations } from "./seat-messaging/pump-ports.js";
+import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
 import type { QueueItems } from "./queue-items.js";
 import { defaultResolveOrchestrator } from "./queue-owner.js";
@@ -775,6 +776,7 @@ export class QueueRepository {
    *     best-effort {@link maybeNudge} when no store is attached (P34 made that
    *     fallback real code rather than a promise in a comment). */
   private outbox: OutboxCustody | undefined;
+  private seatDirectory: SeatDirectory | undefined;
   /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
   private pumpedNudgesReaderOf: ((db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
@@ -955,7 +957,7 @@ export class QueueRepository {
    * attached, handoff / handoff-and-complete stage an outbox intent row inside
    * their terminal transaction, so the close and its wake intent are one commit.
    */
-  attachOutbox(outbox: OutboxCustody): void {
+  attachOutbox(outbox: OutboxCustody, seatDirectory: SeatDirectory): void {
     // MF2: the wake intent must commit INSIDE the terminal transaction, which is
     // only true when the outbox writes on the SAME connection. An outbox backed by
     // a different DB would let the intent survive a rolled-back close (or vice
@@ -967,6 +969,12 @@ export class QueueRepository {
       );
     }
     this.outbox = outbox;
+    this.seatDirectory = seatDirectory;
+  }
+
+  targetAtAdmission(seat: string): TargetNode {
+    if (!this.seatDirectory) throw new Error("queue seat directory is unavailable");
+    return targetNodeAtAdmission(this.seatDirectory, seat);
   }
 
   /** The one transition-write classifier. It consumes structured state/action facts only. */
@@ -1072,10 +1080,11 @@ export class QueueRepository {
       messageClass: "nudge" as const,
       ...(input.steer ? { urgency: "urgent" } : {}),
     };
+    const admitted = this.targetAtAdmission(input.toSession);
     const target = this.transport?.retentionTarget?.(input.toSession);
     if (target) this.outbox.retain(record, target);
     else {
-      this.outbox.record(record);
+      this.outbox.record(record, admitted);
       const binding = this.transport?.deliveryTarget?.(input.toSession);
       if (binding) this.outbox.bindGuardIfUnbound(input.outboxId, binding);
     }
@@ -1646,6 +1655,7 @@ export class QueueRepository {
           wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
+          if (err instanceof TargetNodeAdmissionError) this.transitionLog.append({ qitemId: created.qitemId, state: "pending", actorSession: "queue@system", transitionNote: `${err.code}: ${err.message}` });
         }
       }
       return created;

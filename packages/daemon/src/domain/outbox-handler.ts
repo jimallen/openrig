@@ -1,6 +1,7 @@
 
 import type { SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
+import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant } from "./time-values.js";
 
 /**
@@ -59,7 +60,7 @@ export type OutboxDeliveryState = (typeof OUTBOX_DELIVERY_STATES)[number];
 /** An entry as a route may show it (the nonce never leaves: it is what lets a gate tell a real message from a forged one). A free-form record, since each time is the row's stored text under the field's old name (the port's Instant and its text twin are not the wire's shape). */
 export type PublicOutboxEntry = Readonly<Record<string, unknown>>;
 
-const NOT_ON_THE_WIRE = new Set(["nativeNonce", "deliveredAt", "deliveredAtText", "retiredAt", "retiredAtText", "nativeWrittenAt", "nativeWrittenAtText"]);
+const NOT_ON_THE_WIRE = new Set(["nativeNonce", "deliveredAt", "deliveredAtText", "retiredAt", "retiredAtText", "nativeWrittenAt", "nativeWrittenAtText", "targetNode", "previousOccupant"]);
 
 export function publicOutboxEntry(entry: OutboxEntry): PublicOutboxEntry {
   return {
@@ -104,7 +105,7 @@ export const OUTBOX_ACK_EVIDENCE = [
   // the list and `rig health` with no retry behind it.
   "send_gone",
   // Seat Messaging S3: the seat's gate recorded the id (the only thing that makes a Message `received`); the seat is gone for good.
-  "gate_seen", "seat_gone",
+  "gate_seen", "seat_gone", "target_replaced",
   // Seat Messaging, decision 36: the far daemon's row is `received`, by that seat's own gate.
   "far_received",
 ] as const;
@@ -193,6 +194,8 @@ export interface OutboxEntry {
   lane?: SeatMessageLane | null;
   attempts?: number;
   occupantGeneration?: string | null;
+  targetNode: import("./seat-messaging/target-node.js").TargetNode;
+  previousOccupant: string | null;
   /** Null: a row the pump never touches (legacy, settled, a wake row, a Command). Never written into `delivery_state`. */
   messageState?: SeatMessageState | null;
 }
@@ -255,7 +258,7 @@ export interface OutboxCustody {
   /** TRANSITIONAL (build-arch 03:33Z): true when this custody writes on the given database connection. The queue repository refuses an outbox on another
    *  connection, because a wake intent must commit INSIDE a close's transaction. Deleted with the guards by U12d. */
   sharesConnectionWith(handle: object): boolean;
-  record(input: OutboxRecordInput): OutboxEntry;
+  record(input: OutboxRecordInput, target: TargetNode): OutboxEntry;
   /**
    * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so
    * this attempt's outcome can settle it. A row a native sweep failed over is not reopened: its tmux copy is in flight and

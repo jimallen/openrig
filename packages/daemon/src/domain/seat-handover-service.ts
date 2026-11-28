@@ -1040,6 +1040,7 @@ export class SeatHandoverService {
       id, seat, sender: HANDOVER_PACKET_SENDER, body: text, messageClass: "lifecycle", occupantGeneration: current, identityProvenance: "transport:v1",
     });
     if (accepted.kind === "conflict") return { ok: false, message: `message ${id} already names other text` };
+    if (accepted.kind === "ambiguous") return { ok: false, message: accepted.reason };
     if (accepted.kind === "ended") return accepted.received ? { ok: true } : { ok: false, message: `message ${id} ended without arriving` };
     const waited = await handOff.awaitReceived(id, this.packetWaitMs);
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.

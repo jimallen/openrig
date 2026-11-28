@@ -490,6 +490,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
   const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
+  const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
@@ -585,7 +586,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // staging. Same `db`, so a stageWakeIntent() call inside a terminal
   // db.transaction commits atomically with the close + successor create.
   const outboxHandlerInstance = new OutboxHandler(db);
-  queueRepoInstance.attachOutbox(outboxHandlerInstance);
+  queueRepoInstance.attachOutbox(outboxHandlerInstance, seatDirectory);
   // PL-004 Phase B — classifier lease manager. Constructed early so both
   // the leaseManager dep slot and project-classifier can share one instance.
   // isAlive is post-attached after whoami-service is constructed.
@@ -888,7 +889,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);
   // workspaces-pocg.9 U11a-3: the outbox row's two lifecycles, built once here (the composition root) and injected down the chain: RestoreOrchestrator -> StartupOrchestrator -> SessionTransport.
-  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages };
+  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
   const { describeHeld } = await import("./domain/seat-messaging/held-messages.js");
@@ -2736,7 +2737,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // Started at boot and driven by the database. It serves seats with a gate; SessionTransport hands it their messages.
     if (messagePumpEnabled) {
       const messagePump = new MessagePump({
-        store: seatMessages, ports: seatMessagingPorts, directory: new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords)), held: heldMessages,
+        store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost), obligations: messageObligations, timing: opts?.messagePumpTiming,
       });
       // Before the first pass and before any route: from here no SessionTransport sends a message to a gated seat itself.

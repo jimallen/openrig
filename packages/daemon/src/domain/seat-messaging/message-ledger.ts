@@ -5,6 +5,7 @@ import {
   type OutboxDeliveryPath, type SeatMessageClass, type SeatMessageLane,
 } from "../outbox-handler.js";
 import { defaultLane } from "./message-store.js";
+import type { TargetNode } from "./target-node.js";
 
 /**
  * The `Message` aggregate's write seam (Seat Messaging; design: census-delivery-guarantees-20261101, part 2). Two invariants live here:
@@ -65,7 +66,7 @@ export class MessageLedger {
   }
 
   /** Commits the row, or counts one more attempt on it. Throws when the row cannot be written: the caller must not send. */
-  accept(input: AcceptInput): AcceptOutcome {
+  accept(input: AcceptInput, target: TargetNode): AcceptOutcome {
     if (!this.hasTable) return { kind: "no_table", id: input.id, body: input.body };
     return this.db.transaction((): AcceptOutcome => {
       const prior = this.outbox.getById(input.id);
@@ -79,7 +80,7 @@ export class MessageLedger {
           ...(input.occupantGeneration ? { occupantGeneration: input.occupantGeneration } : {}),
           // A Command is confirmed by effect and retried by its owner, so it is never the pump's.
           ...(input.messageClass === "command" ? {} : { messageState: "accepted" as const }),
-        });
+        }, target);
         return { kind: "accepted", id: input.id, body: input.body };
       }
       if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || prior.senderSession !== input.sender)) {

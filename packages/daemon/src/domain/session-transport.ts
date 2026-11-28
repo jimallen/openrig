@@ -1,4 +1,5 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
+import { TargetNodeAdmissionError, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./codex-pane-patterns.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
@@ -1738,8 +1739,9 @@ export class SessionTransport {
         id: opts?.deliveryId ?? mintMessageId(), seat: sessionName, body: text, sender,
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
-      });
+      }, targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName));
     } catch (error) {
+      if (error instanceof TargetNodeAdmissionError) return { ok: false, sessionName, sent: false, reason: error.code, error: error.message };
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
     }
     if (accepted.kind === "conflict") {
@@ -1797,6 +1799,7 @@ export class SessionTransport {
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
     }
     if (accepted.kind === "conflict") return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
+    if (accepted.kind === "ambiguous") return { ok: false, sessionName, sent: false, reason: "seat_identity_ambiguous", error: accepted.reason };
     if (accepted.kind === "ended") return { ok: accepted.received, sessionName, sent: false, verified: accepted.received, reason: "message_already_ended" };
     return await handed([accepted.id]);
   }

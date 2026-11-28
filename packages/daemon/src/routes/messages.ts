@@ -130,6 +130,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
     if (accepted.kind === "conflict") return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
+    if (accepted.kind === "ambiguous") return c.json({ ok: false, reason: "seat_identity_ambiguous", error: accepted.reason }, 409);
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;
     const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type {
@@ -1237,6 +1238,12 @@ export function queueRoutes(): Hono {
       return c.json({ error: `outboxId may not start with a daemon-reserved prefix (${DAEMON_OUTBOX_ID_PREFIXES.join(", ")})` }, 400);
     }
 
+    let target;
+    try { target = getRepo(c).targetAtAdmission(body.destinationSession); }
+    catch (error) {
+      if (error instanceof TargetNodeAdmissionError) return c.json({ ok: false, reason: error.code, error: error.message }, 409);
+      throw error;
+    }
     const entry = getOutbox(c).record({
       outboxId: body.outboxId,
       senderSession: identity.session,
@@ -1247,7 +1254,7 @@ export function queueRoutes(): Hono {
       auditPointer: body.auditPointer,
       origin: "manual-record", // OF-77: daemon-written, so RSI D8 can tell audit rows from send rows
       identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
-    });
+    }, target);
     return c.json(entry, 201);
   });
 

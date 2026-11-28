@@ -15,6 +15,7 @@
 // ack was lost, by the marker found in the seat's transcript file. A row falls back to tmux only after a proven
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
+import { targetNode } from "./seat-messaging/target-node.js";
 import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
@@ -448,13 +449,13 @@ export class ClaudeNativeInbox {
           const attempt = this.deps.outbox.nextAttemptId(given);
           // The attempt has its own row until the marker is unified (S2), and the message keeps its id: `messageId` names it.
           const entry = this.deps.outbox.record({ outboxId: attempt, senderSession: input.senderSession, destinationSession: input.sessionName,
-            body: input.text, auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null, messageId: given });
+            body: input.text, auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null, messageId: given }, targetNode.node(input.endpoint.node_id));
           if (!this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
           claimed.push({ id: entry.outboxId, nonce, created: true });
         } else {
           const entry = this.deps.outbox.record({ ...(given ? { outboxId: given } : {}), senderSession: input.senderSession,
             destinationSession: input.sessionName, body: input.text, auditPointer: input.auditPointer ?? undefined,
-            identityProvenance: input.identityProvenance ?? null });
+            identityProvenance: input.identityProvenance ?? null }, targetNode.node(input.endpoint.node_id));
           if (!this.deps.outbox.claimNative(entry.outboxId, nonce, writtenAt, transcript)) throw new Error(`native: new row ${entry.outboxId} not claimable`);
           claimed.push({ id: entry.outboxId, nonce, created: true });
         }

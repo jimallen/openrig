@@ -4,12 +4,14 @@
 // default that built the adapter inside the domain would be that import again.
 import type { OutboxCustody } from "./outbox-handler.js";
 import type { SeatMessages } from "./seat-messaging/message-store.js";
+import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
 
 export interface OutboxPorts {
   /** The delivery lifecycle (delivery_state, attempts, wake intents): OutboxCustody. */
   readonly outbox: OutboxCustody;
   /** The seat-message lifecycle (message_state, the per-seat queue): SeatMessages. */
   readonly seatMessages: SeatMessages;
+  readonly seatDirectory: SeatDirectory;
 }
 
 /** A class that runs the bundle's calls inside its OWN database's transaction must refuse a bundle on another connection (the guard U11a-1 put on

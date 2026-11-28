@@ -183,6 +183,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
         wait_for_idle_timeout: 409,
         target_needs_input: 409,
         target_activity_unknown: 409,
+        seat_identity_ambiguous: 409,
         prompt_override_audit_unavailable: 500,
         submit_failed: 502,
         send_failed: 502,

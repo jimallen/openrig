@@ -4,6 +4,7 @@ import type { OutboxRecordInput } from "../outbox-handler.js";
 import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
 import type { Instant } from "../time-values.js";
+import type { TargetNode } from "./target-node.js";
 
 /**
  * The `Message` aggregate's persistence (census-delivery-guarantees-20261101, part 2). It reuses the outbox row and owns the
@@ -41,6 +42,10 @@ export interface StoredMessage {
   readonly seat: string;
   readonly body: string;
   readonly occupantGeneration: string | null;
+  /** The identity recorded when this message was admitted. */
+  readonly targetNode: TargetNode;
+  /** An older typing-guard binding may identify a legacy row's node. */
+  readonly guardNodeId: import("../node-id.js").NodeId | null;
   /** The queue item or job this message stands for, when it has one. */
   readonly auditPointer: string | null;
   /** The wake group this row went out with. Null: a message on its own. */
@@ -168,7 +173,7 @@ export interface SeatMessages {
   readonly isOpen: boolean;
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }): StoredMessage;
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): StoredMessage;
   /** Every seat with an open message, each once. */
   seatsWithOpenMessages(): string[];
   /** The seat's oldest open message: the only one the pump may attempt (invariant 5), but for the one exception `urgentBehind` names. */
@@ -239,7 +244,7 @@ export interface SeatMessages {
    *  labelled as sent to the previous one. */
   rebindToNewOccupant(id: MessageId, previousOccupant: string): boolean;
   /** Decision 1: the same id and body, now for the successor. Attempt history stays with the message. */
-  moveToSuccessor(id: MessageId, successor: string): boolean;
+  moveToSuccessor(id: MessageId, successor: string, target: TargetNode): boolean;
   /**
    * workspaces-o9o.7: a fresh launch stopped the seat's occupant, and what that occupant took from `sinceIso` on, or may have taken, now goes to the
    * fresh one. Called once the old session is gone and before the new one starts, so no record can follow. Content and nudges only: lifecycle text
@@ -252,7 +257,7 @@ export interface SeatMessages {
    * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
    *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
    */
-  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver;
+  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string, target: TargetNode): RetiringOccupantHandOver;
   /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
   countTakenSince(seat: string, sinceIso: string): number;
   /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */

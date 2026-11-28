@@ -4,8 +4,9 @@ import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
 import { currentConversationOfSeat } from "../domain/seat-messaging/seat-occupant.js";
+import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
-import { NodeId } from "../domain/node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import type { Instant } from "../domain/time-values.js";
@@ -46,6 +47,9 @@ interface OutboxEntryRow {
   lane?: number | null;
   attempts?: number;
   occupant_generation?: string | null;
+  target_node_id?: string | null;
+  target_node_recorded?: number;
+  message_previous_occupant?: string | null;
   message_state?: string | null;
 }
 
@@ -66,10 +70,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } | undefined;
+  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean } | undefined;
   private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
   private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
   private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
+  private get hasTargetNodeColumns(): boolean { return this.columnFlags().targetNode; }
 
   constructor(db: Database.Database) {
     this.db = db;
@@ -77,11 +82,12 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
    *  statement) never prepares them, and a writer reads them before its first write. */
-  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean } {
+  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean } {
     return this.columns ??= {
       identityProvenance: this.hasColumn("identity_provenance"),
       outcomeLabels: this.hasColumn("ack_evidence"),
       seatMessages: this.hasColumn("message_id"),
+      targetNode: this.hasColumn("target_node_recorded"),
     };
   }
 
@@ -108,7 +114,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return currentConversationOfSeat(this.db, input.destinationSession);
   }
 
-  record(input: OutboxRecordInput): OutboxEntry {
+  record(input: OutboxRecordInput, target: TargetNode): OutboxEntry {
     const id = input.outboxId ?? newOutboxId();
     const existing = this.getByIdRaw(id);
     if (existing) return this.rowToEntry(existing);
@@ -118,13 +124,18 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const stamped = input.origin === "manual-record" ? [...(callerTags ?? []), OUTBOX_ORIGIN_MANUAL_RECORD_TAG] : callerTags;
     const tags = stamped ? JSON.stringify(stamped) : null;
     const urgency = input.urgency ?? "routine";
+    const targetColumns = this.hasTargetNodeColumns ? ", target_node_id, target_node_recorded" : "";
+    const targetPlaceholders = this.hasTargetNodeColumns ? ", ?, ?" : "";
+    const targetValues: Array<string | number | null> = this.hasTargetNodeColumns
+      ? [target.kind === "node" ? target.nodeId : null, target.kind === "unrecorded" ? 0 : 1]
+      : [];
 
     if (this.hasIdentityProvenanceColumn) {
       this.db
         .prepare(
           `INSERT INTO outbox_entries (
-            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer, identity_provenance
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer, identity_provenance${targetColumns}
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?${targetPlaceholders})`
         )
         .run(
           id,
@@ -135,14 +146,15 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           urgency,
           ts,
           input.auditPointer ?? null,
-          input.identityProvenance ?? null
+          input.identityProvenance ?? null,
+          ...targetValues
         );
     } else {
       this.db
         .prepare(
           `INSERT INTO outbox_entries (
-            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+            outbox_id, sender_session, destination_session, body, tags, urgency, ts_dispatched, audit_pointer${targetColumns}
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?${targetPlaceholders})`
         )
         .run(
           id,
@@ -152,7 +164,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           tags,
           urgency,
           ts,
-          input.auditPointer ?? null
+          input.auditPointer ?? null,
+          ...targetValues
         );
     }
     if (this.hasSeatMessageColumns) {
@@ -221,7 +234,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
         throw new OutboxHandlerError("outbox_not_found", "Precommitted delivery is missing; no replacement custody is created.");
       }
       if (!precommitted) this.assertRetentionCapacity(binding.nodeId, input.body);
-      if (!existing) this.record(input);
+      if (!existing) this.record(input, targetNode.node(binding.nodeId));
       // OF-179 F1/F2: a hold is labelled here, where the row moves, so a wake the typing guard retains is labelled even
       // though the drain's later finalize finds the row no longer `sending`. Nothing was typed; the guard is the tmux path's.
       const set = this.labelSet({ path: "tmux", evidence: "retained" });
@@ -777,6 +790,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       deliveredAt: storedInstantOrNull(row.delivered_at),
       deliveredAtText: row.delivered_at,
       auditPointer: row.audit_pointer,
+      targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
+      previousOccupant: row.message_previous_occupant ?? null,
       ...(row.guard_binding !== undefined ? {
         guardBinding,
         retiredAt: storedInstantOrNull(row.retired_at),
@@ -807,6 +822,9 @@ interface MessageRow {
   message_pause_reason: string | null;
   message_last_refusal: string | null;
   occupant_generation: string | null;
+  target_node_id?: string | null;
+  target_node_recorded?: number;
+  guard_binding?: string | null;
   audit_pointer: string | null;
   message_group: string | null;
   message_previous_occupant: string | null;
@@ -836,9 +854,18 @@ export const DELIVERY_ORDER = "coalesce(lane, 2), CASE WHEN attempts > 0 THEN 0 
 function iso(ms: number | null): string | null { return ms === null ? null : new Date(ms).toISOString(); }
 
 function toMessage(row: MessageRow): StoredMessage {
+  let guardNodeId: NodeId | null = null;
+  if (row.guard_binding) {
+    try {
+      const binding: unknown = JSON.parse(row.guard_binding);
+      if (binding !== null && typeof binding === "object" && "nodeId" in binding && typeof binding.nodeId === "string") guardNodeId = mintNodeId(binding.nodeId);
+    } catch { /* Damaged legacy bindings carry no usable node identity. */ }
+  }
   return {
     id: messageId(row.outbox_id), seat: row.destination_session, sender: row.sender_session, body: row.body,
     occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, redeliveryOf: row.message_redelivery_of, pumpOwned: row.message_pump_owned === 1,
+    targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
+    guardNodeId,
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class), urgency: urgencyOf(row.urgency),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
@@ -856,7 +883,7 @@ export class MessageStore implements SeatMessages {
 
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }): StoredMessage {
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): StoredMessage {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
@@ -871,7 +898,7 @@ export class MessageStore implements SeatMessages {
         outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
         urgency: input.urgency, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
         ...(input.messageClass ? { messageClass: input.messageClass } : {}),
-      });
+      }, target);
       this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
         WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);
       this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
@@ -1073,9 +1100,9 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Decision 1: the same id and body, now for the successor. Attempt history stays with the message. */
-  moveToSuccessor(id: MessageId, successor: string): boolean {
-    return this.db.prepare(`UPDATE outbox_entries SET destination_session = ?, next_attempt_at = NULL, message_pause_reason = NULL
-      WHERE outbox_id = ? AND ${OPEN}`).run(successor, id).changes === 1;
+  moveToSuccessor(id: MessageId, successor: string, target: TargetNode): boolean {
+    return this.db.prepare(`UPDATE outbox_entries SET destination_session = ?, target_node_id = ?, target_node_recorded = ?, next_attempt_at = NULL, message_pause_reason = NULL
+      WHERE outbox_id = ? AND ${OPEN}`).run(successor, target.kind === "node" ? target.nodeId : null, target.kind === "unrecorded" ? 0 : 1, id).changes === 1;
   }
 
   /**
@@ -1090,7 +1117,7 @@ export class MessageStore implements SeatMessages {
    * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
    *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
    */
-  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver {
+  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string, target: TargetNode): RetiringOccupantHandOver {
     return this.db.transaction(() => {
       const taken = this.takenSince(seat, sinceIso);
       const carried: Array<RetiringOccupantHandOver["carried"][number]> = [];
@@ -1100,7 +1127,7 @@ export class MessageStore implements SeatMessages {
         this.accept({
           id, seat, sender: row.sender, body: `${redeliveryLabel(row.id, row.gateAt)}\n${row.body}`,
           messageClass: row.class === "nudge" ? "nudge" : "content", lane: MESSAGE_LANES.content, ...(row.auditPointer ? { auditPointer: row.auditPointer } : {}),
-        });
+        }, target);
         // workspaces-ulss: the one writer of message_redelivery_of (migration 134): what this row re-delivers, daemon-owned.
         this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(row.id, id);
         carried.push({ id, original: messageId(row.id), gateRecordedAt: row.gateAt });

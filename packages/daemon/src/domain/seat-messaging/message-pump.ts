@@ -1,4 +1,5 @@
 import type { NodeId } from "../node-id.js";
+import { targetNodeAtAdmission } from "./target-node.js";
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
 import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
@@ -77,10 +78,12 @@ export class MessagePump {
 
   /** Commits the message (invariant 1) and starts a pass, so a first attempt does not wait for the timer. Idempotent on the id. */
   accept(input: MessageAcceptInput & { freezeBody?: boolean }): MessageId {
-    const accepted = this.deps.store.accept(input);
+    const accepted = this.deps.store.accept(input, targetNodeAtAdmission(this.deps.directory, input.seat));
     void this.ask(input.seat);
     return messageId(accepted.id);
   }
+
+  targetAtAdmission(seat: string) { return targetNodeAtAdmission(this.deps.directory, seat); }
 
   /** Waits up to `waitMs` for the message to end, then says where it stands. `open` is not a failure: the pump goes on. */
   async awaitReceived(id: MessageId, waitMs: number): Promise<MessageOutcome> {
@@ -240,7 +243,7 @@ export class MessagePump {
       // Only lifecycle text stays with its occupant (Jim's rule): the rest goes on, labelled.
       if (changed && fate.kind !== "gone") return this.deps.store.rebindToNewOccupant(message.id, bound) ? "next" : "stop";
     }
-    if (fate.kind === "successor") return this.deps.store.moveToSuccessor(message.id, fate.seat) ? "next" : "stop";
+    if (fate.kind === "successor") return this.deps.store.moveToSuccessor(message.id, fate.seat, this.targetAtAdmission(fate.seat)) ? "next" : "stop";
     if (fate.kind === "gone") return this.end(message, fate.reason);
     if (lookup.kind === "unavailable") {
       this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs);

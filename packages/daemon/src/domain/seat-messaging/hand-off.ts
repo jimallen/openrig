@@ -4,10 +4,12 @@ import type { MessagePump } from "./message-pump.js";
 import type { MessageAcceptInput, MessageOutcome, SeatMessages, RetiringOccupantHandOver } from "./message-store.js";
 import { messageId, type MessageId } from "./ports.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
+import { TargetNodeAdmissionError, type TargetNode } from "./target-node.js";
 
 export type HandOffResult =
   | { readonly kind: "accepted"; readonly id: string }
   | { readonly kind: "conflict" }
+  | { readonly kind: "ambiguous"; readonly reason: string }
   /** The id ended earlier: `received` true when it arrived. A repeat changes nothing. */
   | { readonly kind: "ended"; readonly received: boolean };
 
@@ -19,6 +21,7 @@ export type HandOffResult =
  */
 export interface MessageHandOff {
   takes(seat: string): boolean;
+  targetAtAdmission(seat: string): TargetNode;
   accept(input: MessageAcceptInput & { freezeBody?: boolean }): HandOffResult;
   /** Rows a drain claimed: they become the pump's, so the drain's send stops here and its final write finds nothing to move. Several rows are one
    *  wake group, and go out as one text. */
@@ -48,6 +51,8 @@ export interface MessageHandOff {
 export class PumpHandOff implements MessageHandOff {
   constructor(private readonly store: SeatMessages, private readonly pump: MessagePump, private readonly ports: SeatMessagingPorts) {}
 
+  targetAtAdmission(seat: string): TargetNode { return this.pump.targetAtAdmission(seat); }
+
   takes(seat: string): boolean {
     return this.ports.gateFor(seat) !== null && this.ports.hopFor(seat) !== null;
   }
@@ -56,6 +61,7 @@ export class PumpHandOff implements MessageHandOff {
     try {
       return { kind: "accepted", id: this.pump.accept(input) };
     } catch (error) {
+      if (error instanceof TargetNodeAdmissionError) return { kind: "ambiguous", reason: error.message };
       if (!(error instanceof OutboxHandlerError)) throw error;
       if (error.code === "delivery_identity_conflict") return { kind: "conflict" };
       if (error.code === "delivery_already_attempted") return { kind: "ended", received: this.store.outcomeOf(input.id) === "received" };
@@ -95,7 +101,7 @@ export class PumpHandOff implements MessageHandOff {
     if (!this.takes(seat)) return { carried: [], reissued: [], notHandedOver: this.store.deliveredSinceUnpumped(seat, sinceIso) };
     // No pass is asked for here: the caller holds the seat's lifecycle lease and the new occupant does not exist yet, so a pass now would judge the
     // rows against the occupant that just ended. They are due at once, and go on the first pass after the launch.
-    return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag), notHandedOver: [] };
+    return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag, this.pump.targetAtAdmission(seat)), notHandedOver: [] };
   }
 
   countHandOverSince(seat: string, sinceIso: string): number {

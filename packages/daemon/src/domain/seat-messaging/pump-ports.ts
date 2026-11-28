@@ -6,6 +6,7 @@
 import { messageId, type LastHop, type MessageId, type SeatGate, type SeatMessageClass } from "./ports.js";
 import type { NodeId } from "../node-id.js";
 import type { Instant } from "../time-values.js";
+import type { TargetNode } from "./target-node.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
@@ -35,7 +36,7 @@ export interface GenerationNodeLookup {
 }
 
 export interface SeatDirectory {
-  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null }): SeatFate;
+  fate(seat: string, target?: { readonly generation: string | null; readonly acceptedAt: Instant | null; readonly admitted?: TargetNode; readonly previousOccupant?: string | null; readonly guardNodeId?: NodeId | null }): SeatFate;
 }
 
 /** The identity a typing guard captured when it held a message. */
