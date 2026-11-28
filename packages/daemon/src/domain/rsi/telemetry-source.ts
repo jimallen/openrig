@@ -5,7 +5,7 @@ import {
   type HealthEvidenceReference,
 } from "../health/health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
-import { parseSqliteUtcMs } from "../sqlite-time.js";
+import { parseSqliteUtcMs, registerStoredInstantMs } from "../sqlite-time.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "./detector-ids.js";
 import { rsiFingerprint } from "./fingerprint.js";
 import { RigId, rigId as mintRigId } from "../rig-id.js";
@@ -27,6 +27,7 @@ export function openRsiReadOnlyDatabase(dbPath: string): Database.Database {
     db.close();
     throw new Error("RSI telemetry source must hold a read-only database handle");
   }
+  registerStoredInstantMs(db);
   return db;
 }
 

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import Database from "better-sqlite3";
-import { storedInstantMs } from "../domain/time-values.js";
+import { registerStoredInstantMs } from "../domain/sqlite-time.js";
 
 /**
  * What one request has seen of SQLite lock contention (workspaces-lchi). An HTTP middleware opens a scope around a request; a
@@ -155,8 +155,7 @@ export interface CreateDbOptions {
  */
 export function createDb(filePath?: string, options?: CreateDbOptions): Database.Database {
   const db = new Database(filePath ?? ":memory:");
-  db.function("stored_instant_ms", { deterministic: true }, (value: unknown) =>
-    storedInstantMs(typeof value === "string" ? value : null));
+  registerStoredInstantMs(db);
 
   // It holds message bodies, and a dialog answer can be a credential. The WAL and shm files take this mode from the database file.
   if (filePath && filePath !== ":memory:") fs.chmodSync(filePath, 0o600);

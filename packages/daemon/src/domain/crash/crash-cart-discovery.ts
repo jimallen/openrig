@@ -15,6 +15,7 @@
 import Database from "better-sqlite3";
 import { basename, isAbsolute, join } from "node:path";
 import { formatDaemonHostForUrl } from "../daemon-url.js";
+import { registerStoredInstantMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 import type { RigId } from "../rig-id.js";
 
@@ -165,7 +166,9 @@ export function snapshotDaemonDb(dbPath: string, scratchDir: string, deps: Snaps
  * the copy is disposable and the ORIGINALS are never opened by this path.
  */
 export function openDaemonDbReadonly(copyDbPath: string): Database.Database {
-  return new Database(copyDbPath, { readonly: true, fileMustExist: true });
+  const db = new Database(copyDbPath, { readonly: true, fileMustExist: true });
+  registerStoredInstantMs(db);
+  return db;
 }
 
 // ── The discovery read-model (reproduces the daemon-side facts from the DB, daemon-down) ──────────

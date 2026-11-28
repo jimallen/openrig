@@ -1,4 +1,16 @@
-import { storedInstantOf, type Instant } from "./time-values.js";
+import { storedInstantMs, storedInstantOf, type Instant } from "./time-values.js";
+
+/** What a connection needs to carry a SQL function: better-sqlite3's `Database.function`, by shape, so this module imports no driver. */
+export interface SqlFunctionHost {
+  function(name: string, options: { deterministic: boolean }, fn: (value: unknown) => unknown): unknown;
+}
+
+/** Register `stored_instant_ms(text)`, storedInstantMs in SQL (epoch ms, NULL when unreadable), on a connection to the daemon's own
+ *  database. Every factory of such a connection calls it, the read-only ones included (workspaces-6tqw), so a query ordering by a stored
+ *  instant runs on whichever handle reads it. */
+export function registerStoredInstantMs(db: SqlFunctionHost): void {
+  db.function("stored_instant_ms", { deterministic: true }, (value: unknown) => storedInstantMs(typeof value === "string" ? value : null));
+}
 
 /** Epoch ms for a SQLite `datetime('now')` stamp ("YYYY-MM-DD HH:MM:SS", UTC, no zone marker).
  * A bare Date.parse reads that form as LOCAL time, skewing it by the host's UTC offset.
