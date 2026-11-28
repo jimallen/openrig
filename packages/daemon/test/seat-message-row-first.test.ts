@@ -190,7 +190,7 @@ describe("a seat message's row", () => {
     /** The inbox's own claim and release on the accepted row, with nothing written: what a failed socket write does. */
     const fallingBack = (t: SessionTransport) => {
       Object.assign(t, { nativeInbox: {
-        eligibility: async () => ({ ok: true, endpoint: {} }),
+        eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
         deliver: async (input: { deliveryId: string }) => {
           outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString());
           outbox.releaseNativeClaim(input.deliveryId, false);
@@ -209,7 +209,7 @@ describe("a seat message's row", () => {
     it("that wrote hands the row to the native sweep, out of the pump's hands", async () => {
       const t = transport();
       Object.assign(t, { nativeInbox: {
-        eligibility: async () => ({ ok: true, endpoint: {} }),
+        eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
         deliver: async (input: { deliveryId: string }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString()); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
       } });
       await t.send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
