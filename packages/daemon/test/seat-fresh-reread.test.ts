@@ -902,7 +902,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     // verify-qa N1: an agent_ref or profile drift offers the stored route only where the stored-replay rule allows it, in the
     // guidance; the refusal's message names apply-spec and no stored route of its own.
     it.each([
-      ["readable", (_nodeId: string): void => undefined, true],
+      ["readable", (nodeId: string): void => { expect(db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(nodeId)).toBeDefined(); }, true],
       ["missing", (nodeId: string): void => { db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId); }, false],
       ["saved for another runtime", (nodeId: string): void => { db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(nodeId); }, false],
     ] as const)("a profile drift whose saved context is %s offers the stored route only when it would replay", async (_label, spoil, offered) => {
