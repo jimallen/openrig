@@ -103,6 +103,12 @@ describe("workspaces-kzjz D1: an actor named in the body does not act without th
     expect(await errorOf(await fromPeer(f, "100.64.0.5", TOKEN))).not.toBe("actor_required");
     f.db.close();
   });
+  it("a token shared by terminal and operator is local-only", async () => {
+    const f = app({ token: TOKEN, operatorToken: TOKEN });
+    expect(await errorOf(await fromPeer(f, "100.64.0.5", TOKEN))).toBe("actor_required");
+    expect(await errorOf(await fromPeer(f, "127.0.0.1", TOKEN))).not.toBe("actor_required");
+    f.db.close();
+  });
   it("the operator token is a held bearer too", async () => {
     const f = app({ operatorToken: "kzjz-operator-token-0123456789" });
     expect(await errorOf(await f.send("POST", "/api/queue/qitem-kzjz/claim", { bearer: "kzjz-operator-token-0123456789" }, { destinationSession: "worker@test" }))).not.toBe("actor_required");

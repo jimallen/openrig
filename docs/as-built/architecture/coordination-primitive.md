@@ -163,7 +163,8 @@ and the others, mode 0600), read other processes' environments, write
   presents a bearer this daemon holds: the terminal token from any peer, the
   operator token only from a loopback or in-process peer (an approved pairing
   hands the operator token to the paired host, so beyond loopback it names a
-  paired host, not this user here). Otherwise the answer is 400 `actor_required`.
+  paired host, not this user here). If both tokens have the same value, it is
+  local-only. Otherwise the answer is 400 `actor_required`.
 - **Attribution routes** only record who acted: queue create, inbox drop,
   outbox record, stream emit, chat, the Slack gateway, health diagnosis, files
   write, mission-control action, review freeze, the classifier shadow drain and
@@ -173,13 +174,15 @@ and the others, mode 0600), read other processes' environments, write
   queued-body read (`GET /api/seat/queued/:seat?id=`) treat a request with no
   seat identity as the person at the shell only when it presents a held bearer.
   With no token held (an explicit loopback bind), such a request is refused
-  before anything is read.
+  before anything is read, and body claims on acting routes are refused too.
+  This also applies to the person at the shell until `workspaces-lxf5` supplies
+  a token for that daemon.
 - **Residual, out of scope by the threat line:** any process that reads the
   terminal token (every process of the daemon's user can) passes as the person
   at the shell, and may name any actor on an acting route. The bearer proves
   "a process of this user", never which seat.
 - **Not yet covered:** a paired host holds the operator token; it can no longer
-  name a local seat in the body, but it can still send any header over the tailnet. The per-seat launch credential that would
+  name a local seat in the body, but it can still send any header over the tailnet; that header path is outside kzjz. The per-seat launch credential that would
   close that and the stale-identity case is `workspaces-8en0`. Another OS user
   on the same host reaching the loopback listener is `workspaces-lxf5`.
 - **Web UI:** its scope approval posts a body `actorSession` without a bearer
