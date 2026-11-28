@@ -109,10 +109,15 @@ describe("one attempt", () => {
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "draft" });
     expect(h.calls).toEqual([]);
   });
-  it.each([["blocked", "blocked"], ["working", "busy"], [null, "busy"], ["starting", "busy"]])("status %s pauses as %s, before any input", async (status, reason) => {
+  it.each([["blocked", "blocked"], [null, "busy"], ["starting", "busy"]])("status %s pauses as %s, before any input", async (status, reason) => {
     const h = hop({ status, composer: `› x\n  ${MARKER}` });
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason });
     expect(h.calls).toEqual([]);
+  });
+  it("a staged copy on a working seat gets Enter only", async () => {
+    const h = hop({ status: "working", composer: `› x\n  ${MARKER}` });
+    await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "sent" });
+    expect(h.calls).toEqual(["keys:Enter"]);
   });
   it("a finished terminal, a missing one and an unreachable core all pause as stopped", async () => {
     await expect(hop({ state: "finished" }).hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "seat_stopped" });

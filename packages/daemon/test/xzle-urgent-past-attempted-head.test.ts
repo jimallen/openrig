@@ -2,7 +2,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
 // the screen), so an urgent row behind it never reached the hop while that head waited for its gate record or its backoff. These rows drive the real pump through the
-// real Codex hop: an urgent row must be typed inside the current turn, and no routine row may be typed, reordered or dropped.
+// real Codex hop: an urgent row can pass an attempted routine head without dropping or reordering the queued rows.
 import { describe, it, expect, beforeEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -78,12 +78,12 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(openIds()).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "u1"]);   // nothing dropped; u1 waits for its gate record
   });
 
-  it("P2: the same with the routine head due again: it waits as busy, and the urgent row still goes", async () => {
+  it("P2: a due routine head is retried first, and the urgent row still goes", async () => {
     typedEarlier("r1", now);
     for (const id of ["r2", "r3"]) accept(id);
     accept("u1", "urgent");
     await pump().ask(SEAT);
-    expect(typedIds()).toEqual(["u1"]);
+    expect(typedIds()).toEqual(["r1", "u1"]);
     expect(keys).toEqual([]);
   });
 
@@ -96,24 +96,24 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(keys).toEqual([]);
   });
 
-  it("P4 (control): routine rows only, seat working: nothing is typed, and the order is unchanged", async () => {
+  it("P4 (control): routine rows only, seat working: only the head is retried, and the order is unchanged", async () => {
     typedEarlier("r1", now);
     accept("r2"); accept("r3");
     await pump().ask(SEAT);
-    expect(typed).toEqual([]);
+    expect(typedIds()).toEqual(["r1"]);
     expect(store.headOf(SEAT)?.id).toBe("r1");
   });
 
-  it("P5: once the urgent row is out, the routine rows go in their order when the seat is at rest", async () => {
+  it("P5: once the attempted rows are received, the next routine row goes at rest", async () => {
     typedEarlier("r1", now);
     accept("r2"); accept("u1", "urgent");
     const p = pump();
     await p.ask(SEAT);
-    expect(typedIds()).toEqual(["u1"]);
-    db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'u1'").run();
+    expect(typedIds()).toEqual(["r1", "u1"]);
+    db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id IN ('r1', 'u1')").run();
     status = "idle"; now += 120_000;
     await p.ask(SEAT);
-    expect(typedIds()).toEqual(["u1", "r1"]);
+    expect(typedIds()).toEqual(["r1", "u1", "r2"]);
   });
 
   it("P6: a routine head staged with its Enter lost holds the urgent row (draft), and the head itself gets Enter alone when due", async () => {

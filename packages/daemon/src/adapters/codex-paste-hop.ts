@@ -9,7 +9,7 @@
 // Anything else in the composer is a person's draft, or something unknown. Enter would submit it and a paste would join it, so the
 // attempt pauses, and goes the moment the composer clears. An attempt never clears the composer.
 //
-// workspaces-mn5k: a routine message waits for the seat to be at rest. An urgent one also goes while the seat is working: Codex takes text
+// Codex takes both routine and urgent messages while the seat is working: Codex takes text
 // submitted mid-turn into that turn (measured on 0.166.0 through `hc send --if working`: one task, the second prompt recorded as a user
 // message inside it, and the answer it asked for). It is typed only on hc's own condition that the seat is still working, so a turn that
 // ended after the read is not typed into blind: hc refuses (`status_mismatch`) and the next attempt finds the seat at rest. The blocked,
@@ -129,7 +129,7 @@ export class CodexPasteHop implements LastHop {
     }
     const status = seat.status?.state ?? null;
     if (status === "blocked") return { kind: "paused", reason: "blocked" };
-    const steer = message.urgency === "urgent" && status === "working";
+    const steer = status === "working";
     if (!steer && (status === null || !AT_REST.has(status))) return { kind: "paused", reason: "busy" };
 
     const unreadable = (): LastHopResult => {

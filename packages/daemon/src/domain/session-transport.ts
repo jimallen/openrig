@@ -1072,7 +1072,7 @@ export interface SendOpts {
   lane?: SeatMessageLane;
   /** Internal: the occupant a lifecycle message is bound to. Never client-supplied. */
   occupantGeneration?: string | null;
-  /** The sender's class for a seat the pump serves (workspaces-mn5k): `urgent` may reach a working seat inside its turn. Absent: routine.
+  /** The sender's priority for a seat the pump serves: `urgent` may go ahead of unattempted routine messages. Absent: routine.
    *  A seat the pump does not serve has no pump to read it, and its send is unchanged. */
   urgency?: SeatMessageUrgency;
   verify?: boolean;

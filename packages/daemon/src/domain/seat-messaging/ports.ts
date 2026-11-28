@@ -43,9 +43,8 @@ export type SeatMessageLane = 0 | 1 | 2;
  *  go out as one text, each carrying its own marker, so a group is one attempt and each id has its own gate record. Never empty, and
  *  in staging order. `occupantGeneration` binds a message to one occupant, so it never reaches a successor (a lifecycle message, a
  *  watchdog fire). The body never holds a marker: the last hop adds it at the attempt. */
-/** workspaces-mn5k: how a message may reach a busy seat, named by its sender and never inferred. `routine` waits for the seat to be at rest
- *  and goes in order; `urgent` may be typed while the seat works, so it lands inside the current turn. The blocked, draft and unreadable
- *  guards are the same for both: urgency changes when a message may go, never over what. */
+/** The sender's delivery priority. Urgent messages may go ahead of routine messages not yet attempted; both retain their own order.
+ *  The Codex hop may deliver either while working, subject to the same blocked, draft and unreadable guards. */
 export type SeatMessageUrgency = "routine" | "urgent";
 
 export interface SeatMessage {

@@ -1,6 +1,5 @@
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
-// workspaces-mn5k: an urgent message reaches a busy Codex seat inside its current turn. Urgency is the sender's explicit class; a routine
-// message keeps today's delivery (in order, at rest), and the blocked, draft and unreadable guards hold for both classes.
+// Both routine and urgent messages can reach a working Codex seat; the blocked, draft and unreadable guards hold for both classes.
 // Receipt on a real Codex 0.166.0 pane (hc send --if working, one task): evidence/mn5k in the build-arch seat, measured 2026-11-27.
 import { describe, it, expect, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -81,14 +80,28 @@ describe("mn5k: the Codex hop takes an urgent message while the seat works", () 
     await expect(h.hop.attempt(message("urgent"))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
     expect(h.calls).toEqual([]);
   });
-  it.each([[undefined], ["routine" as const]])("H5: a routine message (%s) to a working seat waits, as before", async (urgency) => {
+  it.each([[undefined], ["routine" as const]])("H5: a routine message (%s) reaches a working seat", async (urgency) => {
     const h = codexHop({ status: "working" });
-    await expect(h.hop.attempt(message(urgency))).resolves.toEqual({ kind: "paused", reason: "busy" });
+    await expect(h.hop.attempt(message(urgency))).resolves.toEqual({ kind: "sent" });
+    expect(h.calls).toEqual([`paste:${BODY.length}:if=working`]);
+  });
+  it.each([
+    ["blocked", "› Ask Codex to do anything", "blocked"],
+    ["working", "› half a thought", "draft"],
+    ["working", null, "screen_unreadable"],
+  ])("routine messages hold for status %s and composer %s", async (status, composer, reason) => {
+    const h = codexHop({ status, composer });
+    await expect(h.hop.attempt(message("routine"))).resolves.toEqual({ kind: "paused", reason });
     expect(h.calls).toEqual([]);
   });
   it("H6: the turn ended between the read and the send (hc's status_mismatch): busy, tried again, never refused", async () => {
     const h = codexHop({ status: "working", sent: { ok: false, code: "status_mismatch", message: "m" } });
     await expect(h.hop.attempt(message("urgent"))).resolves.toEqual({ kind: "paused", reason: "busy" });
+  });
+  it("a routine message is held if the working status changes before the send", async () => {
+    const h = codexHop({ status: "working", sent: { ok: false, code: "status_mismatch", message: "m" } });
+    await expect(h.hop.attempt(message("routine"))).resolves.toEqual({ kind: "paused", reason: "busy" });
+    expect(h.calls).toEqual([`paste:${BODY.length}:if=working`]);
   });
   it("H7: urgent to a seat at rest goes the routine way, with no status condition", async () => {
     const h = codexHop({ status: "idle" });
