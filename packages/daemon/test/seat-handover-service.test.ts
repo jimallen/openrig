@@ -1942,8 +1942,9 @@ describe("SeatHandoverService", () => {
     const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
     if (ownHome) expect(env.CLAUDE_CONFIG_DIR).toBe(home);
     else expect(env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
-    // Cleared (or never set): the respawn removes any value the session still holds from an earlier occupant.
-    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(ownHome ? undefined : ["CLAUDE_CONFIG_DIR"]);
+    // Cleared (or never set): the respawn removes any value the session still holds from an earlier occupant. workspaces-8en0: this service has no
+    // seat credentials, so the successor carries none and the retiree's is unset too.
+    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(ownHome ? ["OPENRIG_SEAT_CREDENTIAL"] : ["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
   });
 
   it("OPR.0.7.0.7: a seat's saved effort choice wins over its authored effort at handover (the shared resolver)", async () => {
