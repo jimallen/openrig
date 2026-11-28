@@ -25,6 +25,7 @@
 // terminal or the queue body raw), and capped here. The rows and the error lines are the report's fingerprint: counts, the trigger and the
 // time are outside it, so a sweep that finds the same leftovers again sends nothing.
 import path from "node:path";
+import { within } from "./worktree-removal.js";
 
 /** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
@@ -121,23 +122,17 @@ export function parseOwnerMarker(text: string): WorktreeOwner | null {
   return owner.session || owner.node ? owner : null;
 }
 
-/** `inner` is `outer` or inside it, by path segments (so /a/bc is not inside /a/b). */
-export function isPathInside(inner: string, outer: string): boolean {
-  const rel = path.posix.relative(path.posix.resolve(outer), path.posix.resolve(inner));
-  return rel === "" || (!rel.startsWith("..") && !path.posix.isAbsolute(rel));
-}
-
 /** The class of one registered tree. `processes` failing makes every tree that would otherwise be idle UNREADABLE: never idle on a missing fact. */
 export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeatsRead, processes: ProcessCwds): { cls: SweepClass; why: string } {
   if (tree.prunable) return { cls: "PRUNABLE", why: "registered, but its directory is gone" };
-  if (!isPathInside(tree.path, path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR)) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
+  if (!within(path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR), tree.path) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
     return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
   }
   const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
   if (owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
     return { cls: "LIVE", why: "its owner seat is running" };
   }
-  if (processes.ok && processes.cwds.some((cwd) => isPathInside(cwd, tree.path))) return { cls: "LIVE", why: "a process has its cwd inside it" };
+  if (processes.ok && processes.cwds.some((cwd) => within(tree.path, cwd))) return { cls: "LIVE", why: "a process has its cwd inside it" };
   if (tree.locked) return { cls: "LOCKED", why: "locked with git worktree lock" };
   // Any fact that failed (the status, or the owner marker: an unreadable marker is not "no marker") makes the tree UNREADABLE.
   if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
@@ -186,7 +181,7 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
   // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001).
-  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => isPathInside(tree.path, entry)));
+  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => within(entry, tree.path)));
   for (const stray of strays) {
     rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });
   }

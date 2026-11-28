@@ -2,9 +2,10 @@
 // escaping of on-disk text, the row cap, and the fingerprint the ledger compares.
 import { describe, expect, it } from "vitest";
 import {
-  SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, isPathInside, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
+  SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo,
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
+import { within } from "../src/domain/worktree-removal.js";
 
 const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r" };
 const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
@@ -85,11 +86,11 @@ describe("worktree sweep core: the owner marker and paths", () => {
     expect(strays).toEqual(["/r/.rig-worktrees/ab", "/r/.rig-worktrees/x.log"]);
   });
 
-  it("isPathInside is by segment", () => {
-    expect(isPathInside("/a/b", "/a/b")).toBe(true);
-    expect(isPathInside("/a/b/c", "/a/b/")).toBe(true);
-    expect(isPathInside("/a/bc", "/a/b")).toBe(false);
-    expect(isPathInside("/a", "/a/b")).toBe(false);
+  it("inside is by segment (within, the one definition the sweep shares with the removal rule: workspaces-j98a)", () => {
+    expect(within("/a/b", "/a/b")).toBe(true);
+    expect(within("/a/b/", "/a/b/c")).toBe(true);
+    expect(within("/a/b", "/a/bc")).toBe(false);
+    expect(within("/a/b", "/a")).toBe(false);
   });
 });
 

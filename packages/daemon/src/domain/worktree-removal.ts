@@ -11,7 +11,6 @@
 // no hidden index flags, no git operation in progress, is older than the age floor, and its HEAD is an ancestor of the merge target. Every fact
 // that could not be read is a KEEP with its reason, never "absent, so proceed". The reasons are listed in this order, with these words: the
 // CLI prints them verbatim.
-import path from "node:path";
 
 export type KeepCode =
   | "locked"
@@ -89,9 +88,23 @@ export function isUnderDependencyTree(relPath: string, hasPackageJson: (dir: str
   return false;
 }
 
-/** True when `child` is `parent` or lies inside it (both canonical paths). */
+/** The one definition of "inside a worktree" in seat worktree placement (workspaces-j98a): the removal rule and the sweep report
+ *  (worktree-sweep.ts) both ask it, so a process the report calls LIVE is exactly one that keeps the tree here as in-use. True when `child`
+ *  is `parent` or lies inside it, compared segment by segment, so `<tree>/..cache` is inside and `<tree>b` is not. The adapters hand both paths
+ *  over canonical (realpath, /proc cwd links). A path that is not (relative, or with a `..` segment, which no pure function can resolve through
+ *  a symlink) is in doubt, and in doubt the answer is "inside": the tree is kept, never called idle. */
 export function within(parent: string, child: string): boolean {
-  return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+  const outer = absoluteSegments(parent);
+  const inner = absoluteSegments(child);
+  if (outer === null || inner === null) return true;
+  return outer.length <= inner.length && outer.every((segment, i) => segment === inner[i]);
+}
+
+/** An absolute path's segments ("" and "." dropped), or null when the path is relative or has a `..` segment. */
+function absoluteSegments(p: string): string[] | null {
+  if (!p.startsWith("/")) return null;
+  const segments = p.split("/").filter((segment) => segment !== "" && segment !== ".");
+  return segments.includes("..") ? null : segments;
 }
 
 /** A fact that was read, or why it could not be. */
