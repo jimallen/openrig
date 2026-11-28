@@ -72,15 +72,17 @@ describe("ClaudeResumeAdapter", () => {
     expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
       .toMatchObject({ ok: false, code: "attention_required" });
   });
-  it("does not call zero-delay shell samples a stable exit", async () => {
+  it("does not call shell reads separated by a Claude read a stable exit: a non-shell read resets the count", async () => {
+    // gate, shell, gate, shell, ...: no two shell reads are consecutive, so the run reaches its deadline, never the exit.
     let observations = 0;
     const tmux = mockTmux({
-      getPaneCommand: () => Promise.resolve(observations === 0 ? "claude" : "zsh"),
-      capturePaneContent: () => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "),
+      getPaneCommand: () => Promise.resolve(observations % 2 === 0 ? "claude" : "zsh"),
+      capturePaneContent: () => Promise.resolve(observations++ % 2 === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "),
     });
-    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 2, sleep: () => Promise.resolve() });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 200, maxWaitMs: 800, sleep: () => Promise.resolve() });
     expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
       .toMatchObject({ ok: false, code: "attention_required" });
+    expect(observations).toBeGreaterThanOrEqual(4);
   });
   describe("canResume", () => {
     it("claude_name + token -> true", () => {

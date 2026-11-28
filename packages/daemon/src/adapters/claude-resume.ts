@@ -200,7 +200,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       if (paneCommand === programOfNative("claude-code") || (paneCommand && !isShellForeground(paneCommand.trim().toLowerCase())
         && ["trust_gate", "mcp_gate", "login_required"].includes(probe.code))) observedClaude = true;
       shellReads = observedClaude && isShellForeground((paneCommand ?? "").trim().toLowerCase()) ? shellReads + 1 : 0;
-      if (shellReads >= 2 && pollMs > 0) {
+      if (shellReads >= 2) {
         return { ok: false, code: "retry_fresh", message: "Claude resume failed: pane returned to shell instead of entering Claude" };
       }
 

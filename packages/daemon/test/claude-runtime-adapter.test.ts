@@ -705,6 +705,18 @@ describe("Claude Code runtime adapter", () => {
     expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 400 })).toMatchObject({ ok: true });
   });
 
+  it("does not call shell reads separated by a Claude read a stable exit: a non-shell read resets the count", async () => {
+    // gate, shell, gate, shell, ...: no two shell reads are consecutive, so the launch reaches its deadline, never the exit.
+    const tmux = mockTmux();
+    let observations = 0;
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve(observations % 2 === 0 ? "claude" : "zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(observations++ % 2 === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: () => Promise.resolve() });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 800 }))
+      .toMatchObject({ ok: false, error: "Claude resume was not ready within 0.8 seconds" });
+    expect(observations).toBeGreaterThanOrEqual(4);
+  });
+
   it("does not call a shell first seen at the deadline a stable exit", async () => {
     const tmux = mockTmux();
     let observations = 0;
