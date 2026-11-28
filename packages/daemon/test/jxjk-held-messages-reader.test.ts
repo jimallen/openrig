@@ -88,6 +88,18 @@ describe("workspaces-jxjk: held messages show their bodies only to the seat they
     expect(entry["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER });
   });
 
+  it("the seat is the guard's target session, not the reference in the path: a caller naming itself by an alias sees nothing", async () => {
+    const f = fixture();
+    // "a" is the node id, which the guard resolves to worker@test. A caller that sends "a" as its identity is not the seat.
+    const alias = await f.send("GET", "/api/seat/held-messages/a", "a");
+    expect(alias.status).toBe(200);
+    const text = await alias.text();
+    expect(text).not.toContain(SECRET);
+    expect((JSON.parse(text) as { items: Array<Record<string, unknown>> }).items.every((r) => (r["bodyWithheld"] as { shownOnlyTo?: string } | undefined)?.shownOnlyTo === OWNER)).toBe(true);
+    const seat = await f.send("GET", "/api/seat/held-messages/a", OWNER);
+    expect((await seat.json() as { items: Array<{ body?: string }> }).items.map((r) => r.body)).toEqual([`${SECRET}-1`, `${SECRET}-2`]);
+  });
+
   it("retiring a held message returns its body only to the seat; anyone else gets the entry marked", async () => {
     const f = fixture();
     const other = await f.send("POST", `/api/seat/retire-held-message/${encodeURIComponent(OWNER)}/held-1`, "lead@test", { reason: "read" });
