@@ -175,7 +175,7 @@ describe("the hops", () => {
     it("holds a socket send when its recorded target name is ambiguous", async () => {
       const ambiguous: HopGuard = { ...guard, target: () => { throw new DeliveryGuardError("guard_target_unknown", "ambiguous"); } };
       const hop = new ClaudeSeatHop({ rows: store, guard: ambiguous, client, input, now: () => now,
-        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint }),
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("other"), endpoint }),
         writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
       await expect(hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).resolves.toEqual({ kind: "paused", reason: "target_ambiguous" });
       expect(writes).toEqual([]);

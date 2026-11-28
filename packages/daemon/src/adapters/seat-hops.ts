@@ -404,7 +404,7 @@ export class ClaudeSeatHop implements LastHop {
     // block. The first write always goes. The wait spends no attempt and no write.
     if (lastSocketWriteMs !== null && (await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs))) return { kind: "paused", reason: "busy" };
     if (!clear()) return { kind: "paused", reason: "busy" };
-    if (message.expectedNodeId !== undefined && (eligible.nodeId !== message.expectedNodeId || this.deps.guard.target?.(message.seat).nodeId !== message.expectedNodeId)) {
+    if (message.expectedNodeId !== undefined && (this.deps.guard.target?.(message.seat).nodeId !== message.expectedNodeId || eligible.nodeId !== message.expectedNodeId)) {
       return { kind: "target_replaced", reason: "the recorded target node was replaced" };
     }
     this.deps.rows.recordSocketWrite(id, this.now());
