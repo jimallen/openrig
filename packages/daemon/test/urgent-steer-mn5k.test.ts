@@ -223,7 +223,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     const hop: LastHop = { attempt: (m) => { hopped.push(m); return Promise.resolve({ kind: "paused", reason: "busy" }); } };
     const ports = { gateFor: () => gate, hopFor: () => hop };
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),

@@ -482,6 +482,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const tmuxAdapter = new TmuxAdapter(async () => { throw new Error("fixture must not access tmux"); });
       const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
       expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
+      const replacementRig = rigs.createRig("eztrack");
+      const replacement = rigs.addNode(replacementRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
+      registry.registerSession(replacement.id, mintSessionName(SEAT));
+      registry.mintOccupantTenure(replacement.id, "initial", "native-after-down");
       await pumpWith(true).tick();
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toContain("down-bound");
@@ -502,6 +506,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       store.accept({ id: messageId("release-bound"), seat: "dev-a@bound-release", sender: "exec-cos@eztrack", body: "old instruction", occupantGeneration: generation });
       expect(row(db, "release-bound").occupant_generation).toBe(generation);
       expect(await lifecycle.releaseRig(rig.id, { delete: true })).toMatchObject({ ok: true, deleted: true });
+      const replacementRig = rigs.createRig("bound-release");
+      const replacement = rigs.addNode(replacementRig.id, mintLogicalId("dev.a"), { runtime: "codex" });
+      registry.registerSession(replacement.id, mintSessionName("dev-a@bound-release"));
+      registry.mintOccupantTenure(replacement.id, "initial", "native-after-release");
       await pumpWith(true).tick();
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toContain("release-bound");
