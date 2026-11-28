@@ -436,7 +436,7 @@ describe("NodeLauncher", () => {
   });
 
   describe("workspaces-8en0: the launch's seat credential", () => {
-    const credentialsOn = () => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db) });
+    const credentialsOn = (enforcementEnabled = false) => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db), enforcementEnabled });
     const launcherCapturing = (seatCredentials: SeatCredentials, result: TmuxResult = { ok: true }) => {
       const seen: { env?: Record<string, string> } = {};
       const launcher = createLauncher(mockTmuxAdapter({ createSession: async (_name, _cwd, env) => { seen.env = env; return result; } }),
@@ -485,6 +485,15 @@ describe("NodeLauncher", () => {
       db.exec("DROP TABLE occupant_tenures");
       const { launcher, seen } = launcherCapturing(credentialsOn());
       expect((await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      expect(seen.env).not.toHaveProperty(SEAT_CREDENTIAL_ENV);
+    });
+
+    it("warns on a credential-less launch when an acting route enforces", async () => {
+      const { rig } = seedRigWithNode();
+      db.exec("DROP TABLE occupant_tenures");
+      const { launcher, seen } = launcherCapturing(credentialsOn(true));
+      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
+      expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("without a credential")] });
       expect(seen.env).not.toHaveProperty(SEAT_CREDENTIAL_ENV);
     });
   });
