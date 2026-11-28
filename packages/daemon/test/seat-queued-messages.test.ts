@@ -66,7 +66,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
   it("lets a seat read the full text of one waiting message beyond its preview", async () => {
     const f = fixture();
     const body = `${"short words ".repeat(20)}\nEND OF QUEUED MESSAGE`;
-    f.store.accept({ id: messageId("long-read"), seat: "worker@test", sender: "lead@test", body });
+    f.store.accept({ id: messageId("long-read"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const res = await f.get("/api/seat/queued/worker%40test?id=long-read", { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" });
     expect(res.status).toBe(200);
     expect(res.body["body"]).toBe(body);
