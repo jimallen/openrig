@@ -19,7 +19,8 @@ const TABLE = /\boccupant_tenures\b/;
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
-  "daemon/src/adapters/sqlite-session-records.ts": 8,
+  // One additional query is owned by SessionRecords.nodeOfGeneration (qat8 ruling 3).
+  "daemon/src/adapters/sqlite-session-records.ts": 9,
   "daemon/src/domain/applied-launch-observation-store.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
   "daemon/src/domain/claude-managed-launch.ts": 1,
@@ -79,6 +80,33 @@ describe("SQL over occupant_tenures outside the port has no new reader (transiti
   it("the baseline is tight: a reader that moved lowers its line in the same commit", () => {
     const stale = Object.entries(BASELINE).filter(([key, n]) => (found.sites[key] ?? 0) < n).map(([key, n]) => `${key}: baseline ${n}, found ${found.sites[key] ?? 0}`);
     expect(stale, "lower or delete these lines").toEqual([]);
+  });
+});
+
+/** The literals naming the table inside one method of one source text. */
+function methodLiterals(text: string, method: string): number {
+  const source = ts.createSourceFile("probe.ts", text, ts.ScriptTarget.Latest, true);
+  let body: ts.Node | undefined;
+  const find = (node: ts.Node): void => {
+    if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === method) body = node;
+    else ts.forEachChild(node, find);
+  };
+  find(source);
+  return body === undefined ? -1 : tableLiterals(body.getText(source));
+}
+
+describe("workspaces-qat8 raised one row, by exactly nodeOfGeneration's literals (ruling 3)", () => {
+  const ADAPTER = "daemon/src/adapters/sqlite-session-records.ts";
+  /** The baseline before qat8 (release-7 4868368b4): 25 literals, 8 of them in the adapter. */
+  const BEFORE = { total: 25, adapter: 8 };
+  const added = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "nodeOfGeneration");
+
+  it("nodeOfGeneration holds one SQL literal (the pre-125 variant is gone)", () => {
+    expect(added).toBe(1);
+  });
+  it("the adapter row rose by exactly that, and no other row rose", () => {
+    expect(BASELINE[ADAPTER]).toBe(BEFORE.adapter + added);
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(BEFORE.total + added);
   });
 });
 

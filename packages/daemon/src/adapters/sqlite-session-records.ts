@@ -579,10 +579,11 @@ export class SqliteSessionRecords implements SessionRecords {
     return row ? rowToTenure(row) : null;
   }
 
+  /** The one node a generation (or conversation) id was minted on, or null when none or more than one is. Every production database runs migration 125
+   *  (startup.ts migrates ALL_MIGRATIONS before it builds this adapter), so there is no pre-125 variant (qat8 ruling 3). */
   nodeOfGeneration(generation: string): NodeId | null {
-    const rows = this.tenuresHaveConversationColumn()
-      ? this.db.prepare("SELECT DISTINCT node_id AS nodeId FROM occupant_tenures WHERE generation_uuid = ? OR conversation_uuid = ? LIMIT 2").all(generation, generation) as Array<{ nodeId: NodeId }>
-      : this.db.prepare("SELECT DISTINCT node_id AS nodeId FROM occupant_tenures WHERE generation_uuid = ? LIMIT 2").all(generation) as Array<{ nodeId: NodeId }>;
+    const rows = this.db.prepare("SELECT DISTINCT node_id AS nodeId FROM occupant_tenures WHERE generation_uuid = ? OR conversation_uuid = ? LIMIT 2")
+      .all(generation, generation) as Array<{ nodeId: NodeId }>;
     return rows.length === 1 ? rows[0]!.nodeId : null;
   }
 
