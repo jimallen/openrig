@@ -38,12 +38,17 @@ const RECOVERY_TAG_ROWS = `(tags LIKE '%"recovery-for:%' OR tags LIKE '%\\%')`;
 export interface QueueRecoveryRef { qitemId: QitemId; state: string; unreadable?: true }
 const OPEN_STATES = ["pending", "in-progress", "blocked"];
 type RecoveryCandidate = { qitem_id: QitemId; state: string; ts_updated: string };
+/** Older recovery rows can hold UTC ISO seconds without a fraction. Normalize only that exact spelling through the stored-time mint. */
+function recoveryInstantMs(text: string): number | null {
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(text) ? `${text.slice(0, -1)}.000Z` : text;
+  return storedInstantMs(normalized);
+}
 /** Active rows first, then readable instants newest first; unreadable times last, with ID as tie-breaker. */
 function bestRecovery(rows: RecoveryCandidate[]): RecoveryCandidate | undefined {
   return rows.sort((a, b) => {
     const active = Number(OPEN_STATES.includes(b.state)) - Number(OPEN_STATES.includes(a.state));
     if (active !== 0) return active;
-    const aTime = storedInstantMs(a.ts_updated), bTime = storedInstantMs(b.ts_updated);
+    const aTime = recoveryInstantMs(a.ts_updated), bTime = recoveryInstantMs(b.ts_updated);
     if (aTime === null && bTime !== null) return 1;
     if (aTime !== null && bTime === null) return -1;
     if (aTime !== null && bTime !== null && aTime !== bTime) return bTime - aTime;

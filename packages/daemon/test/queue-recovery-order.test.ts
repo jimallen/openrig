@@ -40,4 +40,26 @@ describe("workspaces-8j53 recovery order", () => {
     } finally { db.close(); }
   });
 
+  it.each(["readable", "damaged"])("preserves ISO-Z seconds ordering for %s tags", (kind) => {
+    const db = new Database(":memory:");
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const tag = recoveryTag(qitemId("source"));
+      const tags = kind === "readable" ? JSON.stringify([tag]) : `["${tag}",`;
+      const add = db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,body)
+        VALUES (?, '2026-11-27 09:00:00', ?, 'sender@r', 'worker@r', 'pending', ?, 'work')`);
+      add.run("z-old", "2026-11-27T10:00:00Z", tags);
+      add.run("a-new", "2026-11-27T11:00:00Z", tags);
+      const lookup = () => findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"));
+      const ref = (id: string) => ({ qitemId: id, state: "pending", ...(kind === "damaged" ? { unreadable: true } : {}) });
+      expect(lookup()).toEqual(ref("a-new"));
+      add.run("b-sqlite-tie", "2026-11-27 11:00:00", tags);
+      expect(lookup()).toEqual(ref("b-sqlite-tie"));
+      add.run("c-later-ms", "2026-11-27T11:00:00.001Z", tags);
+      expect(lookup()).toEqual(ref("c-later-ms"));
+      add.run("z-invalid", "2026-02-30T12:00:00Z", tags);
+      expect(lookup()).toEqual(ref("c-later-ms"));
+    } finally { db.close(); }
+  });
+
 });
