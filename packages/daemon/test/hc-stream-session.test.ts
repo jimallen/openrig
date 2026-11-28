@@ -624,3 +624,85 @@ describe("a stream host: the tmux half stays out of it", () => {
     expect(Object.keys(host).filter((key) => /pipe|resize|capture|cursor|hasSession/i.test(key))).toEqual([]);
   });
 });
+
+// ---- workspaces-8cq1: a detach while the attach is in flight wins (the 6pvj rule, on the stream path) ----------------------
+// A viewer can go away while host.view() is still opening its view. That detach must count: the subscriber is never added and
+// sees no paint, the view that opens for it is closed, and the session ends when nobody else is live or still attaching.
+
+function gated(host: FakeHost): () => void {
+  let release!: () => void;
+  host.gate = new Promise((resolve) => { release = resolve; });
+  return () => { host.gate = null; release(); };
+}
+
+describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
+  it("a subscriber detached while its view opens is never added or painted, its view is closed, and the session ends", async () => {
+    const host = new FakeHost();
+    const gone: string[] = [];
+    const b = broker(host, (name) => gone.push(name));
+    const release = gated(host);
+    const sub = makeSub();
+    const pending = b.attach(sub);
+    b.detach(sub);
+    release();
+    await pending;
+    expect(b.subscriberCount).toBe(0);
+    expect(sub.received).toEqual([]);
+    expect(host.views[0]!.closes).toBe(1);
+    expect(gone).toEqual(["dev@rig"]);
+  });
+
+  it("co-waiters: one of two attaches detached mid-open leaves only the other live, and its later detach ends the session", async () => {
+    const host = new FakeHost();
+    const gone: string[] = [];
+    const b = broker(host, (name) => gone.push(name));
+    const release = gated(host);
+    const left = makeSub();
+    const stays = makeSub();
+    const pendings = [b.attach(left), b.attach(stays)];
+    b.detach(left);
+    release();
+    await Promise.all(pendings);
+    expect(b.subscriberCount).toBe(1);
+    expect(stays.closed).toEqual([]);
+    expect(left.received).toEqual([]);
+    expect(host.views.map((v) => v.closes)).toEqual([1, 0]);
+    expect(gone).toEqual([]);
+    host.views[1]!.data("still live");
+    expect(stays.received).toEqual(["PAINT", "still live"]);
+    b.detach(stays);
+    expect(gone).toEqual(["dev@rig"]);
+  });
+
+  it("the last live viewer leaving while another is still opening does not end the session: the late viewer joins live", async () => {
+    const host = new FakeHost();
+    const gone: string[] = [];
+    const b = broker(host, (name) => gone.push(name));
+    const first = makeSub();
+    await b.attach(first);
+    const release = gated(host);
+    const late = makeSub();
+    const pending = b.attach(late);
+    b.detach(first);
+    release();
+    await pending;
+    expect(late.closed).toEqual([]);
+    expect(b.subscriberCount).toBe(1);
+    expect(gone).toEqual([]);
+    host.views[1]!.data("still live");
+    expect(late.received).toEqual(["PAINT", "still live"]);
+  });
+
+  it("the registry evicts a session whose only viewer detached mid-open", async () => {
+    const host = new FakeHost();
+    const registry = new TerminalBrokerRegistry(host);
+    const release = gated(host);
+    const sub = makeSub();
+    const pending = registry.attach(mintSessionName("dev@rig"), sub);
+    await vi.waitFor(() => { expect(host.opened).toEqual(["dev@rig"]); });
+    registry.get(mintSessionName("dev@rig"))!.detach(sub);
+    release();
+    brokers.push(await pending);
+    expect(registry.size).toBe(0);
+  });
+});

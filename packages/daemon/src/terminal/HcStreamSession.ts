@@ -63,6 +63,10 @@ function clip(reason: string): string {
 
 export class HcStreamSession {
   private readonly seats = new Map<TerminalSubscriber, Seat>();
+  // Subscribers whose view is still opening, not yet in `seats` (workspaces-8cq1, the rule 6pvj gave the tmux broker). A detach
+  // of one withdraws it here; when its open resumes it is never added, its view is closed, and the session ends if nobody else
+  // is live or still attaching. Before, a detach mid-open did nothing and the attach then added the gone subscriber's view.
+  private readonly attaching = new Map<TerminalSubscriber, Seat>();
   private inputQueue: Promise<void> = Promise.resolve();
   private torndown = false;
   /** The honest reason a subscriber that resumes after teardown is closed with. */
@@ -103,12 +107,19 @@ export class HcStreamSession {
       },
       onEnd: (end) => this.ended(end),
     };
+    this.attaching.set(sub, seat);
     const opened = await this.host.view(this.sessionName, handlers);
+    const withdrawn = !this.attaching.delete(sub);
     if (!opened.ok) {
       this.failedOpen(sub, opened.end);
       return;
     }
     seat.view = opened.view;
+    if (withdrawn && !this.torndown) {
+      void opened.view.close();
+      if (this.seats.size === 0 && this.attaching.size === 0) this.teardown({ code: 1011, reason: "terminal broker unavailable" });
+      return;
+    }
     // Torn down while the attach was in flight (the program ended, or dispose): never leave a live-looking subscriber on a dead session.
     if (this.torndown || seat.gone) {
       void opened.view.close();
@@ -173,12 +184,20 @@ export class HcStreamSession {
 
   /** The broker survives while others remain; the last detach ends the session's views and evicts it. */
   detach(sub: TerminalSubscriber): void {
+    // Still opening: withdraw it, so its paint is dropped and the attach ends it when the open resumes (workspaces-8cq1).
+    const opening = this.attaching.get(sub);
+    if (opening) {
+      this.attaching.delete(sub);
+      opening.gone = true;
+      return;
+    }
     const seat = this.seats.get(sub);
     if (!seat) return;
     this.seats.delete(sub);
     seat.gone = true;
     void seat.view?.close();
-    if (this.seats.size === 0) this.teardown({ code: 1011, reason: "terminal broker unavailable" });
+    // A viewer still opening keeps the session: it joins when its open resumes, or ends the session then if it was withdrawn.
+    if (this.seats.size === 0 && this.attaching.size === 0) this.teardown({ code: 1011, reason: "terminal broker unavailable" });
   }
 
   dispose(): void {
