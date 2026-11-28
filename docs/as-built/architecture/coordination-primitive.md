@@ -343,6 +343,16 @@ a daemon route or reconnect policy.
   `/inbox/list` (`:1076`–`1152`); outbox routes `POST /outbox/record` and
   `GET /outbox/list` (`:1161`, `:1190`).
 
+The three message-body listings, `GET /inbox/pending`, `GET /inbox/list` and
+`GET /outbox/list`, return bodies only to the exact seat the listing names
+(workspaces-4lga): the caller's `X-OpenRig-Session`, as `transportSenderSession`
+reads it, must equal the `destinationSession` or `senderSession` asked for
+(`domain/message-body-access.ts`, `mayReadMessageBodiesOf`). Every other
+caller, a seat of the same rig, the operator seat or a request with no seat
+identity, gets the same rows with each `body` replaced by
+`bodyWithheld: { shownOnlyTo: <seat> }`, and the CLI says once on stderr that
+the bodies were withheld.
+
 Every write route derives its actor through `requireSenderIdentity`
 (`routes/require-sender-identity.ts:76`): the `X-OpenRig-Session` header wins
 over a body actor. On a direct request from a known origin it is recorded as
