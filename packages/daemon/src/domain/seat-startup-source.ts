@@ -454,7 +454,6 @@ interface PersistedStartupContextRow {
   runtime: string | null;
 }
 
-/** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 /**
  * workspaces-th5v (verify-qa F001): why `--startup-from stored` would refuse this seat now, given its saved context as read, or
  * null when it would launch: the context must exist, parse and be for the seat's runtime. Pure: the caller does the read.
@@ -473,6 +472,7 @@ function contextRuntimeMismatch(contextRuntime: string, seatRuntime: string | nu
 
 type StoredStartupRead = ReturnType<typeof readStoredStartupContext>;
 
+/** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 export function readStoredStartupContext(
   db: Database.Database,
   nodeId: NodeId,
