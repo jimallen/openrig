@@ -4,7 +4,7 @@ import path from "node:path";
 import { acquireDaemonStartLock } from "./daemon-start-lock.js";
 import { formatDaemonHostForUrl } from "./client.js";
 import { fetchWithTimeout } from "./fetch-with-timeout.js";
-import type { DaemonState, StartOptions } from "./daemon-lifecycle.js";
+import { DEFAULT_HOST, type DaemonState, type StartOptions } from "./daemon-lifecycle.js";
 import { createLaunchdStartRoute, LAUNCHD_THROTTLE_SECONDS, launchdDaemonLabel, parseLaunchdDaemonJob, type LaunchdDaemonJob } from "./launchd-daemon-route.js";
 
 export const LAUNCHD_JOB_FILE = "launchd-supervisor.json";
@@ -108,7 +108,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
           && (!job.options.host || state.host === job.options.host) && alive(state.pid) && descendsFrom(state.pid, supervisorPid)) {
           try {
             let body: unknown;
-            const url = `http://${formatDaemonHostForUrl(state.host ?? "127.0.0.1")}:${state.port}/healthz`;
+            const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
             const res = await fetchWithTimeout(globalThis.fetch, url, {}, { timeoutMs: 1500, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
             if (res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid && alive(state.pid)) return state;
           } catch { /* startup is still in progress; do not accept an unverified daemon */ }

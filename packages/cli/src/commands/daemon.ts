@@ -16,6 +16,7 @@ import { formatDaemonHostForUrl } from "../client.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
+  DEFAULT_HOST,
   startDaemon,
   stopDaemon,
   getDaemonStatus,
@@ -257,7 +258,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           configHost: config.daemon.host,
         });
         const hostUserExplicit = intent.explicit;
-        const effectiveHost = job?.options.host ?? intent.host ?? "127.0.0.1";
+        const effectiveHost = job?.options.host ?? intent.host ?? DEFAULT_HOST;
         const hostForDaemon = job ? job.options.host : intent.host;
 
         // Run preflight before starting
@@ -267,7 +268,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             getDaemonStatus: () => getDaemonStatus(getDeps()),
             openrigHome: OPENRIG_DIR,
           });
-        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? (loadedJob.options.host ?? "127.0.0.1") : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
+        const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? (loadedJob.options.host ?? DEFAULT_HOST) : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
         if (!preflightResult.ready) {
           for (const check of preflightResult.checks.filter((c) => !c.ok)) {
             console.error(`✗ ${check.name}: ${check.error}`);
@@ -322,7 +323,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           const timeoutMs = opts.waitForKernelMs && /^\d+$/.test(opts.waitForKernelMs)
             ? parseInt(opts.waitForKernelMs, 10)
             : 60_000;
-          const baseUrl = `http://${formatDaemonHostForUrl(state.host ?? "127.0.0.1")}:${state.port}`;
+          const baseUrl = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}`;
           const result = await waitForKernelReady(baseUrl, timeoutMs);
           if (result.ok) {
             console.log(`Kernel ${result.kernelState}; variant=${result.variant ?? "(none)"}`);

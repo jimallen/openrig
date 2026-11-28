@@ -6,6 +6,7 @@
 import { Command } from "commander";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import {
+  DEFAULT_HOST,
   getDaemonStatus,
   getDaemonUrl,
   startDaemon,
@@ -214,7 +215,7 @@ Examples:
             getDaemonStatus: () => getDaemonStatus(deps.lifecycleDeps),
             openrigHome: OPENRIG_DIR,
           });
-          const preflightResult = await preflight.run(job ? { port: job.options.port, host: job.options.host ?? "127.0.0.1", portExplicit: true } : undefined);
+          const preflightResult = await preflight.run(job ? { port: job.options.port, host: job.options.host ?? DEFAULT_HOST, portExplicit: true } : undefined);
           if (!preflightResult.ready) {
             for (const check of preflightResult.checks.filter((c) => !c.ok)) {
               console.error(`  ${check.name}: ${check.error}`);

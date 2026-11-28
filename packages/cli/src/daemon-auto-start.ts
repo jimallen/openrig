@@ -1,4 +1,4 @@
-import type { LifecycleDeps, StartOptions } from "./daemon-lifecycle.js";
+import { DEFAULT_HOST, type LifecycleDeps, type StartOptions } from "./daemon-lifecycle.js";
 import type { PreflightResult } from "./system-preflight.js";
 
 /** The configuration and preflight shared by local command auto-starts. */
@@ -30,7 +30,7 @@ export async function prepareDaemonAutoStart(
     configStore,
     getDaemonStatus: () => getDaemonStatus(deps),
     openrigHome: OPENRIG_DIR,
-  }).run(job ? { port: job.options.port, host: job.options.host ?? "127.0.0.1", portExplicit: true } : undefined);
+  }).run(job ? { port: job.options.port, host: job.options.host ?? DEFAULT_HOST, portExplicit: true } : undefined);
   return {
     preflight,
     options: {

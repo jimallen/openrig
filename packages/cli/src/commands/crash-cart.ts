@@ -7,6 +7,7 @@ import { ConfigStore } from "../config-store.js";
 import { formatDaemonHostForUrl } from "../client.js";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { NO_HOME_DAEMON_URL, resolveHomeDaemon } from "../home-daemon-address.js";
+import { DEFAULT_HOST } from "../daemon-lifecycle.js";
 
 // `rig crash-cart --json` — the daemon-DOWN recovery verdict emit (plan c015d9ed §C3, coupling ruling
 // option A). Prints ONE JSON = the 3-state detector verdict + (on DOWN) the discovery — READ-ONLY, a
@@ -80,7 +81,7 @@ export function crashCartDaemonTarget(
   fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
 ): { openrigUrl: string; fetch: (url: string, init?: { signal?: AbortSignal }) => Promise<Response> } {
   const target = resolveHomeDaemon({
-    recordedUrl: recorded ? `http://${formatDaemonHostForUrl(recorded.host ?? "127.0.0.1")}:${recorded.port}` : undefined,
+    recordedUrl: recorded ? `http://${formatDaemonHostForUrl(recorded.host ?? DEFAULT_HOST)}:${recorded.port}` : undefined,
   });
   const openrigUrl = target.kind === "none"
     ? NO_HOME_DAEMON_URL

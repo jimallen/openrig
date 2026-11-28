@@ -4,7 +4,7 @@ import { execSync } from "node:child_process";
 import { accessSync, mkdirSync, constants } from "node:fs";
 import { dirname } from "node:path";
 import type { ConfigStore, RiggedConfig } from "./config-store.js";
-import type { DaemonStatus } from "./daemon-lifecycle.js";
+import { DEFAULT_HOST, type DaemonStatus } from "./daemon-lifecycle.js";
 import { buildHcHostFailure, probeHcHostAsync, type HcHelloOutcome } from "./tmux-health.js";
 import { classifyNodeVersion } from "./node-support.js";
 
@@ -194,7 +194,7 @@ export class SystemPreflight {
     const status = await this.deps.getDaemonStatus();
     const daemonOnSameEndpoint =
       status.state === "running" &&
-      (status.host ?? "127.0.0.1") === effectiveHost &&
+      (status.host ?? DEFAULT_HOST) === effectiveHost &&
       status.port === effectivePort;
 
     if (daemonOnSameEndpoint) {

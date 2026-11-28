@@ -30,7 +30,7 @@ import { addGitContext, inspectGitContext, updateGitContext } from "../lib/conte
 import { ConfigStore } from "../config-store.js";
 import { DaemonClient, formatDaemonHostForUrl } from "../client.js";
 import { enumArg } from "../cli-error.js";
-import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
+import { DEFAULT_HOST, getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
@@ -419,7 +419,7 @@ Examples:
       const selection = new ConfigStore().resolveWithSource("daemon.host");
       const job = deps.lifecycleDeps.readLoadedSupervisorJob?.();
       const host = job
-        ? new URL(`http://${formatDaemonHostForUrl(job.options.host ?? "127.0.0.1")}`).hostname
+        ? new URL(`http://${formatDaemonHostForUrl(job.options.host ?? DEFAULT_HOST)}`).hostname
         : selection.source === "default"
           ? new URL(new DaemonClient().baseUrl).hostname
           : new URL(`http://${formatDaemonHostForUrl(String(selection.value))}`).hostname;
