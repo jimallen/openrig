@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // S04 (OPR.0.5.5.4) — PICKUP RECEIPTS, RED-first. "A durable row nobody woke is
 // indistinguishable from work in progress" — this slice derives the distinction from EXISTING
 // facts only: claimedAt + the first substantive post-claim transition (or heartbeat) within a
@@ -11,7 +12,7 @@
 //   terminal             — the obligation is closed (done/handed-off/failed/denied/canceled):
 //                          no pickup question is outstanding, regardless of claim age.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate } from "../src/db/migrate.js";
@@ -41,7 +42,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   let priorEnv: string | undefined;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
     priorEnv = process.env[THRESHOLD_ENV];

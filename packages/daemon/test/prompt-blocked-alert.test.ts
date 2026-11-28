@@ -1,9 +1,10 @@
+import { createDb } from "../src/db/connection.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -54,7 +55,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   const wires: ReturnType<typeof buildSlackGatewayWire>[] = [];
   beforeEach(() => {
     state = "blocked"; episodeRows = []; acceptedAtSink.length = 0;
-    db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "prompt-alert-"));
   });

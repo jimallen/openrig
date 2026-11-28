@@ -18,7 +18,8 @@
 // serves listRecentTransitions; routes/slices.ts and the SliceDetailProjector call findSliceWorkflowBinding.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +60,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 const NOT_JSON = "{not json";
 
 function memoryDb(): Database.Database {
-  const db = new Database(":memory:");
+  const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   return db;
 }

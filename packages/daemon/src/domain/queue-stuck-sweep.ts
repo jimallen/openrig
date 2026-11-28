@@ -704,7 +704,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           `SELECT qitem_id, source_session, state, ts_updated FROM queue_items
             WHERE (tags LIKE '%"stuck-sweep:%') AND tags LIKE ?
             ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END,
-                     ts_updated DESC, ts_created DESC, qitem_id DESC
+                     stored_instant_ms(ts_updated) DESC NULLS FIRST, stored_instant_ms(ts_created) DESC NULLS FIRST, qitem_id DESC
             LIMIT 1`,
         )
         .get(`%"${dedupTag}"%`) as

@@ -1,8 +1,9 @@
+import { createDb } from "../src/db/connection.js";
 // Migration 099: the recovery and dedup lookups read idx_queue_items_recovery_tags instead of scanning
 // and parsing every queue row, and still choose exactly the row the unindexed queries chose.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -39,7 +40,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
   const isRecoveryLookup = (sql: string) => sql.includes("json_each(tags) WHERE value = ?") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items");
 
   beforeEach(() => {
-    db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
@@ -63,7 +64,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     row("stuck", "pending");
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'stuck'").run(new Date(Date.now() - 3 * 3_600_000).toISOString());
     const prepare = db.prepare.bind(db); const seen: string[] = [];
-    vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("ts_created DESC")) seen.push(sql); return prepare(sql); });
+    vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("stuck-sweep:%")) seen.push(sql); return prepare(sql); });
     await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
     vi.restoreAllMocks();

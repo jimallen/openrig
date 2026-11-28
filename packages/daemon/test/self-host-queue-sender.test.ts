@@ -1,10 +1,11 @@
+import { createDb } from "../src/db/connection.js";
 // SUPERSEDED CONTRACT FLIPPED (founder root invariant 2026-08-27, was 51-09 incr 4
 // stamp-at-write): a LOCAL queue create stores the BARE transport identity; host identity is
 // added only at the cross-host forwarding boundary (routes/queue.ts stamp-at-FORWARD), and an
 // arriving origin triple is stored verbatim. Deep pins live in local-bare-identity.test.ts;
 // this file keeps the original suite's seam (repo-level create) under the new contract.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -18,7 +19,7 @@ describe("queue sender identity — bare at local write, triple only from the fo
   let repo: QueueRepository;
   let prior: string | null;
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     prior = getSelfHostId();

@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // OF-2 — every name-keyed "latest row" lookup resolves a session name live-first.
 //
 // Production consequence: an archived rig keeps its session rows. A rig recreated under the same seat
@@ -11,7 +12,7 @@
 // each site's answer names which rig it resolved.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -180,7 +181,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("a partial schema without rigs/nodes still answers with the newest row (pre-topology fixtures)", () => {
-    const bare = new Database(":memory:");
+    const bare = createDb();
     bare.exec("CREATE TABLE sessions (id TEXT PRIMARY KEY, node_id TEXT, session_name TEXT)");
     bare.prepare("INSERT INTO sessions VALUES ('01A', 'n1', 'x@y'), ('01B', 'n2', 'x@y')").run();
     expect(findLatestSessionNameMatch(bare, "x@y")?.node_id).toBe("n2");

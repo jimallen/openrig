@@ -1,9 +1,9 @@
+import { createDb } from "../src/db/connection.js";
 // workspaces-m0u9 (DDD re-review F001): the queue's progress rule and grace-start rule are the domain's predicates
 // (isMeaningfulStep, isReturnToPending in queue-waiting.ts); the SQLite adapter answers them in SQL. This file binds the two: over every
 // transition sequence of up to four steps, from a working seat and a bookkeeping actor, each query returns the newest step its rule
 // accepts, or null when none does.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -25,7 +25,7 @@ function sequences(max: number): { state: string; actorSession: string }[][] {
 }
 
 describe("workspaces-m0u9: the adapter's transition queries answer the domain's rules", () => {
-  const db = new Database(":memory:");
+  const db = createDb();
   const cases = sequences(4);
   const expected: { id: string; last: number; meaningful: number | null; returned: string | null }[] = [];
   beforeAll(() => {

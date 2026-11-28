@@ -427,6 +427,17 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
     // workspace/mission rollup view). Three distinct ts_created values
     // discriminate the ordering per banked
     // feedback_poc_regression_must_discriminate.
+    it("3gvk: typed slice membership cap retains the latest instant across timestamp encodings", () => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-old-${i}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
+      insertQitem(db, { qitemId: "q-new", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01 11:00:00" });
+      const indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+      const ids = indexer.get("fwx-slice")!.qitemIds;
+      expect(ids).toHaveLength(500);
+      expect(ids).toContain("q-new");
+    });
+
     it("matchQitems returns qitemIds sorted DESC by ts_created (slice tab consumes this order unchanged)", () => {
       const missionsRoot = path.join(cleanup, "missions");
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", {

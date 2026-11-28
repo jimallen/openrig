@@ -169,7 +169,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     // Cycles converge through UNION, and overflow refuses explicitly.
     const family = this.db.prepare(`WITH RECURSIVE lineage(id) AS (
       SELECT ? UNION SELECT q.qitem_id FROM queue_items q JOIN lineage l ON q.handed_off_from = l.id
-      WHERE q.ts_created <= ? LIMIT 1001
+      WHERE stored_instant_ms(q.ts_created) IS NULL OR stored_instant_ms(q.ts_created) <= stored_instant_ms(?) LIMIT 1001
     ) SELECT id FROM lineage`).all(qitemId, end) as Array<{ id: string }>;
     if (family.length > 1000) throw new Error("health_checkpoint_lineage_limit");
     // workspaces-hxz2 S19: as listForQitemWindow, the days in SQL and the window on the Instant.

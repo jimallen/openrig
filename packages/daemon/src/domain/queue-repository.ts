@@ -3591,8 +3591,8 @@ export class QueueRepository {
     const columns = opts?.compact ? this.compactColumns() : "*";
     const useActiveFirst = !!(opts?.rig || opts?.asSession || opts?.activeOnly);
     const orderBy = useActiveFirst
-      ? "CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, ts_created DESC"
-      : "ts_created DESC";
+      ? "CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC"
+      : "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
     params.push(limit);
 
     const rows = this.db
@@ -3713,7 +3713,7 @@ export class QueueRepository {
     const sql = `
       SELECT * FROM queue_items
       WHERE ${conditions.join(" AND ")}
-      ORDER BY ts_created DESC
+      ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
       LIMIT ?
     `;
     const rows = this.db.prepare(sql).all(...params) as QueueItemRow[];
@@ -3855,7 +3855,7 @@ export class QueueRepository {
       params.push(`%@${escaped}`, `%@${escaped}`);
     }
     const columns = opts?.compact ? this.compactColumns() : "*";
-    const sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")} ORDER BY ts_created ASC`;
+    const sql = `SELECT ${columns} FROM queue_items WHERE ${conditions.join(" AND ")} ORDER BY stored_instant_ms(ts_created) ASC NULLS LAST, qitem_id ASC`;
     const rows = this.db.prepare(sql).all(...params) as QueueItemRow[];
     const out: QueueItem[] = [];
     const inboxByDestination = new Map<string, boolean>();

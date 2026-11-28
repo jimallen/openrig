@@ -571,7 +571,7 @@ function readWaveMap(db: Database.Database, missions: string[], project?: string
     .prepare(
       `SELECT qitem_id, body, tags FROM queue_items
         WHERE tags LIKE '%format:wave-map-v1%' AND (${missionWhere})
-        ORDER BY ts_created DESC`,
+        ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`,
     )
     .all(...missions.map((mission) => `%mission:${mission}%`)) as Array<{ qitem_id: QitemId; body: string | null; tags: string | null }>;
   const selectedRow = row.find(r => !project || belongsToProject(r.tags, project));
@@ -671,7 +671,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   }
   if (mission === INDETERMINATE && missionsRoot) {
     const active = deps.db
-      .prepare(`SELECT tags, body FROM queue_items WHERE state = 'in-progress' ORDER BY ts_updated DESC`)
+      .prepare(`SELECT tags, body FROM queue_items WHERE state = 'in-progress' ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`)
       .all() as Array<{ tags: string | null; body: string | null }>;
     for (const row of active) {
       if (opts?.project && !belongsToProject(row.tags, opts.project)) continue;
@@ -871,15 +871,17 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- Q4 ladder (also feeds Q2's deps-folded) ----
   const rigsRoot = deps.rigsRoot();
   const commitCache = new Map<string, string | null>();
+  const orderedCandidateIds = deps.db.prepare(`SELECT qitem_id FROM queue_items WHERE (${missionWhere})
+    ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
+    .all(...missionLikes.flatMap((like) => [like, like])) as Array<{ qitem_id: QitemId }>;
   const ladderOf = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const fm = facts.frontmatter;
     const locked: Rung = typeof fm["approved-spec-at"] === "string"
       ? { value: true, basis: `frontmatter approved-spec-at=${fm["approved-spec-at"]}` }
       : { value: false, basis: "no approved-spec-at in frontmatter" };
     // built: latest candidate:<sha> tag on a row bound to this slice.
-    const candRows = rows
-      .filter((r) => sliceOfRow(r) === facts.id || sliceOfRow(r) === facts.dir)
-      .sort((a, b) => (a.ts_created < b.ts_created ? 1 : -1));
+    const candidatesById = new Map(rows.filter((r) => sliceOfRow(r) === facts.id || sliceOfRow(r) === facts.dir).map((r) => [r.qitem_id, r]));
+    const candRows = orderedCandidateIds.flatMap(({ qitem_id }) => { const row = candidatesById.get(qitem_id); return row ? [row] : []; });
     let candidateSha: string | null = null;
     let candidateRow: string | null = null;
     for (const r of candRows) {

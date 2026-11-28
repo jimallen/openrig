@@ -1,5 +1,6 @@
+import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -21,7 +22,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "300");
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "3");
     vi.stubEnv("OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES", "30");
-    db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run(); sends = [];
     suspendOverride = undefined;
     queue = makeQueue();

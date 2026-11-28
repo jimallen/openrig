@@ -1,0 +1,103 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { storedInstantOf } from "../src/domain/time-values.js";
+import { findDamagedTagRows } from "../src/domain/damaged-tag-rows.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
+import type { PolicyJob } from "../src/domain/policies/types.js";
+import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+
+// Same day, but the SQLite spelling is one hour later: lexicographic order is reversed.
+const older = "2026-01-01T10:00:00.000Z";
+const newer = "2026-01-01 11:00:00";
+const seat = "worker@rig";
+
+describe("workspaces-3gvk: mixed queue time representations", () => {
+  let db: Database.Database;
+  let repo: QueueRepository;
+  beforeEach(() => {
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  });
+  afterEach(() => db.close());
+  function row(id: string, at: string, tags: string = "[]", destination = seat): void {
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,body,priority)
+      VALUES (?, ?, ?, 'sender@rig', ?, 'pending', ?, 'body', 'routine')`).run(id, at, at, destination, tags);
+  }
+  it("requires the connection adapter to register the stored-time SQL function", () => {
+    const bare = new Database(":memory:");
+    try {
+      expect(() => bare.prepare("SELECT stored_instant_ms(?)")).toThrow(/no such function/);
+      expect((db.prepare("SELECT stored_instant_ms(?) AS at").get(newer) as { at: number }).at).toBe(Date.parse(newer + "Z"));
+    } finally { bare.close(); }
+  });
+  it("positive control: the two spellings have the claimed chronological order", () => {
+    expect(Date.parse(older)).toBeLessThan(Date.parse(newer + "Z"));
+  });
+  it("ISO Z without milliseconds is read by the stored-time mint", () => {
+    expect(storedInstantOf("2026-01-01T10:30:00Z")).toBe("2026-01-01T10:30:00.000Z");
+  });
+  it("bounded queue list orders ISO seconds by instant", () => {
+    row("qitem-old", older); row("qitem-middle", "2026-01-01T10:30:00Z"); row("qitem-new", newer);
+    expect(repo.list({ limit: 2 }).map((r) => r.qitemId)).toEqual(["qitem-new", "qitem-middle"]);
+  });
+  it("stuck-sweep dedup compares against the newest closed finding", async () => {
+    row("qitem-stuck", "2026-01-01T10:30:00.000Z");
+    const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
+    row("qitem-old", older, tags); row("qitem-new", newer, tags);
+    db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-new')").run();
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
+    expect(result.outcome).not.toBe("failed");
+    expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
+  });
+  it.each([false, true])("bounded queue list selects the latest instant (activeFirst=%s)", (activeFirst) => {
+    row("qitem-old", older); row("qitem-new", newer);
+    const opts = activeFirst ? { activeOnly: true, limit: 1 } : { limit: 1 };
+    expect(repo.list(opts)[0]?.qitemId).toBe("qitem-new");
+  });
+  it("attention cap includes the most recently created request by instant", () => {
+    row("qitem-old", older, "[]", "human@kernel"); row("qitem-new", newer, "[]", "human@kernel");
+    expect(repo.listAttention({ limit: 1 })[0]?.qitemId).toBe("qitem-new");
+  });
+  it("bounded undelivered listing selects the oldest failed item by instant", () => {
+    row("qitem-old", older); row("qitem-new", newer);
+    db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture'").run();
+    expect(repo.findUndelivered({ limit: 1 })[0]?.qitemId).toBe("qitem-old");
+  });
+  it("fleet rollup takes lifecycle and lastUpdate from the newest instant", async () => {
+    db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
+    row("qitem-old", older); row("qitem-new", newer);
+    db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = 'qitem-new'").run();
+    const service = new MissionControlFleetCliCapability({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
+    const result = await service.rollupFleet();
+    expect(result.rows.find((r) => r.rigName === "rig")).toMatchObject({ lifecycleState: "blocked", lastUpdate: newer });
+  });
+  it("damaged-tag lookup selects oldest matching row by instant", () => {
+    row("qitem-old", older, '["workflow-exception",'); row("qitem-new", newer, '["workflow-exception",');
+    expect(findDamagedTagRows(db, { tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-old");
+  });
+  it("idle-gate wake identifies the oldest pending gate by instant", async () => {
+    row("qitem-old", older, JSON.stringify(["gate:guard"])); row("qitem-new", newer, JSON.stringify(["gate:guard"]));
+    const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
+    const policy = makeIdleGateQitemPolicy({ db, seatActivity: { getSeatStateBySession: () => activity } });
+    const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
+      activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
+      lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
+    const result = await policy.evaluate(job);
+    expect(result.action).toBe("send");
+    if (result.action === "send") expect(result.notes?.qitemId).toBe("qitem-old");
+  });
+});

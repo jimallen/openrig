@@ -1,6 +1,7 @@
+import { createDb } from "../src/db/connection.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +36,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime("2026-09-08T00:00:00Z");
     vi.stubEnv("OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES", "3");
-    db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+    db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     sends = []; worker = "working"; owner = "working"; failed = false;
     bus = new EventBus(db, new SqliteRigEventLog(db));

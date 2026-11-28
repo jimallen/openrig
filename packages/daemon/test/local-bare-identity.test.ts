@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // FOUNDER ROOT INVARIANT (L2 row, transitions 10816/10817, superseding ruling cb19867f Q2):
 // inside ONE OpenRig instance, seat identity is bare `member@rig` on every durable row and
 // rendered surface — local queue create, handoff wake envelope, local From lines and reply
@@ -10,7 +11,7 @@
 // and the envelope wrapper appends the id it is handed. These pins fail until the local
 // producers are deleted.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -32,7 +33,7 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
   let priorSelfId: string | null;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     outbox = new OutboxHandler(db);

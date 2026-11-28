@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS, RED-first. "A handoff whose wake fails
 // must never silently park." Today one failed nudge is recorded and nothing follows (the
 // measured dominant 0.5.3 failure class). After this slice a failed baton wake RETRIES on a
@@ -14,7 +15,7 @@
 // forgotten-ladder and reset-count are both REDs below.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
@@ -60,7 +61,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   let outcomes: Record<string, string>;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];

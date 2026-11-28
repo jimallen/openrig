@@ -196,7 +196,7 @@ export class MissionControlFleetCliCapability {
            FROM queue_items
           WHERE destination_session LIKE ?
             OR source_session LIKE ?
-          ORDER BY ts_updated DESC LIMIT 100`,
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT 100`,
       )
       .all(`%@${rigName}`, `%@${rigName}`) as RigQueueRow[];
 

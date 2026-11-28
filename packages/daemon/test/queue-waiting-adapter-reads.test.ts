@@ -1,8 +1,9 @@
+import { createDb } from "../src/db/connection.js";
 // workspaces-m0u9: the two transition-history questions and the armed-wake question the waiting view asks, answered by the
 // SQLite adapters against a migrated store. The domain's rules over these answers are pinned by queue-waiting-ports.test.ts
 // through fakes; this file pins what the adapters return for the store's rows.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -24,7 +25,7 @@ describe("workspaces-m0u9: the waiting view's adapter reads", () => {
     const t = transition(id, "blocked", "2026-11-26T01:00:00.000Z", "queue@system");
     db.prepare("INSERT INTO queue_transition_wakes(transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (?, ?, ?, 'watchdog', ?)").run(t, id, phase, ref);
   }
-  beforeEach(() => { db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS); next = 1000; });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); next = 1000; });
   afterEach(() => { db.close(); });
 
   describe("lastReturnToPendingOf", () => {

@@ -21,6 +21,6 @@ export function findDamagedTagRows(
   if (query.without !== undefined) { where.push(`instr(tags, '"' || ? || '"') = 0`); args.push(query.without); }
   if (query.states?.length) { where.push(`state IN (${query.states.map(() => "?").join(", ")})`); args.push(...query.states); }
   return (db.prepare(`SELECT qitem_id, state, ts_created FROM queue_items WHERE ${where.join(" AND ")} AND NOT json_valid(tags)
-    ORDER BY ts_created, qitem_id`).all(...args) as Array<{ qitem_id: QitemId; state: string; ts_created: string }>)
+    ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id`).all(...args) as Array<{ qitem_id: QitemId; state: string; ts_created: string }>)
     .map((row) => ({ qitemId: row.qitem_id, state: row.state, tsCreated: row.ts_created }));
 }

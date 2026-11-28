@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // z4 "damaged-row family IV" (OF-159). The rule since OF-117: a listing marks the damaged row, a decision read refuses it by name, a
 // sweep names the row and skips it, and an unreadable row is NEVER read as absent and then acted on. OF-159 listed candidates;
 // each row below damages ONE input of ONE site, so each guard fails on its own:
@@ -15,7 +16,7 @@
 // reaches closeFailureExceptions; startup.ts runs runWakeLadderTick (scheduler).
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +45,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 const NOT_JSON = "{not json";
 
 function memoryDb(): Database.Database {
-  const db = new Database(":memory:");
+  const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   return db;
 }

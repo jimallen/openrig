@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -45,7 +46,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 function fixture() {
-  const db = new Database(":memory:");
+  const db = createDb();
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a'),('b');");
   db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const targets: Record<string, GuardTarget> = {
@@ -215,7 +216,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
 });
 
 function queueFixture() {
-  const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+  const db = createDb(); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'),('b','rig','sibling');
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1'),('bb','b','sibling@test','%2');

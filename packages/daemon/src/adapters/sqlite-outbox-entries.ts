@@ -1166,14 +1166,19 @@ export class MessageStore implements SeatMessages {
 
   /** The seat's open messages: how many, and when the oldest was accepted (by time, not by lane). One query; SELECT only. */
   openFor(seat: string): { open: number; oldestAcceptedAt: Instant | null; oldestAcceptedAtText: string } | null {
-    const row = this.db.prepare(`SELECT count(*) AS open, min(ts_dispatched) AS oldest FROM outbox_entries WHERE destination_session = ? AND ${OPEN}`).get(seat) as { open: number; oldest: string | null };
-    return row.open > 0 && row.oldest ? { open: row.open, oldestAcceptedAt: storedInstantOrNull(row.oldest), oldestAcceptedAtText: row.oldest } : null;
+    const row = this.db.prepare(`SELECT count(*) OVER () AS open, ts_dispatched AS oldest FROM outbox_entries WHERE destination_session = ? AND ${OPEN}
+      ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, outbox_id ASC LIMIT 1`).get(seat) as { open: number; oldest: string } | undefined;
+    return row ? { open: row.open, oldestAcceptedAt: storedInstantOrNull(row.oldest), oldestAcceptedAtText: row.oldest } : null;
   }
 
   /** One line per seat with an open message: how many, and the oldest. SELECT only. */
   openBySeat(): OpenSeatSummary[] {
-    const rows = this.db.prepare(`SELECT destination_session AS seat, count(*) AS open, min(ts_dispatched) AS oldest FROM outbox_entries WHERE ${OPEN} GROUP BY destination_session ORDER BY min(rowid)`)
-      .all() as Array<{ seat: string; open: number; oldest: string }>;
+    const rows = this.db.prepare(`SELECT seat, open, oldest FROM (
+      SELECT destination_session AS seat, count(*) OVER (PARTITION BY destination_session) AS open, ts_dispatched AS oldest,
+        min(rowid) OVER (PARTITION BY destination_session) AS first_row,
+        row_number() OVER (PARTITION BY destination_session ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, outbox_id ASC) AS rn
+      FROM outbox_entries WHERE ${OPEN}
+    ) WHERE rn = 1 ORDER BY first_row`).all() as Array<{ seat: string; open: number; oldest: string }>;
     return rows.map((r) => {
       const head = this.headOf(r.seat)!;
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine

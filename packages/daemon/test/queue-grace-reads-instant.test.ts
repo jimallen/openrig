@@ -1,10 +1,11 @@
+import { createDb } from "../src/db/connection.js";
 // workspaces-j4r2 (m0u9 F002 follow-up): the queue's grace decisions read the Instant of a stored time, not its text. A store may hold
 // a time as SQLite's own UTC datetime text ("2026-11-26 11:50:00"). Compared with an ISO cutoff as text, a space sorts before "T", so
 // such a time read as older than any cutoff on its day, and the unclaimed sweep found a row stuck inside its grace window. Parsed with
 // Date.parse it read as LOCAL time, so the waiting view's due time was off by the host's UTC offset. Each row here stores the time
 // that decides, in that text, and checks the decision at its real moment. The time zone is pinned to a non-UTC zone (with a positive
 // control) so the local-time misreading is visible on any host.
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -30,7 +31,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   beforeEach(() => {
     zone = process.env["TZ"];
     process.env["TZ"] = "America/New_York";
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });

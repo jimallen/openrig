@@ -1,5 +1,6 @@
+import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -38,7 +39,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "60");
     vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "3");
     vi.stubEnv("OPENRIG_WAKE_SUSPEND", "");
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
   });

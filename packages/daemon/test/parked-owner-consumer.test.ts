@@ -1,8 +1,9 @@
+import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 // OPR.0.5.6.24 F-14 + R2 repair — the parked-owner consumer contract.
 // Receipts are ROW-SIDE transitions written reserve-before-deliver; episode
 // state derives from the obligation row's transition log (durable under the
@@ -584,7 +585,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   let repo: QueueRepository;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true } as never);
   });

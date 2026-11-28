@@ -1,10 +1,11 @@
+import { createDb } from "../src/db/connection.js";
 // F1 (error-honesty, desk-approved light path): an ERROR payload must never carry a
 // SUCCESS-SHAPED field. The three blocker refusals carried `blockedOn` in their meta — the
 // same key the success shape uses — which invited the field-filtered misread behind the
 // phantom queue-block defect (three independent specimens, one class). The refusals now name
 // the rejected value as `rejectedBlocker`; `blockedOn` appears in an error payload never.
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
@@ -16,7 +17,7 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
   let db: Database.Database;
   let repo: QueueRepository;
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });

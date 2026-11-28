@@ -1,10 +1,11 @@
+import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 function createTestDb(): Database.Database {
-  const db = new Database(":memory:");
+  const db = createDb();
   db.pragma("journal_mode = WAL");
   db.exec(`CREATE TABLE IF NOT EXISTS queue_items (
     qitem_id TEXT PRIMARY KEY,

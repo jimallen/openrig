@@ -1,5 +1,6 @@
+import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -20,7 +21,7 @@ describe("recovery lookup work and fresh disposition", () => {
   function transition(id: string, ts = at) {
     db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session,transition_note) VALUES (?,?,'pending','owner@r','actual owner change')").run(id, ts);
   }
-  beforeEach(() => { db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
   it("reads a complete queue row once without a second unused recovery scan for its delivery receipt", () => {
@@ -86,7 +87,7 @@ describe("recovery lookup work and fresh disposition", () => {
 
   it("keeps independent handles fresh and propagates lookup errors through the queue face", () => {
     row("source"); row("disposition", "pending", JSON.stringify([recoveryTag(mintQitemId("source"))]));
-    const other = new Database(":memory:");
+    const other = createDb();
     try { migrate(other, ALL_MIGRATIONS); expect(findQueueRecovery(other, sqliteQueuePorts(other).transitions, mintQitemId("source"))).toBeNull(); } finally { other.close(); }
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.qitemId).toBe("disposition");
     const prepare = db.prepare.bind(db);

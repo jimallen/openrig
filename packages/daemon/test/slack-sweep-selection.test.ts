@@ -57,6 +57,13 @@ describe("Slack sweep selection", () => {
       .run(id, `slack-owner-notification-posted notification_key=${key}`);
   }
 
+  it("3gvk: owner alerts are sequenced newest first by instant across timestamp encodings", async () => {
+    row("old"); notify("old"); row("new"); notify("new");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'old'").run("2026-01-01T10:00:00.000Z");
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'new'").run("2026-01-01 11:00:00");
+    expect((await ports().listHumanAlerts({})).map(q => q.qitemId)).toEqual(["new", "old"]);
+  });
+
   it("preserves routing, complete fields, levels, active states and creation ordering", async () => {
     row("direct"); const direct = notify("direct");
     row("alias", "in-progress", "human-owner@kernel"); notify("alias", "NOTICE");

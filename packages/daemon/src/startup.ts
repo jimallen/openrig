@@ -1550,7 +1550,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-200: a seat whose agent ended its terminal is a finding (read-only; it restarts nothing).
   const seatLostHealth = new SeatLostHealthSource({
     inventory: () => inventoryOfLiveRigs(db, seatInventory),
-    waiting: (seat) => { const open = seatMessages.openBySeat().find((row) => row.seat === seat); return open ? { open: open.open, headId: open.headId } : null; },
+    waiting: (seat) => { const open = seatMessages.openFor(seat); return open ? { open: open.open, headId: seatMessages.headOf(seat)?.id ?? null } : null; },
   });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");

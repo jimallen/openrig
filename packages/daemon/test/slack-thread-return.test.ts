@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // S10 LIVE ACCEPTANCE L2 (final shape after the founder root invariant, transitions
 // 10816/10817/10818): inside one instance the queue row source is BARE member@rig, so the
 // Slack thread map stores the bare seat and a founder thread reply routes straight to the
@@ -5,7 +6,7 @@
 // root stamping; historical triple map rows are the operator adoption's one-time cleanup.
 // Synthetic fixtures only.
 import { describe, it, expect } from "vitest";
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { threadSeatMapSchema } from "../src/db/migrations/072_thread_seat_map.js";
 import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
@@ -27,7 +28,7 @@ function memFs(): StateFsOps {
 const clock = () => new Date("2026-08-27T05:00:00.000Z");
 
 function mapDb(): Database.Database {
-  const db = new Database(":memory:");
+  const db = createDb();
   migrate(db, [threadSeatMapSchema]);
   return db;
 }

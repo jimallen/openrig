@@ -67,7 +67,7 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
         .prepare(
           `SELECT qitem_id, tags, tier FROM queue_items
              WHERE destination_session = ? AND state IN ('pending','blocked')
-             ORDER BY ts_created ASC`,
+             ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`,
         )
         .all(seat) as PendingGateRow[];
       const gated = rows

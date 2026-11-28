@@ -1,10 +1,11 @@
+import { createDb } from "../src/db/connection.js";
 // workspaces-8vpk (j4r2 follow-up): every queue grace, deadline or due decision reads the Instant of a stored time (storedTimeOf), not its text.
 // A store may hold a time as SQLite's own UTC datetime text ("2026-11-26 11:50:00"), which the mint reads as that UTC moment. Compared with
 // an ISO bound as text, a space sorts before "T", so such a time reads as earlier than any ISO time on its day; parsed with Date.parse or
 // new Date it reads as LOCAL time, off by the host's UTC offset. Each case below stores the time that decides in that text and checks the
 // decision at its real moment. The zone is pinned to America/New_York (UTC-5 in November), with a positive control, so the local-time
 // misreading shows on any host. Sites S1..S16 are numbered as in the census (.workspaces/build-arch/evidence/8vpk/census-classified.md).
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -37,7 +38,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
   beforeEach(() => {
     zone = process.env["TZ"];
     process.env["TZ"] = "America/New_York";
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });

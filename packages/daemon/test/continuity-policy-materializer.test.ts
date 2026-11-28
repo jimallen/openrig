@@ -1,6 +1,6 @@
+import { createDb } from "../src/db/connection.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import {
   ContinuityPolicyMaterializer,
@@ -101,7 +101,7 @@ describe("continuity policy materializer (S20 P4)", () => {
   });
 
   it("reconciles durable generated jobs to the current policy without reactivating an exact stopped shape", () => {
-    const db = new Database(":memory:");
+    const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
       let jobs = new WatchdogJobsRepository(db);
@@ -174,7 +174,7 @@ describe("continuity policy materializer (S20 P4)", () => {
   });
 
   it("reconciles zero-job transitions through the product materializer across restart", () => {
-    const db = new Database(":memory:");
+    const db = createDb();
     const { watchedFilePath, ...claudeSeat } = CLAUDE_SEAT;
     try {
       migrate(db, ALL_MIGRATIONS);
@@ -265,7 +265,7 @@ describe("continuity policy materializer (S20 P4)", () => {
   });
 
   it("creates one generation-keyed QueueRepository baton across a delivery retry", async () => {
-    const db = new Database(":memory:");
+    const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
       const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
@@ -295,7 +295,7 @@ describe("continuity policy materializer (S20 P4)", () => {
   });
 
   it("writes a saturation-honest managed width receipt on its S06 job and target generation", () => {
-    const db = new Database(":memory:");
+    const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
       const jobs = new WatchdogJobsRepository(db, undefined, () => "target-generation-7");

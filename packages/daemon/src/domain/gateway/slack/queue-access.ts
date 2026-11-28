@@ -157,7 +157,7 @@ export function makeQueuePorts(
       const ids = queueRepo.db.prepare(
         `SELECT qitem_id FROM queue_items
          WHERE state IN ('pending', 'in-progress', 'blocked')
-         ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, ts_created DESC
+         ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
          LIMIT ?`,
       ).all(1000000) as Array<{ qitem_id: QitemId }>;
       const projected = ids.flatMap(({ qitem_id: qitemId }) => {

@@ -288,6 +288,13 @@ it("3gvk/laqq: an equal-endpoint receipt in ISO-Z without milliseconds is kept, 
   expect(latestOf(t)).toBe("2026-09-05T12:00:30.000Z");
 });
 
+it("3gvk: a SQLite UTC receipt within the episode window is included", async () => {
+  const t = await setup();
+  t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
+  t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05 12:00:10','done','owner@rig','root')").run();
+  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId)).toContain("trail");
+});
+
 it("workspaces-b7px R8: a workflow receipt whose stored time is no moment is never the last moment, in every zone", async () => {
   const t = await setup();
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();

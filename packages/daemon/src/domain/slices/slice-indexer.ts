@@ -870,7 +870,7 @@ export class SliceIndexer {
     // "tags column missing" degrade nor allow a later fallback scan.
     if (!tableAbsent && tagsColumnPresent) {
       const stmt = this.db.prepare(
-        `SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%slice:%' ORDER BY ts_created DESC, qitem_id DESC`,
+        `SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%slice:%' ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`,
       );
       for (const r of stmt.iterate() as Iterable<{ qitem_id: QitemId; tags: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;

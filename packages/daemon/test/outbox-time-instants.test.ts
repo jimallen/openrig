@@ -94,6 +94,18 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 describe("StoredMessage.acceptedAt and OpenSeatSummary.oldestAcceptedAt are Instants, with the stored text beside them", () => {
   const message = (id: string, ts: string) => insert(id, { message_state: "accepted", message_id: id }, ts);
 
+  it("3gvk: both summaries choose the oldest instant across stored spellings", () => {
+    message("old", "2031-03-04T10:00:00.000Z"); message("new", "2031-03-04 11:00:00");
+    const store = new MessageStore(db);
+    expect(store.openFor("d@r")?.oldestAcceptedAtText).toBe("2031-03-04T10:00:00.000Z");
+    expect(store.openBySeat()[0]?.oldestAcceptedAtText).toBe("2031-03-04T10:00:00.000Z");
+  });
+
+  it("3gvk: openBySeat selects the oldest instant independently", () => {
+    message("old", "2031-03-04T10:00:00.000Z"); message("new", "2031-03-04 11:00:00");
+    expect(new MessageStore(db).openBySeat()[0]?.oldestAcceptedAtText).toBe("2031-03-04T10:00:00.000Z");
+  });
+
   it("headOf and openBySeat read SQLite UTC text as UTC", () => {
     message("m1", "2031-03-04 00:00:00");
     const store = new MessageStore(db);

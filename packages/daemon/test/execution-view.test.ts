@@ -318,6 +318,37 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(ladder.map(slice => slice.slice_id)).toEqual(["OPR.9.9.31", "OPR.9.9.32", "OPR.9.9.33"]);
   });
 
+  it("3gvk: default mission follows the latest updated instant across SQLite and ISO text", async () => {
+    const other = path.join(missionsRoot, "release-10.0");
+    fs.mkdirSync(path.join(other, "slices"), { recursive: true });
+    fs.writeFileSync(path.join(other, "README.md"), "---\nid: OPR.10\n---\n# Other\n");
+    db.prepare("UPDATE queue_items SET ts_updated = ? WHERE state = 'in-progress'").run("2026-01-01T10:00:00.000Z");
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      VALUES ('qitem-new-mission', ?, ?, 'lead@exec-fixture', ?, 'in-progress', 'routine', ?, 'body')`)
+      .run("2026-01-01 11:00:00", "2026-01-01 11:00:00", SEAT_A, JSON.stringify(["mission:release-10.0"]));
+    const result = await projector.show("execution");
+    expect((result.rows[0] as Record<string, unknown>).mission).toBe("release-10.0");
+  });
+
+  it("3gvk: wave map source is the latest created instant across encodings", async () => {
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'qitem-wave-map'").run("2026-01-01T10:00:00.000Z");
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      SELECT 'qitem-wave-new', ?, ?, source_session,destination_session,state,priority,tags,body FROM queue_items WHERE qitem_id='qitem-wave-map'`)
+      .run("2026-01-01 11:00:00", "2026-01-01 11:00:00");
+    const sources = (await show()).sources as Record<string, Record<string, unknown>>;
+    expect(sources.wave_map?.row).toBe("qitem-wave-new");
+  });
+
+  it("3gvk: candidate authority is the latest created instant across encodings", async () => {
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'qitem-lane-31'").run("2026-01-01T10:00:00.000Z");
+    db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tags,body)
+      SELECT 'qitem-candidate-new', ?, ?, source_session,destination_session,'done',priority,tags,body FROM queue_items WHERE qitem_id='qitem-lane-31'`)
+      .run("2026-01-01 11:00:00", "2026-01-01 11:00:00");
+    const ladder = (await show()).q4_ladder as Record<string, unknown>[];
+    const built = ladder.find((s) => s.slice_id === "OPR.9.9.31")?.built as Record<string, unknown>;
+    expect(String(built.basis)).toContain("qitem-candidate-new");
+  });
+
   it("defaults to the mission with real in-progress work before a newer planned release directory", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
     const result = await projector.show("execution");

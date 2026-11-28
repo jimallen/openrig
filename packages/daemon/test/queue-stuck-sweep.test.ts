@@ -1,3 +1,4 @@
+import { createDb } from "../src/db/connection.js";
 // S02 (OPR.0.5.5.2) — STANDING STUCK SWEEP, RED-first. "queue overdue and queue undelivered
 // are verbs someone must remember to run — nobody ran them." This slice makes the sweep a
 // standing daemon loop: both halves swept on a config-keyed cadence, findings routed as rows
@@ -40,7 +41,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   let repo: QueueRepository;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
@@ -1000,7 +1001,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   let repo: QueueRepository;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
@@ -1498,7 +1499,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   let repo: QueueRepository;
 
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: () => true,

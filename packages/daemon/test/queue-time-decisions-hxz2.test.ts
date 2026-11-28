@@ -1,9 +1,10 @@
+import { createDb } from "../src/db/connection.js";
 // workspaces-hxz2 (split from workspaces-8vpk): the remaining time decisions on stored queue times read the Instant (storedTimeOf), not
 // the text. A store may hold a time as SQLite's own UTC datetime text ("2026-11-26 11:00:00"). Compared with an ISO bound as text, a
 // space sorts before "T", so such a time reads as earlier than any ISO time on its day; parsed with Date.parse it reads as LOCAL time.
 // The zone is pinned to America/New_York (UTC-5 in November), so the local-time misreading shows on any host. Sites S17..S22 are
 // numbered as in the census (.workspaces/build-arch/evidence/8vpk/census-classified.md and the hxz2 bead).
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -42,7 +43,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime("2026-11-26T10:00:00.000Z");
     vi.stubEnv("OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES", "3");
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
@@ -382,6 +383,13 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     it("S19: a transition at 14:00, stored as SQLite text, is outside the row window", async () => {
       const id = await rowAt("2026-11-26 14:00:00");
       expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(0);
+    });
+
+    it("3gvk: lineage excludes a SQLite handoff created after the endpoint", async () => {
+      const root = await rowAt("2026-11-26T11:30:00.000Z");
+      const child = await rowAt("2026-11-26T12:30:00.000Z");
+      db.prepare("UPDATE queue_items SET handed_off_from = ?, ts_created = ? WHERE qitem_id = ?").run(root, "2026-11-26 14:00:00", child);
+      expect(log().listForHandoffWindow(root, START, END, 100).map(t => t.qitemId)).not.toContain(child);
     });
 
     it("S19: a transition at noon, stored as SQLite text, is inside the handoff window", async () => {
