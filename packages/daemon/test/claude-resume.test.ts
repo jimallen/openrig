@@ -36,6 +36,52 @@ function mockTmux(overrides?: {
 }
 
 describe("ClaudeResumeAdapter", () => {
+  it.each(["claude", "2.1.283"])("reports an observed Claude trust gate (%s) followed by a shell as an exit", async (foreground) => {
+    let observations = 0;
+    const tmux = mockTmux({
+      getPaneCommand: () => Promise.resolve(observations === 0 ? foreground : "zsh"),
+      capturePaneContent: () => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "Error: Claude exited\n$ "),
+    });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 200, maxWaitMs: 400, sleep: () => Promise.resolve() });
+    expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
+      .toMatchObject({ ok: false, code: "retry_fresh" });
+  });
+  it("accepts a Claude TUI after a transient shell following the trust gate", async () => {
+    let observations = 0;
+    const tmux = mockTmux({
+      getPaneCommand: () => Promise.resolve(observations === 0 ? "claude" : "zsh"),
+      capturePaneContent: () => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : observations === 2 ? "$ " : "Claude Code v2\n❯ "),
+    });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 200, maxWaitMs: 400, sleep: () => Promise.resolve(), settleMs: 0 });
+    expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo")).toMatchObject({ ok: true });
+  });
+  it("does not call a shell first seen at the deadline a stable exit", async () => {
+    let observations = 0;
+    const tmux = mockTmux({
+      getPaneCommand: () => Promise.resolve(observations === 0 ? "claude" : "zsh"),
+      capturePaneContent: () => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "),
+    });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 200, maxWaitMs: 200, sleep: () => Promise.resolve() });
+    expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
+      .toMatchObject({ ok: false, code: "attention_required" });
+  });
+  it("does not treat a trust prompt under an initial shell as proof Claude started", async () => {
+    const tmux = mockTmux({ getPaneCommand: () => Promise.resolve("zsh"),
+      capturePaneContent: () => Promise.resolve("Accessing workspace:\nYes, I trust this folder") });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 200, maxWaitMs: 400, sleep: () => Promise.resolve() });
+    expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
+      .toMatchObject({ ok: false, code: "attention_required" });
+  });
+  it("does not call zero-delay shell samples a stable exit", async () => {
+    let observations = 0;
+    const tmux = mockTmux({
+      getPaneCommand: () => Promise.resolve(observations === 0 ? "claude" : "zsh"),
+      capturePaneContent: () => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "),
+    });
+    const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 2, sleep: () => Promise.resolve() });
+    expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
+      .toMatchObject({ ok: false, code: "attention_required" });
+  });
   describe("canResume", () => {
     it("claude_name + token -> true", () => {
       const adapter = new ClaudeResumeAdapter(mockTmux(), { settleMs: 0 });

@@ -46,6 +46,8 @@ import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { DEFAULT_READINESS_TIMEOUT_MS } from "../domain/readiness-timeout.js";
 import { paneTailQuote } from "../domain/launch-failure-report.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
+import { programOfNative } from "../domain/runtime.js";
 import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -551,6 +553,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private async verifyResumeLaunch(binding: NodeBinding, timeoutMs: number): Promise<HarnessLaunchResult> {
     const tmuxSession = binding.tmuxSession!;
     const attempts = Math.max(1, Math.ceil(timeoutMs / 200) + 1);
+    let observedClaude = false;
+    let shellReads = 0;
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
@@ -572,6 +576,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
       if (probe.status === "resumed") {
         return { ok: true };
+      }
+
+      if (paneCommand === programOfNative("claude-code") || (paneCommand && !isShellForeground(paneCommand.trim().toLowerCase())
+        && ["trust_gate", "mcp_gate", "login_required"].includes(probe.code))) observedClaude = true;
+      shellReads = observedClaude && isShellForeground((paneCommand ?? "").trim().toLowerCase()) ? shellReads + 1 : 0;
+      if (shellReads >= 2) {
+        return { ok: false, error: "Claude resume failed: pane returned to shell instead of entering Claude", recovery: "retry_fresh" };
       }
 
       // OPR.0.3.4.5: Claude resume-selection prompt -> attention_required,

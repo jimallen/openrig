@@ -17,6 +17,8 @@ import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
+import { programOfNative } from "../domain/runtime.js";
 import type { NodeId } from "../domain/node-id.js";
 
 import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports.js";
@@ -153,6 +155,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     const maxWaitMs = this.options.maxWaitMs ?? 5_000;
     const sleepFn = this.options.sleep ?? sleep;
     const attempts = Math.max(1, Math.floor(maxWaitMs / Math.max(pollMs, 1)) + 1);
+    let observedClaude = false;
+    let shellReads = 0;
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSessionName);
@@ -191,6 +195,13 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
 
       if (probe.status === "resumed") {
         return { ok: true };
+      }
+
+      if (paneCommand === programOfNative("claude-code") || (paneCommand && !isShellForeground(paneCommand.trim().toLowerCase())
+        && ["trust_gate", "mcp_gate", "login_required"].includes(probe.code))) observedClaude = true;
+      shellReads = observedClaude && isShellForeground((paneCommand ?? "").trim().toLowerCase()) ? shellReads + 1 : 0;
+      if (shellReads >= 2 && pollMs > 0) {
+        return { ok: false, code: "retry_fresh", message: "Claude resume failed: pane returned to shell instead of entering Claude" };
       }
 
       if (attempt < attempts - 1) {

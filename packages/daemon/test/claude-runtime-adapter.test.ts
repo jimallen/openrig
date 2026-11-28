@@ -686,6 +686,44 @@ describe("Claude Code runtime adapter", () => {
     expect(result).toMatchObject({ ok: true });
   });
 
+  it.each(["claude", "2.1.283"])("reports an observed Claude trust gate (%s) followed by a shell as an exit", async (foreground) => {
+    const tmux = mockTmux();
+    let observations = 0;
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve(observations === 0 ? foreground : "zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "Error: Claude exited\n$ "));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: () => Promise.resolve() });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 400 }))
+      .toMatchObject({ ok: false, recovery: "retry_fresh" });
+  });
+
+  it("accepts a Claude TUI after a transient shell following the trust gate", async () => {
+    const tmux = mockTmux();
+    let observations = 0;
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve(observations === 0 ? "claude" : "zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : observations === 2 ? "$ " : "Claude Code v2\n❯ "));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: () => Promise.resolve() });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 400 })).toMatchObject({ ok: true });
+  });
+
+  it("does not call a shell first seen at the deadline a stable exit", async () => {
+    const tmux = mockTmux();
+    let observations = 0;
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve(observations === 0 ? "claude" : "zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(observations++ === 0 ? "Accessing workspace:\nYes, I trust this folder" : "$ "));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: () => Promise.resolve() });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 200 }))
+      .toMatchObject({ ok: false, error: "Claude resume was not ready within 0.2 seconds" });
+  });
+
+  it("does not treat a trust prompt under an initial shell as proof Claude started", async () => {
+    const tmux = mockTmux();
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve("Accessing workspace:\nYes, I trust this folder"));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: () => Promise.resolve() });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123", readinessTimeoutMs: 400 }))
+      .toMatchObject({ ok: false, error: "Claude resume was not ready within 0.4 seconds" });
+  });
+
   it("reports a terminal that ended during resume as an exit", async () => {
     const tmux = mockTmux();
     Object.defineProperty(tmux, "hostKind", { value: "hc" });
