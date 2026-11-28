@@ -124,7 +124,9 @@ export function requireSenderIdentity(
  * own app). `anyPeer` counts from any peer (the terminal token); `localOnly` only from a loopback or in-process peer (the operator token, which an
  * approved pairing hands to the paired host). Blank and absent tokens are dropped.
  */
-export function holdBearerTokens(c: Context, tokens: { anyPeer: ReadonlyArray<string | null | undefined>; localOnly?: ReadonlyArray<string | null | undefined> }): void {
+/** What holdBearerTokens needs of a request context: its setter (any Hono Context, whatever its env and input types). */
+export interface BearerContextSlot { set(key: never, value: never): void }
+export function holdBearerTokens(c: BearerContextSlot, tokens: { anyPeer: ReadonlyArray<string | null | undefined>; localOnly?: ReadonlyArray<string | null | undefined> }): void {
   const present = (list: ReadonlyArray<string | null | undefined>) => list.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
   c.set("heldBearerTokens" as never, present(tokens.anyPeer) as never);
   c.set("localBearerTokens" as never, present(tokens.localOnly ?? []) as never);
