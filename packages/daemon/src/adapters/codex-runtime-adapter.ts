@@ -48,7 +48,7 @@ import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
-import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
+import { CODEX_HC_TITLE_ARG, CODEX_HC_TITLE_KEY, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
@@ -118,6 +118,9 @@ export type RecordedCodexRelay = { state: "path"; path: string } | { state: "abs
  */
 export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly runtime = "codex";
+  /** Config keys this adapter sets for presentation only. An in-place restart does not count a difference in them as settings
+   *  drift (workspaces-fq2f F1: a seat launched before the hc title override has no tui.terminal_title, its relaunch does). */
+  readonly presentationConfigKeys: readonly string[] = [CODEX_HC_TITLE_KEY];
   private tmux: TmuxAdapter;
   private seatLaunchEnvironment?: SeatLaunchEnvironment;
   private fs: CodexAdapterFsOps;

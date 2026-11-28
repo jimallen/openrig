@@ -51,6 +51,19 @@ describe("Codex HC title launch", () => {
       warning.mockRestore();
     }
   });
+  it("logs a refused seat JSON-quoted, so a quote or a control character in the name cannot forge the log line (workspaces-fq2f N1)", () => {
+    // A SessionName is minted without a shape check (session-name.ts sessionName()), so a stored name is not proved to be in the grammar here.
+    const name = 'seat"x\u001b]2;forged';
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      codexHcTitleCommand(name, "printf launched");
+      const logged = String(warning.mock.calls[0]?.[0]);
+      expect(logged).toContain(JSON.stringify(name));
+      expect(logged).not.toContain("\u001b");
+    } finally {
+      warning.mockRestore();
+    }
+  });
   it.each(["seat\u001b]2;other", `p-${"a".repeat(125)}@r`])("refuses an unsafe title while retaining the launch", (title) => {
     const output = execFileSync("/bin/sh", ["-c", codexHcTitleCommand(title, "printf launched")], { encoding: "utf8" });
     expect(output).toBe("launched");

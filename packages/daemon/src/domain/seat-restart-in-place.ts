@@ -61,6 +61,9 @@ export interface InPlaceCodexLauncher {
   verifyResumeInPane(tmuxSession: SessionName, resumeToken: string): Promise<HarnessLaunchResult>;
   /** Types a built command into the pane's shell and verifies the resume, preparing nothing again. */
   sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult>;
+  /** Config keys the launcher sets only for presentation (what the terminal shows), never for how Codex runs. A difference in
+   *  one of them between the running Codex and the relaunch is not settings drift. None when not declared. */
+  readonly presentationConfigKeys?: readonly string[];
 }
 
 /** What one process shows about itself, read without touching any credential: cwd, executable, and only
@@ -539,7 +542,7 @@ export class CodexInPlaceRestart {
     effort.changes = effort.running !== effort.relaunch;
     const applyChoice = effort.changes && effort.source === "seat_choice";
     const drift = [
-      ...settingsDrift(effective, relaunched).filter((key) => key !== "effort" || !applyChoice),
+      ...settingsDrift(effective, relaunched, new Set(this.deps.codex.presentationConfigKeys ?? [])).filter((key) => key !== "effort" || !applyChoice),
       ...(facts.cwd && facts.cwd.replace(/ \(deleted\)$/, "") !== cwd ? ["cwd"] : []),
       ...(relaunchHome !== codexHome ? ["codex home"] : []),
     ];
@@ -959,8 +962,9 @@ export function parseEffectiveSettings(argv: string[]): EffectiveSettings {
   return settings;
 }
 
-/** Which settings differ. Config overrides are named by key only; their values may be paths. */
-function settingsDrift(running: EffectiveSettings, relaunch: EffectiveSettings): string[] {
+/** Which settings differ. Config overrides are named by key only; their values may be paths. A presentation-only key, as the
+ *  launcher declares it, is not a setting. */
+function settingsDrift(running: EffectiveSettings, relaunch: EffectiveSettings, presentationOnly: ReadonlySet<string>): string[] {
   const differs: string[] = [];
   for (const key of ["model", "profile", "sandbox", "approval"] as const) if (running[key] !== relaunch[key]) differs.push(key);
   if (running.bypass !== relaunch.bypass) differs.push("approval/sandbox bypass");
@@ -968,7 +972,7 @@ function settingsDrift(running: EffectiveSettings, relaunch: EffectiveSettings):
   const a = new Set(running.config);
   const b = new Set(relaunch.config);
   const keys = new Set([...running.config.filter((entry) => !b.has(entry)), ...relaunch.config.filter((entry) => !a.has(entry))].map(configKey));
-  for (const key of [...keys].sort()) differs.push(key === "model_reasoning_effort" ? "effort" : `config ${key}`);
+  for (const key of [...keys].sort()) if (!presentationOnly.has(key)) differs.push(key === "model_reasoning_effort" ? "effort" : `config ${key}`);
   return differs;
 }
 

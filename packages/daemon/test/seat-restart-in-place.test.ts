@@ -11,6 +11,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { ProcessTableUnavailableError, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { HarnessLaunchResult, NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -82,6 +83,9 @@ interface WorldOptions {
    *  and an address that is not the live terminal's reads as no process, as hc's finished record does. `registered: null` is an hc
    *  row not yet launched. */
   hc?: { registered?: string | null };
+  /** workspaces-fq2f F1: the production Codex adapter, on this world's tmux with this host kind, builds the relaunch and declares its
+   *  presentation-only config keys in place of the fixture's launcher, so a real relaunch core meets the restart gate. */
+  realCodex?: "hc" | "tmux";
 }
 
 const dbs: Database.Database[] = [];
@@ -164,6 +168,7 @@ function world(options: WorldOptions = {}) {
   };
 
   const tmux = {
+    ...(options.realCodex ? { hostKind: options.realCodex } : {}),
     probeSession: async () => ({ state: "present" as const }),
     listPanes: async () => (paneGone ? [] : [{ id: livePane, index: 0, cwd: "/work", width: 80, height: 24, active: true }]),
     getPanePid: async (pane: string) => {
@@ -219,6 +224,7 @@ function world(options: WorldOptions = {}) {
 
   const launches: Array<{ command: string; resumeToken: string }> = [];
   const builds: Array<{ running?: unknown }> = [];
+  const cores: string[] = [];
   const codex = {
     runtime: "codex",
     async buildResumeCommand(binding: NodeBinding, opts: { resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) {
@@ -259,9 +265,21 @@ function world(options: WorldOptions = {}) {
     seatCwdFault: (cwd) => options.cwdFault?.(cwd) ?? null, // "/work" is a fake path: the folder check is a fake, never the disk
   };
 
+  // The no-probe row below shows a build from the running choices asks none of the adapter's optional probes.
+  const real = options.realCodex
+    ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} }, prepareTeamWorkspace: () => [] })
+    : null;
   const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
-    runtimeAdapters: { codex: codex as never },
+    runtimeAdapters: { codex: (real ? Object.assign(codex, {
+      buildResumeCommand: async (binding: NodeBinding, opts: { name: ReturnType<typeof mintSessionName>; resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) => {
+        builds.push({ running: opts.running });
+        const built = await real.buildResumeCommand(binding, opts);
+        if (built.ok) cores.push(built.core);
+        return built;
+      },
+      presentationConfigKeys: real.presentationConfigKeys,
+    }) : codex) as never },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));
       if (replacementReadsLeft > 0 && --replacementReadsLeft === 0) relaunch();
@@ -274,7 +292,7 @@ function world(options: WorldOptions = {}) {
   });
   const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
-  return { db, service, node, session, calls, paneDeadReads, respawnCwds, launches, builds, events, sessionRegistry, paneAsked,
+  return { db, service, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked,
     setRows: (next: NativeProcessRow[]) => { rows = next; },
     failTable: () => { tableUnavailable = true; },
     print: (text: string) => { paneLines.push(...text.split("\n").filter(Boolean)); } };
@@ -1005,5 +1023,43 @@ describe("#1196 round 2: account evidence only from lines produced after the res
     const finished = w.events().at(-1)!;
     expect(Object.values(finished.accountLinesAtRestart)).toEqual([1]);
     expect(JSON.stringify(finished)).not.toContain("example.com");
+  });
+});
+
+describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched before the title override is not settings drift", () => {
+  /** The relaunch core the service itself builds through the adapter for this seat, as the arguments after the executable, and the
+   *  same with the title override's two words taken out: the argv of a seat launched before the adapter added the override. */
+  async function relaunchArgs(host: "hc" | "tmux"): Promise<{ withTitle: string[]; without: string[] }> {
+    const w = world({ ...(host === "hc" ? { hc: {} } : {}), runningArgs: `--no-daemon -m gpt-5.5 -s workspace-write resume ${TOKEN}`, realCodex: host });
+    await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(w.cores).toHaveLength(1);
+    const words = shellWords(w.cores[0]!).slice(1);
+    const at = words.indexOf("tui.terminal_title=[]");
+    return { withTitle: words, without: at > 0 && words[at - 1] === "-c" ? [...words.slice(0, at - 1), ...words.slice(at + 1)] : words };
+  }
+  const quoted = (words: string[]) => words.map((word) => (/^[\w./=:@,+-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`)).join(" ");
+
+  it("the relaunch core from the production hc adapter carries the override, and a running argv without it plans the restart", async () => {
+    const args = await relaunchArgs("hc");
+    expect(args.withTitle).toContain("tui.terminal_title=[]");
+    expect(args.without).not.toContain("tui.terminal_title=[]");
+    const w = world({ hc: {}, runningArgs: quoted(args.without), realCodex: "hc" });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, detail: (plan as { detail?: unknown }).detail })).toMatchObject({ ok: true, planOnly: true });
+  });
+
+  it("control: another config difference between the running argv and the same relaunch is still drift", async () => {
+    const args = await relaunchArgs("hc");
+    const w = world({ hc: {}, runningArgs: quoted([...args.without.slice(0, -2), "-c", "features.other=true", ...args.without.slice(-2)]), realCodex: "hc" });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config features.other"] } });
+  });
+
+  it("control: off hc the adapter adds no override, so the same running argv plans with nothing exempted", async () => {
+    const args = await relaunchArgs("tmux");
+    expect(args.withTitle).not.toContain("tui.terminal_title=[]");
+    const w = world({ runningArgs: quoted(args.withTitle), realCodex: "tmux" });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, detail: (plan as { detail?: unknown }).detail, message: plan.message })).toMatchObject({ ok: true, planOnly: true });
   });
 });
