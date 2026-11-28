@@ -62,7 +62,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot, omp: join(home, "omp") },
       client: { call: async <T,>(method: string): Promise<T> => (method === "terminal.get" ? { state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T },
-      guard: { operation: (_n, fn) => fn() },
+      guard: { target: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: null }), operation: (_n, fn) => fn() },
       input: {
         submitText: async (_s: string, text: string) => {
           typed.push(text);
