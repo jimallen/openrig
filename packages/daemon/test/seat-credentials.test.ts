@@ -1,0 +1,139 @@
+// workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 136) and the real
+// session records, so a credential's tenure is the one registerSession wrote. One row per invariant in the domain file's header.
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatCredentialStore } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SeatCredentials, type SeatCredentialSource } from "../src/domain/seat-identity/seat-credentials.js";
+import { SeatCredential, SEAT_CREDENTIAL_PREFIX } from "../src/domain/seat-identity/seat-credential.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { NodeId } from "../src/domain/node-id.js";
+
+const open: Database.Database[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+/** A counting source: each value is distinct, well formed and predictable. */
+function countingSource(): SeatCredentialSource {
+  let n = 0;
+  return { next: () => String(++n).padStart(43, "a") };
+}
+
+function world() {
+  const db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  open.push(db);
+  const rigRepo = new RigRepository(db);
+  const rig = rigRepo.createRig("rig-c").id;
+  const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
+  const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
+  const records = new SqliteSessionRecords(db);
+  const store = new SqliteSeatCredentialStore(db);
+  const creds = new SeatCredentials({ store, source: countingSource(), records });
+  /** Register a launch of `seat` under `generation` through the real registration, which makes that generation the seat's current tenure. */
+  const register = (seat: NodeId, name: string, generation: string) => records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
+  return { db, a, b, rig, records, store, creds, register, rigRepo };
+}
+
+describe("the seat credential value", () => {
+  it("prints redacted, carries the prefix, and parses only its own shape", () => {
+    const c = SeatCredential.fromRandom("x".repeat(43));
+    expect(c.reveal()).toBe(`${SEAT_CREDENTIAL_PREFIX}${"x".repeat(43)}`);
+    expect(String(c)).toBe("orseat1_…redacted");
+    expect(JSON.stringify({ c })).toBe('{"c":"orseat1_…redacted"}');
+    expect(SeatCredential.parse(c.reveal())?.reveal()).toBe(c.reveal());
+    for (const bad of ["orseat1_short", `orseat2_${"x".repeat(43)}`, `orseat1_${"x".repeat(42)}!`, "worker@rig", ""]) expect(SeatCredential.parse(bad)).toBeNull();
+    expect(() => SeatCredential.fromRandom("tooshort")).toThrow(/malformed/);
+  });
+});
+
+describe("workspaces-8en0: a credential acts for its seat only while it is that seat's current launch", () => {
+  it("a launch's credential acts for its seat once the launch is registered, and names the seat's session", () => {
+    const w = world();
+    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "stale" }); // not yet registered: gen-1 is not current
+    w.register(w.a, "a@rig-c", "gen-1");
+    expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "seat", seat: w.a, generation: "gen-1", sessionName: "a@rig-c" });
+  });
+
+  it("invariant 1: the successor's registration makes the predecessor's credential stale, at that one write", () => {
+    const w = world();
+    const first = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const second = w.creds.mint(w.a, "gen-2", "handover")!;
+    expect(w.creds.resolve(first.credential.reveal())).toMatchObject({ kind: "seat" }); // the successor is not registered yet
+    expect(w.creds.resolve(second.credential.reveal())).toEqual({ kind: "stale" });
+    w.register(w.a, "a@rig-c", "gen-2");
+    expect(w.creds.resolve(first.credential.reveal())).toEqual({ kind: "stale" });
+    expect(w.creds.resolve(second.credential.reveal())).toMatchObject({ kind: "seat", generation: "gen-2" });
+  });
+
+  it("invariant 2: within one generation a respawn's credential supersedes the one it replaced", () => {
+    const w = world();
+    const launched = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const respawned = w.creds.mintForCurrent(w.a, "respawn")!;
+    expect(w.creds.resolve(launched.credential.reveal())).toEqual({ kind: "stale" });
+    expect(w.creds.resolve(respawned.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a, generation: "gen-1" });
+  });
+
+  it("invariant 3: a revoked credential acts for nobody, and only that seat's are revoked", () => {
+    const w = world();
+    const a = w.creds.mint(w.a, "gen-a", "launch")!;
+    const b = w.creds.mint(w.b, "gen-b", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-a");
+    w.register(w.b, "b@rig-c", "gen-b");
+    expect(w.creds.revoke(w.a, "operator")).toBe(1);
+    expect(w.creds.resolve(a.credential.reveal())).toEqual({ kind: "revoked" });
+    expect(w.creds.resolve(b.credential.reveal())).toMatchObject({ kind: "seat", seat: w.b });
+    expect(w.creds.ready(w.a)).toBe(false);
+    expect(w.creds.ready(w.b)).toBe(true);
+  });
+
+  it("invariant 4: an abandoned respawn gives its credential back, so the running process keeps acting", () => {
+    const w = world();
+    const launched = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const failed = w.creds.mintForCurrent(w.a, "restart_in_place");
+    w.creds.abandon(failed);
+    expect(w.creds.resolve(launched.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
+    expect(w.creds.resolve(failed!.credential.reveal())).toEqual({ kind: "unknown" });
+  });
+
+  it("invariant 5: no generation, no credential", () => {
+    const w = world();
+    expect(w.creds.mint(w.a, null, "launch")).toBeNull();
+    expect(w.creds.mintForCurrent(w.a, "respawn")).toBeNull(); // no tenure yet
+    expect((w.db.prepare("SELECT COUNT(*) AS n FROM seat_credentials").get() as { n: number }).n).toBe(0);
+  });
+
+  it("invariant 6: a value of the wrong shape is unknown, an empty header is absent, a well-formed stranger is unknown", () => {
+    const w = world();
+    expect(w.creds.resolve(undefined)).toEqual({ kind: "absent" });
+    expect(w.creds.resolve("  ")).toEqual({ kind: "absent" });
+    expect(w.creds.resolve("a@rig-c")).toEqual({ kind: "unknown" });
+    expect(w.creds.resolve(`${SEAT_CREDENTIAL_PREFIX}${"z".repeat(43)}`)).toEqual({ kind: "unknown" });
+  });
+
+  it("removing the seat's node removes its credentials (cascade), so its credential is unknown", () => {
+    const w = world();
+    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    new SqliteRigRecords(w.db, w.rigRepo).removeNode(w.rig, w.a, ["a@rig-c"]); // the real removal path, as rig remove and shrink take it
+    expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "unknown" });
+  });
+
+  it("the store keeps a digest, never the value", () => {
+    const w = world();
+    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    const rows = w.db.prepare("SELECT * FROM seat_credentials").all();
+    expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal());
+    expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal().slice(SEAT_CREDENTIAL_PREFIX.length));
+    expect(rows).toEqual([expect.objectContaining({ digest: expect.stringMatching(/^[0-9a-f]{64}$/), launch_kind: "launch", generation: "gen-1" })]);
+  });
+});

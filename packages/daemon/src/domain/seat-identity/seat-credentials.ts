@@ -1,0 +1,111 @@
+// workspaces-8en0: the seat-credential rules (handoffs/workspaces-8en0.md §3, §5, §6, §7). No I/O here: the store and the random source are
+// ports, implemented by adapters/sqlite-seat-credentials.ts and the composition root (startup.ts), and injected.
+//
+// Invariants, each pinned by a row in test/seat-credentials.test.ts:
+//  1. A credential acts for its seat only while its generation is the seat's current occupant tenure. A launch and a handover reserve a new
+//     generation, so the predecessor's credential goes stale at the very write that registers the successor's tenure (registerSession):
+//     never both, never neither.
+//  2. Within one generation only the newest credential acts. A respawn or a restart in place keeps the generation and mints a new one, so the
+//     process it replaced acts as nobody from then on.
+//  3. A revoked credential acts for nobody.
+//  4. A launch that fails gives its credential back (abandon), so the process still running keeps acting; nothing else is touched.
+//  5. No generation, no credential: a launch whose tenure ledger is unreadable mints nothing, and the launch goes on as before.
+//  6. A presented value that is not a seat credential's shape is unknown without a lookup.
+import type { NodeId } from "../node-id.js";
+import type { SessionRecords } from "../session-records.js";
+import { SeatCredential } from "./seat-credential.js";
+
+/** Which kind of process start minted a credential, kept for the audit row. */
+export type SeatLaunchKind = "launch" | "handover" | "respawn" | "restart_in_place";
+export type SeatCredentialRevokeReason = "archived" | "operator";
+
+/** A recorded credential, as the store reads it back: never its value. */
+export interface StoredSeatCredential {
+  id: number;
+  seat: NodeId;
+  generation: string;
+  revoked: boolean;
+}
+
+/** Where credentials are recorded. The adapter keeps a digest, never the value, and compares by digest. */
+export interface SeatCredentialStore {
+  /** Record a newly minted credential for this seat and generation; returns its id (increasing: a later record has a larger id). */
+  record(entry: { seat: NodeId; generation: string; kind: SeatLaunchKind; credential: SeatCredential }): number;
+  /** Remove a record whose launch did not happen. Touches only that row. */
+  abandon(id: number): void;
+  /** The record whose digest matches, or null. */
+  lookup(credential: SeatCredential): StoredSeatCredential | null;
+  /** The id of the newest record for this seat and generation, revoked or not; null when there is none. */
+  newestId(seat: NodeId, generation: string): number | null;
+  /** Revoke every live record of this seat; returns how many were revoked. */
+  revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number;
+  /** Whether this seat's current tenure has a live (unrevoked) credential: the readiness question, asked without a value. */
+  hasLive(seat: NodeId, generation: string): boolean;
+}
+
+/** Where a credential's randomness comes from: 32 random bytes as 43 unpadded base64url characters (startup.ts supplies crypto). */
+export interface SeatCredentialSource {
+  next(): string;
+}
+
+/** What a presented credential says about the request. */
+export type SeatCredentialAnswer =
+  | { kind: "seat"; seat: NodeId; generation: string; sessionName: string }
+  | { kind: "stale" }
+  | { kind: "revoked" }
+  | { kind: "unknown" }
+  | { kind: "absent" };
+
+/** A credential minted for one launch, and how to give it back if the launch does not happen. */
+export interface MintedSeatCredential {
+  credential: SeatCredential;
+  id: number;
+}
+
+export class SeatCredentials {
+  constructor(private readonly deps: { store: SeatCredentialStore; source: SeatCredentialSource; records: Pick<SessionRecords, "currentTenureOf" | "latestSessionOf"> }) {}
+
+  /** Mint and record a credential for the process about to start for `seat` under `generation`. Null when there is no generation (invariant 5). */
+  mint(seat: NodeId, generation: string | null | undefined, kind: SeatLaunchKind): MintedSeatCredential | null {
+    if (!generation) return null;
+    const credential = SeatCredential.fromRandom(this.deps.source.next());
+    const id = this.deps.store.record({ seat, generation, kind, credential });
+    return { credential, id };
+  }
+
+  /** Mint for a respawn or restart in place: the seat's current generation, whatever it is now; null when it has none. */
+  mintForCurrent(seat: NodeId, kind: Extract<SeatLaunchKind, "respawn" | "restart_in_place">): MintedSeatCredential | null {
+    return this.mint(seat, this.deps.records.currentTenureOf(seat)?.generationUuid ?? null, kind);
+  }
+
+  /** Give back a credential whose launch did not happen (invariant 4). A null is nothing to give back. */
+  abandon(minted: MintedSeatCredential | null): void {
+    if (minted) this.deps.store.abandon(minted.id);
+  }
+
+  /** What the presented header value says: the seat it acts for, or why it acts for nobody (invariants 1, 2, 3, 6). */
+  resolve(presented: string | null | undefined): SeatCredentialAnswer {
+    if (presented === null || presented === undefined || presented.trim() === "") return { kind: "absent" };
+    const credential = SeatCredential.parse(presented);
+    if (!credential) return { kind: "unknown" };
+    const stored = this.deps.store.lookup(credential);
+    if (!stored) return { kind: "unknown" };
+    if (stored.revoked) return { kind: "revoked" };
+    if (this.deps.records.currentTenureOf(stored.seat)?.generationUuid !== stored.generation) return { kind: "stale" };
+    if (this.deps.store.newestId(stored.seat, stored.generation) !== stored.id) return { kind: "stale" };
+    const sessionName = this.deps.records.latestSessionOf(stored.seat)?.session_name;
+    if (!sessionName) return { kind: "stale" };
+    return { kind: "seat", seat: stored.seat, generation: stored.generation, sessionName };
+  }
+
+  /** Revoke a seat's live credentials (archive, operator). It then acts as nobody until its next launch. */
+  revoke(seat: NodeId, reason: SeatCredentialRevokeReason): number {
+    return this.deps.store.revokeSeat(seat, reason);
+  }
+
+  /** Readiness: whether the seat's current launch holds a live credential. False with no tenure. */
+  ready(seat: NodeId): boolean {
+    const generation = this.deps.records.currentTenureOf(seat)?.generationUuid;
+    return !!generation && this.deps.store.hasLive(seat, generation);
+  }
+}
