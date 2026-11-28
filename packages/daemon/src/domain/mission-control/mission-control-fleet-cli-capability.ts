@@ -5,6 +5,7 @@
 import type Database from "better-sqlite3";
 import type { EventBus } from "../event-bus.js";
 import type { RigRepository } from "../rig-repository.js";
+import { storedInstantMs } from "../time-values.js";
 
 export interface FleetRollupRow {
   rigName: string;
@@ -60,6 +61,28 @@ interface RigQueueRow {
   ts_updated: string;
   blocked_on: string | null;
 }
+
+/** How many of a rig's newest queue rows the rollup reads. */
+const RIG_ROWS_LIMIT = 100;
+const RIG_ROWS_WHERE = "(destination_session LIKE @like OR source_session LIKE @like)";
+const RIG_ROWS_ORDER = "ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT @limit";
+/**
+ * workspaces-3gvk: the rig's newest rows by instant, read through idx_queue_items_ts_updated instead of parsing every row.
+ * Every spelling storedInstantOf reads begins with its UTC date as YYYY-MM-DD, or with a sign (an extended year). Text order
+ * therefore agrees with instant order between different dates, so no readable row whose text is below the UTC date of the
+ * newest `limit` rows in text order can be newer than the readable rows among them. The candidates are the rows at or above
+ * that date, plus the rows that sort below every digit (a sign: an extended year, readable and possibly the newest); only
+ * they are parsed. A row that sorts above every digit is never readable, and is at or above the date whenever the window
+ * could have held it; if the window is full of such rows, the caller's fallback reads everything.
+ */
+const RIG_ROWS_BOUNDED = `WITH text_window AS (
+    SELECT ts_updated FROM queue_items WHERE ${RIG_ROWS_WHERE} ORDER BY ts_updated DESC LIMIT @limit),
+  floor AS (SELECT substr(min(ts_updated), 1, 10) AS day, count(*) AS text_rows FROM text_window)
+  SELECT destination_session, state, ts_updated, blocked_on, (SELECT text_rows FROM floor) AS text_rows FROM queue_items
+   WHERE ${RIG_ROWS_WHERE}
+     AND (ts_updated >= (SELECT day FROM floor) OR ts_updated < '0')
+   ${RIG_ROWS_ORDER}`;
+const RIG_ROWS_FULL = `SELECT destination_session, state, ts_updated, blocked_on FROM queue_items WHERE ${RIG_ROWS_WHERE} ${RIG_ROWS_ORDER}`;
 
 /**
  * Fields expected from the node list. recoveryGuidance belongs to node
@@ -190,15 +213,15 @@ export class MissionControlFleetCliCapability {
     attentionReason: string | null;
     lastUpdate: string;
   } {
-    const ownedSessions = this.db
-      .prepare(
-        `SELECT destination_session, state, ts_updated, blocked_on
-           FROM queue_items
-          WHERE destination_session LIKE ?
-            OR source_session LIKE ?
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT 100`,
-      )
-      .all(`%@${rigName}`, `%@${rigName}`) as RigQueueRow[];
+    const like = `%@${rigName}`;
+    const bounded = this.db.prepare(RIG_ROWS_BOUNDED).all({ like, limit: RIG_ROWS_LIMIT }) as Array<RigQueueRow & { text_rows: number }>;
+    // The bound can miss a row only when the text-ordered window was full and held a time no reading parses: then the newest
+    // readable rows may lie below it, so the whole ordering is read instead.
+    const missable = bounded.length > 0 && bounded[0]!.text_rows === RIG_ROWS_LIMIT
+      && bounded.filter((row) => storedInstantMs(row.ts_updated) !== null).length < RIG_ROWS_LIMIT;
+    const ownedSessions = missable
+      ? this.db.prepare(RIG_ROWS_FULL).all({ like, limit: RIG_ROWS_LIMIT }) as RigQueueRow[]
+      : bounded;
 
     if (ownedSessions.length === 0) {
       return {
