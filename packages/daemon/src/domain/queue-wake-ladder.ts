@@ -1024,7 +1024,10 @@ export function classifyPromptAfterRefusal(
   if (state.needsInput.count > 0) return "blocked";
   const evidence = state.needsInputEvidence;
   if (!evidence) return "unknown";
-  return Date.parse(evidence.observedAt) > Date.parse(refusedAt) ? "clear" : "unknown";
+  // hxz2 S24: the refusal's time is its stored transition text, SQLite UTC text or ISO; Date.parse reads the former as local time.
+  // Both are read through the mint, and an unreadable one is never a clear.
+  const observedMs = storedInstantMs(evidence.observedAt), refusedMs = storedInstantMs(refusedAt);
+  return observedMs !== null && refusedMs !== null && observedMs > refusedMs ? "clear" : "unknown";
 }
 
 /** The production prompt read for a refused destination. The activity oracle answers first; when it has no
@@ -1110,7 +1113,9 @@ async function advancePromptRefusals(
       if (!rows.length) continue;
       let group = groups.get(primary.destinationSession);
       if (!group) { group = { keys: [], rows: new Map(), refusedAt: episode.refusedAt }; groups.set(primary.destinationSession, group); }
-      if (Date.parse(episode.refusedAt) > Date.parse(group.refusedAt)) group.refusedAt = episode.refusedAt;
+      // hxz2 S24: the newest refusal by Instant; an unreadable one never displaces a readable one.
+      const episodeMs = storedInstantMs(episode.refusedAt), groupMs = storedInstantMs(group.refusedAt);
+      if (episodeMs !== null && (groupMs === null || episodeMs > groupMs)) group.refusedAt = episode.refusedAt;
       group.keys.push(`${PROMPT_EPISODE_TAG}${episode.key}`);
       for (const row of rows) group.rows.set(row.qitemId, row);
     }

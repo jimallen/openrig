@@ -9,6 +9,7 @@ import { PDA_RUNTIME, isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import { storedInstantMs } from "./time-values.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
@@ -725,8 +726,9 @@ export function latestHookWaitsOnPerson(activity: AgentActivity | null | undefin
 /** The store's latest hook shows the seat moved on after `since`: observed after it, generation-valid, and
  *  meaning work started or the turn ended. Older, absent, mismatched or unknown evidence does not. */
 export function latestHookMovedOn(activity: AgentActivity | null | undefined, since: string, seatRuntime: string | null): boolean {
-  const observedAt = activity?.eventAt ? Date.parse(activity.eventAt) : NaN;
-  if (!(observedAt > Date.parse(since))) return false;
+  // hxz2 S24: `since` is a refusal's stored transition text (SQLite UTC text or ISO), read through the mint; unreadable is never "moved on".
+  const observedAt = storedInstantMs(activity?.eventAt), sinceMs = storedInstantMs(since);
+  if (observedAt === null || sinceMs === null || !(observedAt > sinceMs)) return false;
   const state = latestHookState(activity, seatRuntime);
   return state === "running" || state === "idle";
 }

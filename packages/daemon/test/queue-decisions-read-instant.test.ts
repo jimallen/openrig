@@ -153,6 +153,11 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       expect(await motion("2026-11-26 11:00:00", "2026-11-26T10:30:00.000Z")).toBe(0);
     });
 
+    // hxz2 N1 (verify-sec on 8vpk, M6 survived): the claim side. New York reads a claim stored as SQLite text five hours late, which would hide this.
+    it("S6 (N1): a transition half an hour after a claim stored as SQLite text is motion after it", async () => {
+      expect(await motion("2026-11-26 11:00:00", "2026-11-26T11:30:00.000Z")).toBe(1);
+    });
+
     it("S6 control: a transition half an hour before the claim, stored as SQLite text, is not motion after it", async () => {
       expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26 10:30:00")).toBe(0);
     });
