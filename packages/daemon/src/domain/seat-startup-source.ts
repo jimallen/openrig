@@ -136,16 +136,16 @@ export interface CutoverRecipeInput {
 }
 
 /**
- * workspaces-th5v: the routes that let a cut-over seat launch fresh again. `storedRefusal` is null when the seat's saved startup
- * context can be replayed, else why it cannot: the stored route is then said to be refused too, not offered (verify-qa F001).
+ * workspaces-th5v: the routes that let a cut-over seat launch fresh again. `storedWithheld` is null when the stored route would
+ * launch, so it is offered; otherwise it is the sentence printed in its place, saying why it is not offered (verify-qa F001).
  */
-export function cutoverSpecRecipe(input: CutoverRecipeInput & { storedRefusal: string | null }): string {
+export function cutoverSpecRecipe(input: CutoverRecipeInput & { storedWithheld: string | null }): string {
   const copy = `${input.sharedDocsRigsRoot === null ? "<shared-docs-rigs-folder>" : input.sharedDocsRigsRoot.replace(/\/+$/, "")}/${input.rigName}/rig.yaml`;
   const declares = `runtime: ${input.seat.runtime ?? "none"}, agent_ref: ${input.seat.agentRef ?? "none"}, profile: ${input.seat.profile ?? "none"}`;
-  const stored = input.storedRefusal === null
+  const stored = input.storedWithheld === null
     ? `To keep this seat as it runs now and replay the startup files saved at its last launch (later spec changes then do not reach it): `
       + `${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, "stored", { stop: true }))}. `
-    : `The seat's saved startup context cannot be replayed (${input.storedRefusal}), so --startup-from stored is refused too. `;
+    : `${input.storedWithheld} `;
   return `${stored}To have fresh launches re-read the spec again: copy the rig's spec to ${shellPath(copy)}, declare this seat there as it runs now `
     + `(${declares}), record it with ${setOff(`rig spec-source set ${shellWord(input.rigHandle)} ${shellPath(copy)} --operator <address>`)}, `
     + `then run ${setOff(freshSeatLaunchCommand(input.logicalId, input.rigHandle, undefined, { stop: true }))}.`;
@@ -293,13 +293,14 @@ export async function resolveFreshSeatStartup(
     if (read.kind === "refused") {
       // N-C2 re-check N6: the caller's guidance offers the stored files as the way out; when they cannot be used either,
       // that escape is refused too (it would print the spec-route advice back), so it is not offered.
-      const storedRefusal = storedReplayRefusal(deps.db, input.nodeId, input.cwd, input.runtime);
+      const storedRefusal = storedReplayRefusal(readStoredStartupContext(deps.db, input.nodeId, input.cwd), input.runtime);
       // OF-107: an untrusted source is not repaired by restoring or fixing the file at its path, so the usual advice would
       // send the operator in a circle; it is told to record a trusted copy, with the stored files as the other way out.
       const untrustedGuidance = read.code === "startup_source_untrusted"
         ? `${untrustedSpecSourceRemedy(input.rigId)}${storedRefusal === null && input.storedEscapeGuidance ? ` Or ${input.storedEscapeGuidance}` : ""}`
         : undefined;
-      const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedRefusal })
+      const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedWithheld: storedRefusal === null ? null
+          : `The seat's saved startup context cannot be replayed (${storedRefusal}), so --startup-from stored is refused too.` })
         : read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : storedRefusal === null ? input.refusalGuidance
         : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`;
       return { ok: false, code: read.code, message: read.message, guidance };
@@ -361,7 +362,7 @@ export async function resolveFreshSeatStartup(
         : storedReason === "not_in_spec" ? [notInSpecWarning(input.logicalId, undeclaredSource ?? "")] : [],
     };
   }
-  if (!input.runtime || context.runtime !== input.runtime) {
+  if (contextRuntimeMismatch(context.runtime, input.runtime) !== null) {
     return {
       ok: false,
       code: "startup_context_runtime_mismatch",
@@ -455,16 +456,22 @@ interface PersistedStartupContextRow {
 
 /** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 /**
- * workspaces-th5v (verify-qa F001): why `--startup-from stored` would refuse this seat now, or null when it would launch: the
- * saved context must exist, parse and be for the seat's runtime. The runtime rule is the stored path's own
- * (startup_context_runtime_mismatch in resolveFreshSeatStartup); every place that offers the stored route asks this first.
+ * workspaces-th5v (verify-qa F001): why `--startup-from stored` would refuse this seat now, given its saved context as read, or
+ * null when it would launch: the context must exist, parse and be for the seat's runtime. Pure: the caller does the read.
  */
-export function storedReplayRefusal(db: Database.Database, nodeId: NodeId, cwd: string, runtime: string | null): string | null {
-  const stored = readStoredStartupContext(db, nodeId, cwd);
-  if (!stored.ok) return stored.refusal.message;
-  return !runtime || stored.context.runtime !== runtime
-    ? `its runtime '${stored.context.runtime}' is not the seat's '${runtime ?? "missing"}'` : null;
+export function storedReplayRefusal(stored: StoredStartupRead, runtime: string | null): string | null {
+  return stored.ok ? contextRuntimeMismatch(stored.context.runtime, runtime) : stored.refusal.message;
 }
+
+/**
+ * The one runtime rule of a replay (DDD review Q001): a context launches only on a seat of the runtime it was saved for, and a
+ * seat with no runtime matches none. The stored path refuses startup_context_runtime_mismatch by it, and the advice asks it.
+ */
+function contextRuntimeMismatch(contextRuntime: string, seatRuntime: string | null | undefined): string | null {
+  return !seatRuntime || contextRuntime !== seatRuntime ? `its runtime '${contextRuntime}' is not the seat's '${seatRuntime ?? "missing"}'` : null;
+}
+
+type StoredStartupRead = ReturnType<typeof readStoredStartupContext>;
 
 export function readStoredStartupContext(
   db: Database.Database,

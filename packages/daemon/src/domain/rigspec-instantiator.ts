@@ -332,7 +332,7 @@ import { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
-import { cutoverSpecRecipe, storedReplayRefusal, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
+import { cutoverSpecRecipe, type CutoverRecipeInput, type SeatSkillProjection, type SeatSkillProjectionResult, type SeatStartupRead } from "./seat-startup-source.js";
 import { resolveAgentRefDir } from "./agent-ref-guard.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
@@ -1301,7 +1301,7 @@ export class PodRigInstantiator {
         edges: resolvedEdges,
         // workspaces-th5v: a cutover (rig remove, then rig add with another runtime or agent) is told at once that its rig's
         // recorded spec still declares the old identity, and the routes that let the seat launch fresh again.
-        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? []), ...cutoverNotes(this.cutoverNote(rigId, mintNodeId(launched.nodeId)))],
+        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? []), ...cutoverNotes(this.cutoverNote(rigId, mintNodeId(launched.nodeId), launched))],
       },
     };
   }
@@ -3084,7 +3084,7 @@ export class PodRigInstantiator {
    * declares it with another runtime, agent or profile, and what to do about it. Null when the spec declares it as it is, does
    * not declare it, or cannot be read (a fresh launch reports those itself). Reads only.
    */
-  cutoverNote(rigId: RigId, nodeId: NodeId): string | null {
+  cutoverNote(rigId: RigId, nodeId: NodeId, launch: { status: "launched" | "failed" | "attention_required"; error?: string }): string | null {
     const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
     if (!specSource) return null;
     const recorded = this.readRecordedSeatMember(rigId, nodeId, specSource);
@@ -3092,10 +3092,13 @@ export class PodRigInstantiator {
     const identity = this.seatIdentityDrift(recorded.member, recorded.node, recorded.rigRoot);
     if (identity.drift.length === 0) return null;
     const head = `startup_source_changed: this rig's recorded spec source ${specSource} declares ${recorded.node.logicalId} with ${identity.drift.join(", ")}, so a fresh launch of this seat will refuse until they match.`;
-    // The stored route is offered only when it would launch: a failed rig add launch saved no context (DDD review Q002).
-    const node = recorded.node;
-    const storedRefusal = storedReplayRefusal(this.deps.db, nodeId, node.cwd ?? "", node.runtime ?? null);
-    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, node), storedRefusal });
+    // The stored route is offered only when it would launch (DDD review Q002). rig add's launch saves the seat's context, for
+    // the runtime it launched, before the harness starts (startup-orchestrator step 7), so a launch that did not fail saved it;
+    // one that failed may have stopped before it, so the route is not offered then. Read from the launch, not the database.
+    const storedWithheld = launch.status === "failed"
+      ? `rig add's launch of this seat failed (${launch.error ?? "no reason given"}), so its saved startup context may not be usable and --startup-from stored is not offered here.`
+      : null;
+    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, recorded.node), storedWithheld });
     return identity.runtime
       ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
       : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;

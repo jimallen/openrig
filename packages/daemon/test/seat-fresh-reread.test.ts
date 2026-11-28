@@ -19,7 +19,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST, PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
+import type { RuntimeAdapter, ResolvedStartupFile, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js";
@@ -31,7 +31,6 @@ import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.j
 import type { ChildProcess } from "node:child_process";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -1022,25 +1021,29 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(note[0]).not.toContain("run rig seat apply-spec");
     });
 
-    // DDD review Q002, the same rule as verify-qa F001: a seat whose rig add launch saved no context is not offered the stored route.
-    it("the cutover note of a re-added seat with no saved context says the stored route is refused too", async () => {
+    // DDD review Q002, the same rule as verify-qa F001: a rig add whose launch failed is not offered the stored route, since the
+    // launch may have stopped before it saved the seat's startup context.
+    it("the cutover note of a re-added seat whose launch failed does not offer the stored route", async () => {
       const seat = await launchRig();
       retarget("bbbbbbb");
       fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
       rigRepo.deleteNode(seat.node.id);
       alive.clear();
+      const refused: HarnessLaunchResult = { ok: false, error: "fixture: harness refused" };
+      adapter.launchHarness = () => Promise.resolve(refused);
+
       const added = await inst.addMemberToPod(seat.rigId, "dev",
         { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+
       expect(added.ok, JSON.stringify(added)).toBe(true);
-      const nodeId = added.ok ? added.result.node.nodeId : "";
-      db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId);
-
-      const note = inst.cutoverNote(seat.rigId, mintNodeId(nodeId)) ?? "";
-
-      expect(note).toContain("runtime codex (seat: claude-code)");
-      expect(note).toContain("The seat's saved startup context cannot be replayed (Persisted startup context is missing");
-      expect(note).not.toContain("To keep this seat as it runs now");
-      expect(note).toContain("rig spec-source set");
+      expect(added.ok ? added.result.node.status : null).toBe("failed");
+      const note = (added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"));
+      expect(note).toHaveLength(1);
+      expect(note[0]).toContain("runtime codex (seat: claude-code)");
+      expect(note[0]).toContain("rig add's launch of this seat failed (");
+      expect(note[0]).toContain("--startup-from stored is not offered here.");
+      expect(note[0]).not.toContain("To keep this seat as it runs now");
+      expect(note[0]).toContain("rig spec-source set");
     });
 
     it("rig add of a seat that matches its rig's recorded spec prints no cutover note", async () => {
