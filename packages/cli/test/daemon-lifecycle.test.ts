@@ -175,6 +175,46 @@ describe("Daemon Lifecycle", () => {
     expect(kickstart).not.toHaveBeenCalled();
   });
 
+  describe("a job that records no host binds the default host (workspaces-u1dw.1 F003)", () => {
+    const db = path.resolve("openrig.sqlite");
+    function hostlessRoute() {
+      const kickstart = vi.fn(() => Promise.resolve(123));
+      const state: DaemonState = { pid: 23456, port: 7433, db, startedAt: "2026-11-28T00:00:00.000Z" };
+      const route = createLaunchdStartRoute({
+        platform: "darwin", home: OPENRIG_DIR,
+        isLoaded: () => Promise.resolve(true),
+        readJob: () => Promise.resolve({ schema: "openrig.launchd-supervisor/v1", home: OPENRIG_DIR, options: { port: 7433, db, skipKernelBoot: false } }),
+        reserve: () => ({ release: vi.fn() }), ensureNotRunning: () => Promise.resolve(), kickstart,
+        waitForDaemon: () => Promise.resolve(state), announce: vi.fn(),
+      });
+      return { kickstart, deps: startableDeps({ startViaSupervisor: route }) };
+    }
+    it("starts with OPENRIG_BIND_HOST equal to the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "127.0.0.1");
+      const { kickstart, deps } = hostlessRoute();
+      await startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: {} }, deps);
+      expect(kickstart).toHaveBeenCalledOnce();
+    });
+    it("starts with --host equal to the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "");
+      const { kickstart, deps } = hostlessRoute();
+      await startDaemon({ port: 7433, host: "127.0.0.1", db, supervisorOverrides: { host: "127.0.0.1" } }, deps);
+      expect(kickstart).toHaveBeenCalledOnce();
+    });
+    it("still refuses OPENRIG_BIND_HOST that differs from the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
+      const { kickstart, deps } = hostlessRoute();
+      await expect(startDaemon({ port: 7433, host: "0.0.0.0", db, supervisorOverrides: {} }, deps)).rejects.toThrow(/OPENRIG_BIND_HOST/);
+      expect(kickstart).not.toHaveBeenCalled();
+    });
+    it("still refuses --host that differs from the default host", async () => {
+      vi.stubEnv("OPENRIG_BIND_HOST", "");
+      const { kickstart, deps } = hostlessRoute();
+      await expect(startDaemon({ port: 7433, host: "0.0.0.0", db, supervisorOverrides: { host: "0.0.0.0" } }, deps)).rejects.toThrow(/--host/);
+      expect(kickstart).not.toHaveBeenCalled();
+    });
+  });
+
   it("start: explicit host flag takes precedence over the bind environment", async () => {
     vi.stubEnv("OPENRIG_BIND_HOST", "0.0.0.0");
     const state: DaemonState = { pid: 23456, port: 7433, db: "openrig.sqlite", startedAt: "2026-11-28T00:00:00.000Z" };

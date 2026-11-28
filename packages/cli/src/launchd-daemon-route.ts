@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { DaemonState, StartOptions } from "./daemon-lifecycle.js";
+import { DEFAULT_HOST, type DaemonState, type StartOptions } from "./daemon-lifecycle.js";
 
 export const LAUNCHD_THROTTLE_SECONDS = 30;
 
@@ -60,7 +60,8 @@ export function createLaunchdStartRoute(ports: LaunchdStartPorts): (options: Sta
     }
     for (const key of ["port", "host", "db", "skipKernelBoot"] as const) {
       const value = requested.supervisorOverrides?.[key];
-      const expected = job.options[key];
+      // A job that records no host binds the default host, as every other reader of the job takes it (workspaces-u1dw.1 F003).
+      const expected = key === "host" ? job.options.host ?? DEFAULT_HOST : job.options[key];
       const same = key === "db" && typeof value === "string" && typeof expected === "string"
         ? path.resolve(value) === path.resolve(expected) : value === expected;
       if (value !== undefined && !same) {
