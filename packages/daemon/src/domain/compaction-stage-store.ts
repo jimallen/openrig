@@ -9,6 +9,7 @@ export interface PersistedCompactionSeat {
     attemptId: string; occupantGeneration: string | null; mapPath: string; marker: string; mode: "automatic" | "manual";
     status: "sending" | "waiting" | "stopped" | "compact-sent"; delivery: "pending" | "not_sent" | "delivered" | "uncertain";
     deadlineAt: number | null; reason?: string; sends: number; policyWasEnabled: boolean;
+    verifiedTargetNode?: string | null; requiresVerifiedTarget?: boolean;
   } | null;
 }
 

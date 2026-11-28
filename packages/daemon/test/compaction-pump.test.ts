@@ -24,6 +24,8 @@ import type { SettingsStore } from "../src/domain/user-settings/settings-store.j
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -48,7 +50,7 @@ const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "",
 describe("compaction through the pump", () => {
   let db: Database.Database;
   let home: string;
-  let generation: string;
+  let generation: string | null;
   let clock: number;
   let seen: Set<string>;
   let sent: string[];
@@ -339,6 +341,114 @@ describe("compaction through the pump", () => {
     await content("behind");
     expect(sent).toEqual([prep]);
     expect(row(`seat-msg-compaction-${prep.split("-").slice(3, -1).join("-")}-compact`)).toMatchObject({ class: "command", message_state: null });
+  });
+
+  it("manual skipMap refuses an unknown generation before admitting a preparation", async () => {
+    build(true);
+    generation = null;
+    const e = enforcer();
+    const done = e.triggerManualCompact(high, { skipMap: true, operatorInitiated: true });
+    await new Promise((r) => setTimeout(r, 30));
+    const sentBeforeCancellation = [...sent];
+    const rowsBeforeCancellation = db.prepare("SELECT count(*) AS n FROM outbox_entries").get();
+    e.cancelPreparation(SEAT);
+    const outcome = await done;
+    expect(sentBeforeCancellation).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(rowsBeforeCancellation).toEqual({ n: 0 });
+    expect(outcome).toMatchObject({ triggered: false, reason: "target_unverified" });
+  });
+
+  it("manual skipMap refuses an unknown node before admitting a preparation", async () => {
+    build(true);
+    const old = db.prepare("SELECT id FROM nodes WHERE logical_id = 'writer'").get() as { id: string };
+    new RigRepository(db).deleteNode(mintNodeId(old.id));
+    const e = enforcer();
+    const done = e.triggerManualCompact(high, { skipMap: true });
+    await new Promise((r) => setTimeout(r, 30));
+    const rowsBeforeCancellation = db.prepare("SELECT count(*) AS n FROM outbox_entries").get();
+    e.cancelPreparation(SEAT);
+    const outcome = await done;
+    expect(outcome).toMatchObject({ triggered: false, reason: "target_unverified" });
+    expect(rowsBeforeCancellation).toEqual({ n: 0 });
+    expect(writes).toEqual([]);
+  });
+
+  it("manual skipMap cancels an admitted preparation when identity becomes unknown during replacement", async () => {
+    build(true);
+    const e = enforcer({ manualWait: 2_000 });
+    const waitUntilIdle = transport.waitUntilIdle.bind(transport);
+    vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
+      const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
+      const rigs = new RigRepository(db);
+      rigs.deleteNode(mintNodeId(old.id));
+      const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
+      sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+      generation = null;
+      return waitUntilIdle(...args);
+    });
+    const done = e.triggerManualCompact(high, { skipMap: true, operatorInitiated: true });
+    await new Promise((r) => setTimeout(r, 30));
+    await settle();
+    expect(sent).toHaveLength(1);
+    await record(sent[0]!);
+    const outcome = await done;
+    expect(writes).toEqual([]);
+    expect(outcome).toMatchObject({ triggered: false, reason: "target_unverified" });
+  });
+
+  it("manual skipMap cancels an open restored preparation when both generations are null", async () => {
+    build(true);
+    generation = null;
+    stages().save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null,
+      preparation: preparation({ mode: "manual", occupantGeneration: null }) });
+    const id = messageId("seat-msg-compaction-a1-prep");
+    store.accept({ id, seat: SEAT, sender: "unknown", body: "prep", messageClass: "lifecycle", lane: 1, occupantGeneration: null }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    const e = enforcer();
+    expect(e.getPreparationState(SEAT)).toMatchObject({ status: "stopped", reason: "target_unverified" });
+    expect(row(id)).toMatchObject({ message_state: "undeliverable", message_closed_reason: "target_unverified" });
+    await settle();
+    expect(sent).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it("manual skipMap never treats two unknown generations as a match, even with a verified node", async () => {
+    build(true);
+    generation = null;
+    const target = targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT);
+    expect(target.kind).toBe("node");
+    if (target.kind !== "node") throw new Error("fixture has no node");
+    stages().save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null,
+      preparation: preparation({ mode: "manual", occupantGeneration: null, requiresVerifiedTarget: true, verifiedTargetNode: target.nodeId }) });
+    const id = messageId("seat-msg-compaction-a1-prep");
+    store.accept({ id, seat: SEAT, sender: "unknown", body: "prep", messageClass: "lifecycle", lane: 1, occupantGeneration: null }, target);
+    expect(enforcer().getPreparationState(SEAT)).toMatchObject({ status: "stopped", reason: "target_unverified" });
+    expect(row(id)).toMatchObject({ message_state: "undeliverable", message_closed_reason: "target_unverified" });
+  });
+
+  it("manual skipMap cancels when the node changes even if the generation is unchanged", async () => {
+    build(true);
+    const e = enforcer({ manualWait: 2_000 });
+    const waitUntilIdle = transport.waitUntilIdle.bind(transport);
+    vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
+      const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
+      const rigs = new RigRepository(db);
+      rigs.deleteNode(mintNodeId(old.id));
+      const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
+      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
+      sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+      return waitUntilIdle(...args);
+    });
+    const done = e.triggerManualCompact(high, { skipMap: true });
+    await new Promise((r) => setTimeout(r, 30));
+    await settle();
+    expect(sent).toHaveLength(1);
+    await record(sent[0]!);
+    expect(await done).toMatchObject({ triggered: false, reason: "target_unverified" });
+    expect(writes).toEqual([]);
   });
 
   it("manual: a prompt the deadline beats fails the request, and its row is ended", async () => {

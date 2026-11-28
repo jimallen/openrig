@@ -373,6 +373,8 @@ export interface PreparationState {
   delivery: "pending" | "not_sent" | "delivered" | "uncertain";
   deadlineAt: number | null;
   reason?: string;
+  verifiedTargetNode?: string | null;
+  requiresVerifiedTarget?: boolean;
 }
 interface PreparationAttempt extends PreparationState {
   sends: number;
@@ -929,7 +931,7 @@ export class ClaudeCompactionEnforcer {
     if (input.runtime !== "claude-code") return this.recordManualFailure(input.sessionName, "runtime_filter");
     if (input.usedPercentage == null) return this.recordManualFailure(input.sessionName, "no_usage_data");
     const attempt = this.beginPreparation(input, "manual", opts.skipMap === true);
-    if (attempt.status === "stopped") return this.recordManualFailure(input.sessionName, "occupant_generation_unavailable");
+    if (attempt.status === "stopped") return this.recordManualFailure(input.sessionName, attempt.reason ?? "occupant_generation_unavailable");
     const failed = (reason: string): ManualCompactionOutcome => {
       // A cancelled request may settle after an explicit retry. Its receipt must
       // not stop or overwrite the successor attempt's state.
@@ -975,18 +977,21 @@ export class ClaudeCompactionEnforcer {
     const fallbackMapPath = path.join(this.openrigHome, "compaction", "preparation", sanitizeSessionKey(input.sessionName), attemptId, "RESTORE-MAP.md");
     const occupantGeneration = this.resolveOccupantGeneration?.(input.sessionName)
       ?? this.sessionTransport.deliveryGuard?.maybeTarget(input.sessionName)?.occupant ?? null;
+    const verifiedTargetNode = skipMap ? this.sessionTransport.compactionTargetNode(input.sessionName) : null;
     const attempt: PreparationAttempt = {
       attemptId, occupantGeneration, mode, status: "sending", delivery: "pending", sends: 0,
       deadlineAt: mode === "manual" ? this.now() + this.manualPrepWaitMs : null,
       mapPath: fallbackMapPath,
       marker: `<!-- openrig-compaction-complete ${JSON.stringify({ attemptId, session: input.sessionName, occupantGeneration })} -->`,
       policyWasEnabled: this.settingsStore.resolveClaudeCompactionPolicy().enabled,
+      ...(mode === "manual" ? { requiresVerifiedTarget: skipMap, verifiedTargetNode } : {}),
       controller: new AbortController(),
     };
     this.pendingPreCompactPrep.set(input.sessionName, attempt);
     // A map cannot satisfy an unknown occupant. Keep the failed attempt visible and
     // disarmed; explicit skip-map still bypasses only the artifact prerequisite.
-    if (occupantGeneration === null && !skipMap) this.stopPreparation(input.sessionName, "occupant_generation_unavailable");
+    if (skipMap && (occupantGeneration === null || verifiedTargetNode === null)) this.stopPreparation(input.sessionName, "target_unverified");
+    else if (occupantGeneration === null) this.stopPreparation(input.sessionName, "occupant_generation_unavailable");
     if (attempt.status !== "stopped" && input.cwd && path.isAbsolute(input.cwd)) {
       // Keep writes inside Claude's existing edit workspace, without adding permissions.
       // This folder holds private working context; ignore its entire contents in Git.
@@ -1159,7 +1164,14 @@ export class ClaudeCompactionEnforcer {
       if (attempt.status === "stopped" || attempt.status === "compact-sent") continue;
       const generation = this.resolveOccupantGeneration?.(session)
         ?? this.sessionTransport.deliveryGuard?.maybeTarget(session)?.occupant ?? null;
-      if (generation !== attempt.occupantGeneration) this.stopPreparation(session, "stale_generation");
+      // Older manual preparations did not persist whether they bypassed the map.
+      // Treat them as requiring verification instead of assuming they did not.
+      const verifyTarget = attempt.requiresVerifiedTarget ?? attempt.mode === "manual";
+      const targetNode = verifyTarget ? this.sessionTransport.compactionTargetNode(session) : null;
+      if (verifyTarget && (generation === null || attempt.occupantGeneration === null
+        || targetNode === null || attempt.verifiedTargetNode == null || targetNode !== attempt.verifiedTargetNode)) {
+        this.stopPreparation(session, "target_unverified");
+      } else if (generation !== attempt.occupantGeneration) this.stopPreparation(session, "stale_generation");
       else if (!enabled && (attempt.mode === "automatic" || attempt.policyWasEnabled)) this.stopPreparation(session, "disabled");
       else if (attempt.deadlineAt !== null && this.now() >= attempt.deadlineAt) this.stopPreparation(session, "preparation_incomplete");
       if (enabled) attempt.policyWasEnabled = true;
