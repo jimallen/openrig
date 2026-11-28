@@ -12,6 +12,10 @@ export const DATABASE_OWNER_LOCK_SUFFIX = ".owner";
 /** The files the lock keeps beside a database: the lock itself, and the journal SQLite keeps beside it while the lock is held. */
 export const DATABASE_OWNER_LOCK_SIDECARS: readonly string[] = [DATABASE_OWNER_LOCK_SUFFIX, `${DATABASE_OWNER_LOCK_SUFFIX}-journal`];
 
+/** How a daemon that does not own its database says so when it refuses to start. `rig daemon start` finds this text in the child's startup
+ *  log and quotes the line (workspaces-s4jl review N2), as it quotes EADDRINUSE. */
+export const DAEMON_NOT_STARTED_DATABASE = "OpenRig daemon not started: the database ";
+
 export function databaseOwnerLockPath(dbPath: string): string {
   return `${dbPath}${DATABASE_OWNER_LOCK_SUFFIX}`;
 }

@@ -458,6 +458,25 @@ describe("Daemon Lifecycle", () => {
     expect(deps.spawn).toHaveBeenCalledOnce();
   });
 
+  it("start: a child refused its database names the reason, not only the log (workspaces-s4jl review N2)", async () => {
+    vi.useFakeTimers();
+    const child = Object.assign(new EventEmitter(), { pid: 12346, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
+    const reason = "OpenRig daemon not started: the database /x/openrig.sqlite is not this daemon's to open, because another OpenRig process holds its ownership lock /x/openrig.sqlite.owner (waited 10 s). Stop the daemon that uses this database, or point OPENRIG_DB at another file, then start again.";
+    const deps = mockDeps({
+      fetch: vi.fn().mockRejectedValue(new Error("refused")),
+      fileSize: vi.fn(() => 0),
+      readFileFrom: vi.fn(() => `file:///x/dist/index.js:59\n    throw new Error(...)\n          ^\n\nError: ${reason}\n    at claimDaemonDatabase (file:///x)\n`),
+      spawn: vi.fn(() => {
+        setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
+        return child as unknown as ChildProcess;
+      }),
+    });
+    const pending = rejectionOf(startDaemon({}, deps));
+    await vi.runAllTimersAsync();
+    const message = (await pending).message;
+    expect(message).toBe(`Daemon child 12346 exited before startup completed (code 1, signal none). ${reason} See ${LOG_FILE} for details.`);
+  });
+
   it("start: reads only this launch's log bytes when its child exits", async () => {
     vi.useFakeTimers();
     const child = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });

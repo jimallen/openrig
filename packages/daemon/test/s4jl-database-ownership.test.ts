@@ -202,7 +202,7 @@ describe("workspaces-s4jl: the lock files are the database's own files to instan
 
 describe("@openrig/daemon/database-ownership surface", () => {
   it("carries exactly the adapter's claim factory, and loads no SQLite binding of its own", () => {
-    expect(Object.keys(surface).sort()).toEqual(["createDatabaseOwnershipClaim"]);
+    expect(Object.keys(surface).sort()).toEqual(["DAEMON_NOT_STARTED_DATABASE", "createDatabaseOwnershipClaim"]);
     expect(surface.createDatabaseOwnershipClaim).toBe(createDatabaseOwnershipClaim);
     const valueImports = [...readFileSync(new URL("../src/adapters/sqlite-database-ownership.ts", import.meta.url), "utf8").matchAll(/^import (?!type )[^;]*from "([^"]+)"/gm)].map((m) => m[1]);
     expect(valueImports).toEqual(["node:fs", "../domain/database-ownership.js"]);

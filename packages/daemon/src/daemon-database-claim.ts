@@ -3,7 +3,7 @@
 import path from "node:path";
 import Database from "better-sqlite3";
 import { createDatabaseOwnershipClaim } from "./adapters/sqlite-database-ownership.js";
-import type { ClaimDatabaseOwnership, DatabaseOwnership } from "./domain/database-ownership.js";
+import { DAEMON_NOT_STARTED_DATABASE, type ClaimDatabaseOwnership, type DatabaseOwnership } from "./domain/database-ownership.js";
 
 /** The daemon's claim, over the daemon's own SQLite binding (the daemon loads better-sqlite3 at start; the CLI does not). */
 export const claimDatabaseOwnership: ClaimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database);
@@ -29,6 +29,6 @@ export function claimDaemonDatabase(dbPath: string, claim = claimDatabaseOwnersh
   const why = ownership.kind === "owned_elsewhere"
     ? `another OpenRig process holds its ownership lock ${ownership.lockPath} (waited ${waitMs / 1000} s)`
     : `its ownership lock ${ownership.lockPath} could not be checked: ${ownership.reason}`;
-  throw new Error(`OpenRig daemon not started: the database ${dbPath} is not this daemon's to open, because ${why}. `
+  throw new Error(`${DAEMON_NOT_STARTED_DATABASE}${dbPath} is not this daemon's to open, because ${why}. `
     + "Stop the daemon that uses this database, or point OPENRIG_DB at another file, then start again.");
 }

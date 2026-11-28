@@ -195,6 +195,21 @@ describe("workspaces-s4jl: destroy leaves a database another process owns or hol
 });
 
 describe("workspaces-s4jl: destroy's own hold of the lock", () => {
+  it("never waits for a lock another process holds: it refuses at once (review N1)", async () => {
+    const l = layout(false);
+    const holder = startDaemonLike(l.dbPath, 0);
+    expect((await holder.outcome).kind).toBe("owned");
+    // Warm first: the CLI loads its SQLite binding on the first claim, and that load is not the wait being pinned.
+    const free = layout(false);
+    const warm = helpers.claimDatabaseWithoutWaiting(free.dbPath);
+    expect(warm.kind).toBe("owned");
+    if (warm.kind === "owned") warm.release();
+    const started = Date.now();
+    expect(helpers.claimDatabaseWithoutWaiting(l.dbPath).kind).toBe("owned_elsewhere");
+    // A claim with any wait blocks until its timeout (the review's S13 mutant waits 3 s); 2.5 s leaves room for a loaded host.
+    expect(Date.now() - started).toBeLessThan(2_500);
+  });
+
   it("is released when destroy finishes, and the lock file of an external database stays at its path", async () => {
     const l = layout(false);
     const d = deps();

@@ -7,6 +7,7 @@ import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-rea
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
+import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
 import { ConfigStore } from "./config-store.js";
 import { homeBindRefusal, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
@@ -643,6 +644,16 @@ export async function verifyRequiredListeners(input: {
   return { ok: true, verified };
 }
 
+/** workspaces-s4jl review N2: the line a daemon logs when it refuses to start on a database another OpenRig process owns, from that
+ *  text on (Node prefixes an uncaught error with "Error: "), or null. */
+function databaseNotOursLine(startupLog: string): string | null {
+  for (const line of startupLog.split("\n")) {
+    const at = line.indexOf(DAEMON_NOT_STARTED_DATABASE);
+    if (at >= 0) return line.slice(at).trim();
+  }
+  return null;
+}
+
 function occupiedPortGuidance(port: number): string {
   return `Address already in use (EADDRINUSE) on port ${port}. Inspect the listener before stopping it, or run 'rig daemon start --port <unused-port>'.`;
 }
@@ -788,9 +799,10 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     const startupLog = deps.readFileFrom
       ? deps.readFileFrom(LOG_FILE, logOffset) ?? ""
       : Buffer.from(deps.readFile(LOG_FILE) ?? "").subarray(logOffset).toString();
+    const notOurs = databaseNotOursLine(startupLog);
     const guidance = /\bEADDRINUSE\b/.test(startupLog)
       ? ` ${occupiedPortGuidance(port)}`
-      : ` See ${LOG_FILE} for details.`;
+      : notOurs !== null ? ` ${notOurs} See ${LOG_FILE} for details.` : ` See ${LOG_FILE} for details.`;
     childFailure = new Error(`Daemon child ${child.pid ?? "unknown"} exited before startup completed (code ${code}, signal ${signal ?? "none"}).${guidance}`);
     rejectExit(childFailure);
     resolveExit();
