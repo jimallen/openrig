@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, parse, resolve } from "node:path";
@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
 import { listManagedSessionNames, type ManagedAttachmentType } from "@openrig/daemon/managed-sessions";
+import { createDatabaseOwnershipClaim, type DatabaseOwnership } from "@openrig/daemon/database-ownership";
 
 export const DESTROY_CONFIRM_TOKEN = "destroy-openrig-state";
 
@@ -32,6 +33,8 @@ export interface DestroyPlan {
   scope: DestroyScope;
   backup: boolean;
   stateRoot: string;
+  /** workspaces-s4jl: the configured database, inside the state root or not. Its owner is checked before anything is moved or removed. */
+  dbPath: string;
   daemonHost: string;
   daemonPort: number;
   /** workspaces-o9o.181: set when this OPENRIG_HOME names no daemon of its own (the one resolver, home-daemon-address.ts):
@@ -68,8 +71,13 @@ export interface DestroyResult {
   hcUnconfirmed: string[];
   /** Copied from the plan: a full destroy that could not list its seats did nothing at all (daemon, seats and state untouched). */
   seatEnumerationFailures: string[];
+  /** workspaces-s4jl: why the database was left in place because another process owns or holds it, or null. State is untouched when set. */
+  databaseRefused: string | null;
   warnings: string[];
 }
+
+/** workspaces-s4jl: the processes that hold files open, or why that could not be read. */
+export type OpenFileHolders = { kind: "found"; pids: number[] } | { kind: "unavailable"; reason: string };
 
 export interface ListenerInspection {
   kind: "openrig" | "other_http" | "unreachable";
@@ -97,6 +105,12 @@ export interface DestroyDeps {
   now: () => Date;
   /** The account's home directory, which no target may be or contain (workspaces-42t). Defaults to os.homedir(). */
   homeDir?: () => string;
+  /** workspaces-s4jl: claim the database's ownership lock without waiting: the daemon's own lock, which every daemon of this version holds
+   *  for its life. Anything but `owned` leaves the database in place. */
+  claimDatabase: (dbPath: string) => DatabaseOwnership;
+  /** workspaces-s4jl: the processes holding these files open (lsof). A second check, for a daemon from before the lock: a holder it names
+   *  leaves the database in place, but an empty or unavailable answer never permits on its own. */
+  findOpenFileHolders: (paths: string[]) => OpenFileHolders;
 }
 
 /** A path as it lies on disk: its real path when it exists, else the absolute path. */
@@ -228,6 +242,7 @@ export function buildDestroyPlan(
     scope,
     backup,
     stateRoot: config.stateRoot,
+    dbPath: config.dbPath,
     daemonHost: config.daemonHost,
     daemonPort: config.daemonPort,
     ...(config.noDaemon !== undefined ? { noDaemon: config.noDaemon } : {}),
@@ -261,7 +276,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       scope: plan.scope, backup: plan.backup, stateRoot: plan.stateRoot, backupPaths,
       daemonStopped: false, portCleared: false, stateRecreated,
       tmuxKilled: 0, tmuxMissing: 0, tmuxUnended: [], hcKilled: 0, hcMissing: 0, hcRefused: [], hcUnconfirmed: [],
-      seatEnumerationFailures: plan.seatEnumerationFailures, warnings,
+      seatEnumerationFailures: plan.seatEnumerationFailures, databaseRefused: null, warnings,
     };
   }
 
@@ -326,55 +341,119 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       hcRefused: [],
       hcUnconfirmed: [],
       seatEnumerationFailures: [],
+      databaseRefused: null,
       warnings,
     };
   }
 
-  let tmuxKilled = 0;
-  let tmuxMissing = 0;
-  const tmuxUnended: string[] = [];
-  let hcKilled = 0;
-  let hcMissing = 0;
-  const hcRefused: string[] = [];
-  const hcUnconfirmed: string[] = [];
-  if (plan.scope === "all") {
-    for (const sessionName of plan.managedTmuxSessions) {
-      if (!deps.killTmuxSession) tmuxUnended.push(sessionName);  // nothing here runs tmux: the seat is not ended, and is not "gone"
-      else if (deps.killTmuxSession(sessionName)) tmuxKilled += 1;
-      else tmuxMissing += 1;
+  // workspaces-s4jl: before any seat is ended or any state moved, the database must be this run's to move. Every daemon of this version holds
+  // its database's ownership lock for its life; destroy takes it without waiting and holds it until the state is recreated, so a daemon
+  // that starts meanwhile waits for it instead of opening a database that is about to move. A lock held elsewhere, or one that cannot be
+  // checked, leaves everything in place. lsof is a second check, for a daemon from before the lock.
+  let ownership: Extract<DatabaseOwnership, { kind: "owned" }> | null = null;
+  if (deps.exists(plan.dbPath)) {
+    const claimed = deps.claimDatabase(plan.dbPath);
+    if (claimed.kind !== "owned") {
+      const holder = claimed.kind === "owned_elsewhere" ? holderPids(deps.findOpenFileHolders([claimed.lockPath])) : "";
+      const why = claimed.kind === "owned_elsewhere"
+        ? `another OpenRig process${holder} owns it: it holds the ownership lock ${claimed.lockPath}`
+        : `its ownership lock ${claimed.lockPath} could not be checked (${claimed.reason})`;
+      return databaseLeftInPlace(plan, warnings, daemonStopped, portCleared,
+        `The database ${plan.dbPath} was left in place because ${why}. Nothing was moved or removed. Stop the daemon that uses this database, then repeat.`);
     }
-    for (const seat of plan.managedHcSeats) {
-      // One seat's trouble never stops the next: every reachable seat is still ended.
-      let outcome: HcSeatOutcome;
-      try {
-        outcome = await deps.killHcSeat(seat);
-      } catch {
-        outcome = "unconfirmed";
-      }
-      if (outcome === "killed") hcKilled += 1;
-      else if (outcome === "missing") hcMissing += 1;
-      else if (outcome === "refused") hcRefused.push(seat);
-      else hcUnconfirmed.push(seat);
+    const files = [plan.dbPath, `${plan.dbPath}-wal`, `${plan.dbPath}-shm`].filter((path) => deps.exists(path));
+    const holders = deps.findOpenFileHolders(files);
+    if (holders.kind === "found" && holders.pids.length > 0) {
+      claimed.release();
+      return databaseLeftInPlace(plan, warnings, daemonStopped, portCleared,
+        `The database ${plan.dbPath} was left in place because it is open in process ${holders.pids.join(", ")} (a daemon from before the ownership lock, or another program). Nothing was moved or removed. Stop that process, then repeat.`);
     }
+    if (holders.kind === "unavailable") {
+      warnings.push(`Could not list the processes holding ${plan.dbPath} open (${holders.reason}); its ownership lock was the only check.`);
+    }
+    ownership = claimed;
   }
 
-  // An unreachable core is not "the seat is gone", and a terminal we refused to end is still running. The state still names the seats; deleting it would orphan them
-  // with nothing left to say which terminals were ours. Stop here, state untouched, so the run can be repeated.
-  if (hcUnconfirmed.length > 0) {
-    warnings.push(
-      `Could not confirm ${hcUnconfirmed.length} hc seat${hcUnconfirmed.length === 1 ? "" : "s"} ended (${hcUnconfirmed.join(", ")}): the hc core was unreachable, did not answer, or the seat did not finish. State was left untouched. Start the core and repeat, or use --state to leave seats alone.`
-    );
-  }
-  for (const seat of hcRefused) {
-    warnings.push(`The hc terminal named for seat ${seat} carries a different seat label; it was left untouched, and so was the state that names the seat. Relabel or end that terminal yourself, then repeat.`);
-  }
-  if (tmuxUnended.length > 0) {
-    warnings.push(
-      `${tmuxUnended.length} seat${tmuxUnended.length === 1 ? " is" : "s are"} still bound to tmux (${tmuxUnended.join(", ")}) and this build runs no tmux, so ${tmuxUnended.length === 1 ? "it was" : "they were"} not ended. State was left untouched. End ${tmuxUnended.length === 1 ? "it" : "them"} with the tmux of the host that started ${tmuxUnended.length === 1 ? "it" : "them"}, or use --state to leave seats alone.`
-    );
-  }
-  // A refused seat is alive: deleting the state that names it would orphan it, as an unconfirmed one would be.
-  if (hcUnconfirmed.length > 0 || hcRefused.length > 0 || tmuxUnended.length > 0) {
+  try {
+    let tmuxKilled = 0;
+    let tmuxMissing = 0;
+    const tmuxUnended: string[] = [];
+    let hcKilled = 0;
+    let hcMissing = 0;
+    const hcRefused: string[] = [];
+    const hcUnconfirmed: string[] = [];
+    if (plan.scope === "all") {
+      for (const sessionName of plan.managedTmuxSessions) {
+        if (!deps.killTmuxSession) tmuxUnended.push(sessionName);  // nothing here runs tmux: the seat is not ended, and is not "gone"
+        else if (deps.killTmuxSession(sessionName)) tmuxKilled += 1;
+        else tmuxMissing += 1;
+      }
+      for (const seat of plan.managedHcSeats) {
+        // One seat's trouble never stops the next: every reachable seat is still ended.
+        let outcome: HcSeatOutcome;
+        try {
+          outcome = await deps.killHcSeat(seat);
+        } catch {
+          outcome = "unconfirmed";
+        }
+        if (outcome === "killed") hcKilled += 1;
+        else if (outcome === "missing") hcMissing += 1;
+        else if (outcome === "refused") hcRefused.push(seat);
+        else hcUnconfirmed.push(seat);
+      }
+    }
+
+    // An unreachable core is not "the seat is gone", and a terminal we refused to end is still running. The state still names the seats; deleting it would orphan them
+    // with nothing left to say which terminals were ours. Stop here, state untouched, so the run can be repeated.
+    if (hcUnconfirmed.length > 0) {
+      warnings.push(
+        `Could not confirm ${hcUnconfirmed.length} hc seat${hcUnconfirmed.length === 1 ? "" : "s"} ended (${hcUnconfirmed.join(", ")}): the hc core was unreachable, did not answer, or the seat did not finish. State was left untouched. Start the core and repeat, or use --state to leave seats alone.`
+      );
+    }
+    for (const seat of hcRefused) {
+      warnings.push(`The hc terminal named for seat ${seat} carries a different seat label; it was left untouched, and so was the state that names the seat. Relabel or end that terminal yourself, then repeat.`);
+    }
+    if (tmuxUnended.length > 0) {
+      warnings.push(
+        `${tmuxUnended.length} seat${tmuxUnended.length === 1 ? " is" : "s are"} still bound to tmux (${tmuxUnended.join(", ")}) and this build runs no tmux, so ${tmuxUnended.length === 1 ? "it was" : "they were"} not ended. State was left untouched. End ${tmuxUnended.length === 1 ? "it" : "them"} with the tmux of the host that started ${tmuxUnended.length === 1 ? "it" : "them"}, or use --state to leave seats alone.`
+      );
+    }
+    // A refused seat is alive: deleting the state that names it would orphan it, as an unconfirmed one would be.
+    if (hcUnconfirmed.length > 0 || hcRefused.length > 0 || tmuxUnended.length > 0) {
+      return {
+        scope: plan.scope,
+        backup: plan.backup,
+        stateRoot: plan.stateRoot,
+        backupPaths,
+        daemonStopped,
+        portCleared,
+        stateRecreated,
+        tmuxKilled,
+        tmuxMissing,
+        tmuxUnended,
+        hcKilled,
+        hcMissing,
+        hcRefused,
+        hcUnconfirmed,
+        seatEnumerationFailures: [],
+        databaseRefused: null,
+        warnings,
+      };
+    }
+
+    for (const target of plan.targets) {
+      if (!deps.exists(target.path)) continue;
+      if (plan.backup && target.backupPath) {
+        deps.renamePath(target.path, target.backupPath);
+        backupPaths.push(target.backupPath);
+      } else {
+        deps.removePath(target.path);
+      }
+    }
+
+    deps.mkdirp(plan.stateRoot);
+    stateRecreated = true;
+
     return {
       scope: plan.scope,
       backup: plan.backup,
@@ -391,41 +470,47 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       hcRefused,
       hcUnconfirmed,
       seatEnumerationFailures: [],
+      databaseRefused: null,
       warnings,
     };
+  } finally {
+    ownership?.release();
   }
+}
 
-  for (const target of plan.targets) {
-    if (!deps.exists(target.path)) continue;
-    if (plan.backup && target.backupPath) {
-      deps.renamePath(target.path, target.backupPath);
-      backupPaths.push(target.backupPath);
-    } else {
-      deps.removePath(target.path);
-    }
-  }
 
-  deps.mkdirp(plan.stateRoot);
-  stateRecreated = true;
+function holderPids(holders: OpenFileHolders): string {
+  return holders.kind === "found" && holders.pids.length > 0 ? ` (pid ${holders.pids.join(", ")})` : "";
+}
 
+/** workspaces-s4jl: the result of a run that left the database, the seats and the state as they were. */
+function databaseLeftInPlace(plan: DestroyPlan, warnings: string[], daemonStopped: boolean, portCleared: boolean, why: string): DestroyResult {
   return {
-    scope: plan.scope,
-    backup: plan.backup,
-    stateRoot: plan.stateRoot,
-    backupPaths,
-    daemonStopped,
-    portCleared,
-    stateRecreated,
-    tmuxKilled,
-    tmuxMissing,
-    tmuxUnended,
-    hcKilled,
-    hcMissing,
-    hcRefused,
-    hcUnconfirmed,
-    seatEnumerationFailures: [],
-    warnings,
+    scope: plan.scope, backup: plan.backup, stateRoot: plan.stateRoot, backupPaths: [],
+    daemonStopped, portCleared, stateRecreated: false,
+    tmuxKilled: 0, tmuxMissing: 0, tmuxUnended: [], hcKilled: 0, hcMissing: 0, hcRefused: [], hcUnconfirmed: [],
+    seatEnumerationFailures: [], databaseRefused: why, warnings: [...warnings, why],
   };
+}
+
+/** workspaces-s4jl: the processes holding any of these files open, read with lsof. lsof exits 1 when some file is held by nobody, so its
+ *  pids are read whatever the status; a missing lsof, a timeout or a signal is `unavailable`, never "nobody". */
+export function findOpenFileHoldersWithLsof(paths: string[]): OpenFileHolders {
+  if (paths.length === 0) return { kind: "found", pids: [] };
+  const run = spawnSync("lsof", ["-t", "-w", "--", ...paths], { encoding: "utf-8", timeout: 10_000 });
+  if (run.error) return { kind: "unavailable", reason: run.error.message };
+  if (run.signal !== null || (run.status !== 0 && run.status !== 1)) return { kind: "unavailable", reason: `lsof ended with ${run.signal ?? `status ${run.status}`}` };
+  const pids = [...new Set(run.stdout.split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
+  return { kind: "found", pids };
+}
+
+/** workspaces-s4jl: the daemon's ownership claim over the CLI's lazy SQLite binding: better-sqlite3 loads on the first claim, never at
+ *  import (sqlite-binding.ts, node-runtime-gate.test.ts). */
+const claimDatabaseOwnership = createDatabaseOwnershipClaim(sqlite);
+
+/** workspaces-s4jl: destroy's claim never waits: a held lock means another OpenRig process owns the database now. */
+export function claimDatabaseWithoutWaiting(dbPath: string): DatabaseOwnership {
+  return claimDatabaseOwnership(dbPath, { waitMs: 0 });
 }
 
 export function findListeningPidWithLsof(port: number): number | null {

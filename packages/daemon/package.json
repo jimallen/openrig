@@ -29,6 +29,7 @@
     "./session-status": { "types": "./dist/session-status-surface.d.ts", "import": "./dist/session-status-surface.js" },
     "./daemon-lifecycle": { "types": "./dist/daemon-lifecycle-surface.d.ts", "import": "./dist/daemon-lifecycle-surface.js" },
     "./managed-sessions": { "types": "./dist/managed-sessions-surface.d.ts", "import": "./dist/managed-sessions-surface.js" },
+    "./database-ownership": { "types": "./dist/database-ownership-surface.d.ts", "import": "./dist/database-ownership-surface.js" },
     "./verified-freshness": { "types": "./dist/verified-freshness-surface.d.ts", "import": "./dist/verified-freshness-surface.js" },
     "./context-urgency": { "types": "./dist/context-urgency-surface.d.ts", "import": "./dist/context-urgency-surface.js" },
     "./launch-status": { "types": "./dist/launch-status-surface.d.ts", "import": "./dist/launch-status-surface.js" },

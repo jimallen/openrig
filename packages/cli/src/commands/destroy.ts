@@ -9,8 +9,10 @@ import { getDefaultOpenRigPath, getPreferredOpenRigHome, readOpenRigEnv } from "
 import {
   DESTROY_CONFIRM_TOKEN,
   buildDestroyPlan,
+  claimDatabaseWithoutWaiting,
   executeDestroy,
   findListeningPidWithLsof,
+  findOpenFileHoldersWithLsof,
   killHcSeatWithCore,
   listManagedHcSeatsFromDb,
   listManagedTmuxSessionsFromDb,
@@ -160,6 +162,8 @@ function realDestroyDeps(): DestroyDeps {
     killHcSeat: killHcSeatWithCore,
     sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => new Date(),
+    claimDatabase: claimDatabaseWithoutWaiting,
+    findOpenFileHolders: findOpenFileHoldersWithLsof,
   };
 }
 
@@ -215,6 +219,7 @@ function printResult(result: Awaited<ReturnType<typeof executeDestroy>>): void {
   } else if (result.backup) {
     console.log("  backup: nothing to move");
   }
+  if (result.databaseRefused !== null) console.log("  database: left in place (another process owns or holds it)");
   console.log(result.stateRecreated ? `  fresh state root: ${result.stateRoot}` : "  fresh state root: not created (state left untouched)");
   for (const warning of result.warnings) {
     console.log(`  warning: ${warning}`);
@@ -267,7 +272,7 @@ export function destroyCommand(depsOverride?: DestroyCommandDeps): Command {
       plan.warnings = [...warnings, ...plan.warnings];
       const result = await executeDestroy(plan, deps.destroyDeps);
       printResult(result);
-      if (!result.portCleared || result.hcUnconfirmed.length > 0 || result.hcRefused.length > 0) {
+      if (!result.portCleared || result.hcUnconfirmed.length > 0 || result.hcRefused.length > 0 || result.databaseRefused !== null) {
         process.exitCode = 1;
       }
     });

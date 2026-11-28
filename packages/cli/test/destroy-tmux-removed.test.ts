@@ -19,6 +19,8 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
     killHcSeat: vi.fn(async () => "killed" as const),
     sleep: vi.fn(async () => {}),
     now: vi.fn(() => new Date("2031-03-04T05:06:07Z")),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
 }

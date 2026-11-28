@@ -92,6 +92,8 @@ describe.skipIf(!HC)("rig destroy --all against a private hc core", () => {
       killTmuxSession: () => { throw new Error("tmux must not be run"); },
       listManagedHcSeats: listManagedHcSeatsFromDb, killHcSeat: (seat) => killHcSeat(seat, call),
       sleep: async () => {}, now: () => new Date("2026-04-10T08:10:11Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const plan = buildDestroyPlan("all", false, { stateRoot: join(root, "state"), dbPath, transcriptsPath: join(root, "state", "t"), daemonHost: "127.0.0.1", daemonPort: 7433 }, deps);
     expect(plan.managedHcSeats).toEqual(["one@proj", "two@proj"]);

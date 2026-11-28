@@ -1,4 +1,5 @@
 import { basename, dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
+import { DATABASE_OWNER_LOCK_SIDECARS } from "./database-ownership.js";
 
 /**
  * Instance privacy (workspaces-o9o.36). Invariant, owned by the OpenRig instance:
@@ -145,8 +146,8 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
   return result;
 }
 
-/** The files SQLite keeps beside a database. */
-const DB_SIDECARS = ["-wal", "-shm", "-journal"];
+/** The files SQLite keeps beside a database, and the ownership lock and its journal (workspaces-s4jl). */
+const DB_SIDECARS = ["-wal", "-shm", "-journal", ...DATABASE_OWNER_LOCK_SIDECARS];
 
 export interface PrivateDbResult extends InstancePrivacyResult {
   /** `secured`: the folder is OpenRig's own and is 0700. `shared`: it holds other things and was left as it is (`others` names them).

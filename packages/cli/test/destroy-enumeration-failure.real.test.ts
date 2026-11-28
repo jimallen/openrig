@@ -49,6 +49,8 @@ describe.skipIf(!HC)("rig destroy --all with an unreadable database, against a p
       listManagedHcSeats: listManagedHcSeatsFromDb, listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
       killHcSeat: (seat) => killHcSeat(seat, call),
       sleep: async () => {}, now: () => new Date("2031-03-04T05:06:07Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
   }
   const cfg = (dbPath: string) => ({ stateRoot: join(root, "state"), dbPath, transcriptsPath: join(root, "state", "t"), daemonHost: "127.0.0.1", daemonPort: 7433 });

@@ -190,7 +190,7 @@ describe("o9o.181: destroy never probes or signals a listener for a home that na
     const findListeningPid = vi.fn(() => 4242);
     const killProcess = vi.fn(() => {});
     const plan: DestroyPlan = {
-      scope: "all", backup: false, stateRoot: scratch, daemonHost: "127.0.0.1", daemonPort: 7433,
+      scope: "all", backup: false, stateRoot: scratch, dbPath: path.join(scratch, "openrig.sqlite"), daemonHost: "127.0.0.1", daemonPort: 7433,
       noDaemon: "Daemon not running for OPENRIG_HOME: it names no daemon of its own.",
       managedTmuxSessions: [], managedHcSeats: [], seatEnumerationFailures: [], targets: [], warnings: [],
     };
@@ -199,6 +199,8 @@ describe("o9o.181: destroy never probes or signals a listener for a home that na
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
       sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const result = await executeDestroy(plan, deps);
     expect(inspectListener).not.toHaveBeenCalled();
@@ -242,6 +244,8 @@ describe("o9o.181: rig destroy plans no daemon for a home that names none (the o
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
       sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const printed: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
@@ -271,6 +275,8 @@ describe("o9o.181 (verify-sec re-review): no config error can ever lead rig dest
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
       sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     return { deps, inspectListener, findListeningPid, killProcess };
   };
@@ -384,6 +390,8 @@ describe("o9o.181 (verify-sec, third review): destroy's stop step never reaches 
       killProcess: vi.fn(), exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
       listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
       sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

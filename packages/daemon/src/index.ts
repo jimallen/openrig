@@ -45,6 +45,7 @@ import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
+import { claimDaemonDatabase } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
 import {
@@ -372,6 +373,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
 
   // workspaces-annq: the plan as it is now; a late tailnet listener updates it, and healthz reads it per request.
   let currentBindPlan: BindPlan = bindPlan;
+  // workspaces-s4jl: own the database before createDaemon opens it, so nothing moves or removes it while this daemon runs.
+  claimDaemonDatabase(dbPath);
   const { app, contextMonitor, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
     bearerToken,

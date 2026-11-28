@@ -53,6 +53,8 @@ function makeDestroyDeps(overrides?: Partial<DestroyDeps>): DestroyDeps {
     killHcSeat: vi.fn(async () => "killed" as const),
     sleep: vi.fn(async () => {}),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
 }
@@ -268,6 +270,7 @@ describe("destroy helpers", () => {
       scope: "state",
       backup: false,
       stateRoot,
+      dbPath: join(stateRoot, "openrig.sqlite"),
       daemonHost: "127.0.0.1",
       daemonPort: 7433,
       managedTmuxSessions: [],
@@ -298,6 +301,7 @@ describe("destroy helpers", () => {
       scope: "state",
       backup: false,
       stateRoot: join(tmpDir, ".openrig-http"),
+      dbPath: join(tmpDir, ".openrig-http", "openrig.sqlite"),
       daemonHost: "127.0.0.1",
       daemonPort: 7433,
       managedTmuxSessions: [],
@@ -347,6 +351,7 @@ describe("destroy helpers", () => {
       scope: "state",
       backup: false,
       stateRoot: join(tmpDir, ".openrig-remote"),
+      dbPath: join(tmpDir, ".openrig-remote", "openrig.sqlite"),
       daemonHost: "10.0.0.5",
       daemonPort: 7433,
       managedTmuxSessions: [],
@@ -433,6 +438,35 @@ describe("destroy command", () => {
     expect(output).toContain("scope: state");
     expect(output).toContain("DESTROY RESULT");
     expect(output).toContain("fresh state root:");
+  });
+
+  it("leaves a database another OpenRig process owns in place, says so and exits 1 (workspaces-s4jl)", async () => {
+    const removePath = vi.fn();
+    const renamePath = vi.fn();
+    const destroyDeps = makeDestroyDeps({
+      exists: vi.fn((path: string) => path.endsWith("openrig.sqlite")),
+      removePath, renamePath, mkdirp: vi.fn(),
+      claimDatabase: (dbPath: string) => ({ kind: "owned_elsewhere" as const, lockPath: `${dbPath}.owner` }),
+      findOpenFileHolders: () => ({ kind: "found" as const, pids: [31337] }),
+    });
+    const program = new Command();
+    program.exitOverride();
+    program.addCommand(destroyCommand({
+      configStore: { resolve: () => { throw new Error("bad config json"); } },
+      destroyDeps,
+    }));
+
+    const { logs, exitCode } = await captureLogs(async () => {
+      await program.parseAsync(["node", "rig", "destroy", "--state", "--yes", "--confirm", DESTROY_CONFIRM_TOKEN]);
+    });
+
+    expect(exitCode).toBe(1);
+    expect(removePath).not.toHaveBeenCalled();
+    expect(renamePath).not.toHaveBeenCalled();
+    const output = logs.join("\n");
+    expect(output).toContain("  database: left in place (another process owns or holds it)");
+    expect(output).toContain("another OpenRig process (pid 31337) owns it");
+    expect(output).toContain("  fresh state root: not created (state left untouched)");
   });
 
   it("falls back to compatibility defaults when config resolution is malformed", async () => {

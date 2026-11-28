@@ -133,6 +133,8 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     killHcSeat: vi.fn(async () => "killed" as const),
     sleep: async () => {},
     now: () => new Date("2026-04-10T08:10:11Z"),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
   return base;
@@ -140,7 +142,7 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
 
 function plan(overrides: Partial<DestroyPlan> = {}): DestroyPlan {
   return {
-    scope: "all", backup: false, stateRoot: "/x/.openrig", daemonHost: "127.0.0.1", daemonPort: 7433,
+    scope: "all", backup: false, stateRoot: "/x/.openrig", dbPath: "/x/.openrig/openrig.sqlite", daemonHost: "127.0.0.1", daemonPort: 7433,
     managedTmuxSessions: [], managedHcSeats: [], seatEnumerationFailures: [], targets: [{ path: "/x/.openrig", kind: "state_root" }], warnings: [],
     ...overrides,
   };

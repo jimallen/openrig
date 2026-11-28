@@ -82,6 +82,21 @@ describe("daemon startServer", () => {
     );
   });
 
+  it("claims its database's ownership lock before createDaemon opens the database (workspaces-s4jl)", async () => {
+    const { startServer } = await import("../src/index.js");
+    const { claimDatabaseOwnership } = await import("../src/daemon-database-claim.js");
+    const seen: string[] = [];
+    createDaemonMock.mockImplementationOnce((opts: { dbPath: string }) => {
+      const probe = claimDatabaseOwnership(opts.dbPath, { waitMs: 0 });
+      seen.push(`${opts.dbPath} ${probe.kind}`);
+      if (probe.kind === "owned") probe.release();
+      return Promise.resolve({ app: { fetch: vi.fn() }, contextMonitor: { start: vi.fn(), stop: vi.fn() }, deps: {} });
+    });
+    await startServer(7441);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/ owned_elsewhere$/);
+  });
+
   it("gives each listener's serve() its own websocket option while the terminal WebSocket is on, and none otherwise (workspaces-o9o.125)", async () => {
     const { startServer } = await import("../src/index.js");
     await startServer(7441);

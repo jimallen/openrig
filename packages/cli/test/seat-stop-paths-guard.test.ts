@@ -55,6 +55,8 @@ function destroyDeps(): DestroyDeps {
     killHcSeat: vi.fn(async () => "killed" as const),
     sleep: vi.fn(async () => {}),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
   };
 }
 const runDestroy = (deps: DestroyDeps) => new Command().exitOverride().addCommand(destroyCommand({ configStore: new ConfigStore(), destroyDeps: deps }))
