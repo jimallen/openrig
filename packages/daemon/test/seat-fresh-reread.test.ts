@@ -38,6 +38,8 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { readStoredStartupContext, type StoredStartupRead } from "../src/domain/seat-startup-source.js";
+import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
@@ -104,6 +106,8 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   // The instantiator's agent-ref file system, kept so a row can wrap one of its reads (verify-qa F002).
   let agentFs: { realpath: (p: string) => string };
   let service: SeatLifecycleService;
+  /** The port rig add's cutover note reads the saved startup context through (verify-qa N2); a row may replace it. */
+  let storedRead: (nodeId: NodeId, cwd: string) => StoredStartupRead;
   let reconciler: ReturnType<typeof vi.fn<typeof reconcileSkillLoadout>>;
   // OF-103: the roots a recorded spec source must lie under; the fixture folder by default, narrowed by the rows that pin the re-judge.
   let trustedRoots: string[];
@@ -175,11 +179,13 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const agentFsOps = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
     agentFs = agentFsOps;
+    storedRead = (nodeId, cwd) => readStoredStartupContext(db, nodeId, cwd);
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
       fsOps: agentFsOps,
+      storedStartupContext: (nodeId: NodeId, cwd: string) => storedRead(nodeId, cwd),
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
@@ -1049,9 +1055,10 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(note[0]).not.toContain("run rig seat apply-spec");
     });
 
-    // DDD review Q002, the same rule as verify-qa F001: a rig add whose launch failed is not offered the stored route, since the
-    // launch may have stopped before it saved the seat's startup context.
-    it("the cutover note of a re-added seat whose launch failed does not offer the stored route", async () => {
+    // verify-qa N2: rig add's note asks the stored-replay rule a fresh launch's advice asks, over the context the launch saved,
+    // not the launch's status. rig add's launch saves the context before the harness starts, so a refused harness leaves a
+    // context that would replay, and the note offers it, as a fresh launch's advice would.
+    it("the cutover note of a re-added seat whose harness was refused after its context was saved offers the stored route", async () => {
       const seat = await launchRig();
       retarget("bbbbbbb");
       fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
@@ -1065,11 +1072,39 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
       expect(added.ok, JSON.stringify(added)).toBe(true);
       expect(added.ok ? added.result.node.status : null).toBe("failed");
+      const nodeId = added.ok ? added.result.node.nodeId : "";
+      expect(db.prepare("SELECT runtime FROM node_startup_context WHERE node_id = ?").get(nodeId)).toEqual({ runtime: "claude-code" });
       const note = (added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"));
       expect(note).toHaveLength(1);
-      expect(note[0]).toContain("runtime codex (seat: claude-code)");
-      expect(note[0]).toContain("rig add's launch of this seat failed (");
-      expect(note[0]).toContain("--startup-from stored is not offered here.");
+      expect(note[0]).toContain("To keep this seat as it runs now");
+      expect(note[0]).not.toContain("refused too");
+    });
+
+    it.each([
+      ["missing", (nodeId: NodeId, cwd: string): StoredStartupRead => {
+        db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId);
+        return readStoredStartupContext(db, nodeId, cwd);
+      }, "Persisted startup context is missing"],
+      ["saved for another runtime", (nodeId: NodeId, cwd: string): StoredStartupRead => {
+        db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(nodeId);
+        return readStoredStartupContext(db, nodeId, cwd);
+      }, "its runtime 'pi' is not the seat's 'claude-code'"],
+    ] as const)("the cutover note of a re-added seat whose saved context is %s says the stored route is refused too", async (_label, read, reason) => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
+      rigRepo.deleteNode(seat.node.id);
+      alive.clear();
+      storedRead = read;
+
+      const added = await inst.addMemberToPod(seat.rigId, "dev",
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+
+      expect(added.ok, JSON.stringify(added)).toBe(true);
+      const note = (added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"));
+      expect(note).toHaveLength(1);
+      expect(note[0]).toContain(`The seat's saved startup context cannot be replayed (${reason}`);
+      expect(note[0]).toContain("so --startup-from stored is refused too.");
       expect(note[0]).not.toContain("To keep this seat as it runs now");
       expect(note[0]).toContain("rig spec-source set");
     });

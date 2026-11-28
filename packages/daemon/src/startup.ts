@@ -41,6 +41,7 @@ import { EventBus } from "./domain/event-bus.js";
 import { NodeLauncher } from "./domain/node-launcher.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "./domain/launch-ledger.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
+import { readStoredStartupContext } from "./domain/seat-startup-source.js";
 import { createNodeFileIo } from "./adapters/node-file-io.js";
 import { createNodeAgentImageShelf, createNodeSpecLibrarySource } from "./adapters/node-agent-image-shelf.js";
 import { createNodeArtifactPoolSource, createNodeWatchedFileMeter } from "./adapters/node-policy-sources.js";
@@ -1342,6 +1343,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // the spec library roots are captured further down, before the library initializer runs).
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
     sessionRegistry, sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
+    // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
+    storedStartupContext: (nodeId, cwd) => readStoredStartupContext(db, nodeId, cwd),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,

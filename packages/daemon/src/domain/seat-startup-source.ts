@@ -299,8 +299,7 @@ export async function resolveFreshSeatStartup(
       const untrustedGuidance = read.code === "startup_source_untrusted"
         ? `${untrustedSpecSourceRemedy(input.rigId)}${storedRefusal === null && input.storedEscapeGuidance ? ` Or ${input.storedEscapeGuidance}` : ""}`
         : undefined;
-      const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedWithheld: storedRefusal === null ? null
-          : `The seat's saved startup context cannot be replayed (${storedRefusal}), so --startup-from stored is refused too.` })
+      const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedWithheld: storedReplayWithheld(storedRefusal) })
         : read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : storedRefusal === null ? input.refusalGuidance
         : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`;
       return { ok: false, code: read.code, message: read.message, guidance };
@@ -462,6 +461,11 @@ export function storedReplayRefusal(stored: StoredStartupRead, runtime: string |
   return stored.ok ? contextRuntimeMismatch(stored.context.runtime, runtime) : stored.refusal.message;
 }
 
+/** What a cutover recipe says in place of the stored route when storedReplayRefusal refused it, or null when the route is offered. */
+export function storedReplayWithheld(refusal: string | null): string | null {
+  return refusal === null ? null : `The seat's saved startup context cannot be replayed (${refusal}), so --startup-from stored is refused too.`;
+}
+
 /**
  * The one runtime rule of a replay (DDD review Q001): a context launches only on a seat of the runtime it was saved for, and a
  * seat with no runtime matches none. The stored path refuses startup_context_runtime_mismatch by it, and the advice asks it.
@@ -470,7 +474,8 @@ function contextRuntimeMismatch(contextRuntime: string, seatRuntime: string | nu
   return !seatRuntime || contextRuntime !== seatRuntime ? `its runtime '${contextRuntime}' is not the seat's '${seatRuntime ?? "missing"}'` : null;
 }
 
-type StoredStartupRead = ReturnType<typeof readStoredStartupContext>;
+/** A seat's saved startup context as read: the context, or why it cannot be used. */
+export type StoredStartupRead = ReturnType<typeof readStoredStartupContext>;
 
 /** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 export function readStoredStartupContext(
