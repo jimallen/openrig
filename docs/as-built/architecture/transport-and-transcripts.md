@@ -96,7 +96,11 @@ Routes: `packages/daemon/src/routes/{transport,transcripts,ask,chat,whoami}.ts`
    (`send`, `:1155`). With the seat's typing guard on, the message is held
    instead of typed: the result is `outcome: "retained"` with HTTP 200
    (`routes/transport.ts:115`); operators use `rig seat set-typing-guard` and
-   `rig seat held-messages`.
+   `rig seat held-messages`. A held body is shown only to the seat it is held
+   for (workspaces-jxjk): `GET /api/seat/held-messages/:seatRef` (list and
+   `?id=`) and the entry `POST /api/seat/retire-held-message` returns carry
+   `bodyWithheld: { "shownOnlyTo": "<seat>" }` instead for any other caller,
+   and the CLI says so once on stderr.
 3. Classify send readiness. Only a positive interactive-prompt reading
    (`needs_input`) refuses, with `target_needs_input`
    (`session-transport.ts:1482`), unless the caller passes

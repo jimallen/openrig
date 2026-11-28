@@ -388,7 +388,8 @@ describe("supported route effects and lifecycle preflight",()=>{
     const list=await (await f.app.request("/api/seat/held-messages/worker@test")).json();expect(list.total).toBe(1);
     expect((await f.post("/api/seat/retire-held-message/sibling@test/http-id",{reason:"read"})).status).toBe(404);
     expect((await f.post("/api/seat/retire-held-message/worker@test/http-id",{reason:"read outside pane"})).status).toBe(200);
-    const retired=await (await f.app.request("/api/seat/held-messages/worker@test?id=http-id")).json();
+    // workspaces-jxjk: a held body is shown only to the seat it is held for, so the read-back is made as worker@test.
+    const retired=await (await f.app.request("/api/seat/held-messages/worker@test?id=http-id",{headers:{"x-openrig-session":"worker@test"}})).json();
     expect(retired.entry).toMatchObject({deliveryState:"retired",body:"message",retiredBy:"human@test",retirementReason:"read outside pane",deliveredAt:null});
     await f.post("/api/seat/set-typing-guard/worker@test",{enabled:false,reason:"new sends"});
     expect(f.writes).toEqual([]);expect(f.db.prepare("SELECT count(*) n FROM seat_delivery_guard_changes").get()).toEqual({n:2});f.db.close();

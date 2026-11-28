@@ -90,3 +90,31 @@ describe("workspaces-4lga: a listing with withheld bodies says so, once", () => 
     expect(notices()).toEqual([]);
   });
 });
+
+describe("workspaces-jxjk: seat held-messages and retire-held-message say so when a held body was withheld", () => {
+  it("held-messages: one notice for several withheld rows, naming the seat; stdout unchanged", async () => {
+    const body = { items: [withheld("held-1", "outboxId"), withheld("held-2", "outboxId")], total: 2, limit: 100, offset: 0, truncated: false, unreadableHeld: [] };
+    await run(["seat", "held-messages", "owner@r", "--json"], { "GET /api/seat/held-messages/*": { status: 200, data: body } });
+    expect(out.join("\n")).toBe(JSON.stringify(body));
+    expect(notices()).toEqual(["The bodies of 2 held outbox entries were withheld: bodies are shown only to owner@r. Run the command as that seat (its OPENRIG_SESSION_NAME) to read them."]);
+  });
+
+  it("held-messages --id: the one entry's withheld body is named", async () => {
+    const body = { entry: withheld("held-1", "outboxId") };
+    await run(["seat", "held-messages", "owner@r", "--id", "held-1"], { "GET /api/seat/held-messages/*": { status: 200, data: body } });
+    expect(notices()).toEqual(["The body of 1 held outbox entry was withheld: bodies are shown only to owner@r. Run the command as that seat (its OPENRIG_SESSION_NAME) to read them."]);
+  });
+
+  it("retire-held-message: the retired entry's withheld body is named", async () => {
+    const body = { entry: withheld("held-1", "outboxId"), effect: "Retired from active quota" };
+    await run(["seat", "retire-held-message", "owner@r", "held-1", "--reason", "read"], { "POST /api/seat/retire-held-message/*": { status: 200, data: body } });
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toContain("shown only to owner@r");
+  });
+
+  it("a held listing whose bodies came back says nothing (negative control)", async () => {
+    const body = { items: [{ outboxId: "held-1", body: "text" }], total: 1, unreadableHeld: [] };
+    await run(["seat", "held-messages", "owner@r", "--json"], { "GET /api/seat/held-messages/*": { status: 200, data: body } });
+    expect(notices()).toEqual([]);
+  });
+});

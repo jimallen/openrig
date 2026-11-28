@@ -8,6 +8,7 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { damagedRowsIn, unreadableHeldIn, warnDamagedRows, warnSavedRowRefusal } from "../lib/damaged-rows.js";
+import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { formatQueuedListing, type QueuedListingView } from "../lib/queued-listing.js";
 
@@ -385,6 +386,11 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     if (result.status < 400 && path.startsWith("/api/seat/held-messages/")) {
       warnDamagedRows("outbox entry", damagedRowsIn(result.data, "items"));
       warnDamagedRows("held outbox entry", unreadableHeldIn(result.data));
+    }
+    // workspaces-jxjk: a held body is shown only to the seat it is held for; say once when a listing or an entry came back without it.
+    if (result.status < 400 && (path.startsWith("/api/seat/held-messages/") || path.startsWith("/api/seat/retire-held-message/"))) {
+      const data = result.data as { items?: unknown; entry?: unknown } | null;
+      warnWithheldBodies("held outbox entry", Array.isArray(data?.items) ? data.items : data?.entry !== undefined ? [data.entry] : []);
     }
     warnSavedRowRefusal(result.status, result.data);
     if (result.status >= 400) process.exitCode = result.status >= 500 ? 2 : 1;

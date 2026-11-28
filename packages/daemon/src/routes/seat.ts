@@ -4,6 +4,7 @@ import { seatInventoryOf } from "./seat-inventory-of.js";
 import { seatWriterOf } from "./seat-writer-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
+import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { Hono } from "hono";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -69,13 +70,16 @@ seatRoutes.get("/held-messages/:seatRef", c => {
     const target = guard.target(c.req.param("seatRef"));
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
+    // workspaces-jxjk: the bodies go only to the seat they are held for (message-body-access.ts, the 4lga reader rule).
+    const reader = transportSenderSession(c);
     const id = c.req.query("id");
     if (id) {
       const entry = outbox.getById(id);
-      if (entry?.guardBinding?.nodeId !== target.nodeId) return c.json({ error: "No retained history for this node and ID" }, 404);
-      return c.json({ entry });
+      if (!entry || entry.guardBinding?.nodeId !== target.nodeId) return c.json({ error: "No retained history for this node and ID" }, 404);
+      return c.json({ entry: messageBodiesForReader([entry], reader, target.session)[0] });
     }
-    return c.json(outbox.heldForNode(target.nodeId, Number(c.req.query("limit") ?? 100), Number(c.req.query("offset") ?? 0)));
+    const page = outbox.heldForNode(target.nodeId, Number(c.req.query("limit") ?? 100), Number(c.req.query("offset") ?? 0));
+    return c.json({ ...page, items: messageBodiesForReader(page.items, reader, target.session) });
   } catch (error) { return c.json({ error: (error as Error).message }, 400); }
 });
 
@@ -119,7 +123,8 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
     // OF-168: a held message whose binding is not JSON names no seat, so it cannot be matched to this one; it is released by id (the
     // quota refusal names this command), and the retirement records that the binding was unreadable.
     if (!outbox.isUnreadableHeld(id) && outbox.getById(id)?.guardBinding?.nodeId !== target.nodeId) return c.json({ error: "No held message for this node and ID" }, 404);
-    return c.json({ entry: outbox.retire(id, actor, body.reason), effect: "Retired from active quota; evidence preserved. No delivery, native consumption or work closure is asserted." });
+    // workspaces-jxjk: the retired entry's body goes only to the seat it was held for, as the held-messages listing's does.
+    return c.json({ entry: messageBodiesForReader([outbox.retire(id, actor, body.reason)], actor, target.session)[0], effect: "Retired from active quota; evidence preserved. No delivery, native consumption or work closure is asserted." });
   } catch (error) { return c.json({ error: (error as Error).message }, 409); }
 });
 

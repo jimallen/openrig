@@ -63,9 +63,10 @@ describe("the native nonce never leaves the daemon", () => {
       responses.push({ route, status: res.status, text: await res.text() });
     };
     // The census: every route in the server that can return an outbox entry or a message row (HEAD db8abe77e).
-    await call("GET /api/seat/held-messages/:seat", "GET", "/api/seat/held-messages/worker@test", "lead@test");
-    await call("GET /api/seat/held-messages/:seat?id=", "GET", "/api/seat/held-messages/worker@test?id=held-1", "lead@test");
-    await call("POST /api/seat/retire-held-message/:seat/:id", "POST", "/api/seat/retire-held-message/worker@test/held-2", "lead@test", { reason: "read" });
+    // workspaces-jxjk: held bodies go only to the seat they are held for, so the held-messages reads are made as worker@test.
+    await call("GET /api/seat/held-messages/:seat", "GET", "/api/seat/held-messages/worker@test", "worker@test");
+    await call("GET /api/seat/held-messages/:seat?id=", "GET", "/api/seat/held-messages/worker@test?id=held-1", "worker@test");
+    await call("POST /api/seat/retire-held-message/:seat/:id", "POST", "/api/seat/retire-held-message/worker@test/held-2", "worker@test", { reason: "read" });
     await call("POST /api/queue/outbox/record", "POST", "/api/queue/outbox/record", "lead@test", { destinationSession: "worker@test", body: "new" });
     await call("GET /api/queue/outbox/list", "GET", "/api/queue/outbox/list?senderSession=lead@test", "lead@test");
     await call("GET /api/seat/queued/:seat", "GET", "/api/seat/queued/worker@test", "lead@test");

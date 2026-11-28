@@ -341,7 +341,11 @@ a daemon route or reconnect policy.
   and `/:qitemId` (`:822`–`1067`); inbox routes `POST /inbox/drop`,
   `/inbox/:id/absorb`, `/inbox/:id/deny` and `GET /inbox/pending`,
   `/inbox/list` (`:1076`–`1152`); outbox routes `POST /outbox/record` and
-  `GET /outbox/list` (`:1161`, `:1190`).
+  `GET /outbox/list` (`:1161`, `:1190`). The three listings return message
+  bodies only to the seat they name (workspaces-4lga,
+  `domain/message-body-access.ts`); any other caller gets the rows with
+  `bodyWithheld: { "shownOnlyTo": "<seat>" }` in place of each body. The
+  typing guard's held messages follow the same rule (workspaces-jxjk, below).
 
 The three message-body listings, `GET /inbox/pending`, `GET /inbox/list` and
 `GET /outbox/list`, return bodies only to the exact seat the listing names
