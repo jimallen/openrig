@@ -228,6 +228,15 @@ describe("workspaces-ulss: rig seat cancel-redeliveries ends a seat's open re-de
     f.db.close();
   });
 
+  // workspaces-xfpt N4 (verify-sec): the full-body read admits the exact destination; cancel-redeliveries does not (allowDestination=false).
+  // Only a seat no session answers shows it: a live destination shares its own rig and is admitted by that rule instead.
+  it("the destination seat itself, when no session answers it, is not thereby allowed: 403, and the re-delivery stays open", async () => {
+    const f = fixture(); const carry = f.taken("m1", "nobody@nowhere");
+    expect((await f.send(`/api/transport/cancel-redeliveries/${encodeURIComponent("nobody@nowhere")}`, "nobody@nowhere", { reason: "x" })).status).toBe(403);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
   it("the operator seat is allowed, and recorded by name", async () => {
     const f = fixture("operator@kernel"); const carry = f.taken("m1");
     expect((await cancelAll(f, "operator@kernel")).status).toBe(200);
