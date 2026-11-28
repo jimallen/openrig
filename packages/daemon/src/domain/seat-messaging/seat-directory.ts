@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
-import { QueueRepositoryError, type QueueRepository } from "../queue-repository.js";
+import { QueueRepositoryError, hasReturnQueue, returnQitemId, type QueueRepository } from "../queue-repository.js";
 import type { SeatDeliveryGuard } from "../seat-delivery-guard.js";
 import type { HeldBinding, HeldMessages, HoldStatus, SenderReturn, SenderReturnResult } from "./pump-ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import { createHash } from "node:crypto";
 import type { BlockedSeatNote, BlockedSeatTeller } from "./blocked-seat-notice.js";
 import { socketRefusalNote } from "./endpoint-lost.js";
 
@@ -11,9 +11,7 @@ import { socketRefusalNote } from "./endpoint-lost.js";
 // here — they implement domain ports over domain deps (a SeatDeliveryGuard, a QueueRepository), not the database.
 
 /** The sender queue item's id, one per message, so a crash after the create repeats it on the same item (QueueRepository.create). */
-export function returnQitemId(id: string): QitemId {
-  return mintQitemId(`qitem-returned-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`);
-}
+export { returnQitemId };
 
 /** Whether the guard that held a message has lifted, and the seat is still the one that held it. */
 export class GuardHeldMessages implements HeldMessages {
@@ -34,15 +32,12 @@ export class GuardHeldMessages implements HeldMessages {
 /** The sender's queue item for a message that can never arrive. Its text travels with it, so nothing is lost with the seat. */
 /** Who a queue item can reach: a seat's address. A send with no identity has the sender `unknown`, which is what the compaction enforcer sends as,
  *  and the daemon's own senders read no queue: `watchdog@system` and the like, and `daemon@kernel`, whose rig exists so the queue would take it. */
-function hasQueue(sender: string): boolean {
-  return /^[^@\s]+@[^@\s]+$/.test(sender) && !sender.endsWith("@system") && sender !== "daemon@kernel";
-}
 
 export class QueueSenderReturn implements SenderReturn {
   constructor(private readonly queue: Pick<QueueRepository, "create">) {}
 
   async returnToSender(message: { id: string; seat: string; sender: string; body: string }, reason: string): Promise<SenderReturnResult> {
-    if (!hasQueue(message.sender)) return { kind: "no_return_path", reason: `no sender a queue can reach (${message.sender})` };
+    if (!hasReturnQueue(message.sender)) return { kind: "no_return_path", reason: `no sender a queue can reach (${message.sender})` };
     const qitemId = returnQitemId(message.id);
     try {
       await this.queue.create({
@@ -68,7 +63,7 @@ export class QueueBlockedSeatTeller implements BlockedSeatTeller {
   constructor(private readonly queue: Pick<QueueRepository, "create">) {}
 
   async tell(note: BlockedSeatNote): Promise<void> {
-    if (!note.toHuman && !hasQueue(note.destination)) return;
+    if (!note.toHuman && !hasReturnQueue(note.destination)) return;
     const why = `${note.pauseReason}${socketRefusalNote(note.socketRefusal)}`;
     const body = `${note.open} message(s) to ${note.seat} are waiting: its oldest (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
       + `Nothing is lost: each text stays on its row and goes when the seat can take it. See them with: rig seat queued ${note.seat}`;

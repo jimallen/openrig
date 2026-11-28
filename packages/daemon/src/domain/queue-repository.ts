@@ -498,6 +498,15 @@ function wakeIntentIdOf(qitemId: QitemId): string {
   return `${WAKE_INTENT_PREFIX}${markableIdPart(qitemId)}`;
 }
 
+/** Stable per-message return identity: retries must address the same queue item. */
+export function returnQitemId(id: string): QitemId {
+  return mintQitemId(`qitem-returned-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`);
+}
+
+export function hasReturnQueue(sender: string): boolean {
+  return /^[^@\s]+@[^@\s]+$/.test(sender) && !sender.endsWith("@system") && sender !== "daemon@kernel";
+}
+
 /** A wake the pump has. `open`: it goes on, whatever the ladder does. */
 export type PumpedWake =
   | { readonly kind: "open"; readonly nudgeResult: string; readonly sinceMs: number }
@@ -1244,6 +1253,7 @@ export class QueueRepository {
     // Claim the exact return's arrival + dependent resumes atomically. Each
     // original frozen intent and audit pointer survives; only transport coalesces.
     let superseded = false;
+    const returnedEvents: PersistedEvent[] = [];
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
       const fate = this.seatDirectory!.fate(entry.destinationSession, {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
@@ -1252,7 +1262,22 @@ export class QueueRepository {
       if (fate.kind === "unknown" || fate.kind === "vacant") return false;
       if (fate.kind === "removed") {
         const changed = this.outbox!.failSupersededWake(entry.outboxId, entry.tags ?? []);
-        if (changed) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });
+        if (changed) {
+          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });
+          if (hasReturnQueue(entry.senderSession)) {
+            const qitemId = returnQitemId(entry.outboxId);
+            const existing = this.getById(qitemId);
+            if (existing && (existing.sourceSession !== "daemon@kernel" || existing.destinationSession !== entry.senderSession)) {
+              throw new QueueRepositoryError("return_id_conflict", "The return item id is already used by another sender or destination.");
+            }
+            if (!existing) {
+              const returned = this.createWithinTransaction({ qitemId, sourceSession: "daemon@kernel", destinationSession: entry.senderSession,
+                tags: ["seat-messaging:returned"], body: `Your message ${entry.outboxId} to ${entry.destinationSession} was not delivered and will not be: ${fate.reason}. Its text:\n\n${entry.body}` });
+              returnedEvents.push(returned.persistedEvent);
+              this.stageWakeIntent(qitemId, "daemon@kernel", entry.senderSession, null, undefined);
+            }
+          }
+        }
         superseded ||= changed;
         return false;
       }
@@ -1294,6 +1319,7 @@ export class QueueRepository {
       // native write is rebuilt from the rows in the same order (nothing else of the order is stored).
       return this.outbox!.inStagingOrder(intents);
     })();
+    for (const event of returnedEvents) this.eventBus.notifySubscribers(event);
     // The row that started this delivery names the destination, sender and qitem, as before; only the text order is staging order.
     const intent = group.find((entry) => entry.outboxId === outboxId) ?? group[0];
     if (!intent) return superseded ? "failed" : "skipped";
