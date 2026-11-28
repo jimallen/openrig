@@ -61,9 +61,15 @@ export function canonicalSenderSession(session: string, selfId: string | null = 
 }
 
 /** The trimmed, canonicalized transport identity (X-OpenRig-Session), or undefined when absent/blank. */
-export function transportSenderSession(c: Context): string | undefined {
+function namedSenderSession(c: Context): string | undefined {
   const raw = c.req.header(SENDER_IDENTITY_HEADER)?.trim();
   return raw ? canonicalSenderSession(raw) : undefined;
+}
+
+export function transportSenderSession(c: Context): string | undefined {
+  const session = namedSenderSession(c);
+  if (session && session.split("@").length < 3 && requestPeer(c) === "remote" && !credentialProvesSeat(c, session)) return undefined;
+  return session;
 }
 
 /** workspaces-8en0: what the request's seat credential said, as the server middleware resolved it (absent when the daemon has none wired). */
@@ -90,7 +96,7 @@ export function enforcesSeatCredential(c: Context, route: SeatActingRoute): bool
  * does not enforce.
  */
 export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Response | null {
-  const session = transportSenderSession(c);
+  const session = namedSenderSession(c);
   if (!session || session.split("@").length >= 3 || (requestPeer(c) !== "remote" && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
   const answer = seatCredentialAnswer(c);
   const why = answer.kind === "absent" ? "this request carries no seat credential"

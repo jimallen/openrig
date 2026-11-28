@@ -60,7 +60,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
     return { status: res.status, error, text };
   };
-  return { call, mine, theirs, app };
+  return { call, mine, theirs, app, db };
 }
 
 const REFUSED = { status: 403, error: "seat_credential_required" };
@@ -88,7 +88,9 @@ it("a paired remote's unproved local header does not become the transport sender
     body: JSON.stringify({ sourceSession: "sender@other@far", destinationSession: "other@rig", body: "work", nudge: false }),
   }, { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} });
   expect(response.status).toBe(201);
-  expect(await response.json()).toMatchObject({ sourceSession: "sender@other@far", identityProvenance: "claimed:v1" });
+  const item = await response.json() as { qitemId: string; sourceSession: string };
+  expect(item.sourceSession).toBe("sender@other@far");
+  expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
 });
 
 describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
