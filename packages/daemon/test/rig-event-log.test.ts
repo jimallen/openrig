@@ -287,14 +287,14 @@ describe("the by-type reads name their types as SQL literals, so the partial eve
   const details = (db: Database.Database, sql: string, args: unknown[]): string =>
     (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((step) => step.detail).join(" | ");
   const plansOf = (db: Database.Database, read: () => unknown): string[] => {
-    const original = db.prepare;
+    const original = db.prepare.bind(db);
     const seen: Array<{ sql: string; args: unknown[] }> = [];
-    db.prepare = function (this: Database.Database, sql: string) {
-      const statement = Reflect.apply(original, this, [sql]) as Database.Statement;
+    db.prepare = ((sql: string) => {
+      const statement = original(sql);
       const all = statement.all.bind(statement);
-      statement.all = ((...args: unknown[]) => { seen.push({ sql, args }); return all(...args); }) as typeof statement.all;
+      statement.all = (...args: unknown[]) => { seen.push({ sql, args }); return all(...args); };
       return statement;
-    } as typeof db.prepare;
+    }) as typeof db.prepare;
     try { read(); } finally { db.prepare = original; }
     return seen.map(({ sql, args }) => details(db, sql, args));
   };
