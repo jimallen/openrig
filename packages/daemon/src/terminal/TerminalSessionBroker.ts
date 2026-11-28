@@ -176,6 +176,11 @@ export class TerminalSessionBroker {
   private readonly onEmpty?: (sessionName: SessionName) => void;
 
   private readonly subscribers = new Set<TerminalSubscriber>();
+  // Subscribers whose attach is still in flight (awaiting the pipe open or their seed), not yet in `subscribers` (workspaces-6pvj).
+  // A detach of one removes it here, and the attach, when it resumes, finds it gone: it never joins the fanout, and the broker
+  // tears down if nobody else is live or still attaching. Without this a detach mid-attach did nothing and the attach then added
+  // the gone subscriber, keeping its timers and the openrig-term-* directory with no viewer.
+  private readonly attaching = new Set<TerminalSubscriber>();
   // OPR.0.4.0.39: per-subscriber scroll-back offset (lines above the live bottom).
   // 0/absent = live. A scrolled subscriber is PAINTED a tmux history window and is
   // SKIPPED by the live fanout (so live output doesn't yank it back); read-only on
@@ -245,6 +250,7 @@ export class TerminalSessionBroker {
       this.closeTorndown(sub);
       return;
     }
+    this.attaching.add(sub);
     // Start the single pipe-open exactly once; every concurrent attach awaits
     // the SAME result before it seeds/adds.
     if (!this.openPromise) {
@@ -256,11 +262,13 @@ export class TerminalSessionBroker {
     // failed, or the session died. Close this subscriber HONESTLY; never leave a
     // live-looking subscriber on a dead broker (the no-live-terminal-lies rule).
     if (this.torndown) {
+      this.attaching.delete(sub);
       this.closeTorndown(sub);
       return;
     }
 
     if (!open.ok) {
+      this.attaching.delete(sub);
       // Open failed: remember the reason and tear down ONCE, then close THIS
       // subscriber. Every co-waiter takes a torndown branch and closes with the
       // same remembered reason - none is left live.
@@ -272,6 +280,7 @@ export class TerminalSessionBroker {
       return;
     }
 
+    if (this.withdrawn(sub)) return;
     // Open succeeded: seed this subscriber (ring replay + current screen) BEFORE
     // it joins the fanout.
     await this.seed(sub);
@@ -279,15 +288,36 @@ export class TerminalSessionBroker {
     // down while the capture was pending. Never add a subscriber to a dead
     // broker - close it honestly with the remembered teardown reason.
     if (this.torndown) {
+      this.attaching.delete(sub);
       this.closeTorndown(sub);
       return;
     }
+    if (this.withdrawn(sub)) return;
+    this.attaching.delete(sub);
     this.subscribers.add(sub);
     if (!this.tailStarted) {
       this.tailStarted = true;
       this.startTail();
       this.startLiveness();
     }
+  }
+
+  /**
+   * True when `sub` was detached while its attach was in flight (workspaces-6pvj): it must not join the fanout. With nobody live and
+   * nobody else still attaching, the broker then tears down as a last detach would.
+   */
+  private withdrawn(sub: TerminalSubscriber): boolean {
+    if (this.attaching.has(sub)) return false;
+    if (this.subscribers.size === 0 && this.attaching.size === 0) this.teardownUnwatched();
+    return true;
+  }
+
+  /** The last viewer is gone: stop the pipe, remove the output file and its directory, and evict. */
+  private teardownUnwatched(): void {
+    // Reached from the tail timer too (startTail -> fanout -> detach), so a rejection here has no caller to
+    // hand it to: teardown catches its own pipe stop and file removal, which leaves a throwing onEmpty (workspaces-zqai).
+    this.teardown().catch((err: unknown) =>
+      console.warn(`[terminal-broker] teardown of ${this.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`));
   }
 
   /** Close a subscriber that resumed after teardown, with the remembered reason. */
@@ -376,14 +406,12 @@ export class TerminalSessionBroker {
    */
   detach(sub: TerminalSubscriber): void {
     if (this.stream) { this.stream.detach(sub); return; }
+    // Still attaching: the attach finds it gone when it resumes and ends the broker if it was the last (workspaces-6pvj).
+    if (this.attaching.delete(sub)) return;
     if (!this.subscribers.delete(sub)) return;
     this.scrollOffsets.delete(sub);
-    if (this.subscribers.size === 0) {
-      // Reached from the tail timer too (startTail -> fanout -> detach), so a rejection here has no caller to
-      // hand it to: teardown catches its own pipe stop and file removal, which leaves a throwing onEmpty (workspaces-zqai).
-      this.teardown().catch((err: unknown) =>
-        console.warn(`[terminal-broker] teardown of ${this.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`));
-    }
+    // A viewer still attaching keeps the broker: it joins when its attach resumes, or ends the broker then if it was withdrawn.
+    if (this.subscribers.size === 0 && this.attaching.size === 0) this.teardownUnwatched();
   }
 
   /** Force teardown (used by the registry/route on shutdown and by tests). */

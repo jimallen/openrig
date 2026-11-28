@@ -858,3 +858,127 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
     expect(ghost.closed.length).toBe(0);
   });
 });
+
+// ---- workspaces-6pvj: a detach while the attach is in flight wins ------------------------------------------------------------------
+// A viewer can go away while its attach still awaits the pipe open or its seed. That detach must count: the subscriber is never added,
+// and when nobody else is live or still attaching the broker tears down (pipe stopped, output file and its private directory removed,
+// evicted), instead of keeping a dead subscriber, its tail and liveness timers, and an openrig-term-* directory with no viewer.
+
+/** A tmux double whose startPipePane waits until `release()`, recording the output file it was handed. */
+function heldOpen(overrides: Partial<BrokerTmux> = {}) {
+  let release!: () => void;
+  const opened = new Promise<void>((r) => { release = r; });
+  const seen: { file: string | null } = { file: null };
+  const stopPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const tmux = makeTmux({
+    startPipePane: async (_name, file) => { seen.file = file; await opened; return { ok: true as const }; },
+    stopPipePane,
+    ...overrides,
+  });
+  return { tmux, seen, stopPipePane, release: () => release() };
+}
+
+describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)", () => {
+  it("a subscriber detached while the pipe opens is never added or seeded, and the broker tears down and leaves no output directory", async () => {
+    const capturePaneScreen = vi.fn(() => Promise.resolve("screen"));
+    const { tmux, seen, stopPipePane, release } = heldOpen({ capturePaneScreen });
+    let evicted = 0;
+    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10, onEmpty: () => { evicted += 1; } }));
+    const sub = makeSub();
+    const attaching = broker.attach(sub);
+    await vi.waitFor(() => { expect(seen.file).toBeTruthy(); }, { timeout: DELIVERY_WAIT_MS });
+    broker.detach(sub); // the viewer goes away mid-open
+    release();
+    await attaching;
+    await vi.waitFor(() => { expect(evicted).toBe(1); }, { timeout: DELIVERY_WAIT_MS });
+    expect(broker.subscriberCount).toBe(0);
+    expect(capturePaneScreen).not.toHaveBeenCalled(); // a viewer that is gone is not seeded
+    expect(stopPipePane).toHaveBeenCalledOnce();
+    expect(broker.pipeOutputPath).toBeNull();
+    expect(fs.existsSync(seen.file!)).toBe(false);
+    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+  });
+
+  it("a subscriber detached while its seed is pending is never added, and the broker tears down", async () => {
+    let releaseCapture!: () => void;
+    const captured = new Promise<string | null>((r) => { releaseCapture = () => r("screen"); });
+    const seen: { file: string | null } = { file: null };
+    let captureStarted = false;
+    let evicted = 0;
+    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
+      startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: true as const }); },
+      capturePaneScreen: async () => { captureStarted = true; return captured; },
+    }), { pollMs: 10, onEmpty: () => { evicted += 1; } }));
+    const sub = makeSub();
+    const attaching = broker.attach(sub);
+    await vi.waitFor(() => { expect(captureStarted).toBe(true); }, { timeout: DELIVERY_WAIT_MS });
+    broker.detach(sub); // the viewer goes away mid-seed
+    releaseCapture();
+    await attaching;
+    await vi.waitFor(() => { expect(evicted).toBe(1); }, { timeout: DELIVERY_WAIT_MS });
+    expect(broker.subscriberCount).toBe(0);
+    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+  });
+
+  it("co-waiters: one of two attaches detached mid-open leaves only the other live, and its later detach tears down", async () => {
+    const { tmux, seen, release } = heldOpen();
+    let evicted = 0;
+    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10, onEmpty: () => { evicted += 1; } }));
+    const gone = makeSub();
+    const stays = makeSub();
+    const attachingGone = broker.attach(gone);
+    const attachingStays = broker.attach(stays);
+    await vi.waitFor(() => { expect(seen.file).toBeTruthy(); }, { timeout: DELIVERY_WAIT_MS });
+    broker.detach(gone);
+    release();
+    await Promise.all([attachingGone, attachingStays]);
+    expect(broker.subscriberCount).toBe(1);
+    expect(stays.closed).toEqual([]);
+    expect(fs.existsSync(seen.file!)).toBe(true); // the live viewer keeps the pipe
+    fs.appendFileSync(seen.file!, "after-open");
+    await vi.waitFor(() => { expect(stays.received.join("")).toContain("after-open"); }, { timeout: DELIVERY_WAIT_MS });
+    expect(gone.received.join("")).not.toContain("after-open");
+    expect(evicted).toBe(0);
+    broker.detach(stays);
+    await vi.waitFor(() => { expect(evicted).toBe(1); }, { timeout: DELIVERY_WAIT_MS });
+    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+  });
+
+  it("the last live viewer leaving while another is still seeding does not end the broker: the late viewer joins live", async () => {
+    let releaseCapture!: () => void;
+    const blocked = new Promise<string | null>((r) => { releaseCapture = () => r("late-screen"); });
+    let captureCalls = 0;
+    const seen: { file: string | null } = { file: null };
+    let evicted = 0;
+    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
+      startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: true as const }); },
+      capturePaneScreen: async () => { captureCalls += 1; return captureCalls === 1 ? "first-screen" : blocked; },
+    }), { pollMs: 10, onEmpty: () => { evicted += 1; } }));
+    const first = makeSub();
+    await broker.attach(first);
+    const late = makeSub();
+    const attachingLate = broker.attach(late);
+    await vi.waitFor(() => { expect(captureCalls).toBe(2); }, { timeout: DELIVERY_WAIT_MS });
+    broker.detach(first); // the only live viewer leaves while the late one is mid-seed
+    releaseCapture();
+    await attachingLate;
+    expect(late.closed).toEqual([]);
+    expect(broker.subscriberCount).toBe(1);
+    expect(evicted).toBe(0);
+    fs.appendFileSync(seen.file!, "still-live");
+    await vi.waitFor(() => { expect(late.received.join("")).toContain("still-live"); }, { timeout: DELIVERY_WAIT_MS });
+  });
+
+  it("registry: a session whose only viewer detached mid-open is evicted", async () => {
+    const { tmux, seen, release } = heldOpen();
+    const reg = new TerminalBrokerRegistry(tmux, { pollMs: 10 });
+    const sub = makeSub();
+    const attaching = reg.attach(mintSessionName("dev@rig"), sub);
+    await vi.waitFor(() => { expect(seen.file).toBeTruthy(); }, { timeout: DELIVERY_WAIT_MS });
+    reg.get(mintSessionName("dev@rig"))!.detach(sub);
+    release();
+    const broker = await attaching;
+    track(broker);
+    await vi.waitFor(() => { expect(reg.size).toBe(0); }, { timeout: DELIVERY_WAIT_MS });
+  });
+});

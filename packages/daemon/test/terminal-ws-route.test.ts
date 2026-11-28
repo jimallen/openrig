@@ -6,6 +6,7 @@ import http from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
 import { registerTerminalWs } from "../src/routes/terminal-ws.js";
 
@@ -516,6 +517,8 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   const EARLY_TOKEN = "early-frame-test-token";
   let earlyServer: ServerType;
   const sentTexts: string[] = [];
+  const earlyOutputPaths = new Map<string, string>();
+  const earlyStopped: string[] = [];
 
   beforeAll(async () => {
     const app = new Hono();
@@ -526,11 +529,12 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
         resizeWindow: async () => ({ ok: true }),
         // Slow pipe-start widens the attach window so the client's at-open text
         // frame reliably arrives while attach is still pending.
-        startPipePane: async () => {
+        startPipePane: async (name: string, outputPath: string) => {
+          earlyOutputPaths.set(name, outputPath);
           await new Promise((r) => setTimeout(r, 120));
           return { ok: true };
         },
-        stopPipePane: async () => ({ ok: true }),
+        stopPipePane: async (name: string) => { earlyStopped.push(name); return { ok: true }; },
         sendKeys: async () => ({ ok: true }),
         sendText: async (_name: string, text: string) => { sentTexts.push(text); return { ok: true }; },
         capturePaneScreen: async () => null,
@@ -573,6 +577,15 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
     const evt = await closed;
     expect(evt.code).toBe(1009);
     expect(sentTexts).toEqual([]);
+    // The socket closed while attach was in flight; once the attach resolves the route detaches the subscriber, which tears the
+    // broker down. Wait for that here: a row that ends first leaves the openrig-term-* directory behind when the worker exits
+    // (workspaces-6pvj; the d3fx /tmp census found 367 such directories, every one holding early-overflow.log).
+    await vi.waitFor(() => {
+      expect(earlyStopped).toContain("early-overflow");
+      const file = earlyOutputPaths.get("early-overflow");
+      expect(file).toBeTruthy();
+      expect(fs.existsSync(path.dirname(file!))).toBe(false);
+    }, { timeout: WS_EVENT_CEILING_MS });
   }, 2 * WS_EVENT_CEILING_MS);
 });
 
