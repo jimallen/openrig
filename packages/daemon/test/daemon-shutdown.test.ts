@@ -7,15 +7,16 @@ import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, trackHttpServerResponses } from "../src/daemon-shutdown.js";
+import { WebSocket, WebSocketServer } from "ws";
+import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_TIMEOUT_MS, openHttpRequests, trackHttpServerResponses } from "../src/daemon-shutdown.js";
 
 const dirs: string[] = [];
 afterEach(() => { vi.useRealTimers(); for (const p of dirs.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
-function fixture(phases: Array<[string, () => unknown]>, timeoutMs?: number) {
+function fixture(phases: Array<[string, () => unknown]>, timeoutMs?: number, openWork?: (phase: string) => string[]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shutdown-unit-")); dirs.push(dir);
   const receiptPath = path.join(dir, "result.json");
   const markClean = vi.fn(); const exit = vi.fn(); const log = vi.fn();
-  const shutdown = createDaemonShutdown({ phases, markClean, exit, log, receiptPath, timeoutMs });
+  const shutdown = createDaemonShutdown({ phases, markClean, exit, log, receiptPath, timeoutMs, ...(openWork ? { openWork } : {}) });
   return { shutdown, exit, markClean, log, receipt: () => JSON.parse(fs.readFileSync(receiptPath, "utf8")) };
 }
 it.each(["object", "array", "reason", "cached"])("closes active event streams with %s headers after a short grace period", async (headers) => {
@@ -198,3 +199,99 @@ it("enforces the whole-shutdown deadline with no other referenced handles", asyn
   expect(result.code).toBe(1);
   expect(JSON.parse(fs.readFileSync(receiptPath, "utf8"))).toMatchObject({ outcome: "timed-out", phase: "health-diagnosis" });
 }, 70_000);
+
+// workspaces-wcwk: a release restart timed out in phase=connections on stu and Sparky, and the receipt could not say what was open.
+it("wcwk: a shutdown that times out while a request is open names the request in its receipt (method and path, no query)", async () => {
+  let held: import("node:http").ServerResponse | undefined;
+  const server = createServer((_request, response) => { response.writeHead(200, { "Content-Type": "text/plain" }); response.write("pending"); held = response; });
+  trackHttpServerResponses(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  const ordinary = await new Promise<import("node:http").IncomingMessage>((resolve, reject) => {
+    const request = httpGet(`http://127.0.0.1:${address.port}/api/slow/thing?token=secret-value`);
+    request.once("error", reject);
+    request.once("response", (response) => { response.on("error", () => {}); response.resume(); resolve(response); });
+  });
+  const f = fixture([["connections", () => closeHttpServer(server, 20)]], 150,
+    (phase) => (phase === "connections" ? openHttpRequests(server) : []));
+  try {
+    f.shutdown("SIGTERM");
+    await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(1));
+    const receipt = f.receipt();
+    expect(receipt).toMatchObject({ outcome: "timed-out", phase: "connections" });
+    const error = receipt.failures.map((x: { error: string }) => x.error).join("\n");
+    expect(error).toMatch(/still open: GET \/api\/slow\/thing \(\d+(\.\d)? s\)/);
+    expect(error).not.toContain("secret-value");
+    expect(error).not.toContain("?");
+  } finally { held?.end(); ordinary.destroy(); server.closeAllConnections(); server.close(); }
+});
+
+it("wcwk: a finished request is not listed as open, and a server with nothing open lists nothing", async () => {
+  const server = createServer((_request, response) => { response.end("done"); });
+  trackHttpServerResponses(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  try {
+    expect(openHttpRequests(server)).toEqual([]);
+    await new Promise<void>((resolve, reject) => {
+      const request = httpGet(`http://127.0.0.1:${address.port}/api/quick`);
+      request.once("error", reject);
+      request.once("response", (response) => { response.resume(); response.once("end", () => resolve()); });
+    });
+    expect(openHttpRequests(server)).toEqual([]);
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+it("wcwk: the daemon passes its servers' open requests to the shutdown for the connections phase", () => {
+  const source = fs.readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+  const call = source.slice(source.indexOf("createDaemonShutdown({"));
+  expect(call).toMatch(/openWork: \(phase\) => \(phase === "connections" \? servers\.flatMap\(\(srv\) => openHttpRequests\(srv\)\) : \[\]\)/);
+});
+
+it("wcwk: an open upgraded connection (the terminal WebSocket) is ended after the grace period, and the shutdown is clean", async () => {
+  const server = createServer((_request, response) => { response.end("x"); });
+  trackHttpServerResponses(server);
+  const sockets = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (request, socket, head) => sockets.handleUpgrade(request, socket, head, (ws) => ws.send("attached")));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  const client = new WebSocket(`ws://127.0.0.1:${address.port}/api/terminal/seat`);
+  client.on("error", () => {});
+  await once(client, "message");
+  const clientClosed = once(client, "close");
+  const f = fixture([["connections", () => closeHttpServer(server, 20)]], 1_000);
+  try {
+    f.shutdown("SIGTERM");
+    await vi.waitFor(() => expect(f.exit).toHaveBeenCalled(), { timeout: 2_000 });
+    expect(f.receipt()).toMatchObject({ outcome: "clean", phase: "complete", failures: [] });
+    expect(f.exit).toHaveBeenCalledWith(0);
+    await clientClosed;
+  } finally { client.terminate(); sockets.close(); server.closeAllConnections(); server.close(); }
+});
+
+it("wcwk: an open upgraded connection is listed as open until it closes", async () => {
+  const server = createServer((_request, response) => { response.end("x"); });
+  trackHttpServerResponses(server);
+  const sockets = new WebSocketServer({ noServer: true });
+  server.on("upgrade", (request, socket, head) => sockets.handleUpgrade(request, socket, head, (ws) => ws.send("attached")));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  const client = new WebSocket(`ws://127.0.0.1:${address.port}/api/terminal/seat?token=secret-value`);
+  client.on("error", () => {});
+  await once(client, "message");
+  try {
+    expect(openHttpRequests(server)).toEqual([expect.stringMatching(/^upgrade GET \/api\/terminal\/seat \(\d+(\.\d)? s\)$/)]);
+    const closed = once(client, "close");
+    client.close();
+    await closed;
+    await vi.waitFor(() => expect(openHttpRequests(server)).toEqual([]));
+  } finally { client.terminate(); sockets.close(); server.closeAllConnections(); server.close(); }
+});

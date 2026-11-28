@@ -11,7 +11,7 @@ import path from "node:path";
 import { enableRealSimctlIfAllowed } from "./domain/simulator-lifecycle.js";
 import { nodeSimctlExec } from "./adapters/node-simctl.js";
 import { pathToFileURL } from "node:url";
-import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, trackHttpServerResponses } from "./daemon-shutdown.js";
+import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, openHttpRequests, trackHttpServerResponses } from "./daemon-shutdown.js";
 import { readOpenRigEnv, OPENRIG_HOME, getOpenRigHome, getDefaultOpenRigPath } from "./openrig-compat.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { makeOperatorDeliveryEngine } from "./domain/gateway/operator-delivery-engine.js";
@@ -545,6 +545,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         }
       }],
     ],
+    // A timeout during connections names what was still open (workspaces-wcwk).
+    openWork: (phase) => (phase === "connections" ? servers.flatMap((srv) => openHttpRequests(srv)) : []),
     // A service failure, open connection, or lost recorder drain is never clean.
     markClean: () => deps.daemonLifecycleStore.recordStop(deps.daemonBootEpoch, instantOf(new Date())),
   });

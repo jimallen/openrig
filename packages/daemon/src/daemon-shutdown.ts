@@ -26,22 +26,48 @@ interface StreamResponse {
   once(event: "close" | "finish", listener: () => void): unknown;
 }
 
+/** What a request is, for a receipt: its method and path only (a query can carry a token). */
+interface RequestLabel { method: string; path: string; sinceMs: number }
+
+interface UpgradedSocket {
+  destroy(): unknown;
+  once(event: "close", listener: () => void): unknown;
+}
+
 const activeResponses = new WeakMap<object, {
-  responses: Set<{ response: StreamResponse; contentType?: string }>;
+  responses: Set<{ response: StreamResponse; contentType?: string; label: RequestLabel }>;
+  upgrades: Set<{ socket: UpgradedSocket; label: RequestLabel }>;
   endLateStream?: (response: StreamResponse) => void;
+  endLateUpgrade?: (socket: UpgradedSocket) => void;
 }>();
 
-/** Register before requests arrive so shutdown can end SSE without cutting ordinary requests. */
+function labelOf(request: unknown): RequestLabel {
+  const { method, url } = (request ?? {}) as { method?: unknown; url?: unknown };
+  const path = typeof url === "string" ? url.split("?")[0]!.split("#")[0]! : "?";
+  return { method: typeof method === "string" ? method : "?", path: path || "/", sinceMs: Date.now() };
+}
+
+/** Register before requests arrive so shutdown can end SSE and upgraded connections without cutting ordinary requests. */
 export function trackHttpServerResponses(server: {
   prependListener(event: "request", listener: (request: unknown, response: StreamResponse) => void): unknown;
+  prependListener(event: "upgrade", listener: (request: unknown, socket: UpgradedSocket) => void): unknown;
 }, observeRequest?: (request: unknown, response: unknown) => void): void {
   if (activeResponses.has(server)) return;
-  const responses = new Set<{ response: StreamResponse; contentType?: string }>();
-  const state: NonNullable<ReturnType<typeof activeResponses.get>> = { responses };
+  const responses = new Set<{ response: StreamResponse; contentType?: string; label: RequestLabel }>();
+  const upgrades = new Set<{ socket: UpgradedSocket; label: RequestLabel }>();
+  const state: NonNullable<ReturnType<typeof activeResponses.get>> = { responses, upgrades };
   activeResponses.set(server, state);
+  // An upgraded connection (the terminal WebSocket) is a stream like SSE: server.close() waits for its socket, so shutdown
+  // ends it after the grace period (workspaces-wcwk: an open one held phase=connections until the budget ran out).
+  server.prependListener("upgrade", (request, socket) => {
+    const tracked = { socket, label: labelOf(request) };
+    upgrades.add(tracked);
+    socket.once("close", () => upgrades.delete(tracked));
+    if (state.endLateUpgrade) setImmediate(() => state.endLateUpgrade?.(socket));
+  });
   server.prependListener("request", (_request, response) => {
     try { observeRequest?.(_request, response); } catch { /* Observation cannot change HTTP/shutdown. */ }
-    const tracked: { response: StreamResponse; contentType?: string } = { response };
+    const tracked: { response: StreamResponse; contentType?: string; label: RequestLabel } = { response, label: labelOf(_request) };
     responses.add(tracked);
     const writeHead = response.writeHead;
     response.writeHead = function (statusCode, ...args) {
@@ -63,7 +89,18 @@ export function trackHttpServerResponses(server: {
   });
 }
 
-/** Stop accepting requests and end SSE after the grace period. Ordinary requests
+/** The requests and upgraded connections a tracked server still has open, oldest first, as "GET /api/x (1.2 s)". */
+export function openHttpRequests(server: object, nowMs = Date.now()): string[] {
+  const state = activeResponses.get(server);
+  if (!state) return [];
+  const age = (label: RequestLabel) => `(${(Math.max(0, nowMs - label.sinceMs) / 1000).toFixed(1)} s)`;
+  return [
+    ...[...state.responses].map(({ label }) => ({ label, text: `${label.method} ${label.path} ${age(label)}` })),
+    ...[...state.upgrades].map(({ label }) => ({ label, text: `upgrade ${label.method} ${label.path} ${age(label)}` })),
+  ].sort((a, b) => a.label.sinceMs - b.label.sinceMs).map(({ text }) => text);
+}
+
+/** Stop accepting requests and end SSE and upgraded connections after the grace period. Ordinary requests
  * keep the existing whole-shutdown budget and cannot produce a premature clean stop. */
 export function closeHttpServer(server: ServerShutdownHandle, graceMs = DAEMON_HTTP_CONNECTION_GRACE_MS): Promise<void> {
   return new Promise<void>((resolve, reject) => {
@@ -74,10 +111,14 @@ export function closeHttpServer(server: ServerShutdownHandle, graceMs = DAEMON_H
         if (state) state.endLateStream = (response) => {
           try { response.end(); } catch (error) { finish(error as Error); }
         };
+        if (state) state.endLateUpgrade = (socket) => {
+          try { socket.destroy(); } catch (error) { finish(error as Error); }
+        };
         for (const { response, contentType: observedType } of state?.responses ?? []) {
           const contentType = String(observedType ?? response.getHeader("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
           if (contentType === "text/event-stream") response.end();
         }
+        for (const { socket } of state?.upgrades ?? []) socket.destroy();
         server.closeIdleConnections?.();
       } catch (error) { finish(error as Error); }
     }, graceMs);
@@ -110,6 +151,8 @@ export function createDaemonShutdown(options: {
   timeoutMs?: number;
   exit?: (code: number) => void;
   log?: (message: string) => void;
+  /** What a phase still has open, named in the receipt when the budget runs out during it (method and path, never a query). */
+  openWork?: (phase: string) => string[];
 }): (signal: string) => void {
   let started = false;
   return (signal) => {
@@ -149,7 +192,9 @@ export function createDaemonShutdown(options: {
     };
     // Referenced deliberately: this must also enforce the bound with no servers.
     const timer = setTimeout(() => {
-      fail(`whole-shutdown budget exhausted (${timeoutMs}ms); pending effects are unverified`);
+      let open: string[] = [];
+      try { open = options.openWork?.(phase) ?? []; } catch { /* The receipt must still be written. */ }
+      fail(`whole-shutdown budget exhausted (${timeoutMs}ms); pending effects are unverified${open.length ? `; still open: ${open.join(", ")}` : ""}`);
       finish("timed-out");
     }, timeoutMs);
     log(`OpenRig daemon received ${signal}; shutting down (budget ${timeoutMs}ms)`);
