@@ -31,7 +31,7 @@ describe("recovery lookup work and fresh disposition", () => {
     const expected = repo.getById(mintQitemId("source")); legacy.mockRestore();
     const prepare = db.prepare.bind(db); const calls: unknown[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql) => {
-      if (sql.includes("json_each(tags)") && sql.includes("ts_updated DESC, qitem_id DESC LIMIT 1")) calls.push(sql);
+      if (sql.includes("json_each(tags)") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items")) calls.push(sql);
       return prepare(sql);
     });
     expect(repo.getById(mintQitemId("source"))).toEqual(expected);
@@ -57,10 +57,10 @@ describe("recovery lookup work and fresh disposition", () => {
   it("prefers any active recovery, then updated time, then ID; shared membership stays exact", () => {
     row("source"); row("other");
     const tags = JSON.stringify([recoveryTag(mintQitemId("source")), recoveryTag(mintQitemId("other"))]);
-    row("z-terminal", "done", tags, "2026-09-11T12:00:00Z");
+    row("z-terminal", "done", tags, "2026-09-11T12:00:00.000Z");
     row("a", "pending", tags); row("b", "blocked", tags);
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b", state: "blocked" });
-    db.prepare("UPDATE queue_items SET ts_updated='2026-09-11T11:00:00Z',state='in-progress' WHERE qitem_id='a'").run();
+    db.prepare("UPDATE queue_items SET ts_updated='2026-09-11T11:00:00.000Z',state='in-progress' WHERE qitem_id='a'").run();
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("other"))).toEqual({ qitemId: "a", state: "in-progress" });
   });
 
@@ -91,7 +91,7 @@ describe("recovery lookup work and fresh disposition", () => {
     expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.qitemId).toBe("disposition");
     const prepare = db.prepare.bind(db);
     vi.spyOn(db, "prepare").mockImplementation(sql => {
-      if (sql.includes("json_each(tags)") && sql.includes("ts_updated DESC, qitem_id DESC LIMIT 1")) throw new Error("fixture lookup unavailable");
+      if (sql.includes("json_each(tags)") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items")) throw new Error("fixture lookup unavailable");
       return prepare(sql);
     });
     expect(() => repo.getById(mintQitemId("source"))).toThrow("fixture lookup unavailable");

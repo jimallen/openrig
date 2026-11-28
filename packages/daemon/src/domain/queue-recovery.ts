@@ -30,7 +30,7 @@ export function recoveryId(db: Database.Database, transitions: Pick<QueueTransit
  * idx_queue_items_recovery_tags' WHERE clause (migration 099) byte for byte, which is what lets the
  * planner read that small index instead of scanning and parsing every row. */
 const RECOVERY_TAG_ROWS = `(tags LIKE '%"recovery-for:%' OR tags LIKE '%\\%')`;
-const RECOVERY_ORDER = "ORDER BY CASE WHEN state IN ('pending','in-progress','blocked') THEN 0 ELSE 1 END, ts_updated DESC, qitem_id DESC LIMIT 1";
+
 /** A recovery row found by the text of its tags only, because the tags column is not readable JSON (OF-143). It still exists
  * and still holds the link, so it is not "no recovery": every caller reads the row by id next (which names it) and leaves the
  * original alone, instead of retrying, exhausting or re-opening a finding on a guess. A row whose tags were overwritten so
@@ -38,20 +38,32 @@ const RECOVERY_ORDER = "ORDER BY CASE WHEN state IN ('pending','in-progress','bl
 export interface QueueRecoveryRef { qitemId: QitemId; state: string; unreadable?: true }
 const OPEN_STATES = ["pending", "in-progress", "blocked"];
 type RecoveryCandidate = { qitem_id: QitemId; state: string; ts_updated: string };
+/** Active rows first, then readable instants newest first; unreadable times last, with ID as tie-breaker. */
+function bestRecovery(rows: RecoveryCandidate[]): RecoveryCandidate | undefined {
+  return rows.sort((a, b) => {
+    const active = Number(OPEN_STATES.includes(b.state)) - Number(OPEN_STATES.includes(a.state));
+    if (active !== 0) return active;
+    const aTime = storedInstantMs(a.ts_updated), bTime = storedInstantMs(b.ts_updated);
+    if (aTime === null && bTime !== null) return 1;
+    if (aTime !== null && bTime === null) return -1;
+    if (aTime !== null && bTime !== null && aTime !== bTime) return bTime - aTime;
+    return a.qitem_id < b.qitem_id ? 1 : a.qitem_id > b.qitem_id ? -1 : 0;
+  })[0];
+}
 export function findQueueRecovery(db: Database.Database, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, qitemId: QitemId): QueueRecoveryRef | null {
   const tag = recoveryTag(qitemId);
-  // The readable lookup is the pre-OF-143 statement, byte for byte (migration 099's index, one bound tag, the same row choice).
-  const row = db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
+  // Both lookups retain migration 099's index; candidate order is decided from stored Instants.
+  const row = bestRecovery(db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
     WHERE ${RECOVERY_TAG_ROWS} AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-    ${RECOVERY_ORDER}`)
-    .get(tag) as RecoveryCandidate | undefined;
+    `)
+    .all(tag) as RecoveryCandidate[]);
   // A READABLE open recovery owns the continuation whatever else exists. Otherwise a recovery whose tags are damaged is looked
   // for by the quoted link text (instr: exact, no wildcards, so recovery-for:a never matches recovery-for:ab): it must not read
   // as absent. Same index (its WHERE term is repeated), and only rows whose tag text could carry a recovery tag are parsed.
-  const damaged = row && OPEN_STATES.includes(row.state) ? undefined : db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
+  const damaged = row && OPEN_STATES.includes(row.state) ? undefined : bestRecovery(db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
     WHERE ${RECOVERY_TAG_ROWS} AND NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0
-    ${RECOVERY_ORDER}`)
-    .get(tag) as RecoveryCandidate | undefined;
+    `)
+    .all(tag) as RecoveryCandidate[]);
   // A closed disposition stops counting once the original changed after it (shared with the readable case).
   const current = (candidate: RecoveryCandidate): boolean => {
     if (OPEN_STATES.includes(candidate.state)) return true;

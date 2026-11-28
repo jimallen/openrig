@@ -36,7 +36,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
   }
   const plan = (sql: string, ...args: unknown[]) =>
     (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
-  const isRecoveryLookup = (sql: string) => sql.includes("json_each(tags) WHERE value = ?") && sql.includes("qitem_id DESC LIMIT 1");
+  const isRecoveryLookup = (sql: string) => sql.includes("json_each(tags) WHERE value = ?") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items");
 
   beforeEach(() => {
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
@@ -126,10 +126,12 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     for (const id of [...ids, "absent"]) {
       const reference = db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id))) as { qitem_id: string; state: string } | undefined;
       // The chosen row, open or closed, is identical; the later transition check is shared code.
-      expect(db.prepare(indexed!).get(recoveryTag(mintQitemId(id)))).toEqual(reference);
-      if (reference && ["pending", "in-progress", "blocked"].includes(reference.state)) {
-        expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual({ qitemId: reference.qitem_id, state: reference.state });
-      }
+      const candidates = db.prepare(indexed!).all(recoveryTag(mintQitemId(id)));
+      if (reference) expect(candidates).toContainEqual(reference);
+      else expect(candidates).toEqual([]);
+      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual(
+        reference ? { qitemId: reference.qitem_id, state: reference.state } : null,
+      );
       compared++;
     }
     expect(compared).toBe(ids.length + 1);
