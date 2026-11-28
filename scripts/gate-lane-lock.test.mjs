@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -16,7 +16,10 @@ const [PORT_1, PORT_2, PORT_3, PORT_4, PORT_5, PORT_6] = [await claimTestPort(),
 // kernel-released-on-death mutex. Acquire NON-BLOCKING; gate-vs-gate contention HARD-REFUSES naming the
 // holder (pid/started-at); a FOREIGN process on the port with NO holder-info file is FAIL-CLOSED
 // ("foreign-holder", load-115). flock(2) is anonymous → a holder-info file is needed under any mechanism.
-const info = () => join(mkdtempSync(join(tmpdir(), "gl-")), "holder.json");
+// workspaces-d3fx: every scratch dir this file makes lives under one root named for the file, removed when the file ends.
+const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-lock-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
+const info = () => join(mkdtempSync(join(ROOT, "gl-")), "holder.json");
 
 test("acquires the lane on a free port + writes holder-info (pid, started-at)", async () => {
   const p = info();
@@ -83,7 +86,7 @@ test("P3: GATE_LANE_PORT is the ONE named lock (numeric, valid range, env-overri
 
 test("P4 best-effort: a failed holder-info write does NOT lose the already-held lane (bind is the lock)", async () => {
   // Parent path is a FILE, so the holder-info mkdir/write fails — but the port bind still holds the lane.
-  const f = join(mkdtempSync(join(tmpdir(), "gl-")), "notadir");
+  const f = join(mkdtempSync(join(ROOT, "gl-")), "notadir");
   writeFileSync(f, "x");
   const a = await acquireGateLane({ port: PORT_6, holderInfoPath: join(f, "holder.json") });
   assert.equal(a.ok, true); // lane held despite the failed naming-only write

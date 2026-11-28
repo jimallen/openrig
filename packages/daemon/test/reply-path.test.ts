@@ -2,7 +2,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RegistryHostDirectory } from "../src/adapters/registry-host-directory.js";
 import { arrivalBody, envelopeLabel, originOf, replyPathFor, restampArrival, type HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { rigWords } from "./helpers/shell-argv.js";
@@ -106,10 +106,14 @@ describe("a repeat of an arrival", () => {
 });
 
 describe("this host's registry as the directory", () => {
+  // workspaces-d3fx: each case's dir is made under one root for this block, removed when the block ends (a case may make several).
+  let root: string | undefined;
   let dir: string | undefined;
-  afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = undefined; });
+  beforeAll(() => { root = mkdtempSync(join(tmpdir(), "reply-path-")); });
+  afterAll(() => { if (root) rmSync(root, { recursive: true, force: true }); root = undefined; });
   const files = (registry: string | null, bindings: string | null) => {
-    dir = mkdtempSync(join(tmpdir(), "o9o16-"));
+    if (root === undefined) throw new Error("reply-path: the block root is made in beforeAll");
+    dir = mkdtempSync(join(root, "o9o16-"));
     const paths = { registry: join(dir, "hosts.yaml"), bindings: join(dir, "host-bindings.json") };
     if (registry !== null) writeFileSync(paths.registry, registry);
     if (bindings !== null) writeFileSync(paths.bindings, bindings);

@@ -1,9 +1,13 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderRefusal, runLegs, buildVerdict, runGate, observeForeignLoad, cleanStaleVendoredBundle } from "./gate-lane-run.mjs";
+
+// workspaces-d3fx: every scratch dir and marker file this file makes lives under one root named for the file, removed when the file ends.
+const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-run-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
 
 // F1 gate-lane runner logic (arch d6a6c1db, 5 pins). Legs: typecheck AND vitest (repo + supported
 // workspaces). The web-UI leg is ruled OUT (founder, 2026-08-21) — see the absence test below.
@@ -95,7 +99,7 @@ test("exclusion-ledger — empty seed stays STRICT; an active resident covering 
 // removes it at gate start so a leftover can never poison a run; real package-time assembly is still
 // guarded, and a fresh clone (no bundle) is a no-op.
 test("gate cleans a stale vendored daemon bundle at start so a desk leftover can't poison test:repo", () => {
-  const root = mkdtempSync(join(tmpdir(), "gate-vendored-"));
+  const root = mkdtempSync(join(ROOT, "gate-vendored-"));
   const bundleDist = join(root, "packages", "cli", "daemon", "dist");
   mkdirSync(bundleDist, { recursive: true });
   writeFileSync(join(bundleDist, "index.js"), "// stale leftover from an old build:package assembly");

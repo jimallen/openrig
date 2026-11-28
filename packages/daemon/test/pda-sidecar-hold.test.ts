@@ -1,7 +1,7 @@
 // workspaces-cid9: the hold that makes pda-seat-e2e row 9's forge-then-read ordering the test's own, and the flag that says a rig process was
 // killed by its bound. The runner's writer here is the PRODUCTION one (nodeRunnerFs.writeAtomic, the function the runner's tick and events call
 // inside their best-effort catch), not a stand-in.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,7 +60,17 @@ describe("holdSidecarWrites: the runner's own writer cannot land while the hold 
 });
 
 describe("runRig says when its own bound killed the process", () => {
-  const script = (): string => { const d = mkdtempSync(join(tmpdir(), "rig-bound-")); const f = join(d, "slow.js"); writeFileSync(f, "setTimeout(() => {}, 5000);"); return f; };
+  // workspaces-d3fx: every script dir this block makes, and the files written in it, are removed when the block ends (single deletes, as above).
+  const made: { dir: string; files: string[] }[] = [];
+  const scriptDir = (): { dir: string; files: string[] } => { const m = { dir: mkdtempSync(join(tmpdir(), "rig-bound-")), files: [] as string[] }; made.push(m); return m; };
+  const put = (m: { dir: string; files: string[] }, name: string, text: string): string => { const f = join(m.dir, name); writeFileSync(f, text); m.files.push(f); return f; };
+  afterAll(() => {
+    for (const m of made.splice(0)) {
+      for (const f of m.files) { try { unlinkSync(f); } catch { /* gone */ } }
+      try { rmdirSync(m.dir); } catch { /* not empty: left for the OS temp sweep */ }
+    }
+  });
+  const script = (): string => put(scriptDir(), "slow.js", "setTimeout(() => {}, 5000);");
 
   it("a process killed by the bound reads timedOut, beside the code 1 and empty output a failed command would also show", async () => {
     const r = await runRig([], {}, script(), 300);
@@ -68,8 +78,7 @@ describe("runRig says when its own bound killed the process", () => {
   });
 
   it("a process that exits on its own carries no timedOut (control, both for 0 and for a failure)", async () => {
-    const d = mkdtempSync(join(tmpdir(), "rig-bound-")); const ok = join(d, "ok.js"); const bad = join(d, "bad.js");
-    writeFileSync(ok, "process.stdout.write('done')"); writeFileSync(bad, "process.exit(3)");
+    const d = scriptDir(); const ok = put(d, "ok.js", "process.stdout.write('done')"); const bad = put(d, "bad.js", "process.exit(3)");
     expect(await runRig([], {}, ok, 5000)).toEqual({ stdout: "done", stderr: "", code: 0 });
     expect(await runRig([], {}, bad, 5000)).toEqual({ stdout: "", stderr: "", code: 3 });
   });

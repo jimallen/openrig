@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
@@ -18,6 +18,10 @@ import { claimTestPort } from "../packages/daemon/test/helpers/test-ports-core.m
 const GATE_SCRIPT = fileURLToPath(new URL("./gate-lane.mjs", import.meta.url));
 const CONSUMER_SCRIPT = fileURLToPath(new URL("./gate-lane-consume.mjs", import.meta.url));
 
+// workspaces-d3fx: every scratch dir and marker file this file makes lives under one root named for the file, removed when the file ends.
+const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-hermeticity-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
+
 function write(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
@@ -28,7 +32,7 @@ function git(root, ...args) {
 }
 
 function makeRepo({ lockEntries = true, dependencyRoot = "exact" } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "gate-hermeticity-"));
+  const root = mkdtempSync(join(ROOT, "gate-hermeticity-"));
   write(join(root, ".gitignore"), "node_modules/\npackages/cli/daemon/\n");
   write(join(root, "package.json"), '{"private":true}\n');
   write(join(root, "packages/cli/index.js"), "export {};\n");
@@ -43,7 +47,7 @@ function makeRepo({ lockEntries = true, dependencyRoot = "exact" } = {}) {
   write(join(root, "package-lock.json"), `${JSON.stringify({ name: "fixture", lockfileVersion: 3, packages }, null, 2)}\n`);
 
   if (dependencyRoot === "symlink") {
-    const foreign = mkdtempSync(join(tmpdir(), "gate-hermeticity-root-"));
+    const foreign = mkdtempSync(join(ROOT, "gate-hermeticity-root-"));
     mkdirSync(join(foreign, "node_modules"), { recursive: true });
     symlinkSync(join(foreign, "node_modules"), join(root, "node_modules"));
   } else if (dependencyRoot !== "absent") {
@@ -51,7 +55,7 @@ function makeRepo({ lockEntries = true, dependencyRoot = "exact" } = {}) {
     const target = dependencyRoot === "swapped"
       ? "../../packages/other"
       : dependencyRoot === "cross-tree"
-        ? join(mkdtempSync(join(tmpdir(), "gate-hermeticity-cross-")), "packages/cli")
+        ? join(mkdtempSync(join(ROOT, "gate-hermeticity-cross-")), "packages/cli")
         : "../../packages/cli";
     if (dependencyRoot === "cross-tree") mkdirSync(target, { recursive: true });
     symlinkSync(target, join(root, "node_modules/@openrig/cli"));
@@ -146,9 +150,9 @@ test("dependency root: a later refusal invalidates a same-HEAD prior PASS", asyn
 test("dependency root: drift during the gate refuses before writing a verdict", async () => {
   const root = makeRepo();
   const verdictPath = join(root, "gate-lane-verdict.json");
-  const fakeBin = mkdtempSync(join(tmpdir(), "gate-hermeticity-fake-npm-"));
-  const marker = join(tmpdir(), `gate-root-marker-${process.pid}-${Date.now()}`);
-  const release = join(tmpdir(), `gate-root-release-${process.pid}-${Date.now()}`);
+  const fakeBin = mkdtempSync(join(ROOT, "gate-hermeticity-fake-npm-"));
+  const marker = join(ROOT, `gate-root-marker-${process.pid}-${Date.now()}`);
+  const release = join(ROOT, `gate-root-release-${process.pid}-${Date.now()}`);
   const fakeNpm = join(fakeBin, "npm");
   write(fakeNpm, `#!/bin/sh\n: > "$OPENRIG_TEST_MARKER"\nwhile [ ! -e "$OPENRIG_TEST_RELEASE" ]; do sleep 0.02; done\nexit 0\n`);
   chmodSync(fakeNpm, 0o755);

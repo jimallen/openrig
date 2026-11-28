@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as lineage from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable, readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
@@ -16,6 +16,16 @@ import { foregroundGroupPrograms, listProcesses } from "../src/adapters/native-i
 const MIB = 1024 * 1024;
 const STARTED = "Mon Nov 16 22:00:00 2026";
 const LAST_PID = 999_999;
+
+// workspaces-d3fx: every scratch dir is made under one root for this file, removed when the file ends: a case may make several
+// (the no-ps case makes one, then installPs another), and afterEach removes only the last.
+let root: string | undefined;
+beforeAll(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "process-table-large-output-")); });
+afterAll(() => { if (root) fs.rmSync(root, { recursive: true, force: true }); root = undefined; });
+function underRoot(prefix: string): string {
+  if (root === undefined) throw new Error("process-table-large-output: the file root is made in beforeAll");
+  return path.join(root, prefix);
+}
 
 let scratch: string | undefined;
 afterEach(() => {
@@ -48,7 +58,7 @@ function table(shape: "lineage" | "strict" | "inbox" | "foreground", bytes: numb
 
 /** A `ps` on an otherwise empty PATH that prints `text` (and, with `thenSleep`, keeps running afterwards). */
 function installPs(text: string, opts: { thenSleep?: boolean } = {}): { pidFile: string } {
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), "o9o67-ps-"));
+  scratch = fs.mkdtempSync(underRoot("o9o67-ps-"));
   const out = path.join(scratch, "table.txt");
   const pidFile = path.join(scratch, "ps.pid");
   fs.writeFileSync(out, text);
@@ -108,7 +118,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
   });
 
   it("a ps that exits non-zero still rejects the strict lister, naming the exit and what ps said", async () => {
-    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "o9o67-psfail-"));
+    scratch = fs.mkdtempSync(underRoot("o9o67-psfail-"));
     fs.writeFileSync(path.join(scratch, "ps"), "#!/bin/sh\necho 'PID PPID STARTED COMMAND'\necho 'ps: fixture failure' >&2\nexit 1\n", { mode: 0o755 });
     vi.stubEnv("PATH", scratch);
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -130,7 +140,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
 
   it("listNativeProcesses rejects as unavailable (never []) and warns once with the reason, and again when it can read", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "o9o67-nops-"));
+    scratch = fs.mkdtempSync(underRoot("o9o67-nops-"));
     vi.stubEnv("PATH", scratch);
 
     await expect(lineage.listNativeProcesses(createNodeProcessTable())).rejects.toBeInstanceOf(lineage.ProcessTableUnavailableError);

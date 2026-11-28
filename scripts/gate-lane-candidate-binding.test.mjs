@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -14,6 +15,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimTestPort } from "../packages/daemon/test/helpers/test-ports-core.mjs";
+
+// workspaces-d3fx: every scratch dir and marker file this file makes lives under one root named for the file, removed when the file ends.
+const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-candidate-binding-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
 
 const GATE_SCRIPT = fileURLToPath(new URL("./gate-lane.mjs", import.meta.url));
 
@@ -27,7 +32,7 @@ function git(root, ...args) {
 }
 
 function makeRepo() {
-  const root = mkdtempSync(join(tmpdir(), "gate-candidate-"));
+  const root = mkdtempSync(join(ROOT, "gate-candidate-"));
   write(join(root, ".gitignore"), "node_modules/\npackages/cli/daemon/\n");
   write(join(root, "tracked.txt"), "one\n");
   write(join(root, "packages/cli/index.js"), "export {};\n");
@@ -100,7 +105,7 @@ test("candidate binding: same verdict basename at a different path is not exclud
 // outside-the-worktree typo guard below is the one that stayed.
 test("candidate binding: a foreign verdict destination is refused without replacing owner data", async () => {
   const root = makeRepo();
-  const foreignRoot = mkdtempSync(join(tmpdir(), "gate-foreign-owner-"));
+  const foreignRoot = mkdtempSync(join(ROOT, "gate-foreign-owner-"));
   const verdictPath = join(foreignRoot, "owner.txt");
   const ownerData = "foreign owner data\n";
   write(verdictPath, ownerData);
@@ -126,8 +131,8 @@ test("candidate binding: only the canonical verdict path may be present and the 
 test("candidate binding: HEAD drift during the gate refuses before writing a verdict", async () => {
   const root = makeRepo();
   const verdictPath = join(root, "gate-lane-verdict.json");
-  const fakeBin = mkdtempSync(join(tmpdir(), "gate-fake-npm-"));
-  const marker = join(tmpdir(), `gate-drift-marker-${process.pid}-${Date.now()}`);
+  const fakeBin = mkdtempSync(join(ROOT, "gate-fake-npm-"));
+  const marker = join(ROOT, `gate-drift-marker-${process.pid}-${Date.now()}`);
   const fakeNpm = join(fakeBin, "npm");
   write(fakeNpm, `#!/bin/sh\n: > "$OPENRIG_TEST_MARKER"\nsleep 1\nexit 0\n`);
   chmodSync(fakeNpm, 0o755);
@@ -167,9 +172,9 @@ test("candidate binding: HEAD drift during the gate refuses before writing a ver
 test("candidate binding: Git-visible input added during the gate refuses before writing a verdict", async () => {
   const root = makeRepo();
   const verdictPath = join(root, "gate-lane-verdict.json");
-  const fakeBin = mkdtempSync(join(tmpdir(), "gate-fake-npm-"));
-  const marker = join(tmpdir(), `gate-dirty-marker-${process.pid}-${Date.now()}`);
-  const release = join(tmpdir(), `gate-dirty-release-${process.pid}-${Date.now()}`);
+  const fakeBin = mkdtempSync(join(ROOT, "gate-fake-npm-"));
+  const marker = join(ROOT, `gate-dirty-marker-${process.pid}-${Date.now()}`);
+  const release = join(ROOT, `gate-dirty-release-${process.pid}-${Date.now()}`);
   const fakeNpm = join(fakeBin, "npm");
   write(fakeNpm, `#!/bin/sh\n: > "$OPENRIG_TEST_MARKER"\nwhile [ ! -e "$OPENRIG_TEST_RELEASE" ]; do sleep 0.02; done\nexit 0\n`);
   chmodSync(fakeNpm, 0o755);
