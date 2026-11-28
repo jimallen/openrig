@@ -395,6 +395,9 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     warnSavedRowRefusal(result.status, result.data);
     if (result.status >= 400) process.exitCode = result.status >= 500 ? 2 : 1;
   };
+  cmd.command("revoke-credential").argument("<seat>").option("--json")
+    .description("Revoke a seat's launch credential until its next launch")
+    .action(async (seat: string, opts: { json?: boolean }) => guardRequest("POST", `/api/seat/${encodeURIComponent(seat)}/credential/revoke`, {}, opts.json));
   cmd.command("set-typing-guard").argument("<seat>").requiredOption("--enabled <boolean>", "true pauses all automatic terminal input; false permits new sends")
     .requiredOption("--reason <text>").option("--json").description("Protect this seat's draft by retaining automatic delivery, even at an empty prompt")
     .addHelpText("after", `

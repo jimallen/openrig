@@ -176,6 +176,7 @@ export type RigEvent =
   | { type: "rig.deleted"; rigId: RigId }
   | { type: "node.added"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId }
   | { type: "node.removed"; rigId: RigId; nodeId: NodeId }
+  | { type: "seat.credential_revoked"; rigId: RigId; nodeId: NodeId; actor: string; count: number }
   /** OF-208: a seat's iOS simulator was erased (`simctl erase`; the udid stays). `reason` is why; `capBytes` is set for over_size_cap. */
   | { type: "simulator.erased"; rigId: RigId; nodeId: NodeId; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }
   | { type: "rig.edge_added"; rigId: RigId; edgeId: string; from: string; to: string; kind: string; reason: string | null; operator: string | null }

@@ -45,6 +45,23 @@ import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
 export const seatRoutes = new Hono();
 
+seatRoutes.post("/:seatRef/credential/revoke", terminalAuthGuard(), (c) => {
+  const credentials = c.get("seatCredentials" as never) as SeatCredentials | null | undefined;
+  if (!credentials) return c.json({ error: "Seat credentials unavailable" }, 503);
+  const rigRepo = c.get("rigRepo" as never) as RigRepository;
+  const bus = c.get("eventBus" as never) as EventBus;
+  const status = new SeatStatusService({ rigRepo, eventLog: bus.eventLog, inventory: seatInventoryOf(c) }).getStatus(c.req.param("seatRef"));
+  if (!status.ok) return c.json(status, status.code === "seat_ambiguous" ? 409 : 404);
+  const node = rigRepo.getRig(status.status.rig_id)?.nodes.find((n) => n.logicalId === status.status.logical_id);
+  if (!node) return c.json({ error: "Seat no longer exists" }, 404);
+  const count = bus.withNotifyEnvelope((register) => {
+    const revoked = credentials.revoke(node.id, "operator");
+    register(bus.persistWithinTransaction({ type: "seat.credential_revoked", rigId: status.status.rig_id, nodeId: node.id, actor: transportSenderSession(c) ?? "terminal", count: revoked }));
+    return revoked;
+  });
+  return c.json({ ok: true, revoked: count });
+});
+
 const QUEUED_DEFAULT_LIMIT = 100;
 const QUEUED_MAX_LIMIT = 1000;
 
