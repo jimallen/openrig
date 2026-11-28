@@ -82,6 +82,28 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     if (prepared.ok) prepared.giveBack();
     expect(w.creds.resolve(old.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
   });
+
+  it("does not undo an operator revocation made while a respawn was prepared", () => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const prepared = w.creds.respawnIssuer().issue(w.a);
+    expect(prepared.ok).toBe(true);
+    w.creds.revoke(w.a, "operator");
+    if (prepared.ok) prepared.giveBack();
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+
+  it("does not undo a rig archive made while a respawn was prepared", () => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const prepared = w.creds.respawnIssuer().issue(w.a);
+    expect(prepared.ok).toBe(true);
+    new SqliteRigRecords(w.db, w.rigRepo).archiveRig(w.rig);
+    if (prepared.ok) prepared.giveBack();
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+  });
   it("a launch's credential acts for its seat once the launch is registered, and names the seat's session", () => {
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;
