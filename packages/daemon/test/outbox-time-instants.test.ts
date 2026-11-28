@@ -101,6 +101,14 @@ describe("StoredMessage.acceptedAt and OpenSeatSummary.oldestAcceptedAt are Inst
     expect(store.openBySeat()[0]?.oldestAcceptedAtText).toBe("2031-03-04T10:00:00.000Z");
   });
 
+  it("3gvk: an open message whose time no reading parses makes the oldest unknown, in both summaries", () => {
+    // Fail safe (CoS 08:31Z): it may be the oldest, so neither summary reports a readable newer time as the oldest.
+    message("old", "2031-03-04T10:00:00.000Z"); message("damaged", "not a time");
+    const store = new MessageStore(db);
+    expect(store.openFor("d@r")).toMatchObject({ open: 2, oldestAcceptedAt: null, oldestAcceptedAtText: "not a time" });
+    expect(store.openBySeat()[0]).toMatchObject({ open: 2, oldestAcceptedAt: null, oldestAcceptedAtText: "not a time" });
+  });
+
   it("3gvk: openBySeat selects the oldest instant independently", () => {
     message("old", "2031-03-04T10:00:00.000Z"); message("new", "2031-03-04 11:00:00");
     expect(new MessageStore(db).openBySeat()[0]?.oldestAcceptedAtText).toBe("2031-03-04T10:00:00.000Z");

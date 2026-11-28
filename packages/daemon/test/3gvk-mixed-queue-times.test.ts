@@ -63,6 +63,19 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
   });
+  it("stuck-sweep dedup reads an unreadable closed finding as possibly the newest: no duplicate is created", async () => {
+    // Fail safe (CoS 08:31Z): a closed finding whose time no reading parses might be newer than the evidence, so it is chosen
+    // first and the sweep does not create a second finding over it; an older readable closed finding beside it would allow one.
+    row("qitem-stuck", "2026-01-01T10:30:00.000Z");
+    const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
+    row("qitem-old", older, tags); row("qitem-damaged", "not a time", tags);
+    db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-damaged')").run();
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
+      db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
+    expect(result.outcome).not.toBe("failed");
+    expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
+  });
   it.each([false, true])("bounded queue list selects the latest instant (activeFirst=%s)", (activeFirst) => {
     row("qitem-old", older); row("qitem-new", newer);
     const opts = activeFirst ? { activeOnly: true, limit: 1 } : { limit: 1 };
