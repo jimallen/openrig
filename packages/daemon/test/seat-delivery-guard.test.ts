@@ -34,6 +34,7 @@ import Database from "better-sqlite3";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -49,7 +50,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 function fixture() {
   const db = createDb();
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a'),('b');");
-  db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+  db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const targets: Record<string, GuardTarget> = {
     a: { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" },
     b: { nodeId: mintNodeId("b"), session: "b", occupant: "g2", pane: "%2" },

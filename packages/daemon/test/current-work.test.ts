@@ -10,6 +10,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -245,7 +246,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
     // Deriving from that projection turned the ambiguity refusal into a confident answer.
     const missions = tree();
     const db = createDb();
-    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const SEAT = "dev-driver@rig";
 

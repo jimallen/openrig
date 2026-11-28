@@ -11,6 +11,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -65,7 +66,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
       queueItemsSchema,
       queueTransitionsSchema,
       inboxEntriesSchema,
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       queueTargetRepoSchema,
       i3IdentityProvenanceSchema,
     ]);

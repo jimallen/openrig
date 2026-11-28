@@ -29,6 +29,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -359,7 +360,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     const QITEM = "qitem-w1_overdue_1";
     function legacyRepo() {
       const db = createDb();
-      migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
+      migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
       repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);

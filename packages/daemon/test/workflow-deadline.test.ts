@@ -25,6 +25,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
@@ -238,7 +239,7 @@ describe("FR-2 named test: claimed → unclaimed → overdue (the arch third sta
   beforeEach(() => {
     db = createDb();
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       eventsSchema,
       queueItemsSchema,
@@ -357,7 +358,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
   beforeEach(() => {
     db = createDb();
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       eventsSchema,
       queueItemsSchema,
@@ -537,7 +538,7 @@ describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards 
     const legacyDb = createDb();
     // Deliberately WITHOUT migration 050 — the legacy fixture shape.
     migrate(legacyDb, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       eventsSchema,
       queueItemsSchema,

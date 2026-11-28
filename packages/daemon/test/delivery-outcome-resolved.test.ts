@@ -12,6 +12,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { queueTransitionsArchiveSchema } from "../src/db/migrations/054_queue_transitions_archive.js";
 import { ownerNotificationLevelsSchema } from "../src/db/migrations/076_owner_notification_levels.js";
 import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
@@ -32,7 +33,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
-      queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
+      queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: async () => ({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);

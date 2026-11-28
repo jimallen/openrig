@@ -15,6 +15,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import {
   addHumanFragment,
@@ -68,7 +69,7 @@ describe("public human registry -> queue admission journey", () => {
     expect(addHumanFragment(HUMAN, home).ok).toBe(true);
 
     db = createDb();
-    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema]);
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     const registry = () => loadHumanRegistry(home);
     const validateRig = (sessionRef: string): boolean => {

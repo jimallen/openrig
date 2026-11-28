@@ -13,6 +13,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -66,7 +67,7 @@ describe("queue routes", () => {
       queueTransitionsSchema,
       watchdogJobsSchema,
       inboxEntriesSchema,
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       queueTargetRepoSchema, // OPR.0.3.2.20: required for attention=1&targetRepo=X composition tests
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on the queue-spine stores (last: needs all 4 tables)
     ]);
@@ -1622,7 +1623,7 @@ describe("queue routes", () => {
         queueItemsSchema,
         queueTransitionsSchema,
         inboxEntriesSchema,
-        outboxEntriesSchema,
+        outboxEntriesSchema, outboxTargetNodeSchema,
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
       strictBus = new EventBus(strictDb, new SqliteRigEventLog(strictDb));

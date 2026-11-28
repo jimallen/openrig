@@ -10,6 +10,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueState } from "../src/domain/queue-repository.js";
@@ -31,7 +32,7 @@ describe("S8a — a note is not a state write", () => {
       queueItemsSchema,
       queueTransitionsSchema,
       inboxEntriesSchema,
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       i3IdentityProvenanceSchema,
     ]);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));

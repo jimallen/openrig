@@ -15,6 +15,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -188,7 +189,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   it("drop with the identity-provenance column present is insert-if-absent too (the column branch of the writer)", () => {
     // the full schema has the era-stamp column (migration 067); the writer takes its column branch
     const full = createDb();
-    migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, i3IdentityProvenanceSchema]);
+    migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, i3IdentityProvenanceSchema]);
     const fullBus = new EventBus(full, new SqliteRigEventLog(full));
     const inbox = new InboxHandler(full, fullBus, new QueueRepository(full, fullBus, sqliteQueuePorts(full)));
     const db = full;

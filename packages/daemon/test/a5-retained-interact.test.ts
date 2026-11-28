@@ -16,6 +16,7 @@ import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -31,7 +32,7 @@ const TEXT = `before${END}after`;
 function fixture() {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
-  db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+  db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const target: GuardTarget = { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" };
   const guard = new SeatDeliveryGuard(db, name => (name === "a" || name === "%1" ? target : null));
   const commands: string[] = [];

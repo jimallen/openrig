@@ -28,6 +28,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -112,7 +113,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
     const db1 = createDb();
     migrate(db1, ALL_MIGRATIONS);
     const db2 = createDb();
-    migrate(db2, [outboxEntriesSchema]);
+    migrate(db2, [outboxEntriesSchema, outboxTargetNodeSchema]);
     const repo = new QueueRepository(db1, new EventBus(db1, new SqliteRigEventLog(db1)), sqliteQueuePorts(db1), { validateRig: () => true });
     const foreignOutbox = new OutboxHandler(db2); // different connection
     expect(() => repo.attachOutbox(foreignOutbox, testOutboxPorts(repo.db).seatDirectory)).toThrow(/db|connection|same/i);

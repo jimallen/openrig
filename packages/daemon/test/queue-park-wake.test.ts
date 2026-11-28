@@ -8,6 +8,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
@@ -59,7 +60,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       eventsSchema,
       queueItemsSchema,
       queueTransitionsSchema,
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       watchdogJobsSchema,
       watchdogHistorySchema,
       queueItemSummarySchema,

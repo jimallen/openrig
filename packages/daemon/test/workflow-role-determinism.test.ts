@@ -10,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { migrate } from "../src/db/migrate.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_instances.js";
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
@@ -289,7 +290,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
   beforeEach(() => {
     db = createFullTestDb();
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       workflowSpecsSchema,
       workflowInstancesSchema,
       workflowStepTrailsSchema,

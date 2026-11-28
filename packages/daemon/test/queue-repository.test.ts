@@ -12,6 +12,7 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { occupantGenerationStampsSchema } from "../src/db/migrations/063_occupant_generation_stamps.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
@@ -33,7 +34,7 @@ describe("QueueRepository", () => {
 
   beforeEach(() => {
     db = createDb();
-    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     // W1 MF2: a nudge-intended terminal handoff now requires an attached wake-intent
@@ -1156,7 +1157,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
 
   beforeEach(() => {
     db = createDb();
-    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
+    migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     repo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
@@ -1317,7 +1318,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
 
   it("recordClosureOverdue with minimal schema (no transitions table) dedups one event per claim across timestamp formats and exact json_extract match", async () => {
     const minDb = createDb();
-    migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
+    migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
     const minRepo = new QueueRepository(minDb, minBus, sqliteQueuePorts(minDb));
     minRepo.attachOutbox(new OutboxHandler(minDb), fixtureSeatDirectory);

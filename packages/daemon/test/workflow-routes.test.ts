@@ -10,6 +10,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
@@ -84,7 +85,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema, eventsSchema,
       queueItemsSchema, queueTransitionsSchema,
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
@@ -392,7 +393,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
   it("POST /project as the stale concurrent loser returns 409, never 500", async () => {
     const db2 = createDb();
     migrate(db2, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       eventsSchema,
       queueItemsSchema,
@@ -479,7 +480,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
   beforeEach(() => {
     db3 = createDb();
     migrate(db3, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       eventsSchema,
       queueItemsSchema,
@@ -569,7 +570,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
     db = createDb();
     const { bindingsSessionsSchema } = await import("../src/db/migrations/002_bindings_sessions.js");
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       coreSchema,
       bindingsSessionsSchema,
       eventsSchema,
@@ -712,7 +713,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
   beforeEach(() => {
     db = createFullTestDb();
     migrate(db, [
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
       queueItemSummarySchema, queueItemEvidenceRefSchema,
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
       workflowInstanceVersionSchema, workflowSpecJsonSchema, workflowResumeSchema,

@@ -9,6 +9,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../src/domain/gateway/destination-resolver.js";
@@ -152,7 +153,7 @@ describe("OutboxHandler: settling with a label", () => {
   it("on a database without migration 117 a labelled settle still settles and the entry carries no label fields", () => {
     const db = createDb();
     dbs.push(db);
-    migrate(db, [outboxEntriesSchema]);
+    migrate(db, [outboxEntriesSchema, outboxTargetNodeSchema]);
     const outbox = new OutboxHandler(db);
     const id = record(outbox);
     const entry = outbox.markDelivered(id, { path: "tmux", evidence: "render_verified" });

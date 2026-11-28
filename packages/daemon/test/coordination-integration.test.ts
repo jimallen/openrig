@@ -12,6 +12,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -70,7 +71,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
       queueItemsSchema,
       queueTransitionsSchema,
       inboxEntriesSchema,
-      outboxEntriesSchema,
+      outboxEntriesSchema, outboxTargetNodeSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     store = new StreamStore(db, bus);

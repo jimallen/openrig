@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -170,7 +171,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       const sent = await transportOver(NO_SERVER).send(SEAT, "hello");
       // The wait for idle probes the seat before it waits, and only a seat the delivery guard knows takes that path.
       const guarded = new TmuxAdapter(failingExec(NO_SERVER));
-      db.exec(outboxEntriesSchema.sql);
+      db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql);
       db.exec(seatDeliveryGuardSchema.sql);
       guarded.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const sentAfterWait = await new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });

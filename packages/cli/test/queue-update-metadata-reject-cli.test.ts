@@ -15,6 +15,7 @@ import { queueItemsSchema } from "../../daemon/src/db/migrations/024_queue_items
 import { queueTransitionsSchema } from "../../daemon/src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../../daemon/src/db/migrations/026_inbox_entries.js";
 import { outboxEntriesSchema } from "../../daemon/src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../../daemon/src/db/migrations/135_outbox_target_node.js";
 import { queueTargetRepoSchema } from "../../daemon/src/db/migrations/039_queue_target_repo.js";
 import { queueItemSummarySchema } from "../../daemon/src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../../daemon/src/db/migrations/048_queue_item_evidence_ref.js";
@@ -49,7 +50,7 @@ function restoreAmbient(): void { for (const k of AMBIENT_KEYS) { if (savedEnv[k
 
 beforeAll(async () => {
   db = createDb();
-  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
+  migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
   bus = new EventBus(db, new SqliteRigEventLog(db));
   repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
   const app = new Hono();
