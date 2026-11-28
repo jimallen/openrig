@@ -55,6 +55,13 @@ describe("ContextMonitor", () => {
     });
   });
 
+  it("refuses an event log on another connection than its own: the startup-pending check reads it inside the monitor's transaction (4h0f E1)", () => {
+    const other = createDb();
+    expect(() => new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(other))).toThrow(/same database connection/);
+    expect(() => new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db))).not.toThrow();
+    other.close();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     monitor.stop();

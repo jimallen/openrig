@@ -85,6 +85,8 @@ export class ContextMonitor {
     usageSamples?: UsageSamples,
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
+    // workspaces-4h0f E1: the startup-pending check reads the log inside this monitor's immediate transaction, so the log must be on this connection.
+    if (!events.sharesConnectionWith(db)) throw new Error("ContextMonitor: the event log must read through the same database connection as the monitor's own (db)");
     this.db = db;
     this.sessionRecords = sessionRecords;
     this.events = events;
