@@ -46,6 +46,10 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
     })();
   }
 
+  openBodyFor(seat: string, id: string): string | null {
+    return this.db.transaction(() => openMessageIdsFor(this.db, [seat]).includes(id) ? this.bodyOf(id) : null)();
+  }
+
   knownSeat(seat: string): boolean {
     return this.db.prepare("SELECT 1 FROM sessions WHERE session_name = ? LIMIT 1").get(seat) !== undefined;
   }

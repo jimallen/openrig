@@ -46,6 +46,19 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
 describe("rig seat queued", () => {
+  it("reads one queued message by id without truncating its body", async () => {
+    const reply = { seat: "dev@my-rig", id: "msg/one", body: "first line\nlast line", redaction: "transcript" };
+    await run(["seat", "queued", "dev@my-rig", "--id", "msg/one"], { status: 200, data: reply });
+    expect(calls).toEqual([{ method: "GET", path: "/api/seat/queued/dev%40my-rig?id=msg%2Fone" }]);
+    expect(out.join("\n")).toContain("first line\nlast line");
+  });
+
+  it("prints one redacted body as JSON when requested", async () => {
+    const reply = { seat: "dev@my-rig", id: "m1", body: "line one\nline two", redaction: "transcript" };
+    await run(["seat", "queued", "dev@my-rig", "--id", "m1", "--json"], { status: 200, data: reply });
+    expect(JSON.parse(out.join("\n"))).toEqual(reply);
+  });
+
   it("a paused row shows why its socket refused it too (workspaces-7w59 b)", async () => {
     const item = { ...LISTING.items[0]!, pauseReason: "long_no_socket", lastRefusal: "socket_missing" };
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });

@@ -28,6 +28,8 @@ export interface QueuedRow {
 export interface QueuedMessageReader {
   /** The seat's open rows in the pump's order (lowest lane first, then oldest first), at most `limit`, and how many there are in all. */
   openRowsFor(seat: string, limit: number): { rows: QueuedRow[]; total: number };
+  /** The body of one open message addressed to this exact seat, or null. */
+  openBodyFor(seat: string, id: string): string | null;
   /** Whether this host knows a session by this exact name. A far seat may have none here and still have rows. */
   knownSeat(seat: string): boolean;
   /** The stored body of the message with this id, whatever its state, or null when no such row is kept. */

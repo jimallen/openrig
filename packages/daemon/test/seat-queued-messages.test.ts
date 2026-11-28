@@ -23,18 +23,20 @@ const SECRET = "sk-" + "Q".repeat(12) + "z".repeat(12); // the transcript policy
 function fixture() {
   const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
   db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test');
-    INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker');
+    INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'), ('b','rig','lead');
+    INSERT INTO rigs(id,name) VALUES ('else','else');
+    INSERT INTO nodes(id,rig_id,logical_id) VALUES ('c','else','outsider');
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh');
-    INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running');`);
+    INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'), ('sb','b','lead@test','running'), ('sc','c','outsider@else','running');`);
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(async () => "");
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const app = createApp({ ...setup, outboxHandler: outbox, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "" }) } } as never);
   const store = new MessageStore(db);
-  const get = async (path: string) => { const res = await app.request(path); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
+  const app = createApp({ ...setup, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) }, terminalBearerToken: "fixture-terminal-token" } as never);
+  const get = async (path: string, headers: Record<string, string> = {}) => { const res = await app.request(path, { headers }); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };
 }
 
@@ -58,6 +60,83 @@ function seed(f: Fixture): void {
 }
 
 describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", () => {
+  it("lets a seat read the full text of one waiting message beyond its preview", async () => {
+    const f = fixture();
+    const body = `${"short words ".repeat(20)}\nEND OF QUEUED MESSAGE`;
+    f.store.accept({ id: messageId("long-read"), seat: "worker@test", sender: "lead@test", body });
+    const res = await f.get("/api/seat/queued/worker%40test?id=long-read", { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" });
+    expect(res.status).toBe(200);
+    expect(res.body["body"]).toBe(body);
+    f.db.close();
+  });
+
+  it.each([
+    ["missing", {}], ["wrong", { Authorization: "Bearer wrong" }],
+  ])("requires the terminal bearer for a full read: %s", async (_name, headers) => {
+    const f = fixture(); seed(f);
+    const res = await f.get("/api/seat/queued/worker%40test?id=c2", headers);
+    expect(res.status).toBe(401);
+    expect(JSON.stringify(res.body)).not.toContain("token [REDACTED] inside");
+    expect(JSON.stringify(res.body)).not.toContain(SECRET);
+    f.db.close();
+  });
+
+  it("reads an attempting message and preserves its complete text", async () => {
+    const f = fixture(); seed(f);
+    const res = await f.get("/api/seat/queued/worker%40test?id=c1", {
+      Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body["body"]).toBe("first content message");
+    f.db.close();
+  });
+
+  it("keeps the preview listing open and redacted", async () => {
+    const f = fixture(); seed(f);
+    const listing = await f.get("/api/seat/queued/worker%40test");
+    expect(listing.status).toBe(200);
+    expect(JSON.stringify(listing.body)).not.toContain(SECRET);
+    expect(JSON.stringify(listing.body)).toContain("[REDACTED]");
+    f.db.close();
+  });
+
+  it.each([
+    ["worker@test", 200], ["lead@test", 200], ["operator@else", 200], [null, 200], ["outsider@else", 403],
+  ] as const)("full read access for %s", async (actor, status) => {
+    const f = fixture(); seed(f);
+    const headers: Record<string, string> = { Authorization: "Bearer fixture-terminal-token" };
+    if (actor) headers["X-OpenRig-Session"] = actor;
+    const res = await f.get("/api/seat/queued/worker%40test?id=c2", headers);
+    expect(res.status).toBe(status);
+    if (status === 200) {
+      expect(JSON.stringify(res.body)).toContain("token [REDACTED] inside");
+      expect(JSON.stringify(res.body)).not.toContain(SECRET);
+    } else {
+      expect(JSON.stringify(res.body)).not.toContain("token [REDACTED] inside");
+      expect(JSON.stringify(res.body)).not.toContain(SECRET);
+    }
+    f.db.close();
+  });
+
+  it("lets an unknown-here destination read its own open message", async () => {
+    const f = fixture(); seed(f);
+    const res = await f.get("/api/seat/queued/other%40test?id=o1", {
+      Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "other@test",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body["body"]).toBe("not for worker");
+    f.db.close();
+  });
+
+  it.each(["o1", "r1", "h1", "missing"])("refuses a non-open or other-seat message %s", async (id) => {
+    const f = fixture(); seed(f);
+    const headers = { Authorization: "Bearer fixture-terminal-token", "X-OpenRig-Session": "worker@test" };
+    const res = await f.get(`/api/seat/queued/worker%40test?id=${id}`, headers);
+    expect(res.status).toBe(404);
+    for (const body of ["not for worker", "already arrived", "held body"]) expect(JSON.stringify(res.body)).not.toContain(body);
+    f.db.close();
+  });
+
   it("lists exactly the seat's open rows, in the pump's order, with sender, time, state and attempts", async () => {
     const f = fixture(); seed(f);
     expect(f.store.headOf("worker@test")?.id).toBe("s1"); // control: the store's own head is the startup row, the order the list must match

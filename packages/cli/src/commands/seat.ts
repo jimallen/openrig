@@ -421,26 +421,28 @@ process writing directly to the terminal. Disable deliberately before lifecycle 
       await guardRequest("GET", `/api/seat/held-messages/${encodeURIComponent(seat)}?limit=${encodeURIComponent(opts.limit)}&offset=${encodeURIComponent(opts.offset)}${opts.id ? `&id=${encodeURIComponent(opts.id)}` : ""}`, undefined, opts.json);
     });
   // workspaces-o9o.9: the rows `rig send` calls "queued", which held-messages (the typing guard's retained rows) never lists.
-  cmd.command("queued").argument("<seat>").option("--limit <n>", "Most rows to show", "100").option("--json")
+  cmd.command("queued").argument("<seat>").option("--limit <n>", "Most rows to show", "100").option("--id <id>", "Read one open message in full, redacted").option("--json")
     .description("List the messages waiting for a seat (accepted, not yet received), in delivery order; reading changes nothing")
     .addHelpText("after", `
 <seat> is the exact session name, as rig send and rig seat cancel-message take it.
 Each row: id, sender, when it was recorded, state (accepted, or attempting), attempt count,
 why the last attempt paused, and a short preview of the body. Previews go through the
 same secret redaction as transcripts. The first row is the next one the seat gets.
+Use --id <id> to read one open message in full, with transcript redaction.
 These are not the typing guard's held messages: rig seat held-messages lists those.
 End a message that will never arrive with rig seat cancel-message <seat> <id> --reason <text>.
 `)
-    .action(async (seat: string, opts: { limit: string; json?: boolean }) => {
+    .action(async (seat: string, opts: { limit: string; id?: string; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon)) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?limit=${encodeURIComponent(opts.limit)}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
       if (result.status >= 400) {
         console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat queued failed (HTTP ${result.status})`);
         process.exitCode = result.status >= 500 ? 2 : 1;
         return;
       }
       if (opts.json) { console.log(JSON.stringify(result.data)); return; }
+      if (opts.id !== undefined) { console.log(result.data["body"]); return; }
       for (const line of formatQueuedListing(result.data as unknown as QueuedListingView)) console.log(line);
     });
   cmd.command("retire-held-message").argument("<seat>").argument("<id>").requiredOption("--reason <text>").option("--json")

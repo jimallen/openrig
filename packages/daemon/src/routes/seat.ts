@@ -27,6 +27,10 @@ import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { transportSenderSession } from "./require-sender-identity.js";
+import { operatorSeatName } from "./operator-seat-name.js";
+import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
+import { redactTranscriptContent } from "../domain/transcript-redaction.js";
+import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { listQueued, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
@@ -78,14 +82,30 @@ seatRoutes.get("/held-messages/:seatRef", c => {
 
 // workspaces-o9o.9: the rows `rig send` calls "queued" — open, owed a delivery by the pump — which held-messages (the guard's retained rows)
 // never lists. Keyed on the exact session name, as cancel-message is, so an id read here is the id that command takes. Read-only.
-seatRoutes.get("/queued/:seat", c => {
+seatRoutes.get("/queued/:seat", async (c, next) => {
+  if (c.req.query("id") !== undefined) return terminalAuthGuard()(c, next);
+  return next();
+}, c => {
   const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);
   const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, QUEUED_MAX_LIMIT) : QUEUED_DEFAULT_LIMIT;
   const queued = c.get("queuedMessages" as never) as QueuedMessageReader | undefined;
   if (!queued) return c.json({ error: "Queued messages unavailable" }, 503);
-  return c.json(listQueued(queued, c.req.param("seat"), limit));
+  const id = c.req.query("id");
+  const seat = c.req.param("seat");
+  if (id !== undefined) {
+    if (!id) return c.json({ error: "Message id is required" }, 400);
+    const actor = transportSenderSession(c);
+    const messages = c.get("seatMessages" as never) as SeatMessages | undefined;
+    if (actor && actor !== seat && actor !== operatorSeatName(c) && (!messages || !messages.actorSharesRigWith(actor, seat))) {
+      return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
+    }
+    const body = queued.openBodyFor(seat, id);
+    if (body === null) return c.json({ error: "No open message for this seat and ID" }, 404);
+    return c.json({ seat, id, body: redactTranscriptContent(body), redaction: "transcript" });
+  }
+  return c.json(listQueued(queued, seat, limit));
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {

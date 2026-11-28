@@ -7,7 +7,7 @@ import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
+import { operatorSeatName } from "./operator-seat-name.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
@@ -43,12 +43,6 @@ export function refusedMessageId(id: unknown): string | null {
 
 /** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */
 export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
-
-/** The seat `workspace.operator_seat_name` names, or null when none is set. */
-function operatorSeatName(c: { get: (key: never) => unknown }): string | null {
-  const value = (c.get("settingsStore" as never) as SettingsStore | undefined)?.resolveOne("workspace.operator_seat_name").value;
-  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
-}
 
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
 export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: HostDirectory }): Hono {
