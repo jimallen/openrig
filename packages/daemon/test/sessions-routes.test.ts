@@ -10,6 +10,9 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 
 describe("Session routes", () => {
@@ -450,6 +453,22 @@ describe("Session routes", () => {
   });
 
   // NS-T08: node inventory route
+  it("reports which current seat launches have a live credential", async () => {
+    const records = new SqliteSessionRecords(db);
+    const credentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
+    const { app, rigRepo } = createTestApp(db, { seatCredentials: credentials });
+    const rig = rigRepo.createRig("credential-rig");
+    const ready = rigRepo.addNode(rig.id, mintLogicalId("dev.ready"));
+    const missing = rigRepo.addNode(rig.id, mintLogicalId("dev.missing"));
+    records.registerSession(ready.id, mintSessionName("dev-ready@credential-rig"), { reservedGeneration: "ready-generation" });
+    credentials.mint(ready.id, "ready-generation", "launch");
+    records.registerSession(missing.id, mintSessionName("dev-missing@credential-rig"), { reservedGeneration: "missing-generation" });
+    const response = await app.request(`/api/rigs/${rig.id}/nodes`);
+    expect(response.status).toBe(200);
+    const rows = await response.json();
+    expect(rows.find((row: { nodeId: string }) => row.nodeId === ready.id)).toMatchObject({ seatCredentialReady: true });
+    expect(rows.find((row: { nodeId: string }) => row.nodeId === missing.id)).toMatchObject({ seatCredentialReady: false });
+  });
   it("GET /api/rigs/:rigId/nodes -> node inventory array", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
