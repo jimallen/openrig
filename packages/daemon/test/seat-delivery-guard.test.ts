@@ -172,7 +172,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
       targetNode: targetNode.noLocalNode(), previousOccupant: null };
     const settled: Array<[string, string]> = [];
     const results: Array<{ ok: boolean; reason?: string }> = [];
-    await failOverToTmux({ recordNudgeAttempt: () => {}, sendNotice: async () => undefined, isAgentSeat: () => false }, {
+    await failOverToTmux({ recordNudgeAttempt: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
       seatDirectory: { fate: () => ({ kind: "live" as const, nodeId: mintNodeId("b"), occupantGeneration: null }) },
       send: async (fb) => {
         const res = await f.transport.send(fb.sessionName, fb.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: fb.senderSession, auditPointer: fb.auditPointer ?? undefined, expectedNodeId: fb.expectedNodeId });
