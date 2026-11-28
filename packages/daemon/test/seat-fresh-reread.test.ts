@@ -1050,7 +1050,10 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(note).toHaveLength(1);
       expect(note[0]).toContain("runtime codex (seat: claude-code)");
       expect(note[0]).toContain(`rig spec-source set team ${path.join(root, "shared-docs", "rigs", "team", "rig.yaml")}`);
-      expect(note[0]).toContain("--startup-from stored");
+      // verify-qa N3: the offer itself, which the withheld sentence does not contain (it also names --startup-from stored).
+      expect(note[0]).toContain("To keep this seat as it runs now");
+      expect(note[0]).toContain("rig seat launch 'dev.impl@team' --fresh --stop --startup-from stored");
+      expect(note[0]).not.toContain("refused too");
       expect(note[0]).toContain("rig seat apply-spec cannot change a runtime");
       expect(note[0]).not.toContain("run rig seat apply-spec");
     });
