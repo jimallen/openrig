@@ -98,6 +98,11 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       await sweep();
       expect(findings(waiter)).toBe(0);
     });
+    it("BDAH no-ms: S22: an owner response after the notice, stored as ISO-Z seconds, consumes it", async () => {
+      const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26T12:10:00Z");
+      await sweep();
+      expect(findings(waiter)).toBe(0);
+    });
 
     it("S22 control: an owner response an hour before the notice, stored as ISO, does not consume it", async () => {
       const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26T11:00:00.000Z");
@@ -130,9 +135,17 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       await sliceRow("in-progress", { closure_required_at: "2026-11-26 11:00:00" });
       expect(health()).toContain("· 1 overdue");
     });
+    it("BDAH no-ms: S17 control: in-progress work due an hour and a half ago, stored as ISO-Z seconds, is overdue", async () => {
+      await sliceRow("in-progress", { closure_required_at: "2026-11-26T11:00:00Z" });
+      expect(health()).toContain("· 1 overdue");
+    });
 
     it("S18: a slice row finished this morning, its update stored as SQLite text, keeps its worker on today's roster", async () => {
       await sliceRow("done", { ts_updated: "2026-11-26 05:00:00" });
+      expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
+    });
+    it("BDAH no-ms: S18: a slice row finished this morning, its update stored as ISO-Z seconds, keeps its worker on today's roster", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T05:00:00Z" });
       expect(JSON.stringify(composeRig().agents.rows)).toContain("worker@rig");
     });
 
@@ -171,6 +184,11 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26 05:00:00", id);
       expect(health()).toMatch(/^1 handoffs today/);
     });
+    it("BDAH no-ms: S18: a handoff this morning, stored as ISO-Z seconds, counts among today's handoffs", async () => {
+      const id = await sliceRow("done", {});
+      db.prepare("UPDATE queue_transitions SET closure_reason = 'handed_off_to', closure_target = 'next@rig', ts = ? WHERE qitem_id = ?").run("2026-11-26T05:00:00Z", id);
+      expect(health()).toMatch(/^1 handoffs today/);
+    });
 
     it("S18 control: a handoff this morning, stored as ISO, counts among today's handoffs", async () => {
       const id = await sliceRow("done", {});
@@ -183,6 +201,13 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       await sliceRow("done", { ts_updated: "2026-11-26 05:00:00" });
       const row = JSON.stringify(composeRig().agents.rows);
       expect(row).toContain("2026-11-26 05:00:00");
+      expect(row).not.toContain("2026-11-26T04:00:00.000Z");
+    });
+    it("BDAH no-ms: S18: the worker's last transition is its newest update by Instant, a ISO-Z-seconds 05:00 over an ISO 04:00", async () => {
+      await sliceRow("done", { ts_updated: "2026-11-26T04:00:00.000Z" });
+      await sliceRow("done", { ts_updated: "2026-11-26T05:00:00Z" });
+      const row = JSON.stringify(composeRig().agents.rows);
+      expect(row).toContain("2026-11-26T05:00:00Z");
       expect(row).not.toContain("2026-11-26T04:00:00.000Z");
     });
 
@@ -203,11 +228,22 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       await sliceRow("in-progress", { ts_updated: "2026-11-26 05:00:00", summary: "newer work" });
       expect(holderRow()).toMatchObject({ doing: "newer work", lastTransitionIso: "2026-11-26 05:00:00" });
     });
+    it("BDAH no-ms: S18 F001: a holder's latest active row is the newest by Instant, a ISO-Z-seconds 05:00 over an ISO 04:00", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T05:00:00Z", summary: "newer work" });
+      expect(holderRow()).toMatchObject({ doing: "newer work", lastTransitionIso: "2026-11-26T05:00:00Z" });
+    });
     it("S18 F001: a holder parked on two rows is parked on the newer by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
       await sliceRow("in-progress", { ts_updated: "2026-11-26T03:00:00.000Z", summary: "active work" });
       await sliceRow("blocked", { ts_updated: "2026-11-26T04:00:00.000Z", blocked_on: "w", summary: "older wait" });
       await sliceRow("blocked", { ts_updated: "2026-11-26 05:00:00", blocked_on: "w", summary: "newer wait" });
       expect(holderRow()).toMatchObject({ doing: "newer wait", lastTransitionIso: "2026-11-26 05:00:00" });
+    });
+    it("BDAH no-ms: S18 F001: a holder parked on two rows is parked on the newer by Instant, a ISO-Z-seconds 05:00 over an ISO 04:00", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T03:00:00.000Z", summary: "active work" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26T04:00:00.000Z", blocked_on: "w", summary: "older wait" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26T05:00:00Z", blocked_on: "w", summary: "newer wait" });
+      expect(holderRow()).toMatchObject({ doing: "newer wait", lastTransitionIso: "2026-11-26T05:00:00Z" });
     });
     it("S18 F001 control: ISO 05:00 over ISO 04:00, active and parked", async () => {
       await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
@@ -248,6 +284,13 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       expect(composed).toContain(`exception item ${newer}`);
       expect(composed).not.toContain(older);
     });
+    it("BDAH no-ms: S17 F001: a failed instance's open exception item is its newest by Instant, a ISO-Z-seconds 05:00 over an ISO 04:00", async () => {
+      const older = await exceptionItem("2026-11-26T04:00:00.000Z");
+      const newer = await exceptionItem("2026-11-26T05:00:00Z");
+      const composed = composedWithInstance();
+      expect(composed).toContain(`exception item ${newer}`);
+      expect(composed).not.toContain(older);
+    });
     it("S17 F001 control: an ISO 05:00 over an ISO 04:00", async () => {
       const older = await exceptionItem("2026-11-26T04:00:00.000Z");
       const newer = await exceptionItem("2026-11-26T05:00:00.000Z");
@@ -274,6 +317,11 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     it("S18: today's handoffs list newest first by Instant, a SQLite-text 05:00 before an ISO 04:00", async () => {
       const iso = await handoffAt("2026-11-26T04:00:00.000Z");
       const text = await handoffAt("2026-11-26 05:00:00");
+      expect(settledIds()).toEqual([text, iso]);
+    });
+    it("BDAH no-ms: S18: today's handoffs list newest first by Instant, a ISO-Z-seconds 05:00 before an ISO 04:00", async () => {
+      const iso = await handoffAt("2026-11-26T04:00:00.000Z");
+      const text = await handoffAt("2026-11-26T05:00:00Z");
       expect(settledIds()).toEqual([text, iso]);
     });
 
@@ -320,6 +368,16 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const id = await rowAt("2026-11-26 12:00:00");
       expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(1);
     });
+    it("BDAH no-ms: S19: a transition at noon, stored as ISO-Z seconds, is inside the 11:00-13:00 row window", async () => {
+      const id = await rowAt("2026-11-26T12:00:00Z");
+      expect(log().listForQitemWindow(id, START, END, 100)).toHaveLength(1);
+    });
+
+    it("BDAH no-ms: a transition at an inclusive window end remains visible", async () => {
+      const id = await rowAt("2026-11-26T12:00:00Z");
+      const end = instantOf(new Date("2026-11-26T12:00:00.000Z"));
+      expect(log().listForQitemWindow(id, START, end, 100)).toHaveLength(1);
+    });
 
     it("S19: a transition at 14:00, stored as SQLite text, is outside the row window", async () => {
       const id = await rowAt("2026-11-26 14:00:00");
@@ -330,9 +388,17 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       const id = await rowAt("2026-11-26 12:00:00");
       expect(log().listForHandoffWindow(id, START, END, 100)).toHaveLength(1);
     });
+    it("BDAH no-ms: S19: a transition at noon, stored as ISO-Z seconds, is inside the handoff window", async () => {
+      const id = await rowAt("2026-11-26T12:00:00Z");
+      expect(log().listForHandoffWindow(id, START, END, 100)).toHaveLength(1);
+    });
 
     it("S19: a transition at noon, stored as SQLite text, touches its row in the window", async () => {
       const id = await rowAt("2026-11-26 12:00:00");
+      expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).toContain(id);
+    });
+    it("BDAH no-ms: S19: a transition at noon, stored as ISO-Z seconds, touches its row in the window", async () => {
+      const id = await rowAt("2026-11-26T12:00:00Z");
       expect(log().touchedQitemsInWindow(START, END, 100).map((t) => t.qitemId)).toContain(id);
     });
 
@@ -420,6 +486,12 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     it("S20 control: a row whose newest transition is two days old, stored as SQLite text, is archived", async () => {
       const id = await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24 11:00:00");
+      expect(countArchivableTransitions(db, OPTS).stale).toBe(2);
+      archiveAgedTerminalTransitions(db, OPTS);
+      expect(kept(id)).toBe(0);
+    });
+    it("BDAH no-ms: S20 control: a row whose newest transition is two days old, stored as ISO-Z seconds, is archived", async () => {
+      const id = await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24T11:00:00Z");
       expect(countArchivableTransitions(db, OPTS).stale).toBe(2);
       archiveAgedTerminalTransitions(db, OPTS);
       expect(kept(id)).toBe(0);

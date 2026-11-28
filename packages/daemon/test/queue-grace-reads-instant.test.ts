@@ -61,10 +61,11 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
       && (i.tags ?? []).includes(`stuck-sweep:unclaimed-obligation:${qitemId}`));
   }
 
-  it("a StoredTime has one meaning: storedTimeOf reads canonical ISO and SQLite's UTC text at the same moment, and no other text", () => {
+  it("a StoredTime has one meaning: storedTimeOf reads ISO-Z and SQLite's UTC text at the same moment, and no other text", () => {
     expect(storedTimeOf("2026-11-26T11:50:00.000Z")).toEqual({ at: "2026-11-26T11:50:00.000Z", text: "2026-11-26T11:50:00.000Z" });
     expect(storedTimeOf("2026-11-26 11:50:00")).toEqual({ at: "2026-11-26T11:50:00.000Z", text: "2026-11-26 11:50:00" });
-    for (const text of ["2026-11-26T11:50:00+01:00", "2026-11-26T11:50:00Z", "2026-02-30 11:50:00", "not a time", ""]) {
+    expect(storedTimeOf("2026-11-26T11:50:00Z")).toEqual({ at: "2026-11-26T11:50:00.000Z", text: "2026-11-26T11:50:00Z" });
+    for (const text of ["2026-11-26T11:50:00+01:00", "2026-02-30 11:50:00", "not a time", ""]) {
       expect(storedTimeOf(text), text).toEqual({ at: null, text });
     }
   });
@@ -75,6 +76,10 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
 
   it("the unclaimed sweep: a row returned to pending 10 minutes ago, stored as SQLite text, is inside its grace and gets no finding", async () => {
     const row = await returnedToPending("2026-11-26 11:50:00");
+    expect(await unclaimedFindings(row.qitemId)).toEqual([]);
+  });
+  it("BDAH no-ms: the unclaimed sweep: a row returned to pending 10 minutes ago, stored as ISO-Z seconds, is inside its grace and gets no finding", async () => {
+    const row = await returnedToPending("2026-11-26T11:50:00Z");
     expect(await unclaimedFindings(row.qitemId)).toEqual([]);
   });
 
@@ -93,11 +98,24 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     expect(view.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
     expect(view.actionableSince).toBe("2026-11-26 11:50:00"); // display keeps the stored text
   });
+  it("BDAH no-ms: the waiting view: a pending row's next backstop is due one grace after its ISO-Z-seconds return, at the real moment", async () => {
+    const row = await returnedToPending("2026-11-26T11:50:00Z");
+    const view = repo.waitingView(row.qitemId)!;
+    expect(view.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
+    expect(view.actionableSince).toBe("2026-11-26T11:50:00Z"); // display keeps the stored text
+  });
 
   it("the waiting view: an in-progress row's pickup backstop is due one threshold after its SQLite-text claim, at the real moment", async () => {
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26 11:50:00", row.qitemId);
+    const due = new Date(Date.parse("2026-11-26T11:50:00.000Z") + resolvePickupThresholdMinutes(DEFAULT_SETTINGS) * 60_000).toISOString();
+    expect(repo.waitingView(row.qitemId)!.nextBackstop.dueAt).toBe(due);
+  });
+  it("BDAH no-ms: the waiting view: an in-progress row's pickup backstop is due one threshold after its ISO-Z-seconds claim, at the real moment", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T11:50:00Z", row.qitemId);
     const due = new Date(Date.parse("2026-11-26T11:50:00.000Z") + resolvePickupThresholdMinutes(DEFAULT_SETTINGS) * 60_000).toISOString();
     expect(repo.waitingView(row.qitemId)!.nextBackstop.dueAt).toBe(due);
   });
@@ -152,7 +170,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   // verify-qa F001 at 716caec1a: SQLite reads more spellings than the mint does. Each row here is one SQLite reads (julianday is not
   // null) and the mint does not (at is null), and each reads as a moment AFTER the cutoff, so a time-based SQL prefilter would drop it
   // before the domain's null branch saw it. The domain decides the grace; the prefilter must hand it every pending, unclaimed row.
-  for (const text of ["2026-11-26T11:50:00Z", "2026-11-26T11:50", "2026-11-26 11:50:00.000", "2026-11-26T11:50:00+00:00", "now"]) {
+  for (const text of ["2026-11-26T11:50:00.0Z", "2026-11-26T11:50", "2026-11-26 11:50:00.000", "2026-11-26T11:50:00+00:00", "now"]) {
     it(`a creation time SQLite reads and the mint does not (${JSON.stringify(text)}): the sweep surfaces it by name (verify-qa F001)`, async () => {
       expect(storedTimeOf(text).at).toBeNull();
       const { j } = db.prepare("SELECT julianday(?) AS j FROM (SELECT 1)").get(text) as { j: number | null };
@@ -204,6 +222,10 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
 
   it("the waiting view: a row that never left pending is due one grace after its SQLite-text creation, at the real moment", async () => {
     const row = await createdAt("2026-11-26 11:50:00");
+    expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
+  });
+  it("BDAH no-ms: the waiting view: a row that never left pending is due one grace after its ISO-Z-seconds creation, at the real moment", async () => {
+    const row = await createdAt("2026-11-26T11:50:00Z");
     expect(repo.waitingView(row.qitemId)!.nextBackstop).toMatchObject({ mechanism: "queue-stuck-sweep:unclaimed", dueAt: "2026-11-26T12:50:00.000Z" });
   });
 });

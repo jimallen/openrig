@@ -286,6 +286,22 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       expect(store.appended.filter((a) => a.note.startsWith(RESERVE_PREFIX))).toHaveLength(1);
     });
 
+    it.each([false, true])("BDAH no-ms: reserve time keeps prior notes before the reserve (noMs=%s)", async (noMs) => {
+      const { store, wake, resume } = harness();
+      expect((await wake()).action).toBe("send");
+      await resume();
+      let reserves = 0;
+      for (const rows of store.transitions.values()) for (const transition of rows) {
+        delete transition.transitionId;
+        if (transition.transitionNote?.startsWith(RESERVE_PREFIX)) {
+          reserves++;
+          if (noMs) transition.ts = transition.ts.replace(/\.\d{3}Z$/, "Z");
+        }
+      }
+      expect(reserves).toBeGreaterThan(0);
+      expect((await wake()).action).toBe("skip");
+    });
+
     it("another seat's note on the row isn't a change", async () => {
       const { store, wake, resume } = harness();
       await wake();
@@ -426,6 +442,13 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
         store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11 05:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         expect((await wake()).action).toBe("send");
       });
+    it("BDAH no-ms: workspaces-hxz2 S21: the seat's own note after the reserve, with no transition id and stored as ISO-Z seconds, re-arms a wake", async () => {
+        const { store, wake, resume } = harness();
+        await wake();
+        await resume();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11T05:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        expect((await wake()).action).toBe("send");
+      });
 
       it("workspaces-hxz2 S21 control: the same note stored as ISO re-arms a wake", async () => {
         const { store, wake, resume } = harness();
@@ -449,6 +472,15 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
         await wake();
         await resume();
         expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
+      });
+      it("BDAH no-ms: workspaces-hxz2 S21: the seat's own note an hour before the reserve, with no transition id and stored as ISO-Z seconds, is not a change", async () => {
+        const { store, wake, resume } = harness();
+        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10T23:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        await wake();
+        await resume();
+        const result = await wake();
+        expect(result.action).toBe("skip");
+        expect(skippedWhy(result)).toEqual(["unchanged-since-last-wake"]);
       });
     });
 

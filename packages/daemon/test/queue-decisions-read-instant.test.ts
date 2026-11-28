@@ -72,6 +72,23 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       const row = await claimedRow("2026-11-26T10:00:00.000Z", "2026-11-26 11:00:00");
       expect(repo.findOverdue({ now: NOW }).map((i) => i.qitemId)).toContain(row.qitemId);
     });
+    it("BDAH no-ms: S1 control: a deadline an hour ago, stored as ISO-Z seconds, is overdue", async () => {
+      const row = await claimedRow("2026-11-26T10:00:00.000Z", "2026-11-26T11:00:00Z");
+      expect(repo.findOverdue({ now: NOW }).map((i) => i.qitemId)).toContain(row.qitemId);
+    });
+
+    it("BDAH no-ms: recordClosureOverdue records an actually overdue deadline", async () => {
+      const row = await claimedRow("2026-11-26T10:00:00.000Z", "2026-11-26T11:00:00Z");
+      expect(repo.recordClosureOverdue(row.qitemId, { now: NOW })).not.toBeNull();
+      expect(overdueNotes(row.qitemId)).toBe(1);
+    });
+    it("BDAH no-ms: an older notice does not suppress a new claim's overdue notice", async () => {
+      const row = await claimedRow("2026-11-26T11:00:00Z", "2026-11-26T11:30:00.000Z");
+      db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'in-progress', 'worker@r', 'closure-overdue')")
+        .run(row.qitemId, "2026-11-26T10:00:00.000Z");
+      expect(repo.recordClosureOverdue(row.qitemId, { now: NOW })).not.toBeNull();
+      expect(overdueNotes(row.qitemId)).toBe(2);
+    });
 
     it("S2: recordClosureOverdue records nothing for a deadline an hour from now stored as SQLite text", async () => {
       const row = await claimedRow("2026-11-26T11:00:00.000Z", "2026-11-26 13:00:00");
@@ -102,6 +119,13 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-11-26T12:10:00.000Z" })).not.toBeNull();
       expect(overdueNotes(row.qitemId)).toBe(2);
     });
+    it("BDAH no-ms: S3 control: a closure-overdue recorded before the claim, stored as ISO-Z seconds, does not suppress a new one", async () => {
+      const row = await claimedRow("2026-11-26T11:00:00.000Z", "2026-11-26T11:30:00.000Z");
+      expect(repo.recordClosureOverdue(row.qitemId, { now: NOW })).not.toBeNull();
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note = 'closure-overdue'").run("2026-11-26T10:40:00Z", row.qitemId);
+      expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-11-26T12:10:00.000Z" })).not.toBeNull();
+      expect(overdueNotes(row.qitemId)).toBe(2);
+    });
   });
 
   describe("S5 pickup (queue-pickup derivePickup, fed raw text by lastMeaningfulOf and the row)", () => {
@@ -125,11 +149,14 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     it("S5 control: a claim ten minutes ago, stored as SQLite text, is working", () => {
       expect(derivePickup(facts({ claimedAt: "2026-11-26 11:50:00" })).state).toBe("working");
     });
+    it("BDAH no-ms: S5 control: a claim ten minutes ago, stored as ISO-Z seconds, is working", () => {
+      expect(derivePickup(facts({ claimedAt: "2026-11-26T11:50:00Z" })).state).toBe("working");
+    });
 
     it("S5: a claim time the mint cannot read is stalled, and the evidence names the stored text", () => {
-      const receipt = derivePickup(facts({ claimedAt: "2026-11-26T11:50:00Z" }));
+      const receipt = derivePickup(facts({ claimedAt: "2026-11-26T11:50:00.0Z" }));
       expect(receipt).toMatchObject({ state: "stalled-after-claim" });
-      expect(receipt.evidence).toContain("2026-11-26T11:50:00Z");
+      expect(receipt.evidence).toContain("2026-11-26T11:50:00.0Z");
     });
   });
 
@@ -147,6 +174,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S6: a transition half an hour after the claim, stored as SQLite text, is motion after it", async () => {
       expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26 11:30:00")).toBe(1);
+    });
+    it("BDAH no-ms: S6: a transition half an hour after the claim, stored as ISO-Z seconds, is motion after it", async () => {
+      expect(await motion("2026-11-26T11:00:00.000Z", "2026-11-26T11:30:00Z")).toBe(1);
     });
 
     it("S6: a transition half an hour before a claim stored as SQLite text is not motion after it", async () => {
@@ -197,6 +227,11 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       await tick();
       expect(calls).toEqual([]);
     });
+    it("BDAH no-ms: S8 control: a failed wake last tried two minutes ago, stored as ISO-Z seconds, is not due", async () => {
+      await baton({ attempt: "2026-11-26T11:58:00Z" });
+      await tick();
+      expect(calls).toEqual([]);
+    });
 
     it("S7: a ladder attempt ten minutes ago, its marker stored as SQLite text, makes the next attempt due", async () => {
       const id = await baton();
@@ -211,11 +246,27 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       await tick();
       expect(calls).toEqual([]);
     });
+    it("BDAH no-ms: S7 control: a ladder attempt two minutes ago, its marker stored as ISO-Z seconds, holds the next attempt", async () => {
+      const id = await baton();
+      marker(id, "2026-11-26T11:58:00Z");
+      await tick();
+      expect(calls).toEqual([]);
+    });
 
     it("S10: three attempts at the destination in the last five minutes, stored as SQLite text, use its whole budget", async () => {
       for (let i = 0; i < 3; i++) {
         const spent = await baton();
         marker(spent, "2026-11-26 11:58:00");
+        db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(spent); // counted in the budget, never ticked itself
+      }
+      const due = await baton();
+      await tick();
+      expect(calls).not.toContain(due);
+    });
+    it("BDAH no-ms: S10: three attempts at the destination in the last five minutes, stored as ISO-Z seconds, use its whole budget", async () => {
+      for (let i = 0; i < 3; i++) {
+        const spent = await baton();
+        marker(spent, "2026-11-26T11:58:00Z");
         db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(spent); // counted in the budget, never ticked itself
       }
       const due = await baton();
@@ -236,6 +287,11 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S9: an unconfirmed wake created forty minutes ago, stored as SQLite text, with no pickup, escalates (window thirty)", async () => {
       const id = await baton({ result: "delivered-ack-pending", created: "2026-11-26 11:20:00" });
+      await tick();
+      expect(rungs(id)).toBe(1);
+    });
+    it("BDAH no-ms: S9: an unconfirmed wake created forty minutes ago, stored as ISO-Z seconds, with no pickup, escalates (window thirty)", async () => {
+      const id = await baton({ result: "delivered-ack-pending", created: "2026-11-26T11:20:00Z" });
       await tick();
       expect(rungs(id)).toBe(1);
     });
@@ -260,6 +316,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     it("S11: a member claimed after its aggregate was created, the claim stored as SQLite text, retires the aggregate", async () => {
       expect(await aggregateAfterClaim("2026-11-26T11:10:00.000Z", "2026-11-26 11:30:00")).toBe("done");
     });
+    it("BDAH no-ms: S11: a member claimed after its aggregate was created, the claim stored as ISO-Z seconds, retires the aggregate", async () => {
+      expect(await aggregateAfterClaim("2026-11-26T11:10:00.000Z", "2026-11-26T11:30:00Z")).toBe("done");
+    });
 
     it("S11: a member claimed before an aggregate created later, stored as SQLite text, does not retire it", async () => {
       expect(await aggregateAfterClaim("2026-11-26 11:40:00", "2026-11-26T11:30:00.000Z")).not.toBe("done");
@@ -267,6 +326,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S11: a member claimed after an aggregate created at a time stored as SQLite text retires it (read as UTC, not local time)", async () => {
       expect(await aggregateAfterClaim("2026-11-26 11:40:00", "2026-11-26T12:00:00.000Z")).toBe("done");
+    });
+    it("BDAH no-ms: S11: a member claimed after an aggregate created at a time stored as ISO-Z seconds retires it (read as UTC, not local time)", async () => {
+      expect(await aggregateAfterClaim("2026-11-26T11:40:00Z", "2026-11-26T12:00:00.000Z")).toBe("done");
     });
 
     it("S11: a member claimed, at a time stored as SQLite text, before its aggregate was created does not retire it", async () => {
@@ -301,10 +363,20 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       const id = await batonAt({ result: "failed:x", attempt: last.text, created: new Date(last.ms).toISOString() });
       expect(dueAt(id)).toBe(last.ms + interval * 1000);
     });
+    it("BDAH no-ms: S12: the next retry of a failed wake is one interval after its last attempt, stored as ISO-Z seconds", async () => {
+      const last = ago(2);
+      const id = await batonAt({ result: "failed:x", attempt: last.text.replace(" ", "T") + "Z", created: new Date(last.ms).toISOString() });
+      expect(dueAt(id)).toBe(last.ms + interval * 1000);
+    });
 
     it("S12: an unconfirmed wake is due no earlier than its window after a creation stored as SQLite text", async () => {
       const created = ago(1);
       const id = await batonAt({ result: "delivered-ack-pending", attempt: new Date(created.ms).toISOString(), created: created.text });
+      expect(dueAt(id)).toBe(Math.max(created.ms + interval * 1000, created.ms + Math.max(0, windowMin - 0.5) * 60_000));
+    });
+    it("BDAH no-ms: S12: an unconfirmed wake is due no earlier than its window after a creation stored as ISO-Z seconds", async () => {
+      const created = ago(1);
+      const id = await batonAt({ result: "delivered-ack-pending", attempt: new Date(created.ms).toISOString(), created: created.text.replace(" ", "T") + "Z" });
       expect(dueAt(id)).toBe(Math.max(created.ms + interval * 1000, created.ms + Math.max(0, windowMin - 0.5) * 60_000));
     });
 
@@ -314,6 +386,17 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         const other = await batonAt({ result: "failed:x", attempt: new Date(spent.ms).toISOString(), created: new Date(spent.ms).toISOString() });
         db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)")
           .run(other, spent.text, `${LADDER_ATTEMPT_PREFIX} 1/${cap} outcome=failed:x`);
+      }
+      const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
+      const id = await batonAt({ result: "failed:x", attempt: last, created: last });
+      expect(dueAt(id)).toBe(spent.ms + interval * 1000 + 1);
+    });
+    it("BDAH no-ms: S12: a destination whose retry budget is spent by attempts stored as ISO-Z seconds is due after the oldest leaves the window", async () => {
+      const spent = ago(1);
+      for (let i = 0; i < cap; i++) {
+        const other = await batonAt({ result: "failed:x", attempt: new Date(spent.ms).toISOString(), created: new Date(spent.ms).toISOString() });
+        db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'wake-ladder@system', ?)")
+          .run(other, spent.text.replace(" ", "T") + "Z", `${LADDER_ATTEMPT_PREFIX} 1/${cap} outcome=failed:x`);
       }
       const last = new Date(Date.now() - 2 * interval * 1000).toISOString();
       const id = await batonAt({ result: "failed:x", attempt: last, created: last });
@@ -345,9 +428,16 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     it("S13: evidence newer than a finding closed at a time stored as SQLite text files a new finding", async () => {
       expect(await refiledAfterClose("2026-11-26 11:30:00", "2026-11-26T11:40:00.000Z", "2026-11-26T11:40:00.000Z")).toBe(2);
     });
+    it("BDAH no-ms: S13: evidence newer than a finding closed at a time stored as ISO-Z seconds files a new finding", async () => {
+      expect(await refiledAfterClose("2026-11-26T11:30:00Z", "2026-11-26T11:40:00.000Z", "2026-11-26T11:40:00.000Z")).toBe(2);
+    });
 
     it("S13 control: evidence older than a finding closed at a time stored as SQLite text files nothing new", async () => {
       expect(await refiledAfterClose("2026-11-26 11:50:00", "2026-11-26T11:40:00.000Z", "2026-11-26T11:40:00.000Z")).toBe(1);
+    });
+
+    it("BDAH no-ms: latest updated evidence after a closed finding files a new finding", async () => {
+      expect(await refiledAfterClose("2026-11-26T11:30:00.000Z", "2026-11-26T11:40:00Z", "2026-11-26T11:10:00.000Z")).toBe(2);
     });
 
     it("S13: the latest evidence is an update stored as SQLite text, older than the close, so nothing new is filed", async () => {
@@ -372,6 +462,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     it("S14: a close 23 hours ago, stored as SQLite text, is inside the 24-hour custody window and is checked", async () => {
       expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25 13:00:00"))).toBe(1);
     });
+    it("BDAH no-ms: S14: a close 23 hours ago, stored as ISO-Z seconds, is inside the 24-hour custody window and is checked", async () => {
+      expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25T13:00:00Z"))).toBe(1);
+    });
 
     it("S14 control: a close 25 hours ago, stored as SQLite text, is outside the custody window", async () => {
       expect(findings("dangling-closure", await closedToUnseenSuccessor("2026-11-25 11:00:00"))).toBe(0);
@@ -395,14 +488,26 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     it("S15: a closure deadline an hour ago, stored as SQLite text, is overdue", () => {
       expect(verdict({ closureRequiredAt: before(1) })).toBe("overdue-claimed");
     });
+    it("BDAH no-ms: S15: a closure deadline an hour ago, stored as ISO-Z seconds, is overdue", () => {
+      expect(verdict({ closureRequiredAt: before(1).replace(" ", "T") + "Z" })).toBe("overdue-claimed");
+    });
     it("S15: a claim one hour past the threshold, stored as SQLite text, is overdue", () => {
       expect(verdict({ claimedAt: before(H + 1) })).toBe("overdue-claimed");
+    });
+    it("BDAH no-ms: S15: a claim one hour past the threshold, stored as ISO-Z seconds, is overdue", () => {
+      expect(verdict({ claimedAt: before(H + 1).replace(" ", "T") + "Z" })).toBe("overdue-claimed");
     });
     it("S15: an unclaimed in-progress row created one hour past the threshold, stored as SQLite text, is overdue", () => {
       expect(verdict({ tsCreated: before(H + 1) })).toBe("overdue-claimed");
     });
+    it("BDAH no-ms: S15: an unclaimed in-progress row created one hour past the threshold, stored as ISO-Z seconds, is overdue", () => {
+      expect(verdict({ tsCreated: before(H + 1).replace(" ", "T") + "Z" })).toBe("overdue-claimed");
+    });
     it("S15: a pending row created one hour past the threshold, stored as SQLite text, is overdue", () => {
       expect(verdict({ state: "pending", tsCreated: before(H + 1) })).toBe("overdue-unclaimed");
+    });
+    it("BDAH no-ms: S15: a pending row created one hour past the threshold, stored as ISO-Z seconds, is overdue", () => {
+      expect(verdict({ state: "pending", tsCreated: before(H + 1).replace(" ", "T") + "Z" })).toBe("overdue-unclaimed");
     });
     it("S15 control: a pending row created one hour inside the threshold, stored as SQLite text, is healthy", () => {
       expect(verdict({ state: "pending", tsCreated: before(H - 1) })).toBe("healthy");
@@ -411,7 +516,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00.000Z" })).toBe("overdue-claimed");
     });
     it("S15: a closure deadline the mint cannot read is never overdue (the S1 meaning)", () => {
-      expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00Z" })).toBe("healthy");
+      expect(verdict({ closureRequiredAt: "2026-11-26T11:00:00.0Z" })).toBe("healthy");
     });
   });
 
@@ -431,6 +536,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
 
     it("S16: an original changed after a disposition closed at a time stored as SQLite text is no longer covered by it", () => {
       expect(recoveryAfter("2026-11-26 11:00:00", "2026-11-26T11:30:00.000Z")).toBeNull();
+    });
+    it("BDAH no-ms: S16: an original changed after a disposition closed at a time stored as ISO-Z seconds is no longer covered by it", () => {
+      expect(recoveryAfter("2026-11-26T11:00:00Z", "2026-11-26T11:30:00.000Z")).toBeNull();
     });
     it("S16: an original changed, at a time stored as SQLite text, before the disposition closed is still covered by it", () => {
       expect(recoveryAfter("2026-11-26T11:00:00.000Z", "2026-11-26 10:30:00")).toBe("disposition");

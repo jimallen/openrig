@@ -61,7 +61,7 @@ export function mintBootEpoch(text: string, where?: string): BootEpoch {
 }
 
 /**
- * A time a store holds, as a port reads it back: `at` is the moment storedInstantOf reads in the stored text (canonical ISO, or SQLite's own UTC datetime text), null when
+ * A time a store holds, as a port reads it back: `at` is the moment storedInstantOf reads in the stored text (canonical ISO (with or without milliseconds), or SQLite's own UTC datetime text), null when
  * no reading parses it (a damaged or hand-written row, which a read does not refuse), and `text` is what the store holds, so a listing's serialized form stays
  * byte-identical. A decision reads `at`; only a display reads `text`. storedTimeOf is the one mint (workspaces-j4r2).
  */
@@ -71,13 +71,14 @@ export interface StoredTime {
 }
 
 /**
- * The one reading of a stored time as a moment: canonical ISO text (parseInstant) or SQLite's own UTC datetime text (parseSqliteUtcInstant, lossless: UTC by definition); anything else,
- * an impossible date, an offset spelling, missing milliseconds or Z, free text, is null, so a damaged row still lists and a read never throws. The readers of stored times
+ * The one reading of a stored time as a moment: canonical ISO text with or without milliseconds (normalized through parseInstant), or SQLite's own UTC datetime text (parseSqliteUtcInstant, lossless: UTC by definition); anything else,
+ * an impossible date, an offset spelling, missing Z, free text, is null, so a damaged row still lists and a read never throws. The readers of stored times
  * (storedTransitionInstant, storedInstantOrNull, storedTimeOf) are this one function.
  */
 export function storedInstantOf(text: string): Instant | null {
   try {
-    return parseInstant(text);
+    const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(text) ? `${text.slice(0, -1)}.000Z` : text;
+    return parseInstant(normalized);
   } catch (e) {
     if (!(e instanceof InvalidTimeValueError)) throw e;
   }

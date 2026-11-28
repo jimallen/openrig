@@ -236,12 +236,22 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     expect(exceptionRows(db).every((r) => r.state === "done")).toBe(true);
   });
 
+  it.each([false, true])("BDAH no-ms: a fresh live packet clears its old stuck exception (noMs=%s)", async (noMs) => {
+    const f = await build();
+    await sweep(f);
+    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
+    const now = new Date().toISOString();
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(noMs ? now.replace(/\.\d{3}Z$/, "Z") : now, f.packetId);
+    expect(f.runtime.reconcileStuckExceptions()).toBe(1);
+    expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(0);
+  });
+
   it("an exception whose packet anchor the time mint cannot read stays open: it is never certified healthy (workspaces-8vpk S15)", async () => {
     const f = await build();
     await sweep(f);
     expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);
-    // Date.parse reads this ISO without milliseconds; the mint does not, so its deadline cannot be judged.
-    const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    // Date.parse reads a one-digit fraction; the mint does not, so its deadline cannot be judged.
+    const past = new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString().replace(/\.\d{3}Z$/, ".0Z");
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(past, f.packetId);
     expect(f.runtime.reconcileStuckExceptions()).toBe(0);
     expect(exceptionRows(db).filter((r) => r.state === "pending")).toHaveLength(1);

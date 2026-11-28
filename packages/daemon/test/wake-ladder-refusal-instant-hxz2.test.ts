@@ -85,6 +85,14 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     expect(repo.getById(w.alertId)?.state).toBe("done");
     expect(repo.listTransitions(w.id).some(t => t.transitionNote?.includes("interactive prompt cleared"))).toBe(true);
   });
+    it("BDAH no-ms: S24a west of UTC: a clear observed 30 s after a refusal stored as ISO-Z seconds retires the alert", async () => {
+    process.env["TZ"] = "America/New_York";
+    const w = await refusedWork([{ key: "fixture#1", storedTs: at(30).toISOString().replace(".000Z", "Z") }]);
+    w.clearAt(60);
+    await w.tick(61);
+    expect(repo.getById(w.alertId)?.state).toBe("done");
+    expect(repo.listTransitions(w.id).some(t => t.transitionNote?.includes("interactive prompt cleared"))).toBe(true);
+  });
 
   it("S24b east of UTC: evidence from 10 s BEFORE a refusal stored as SQLite text is not a clear; the alert stays open", async () => {
     process.env["TZ"] = "Asia/Tokyo";
@@ -102,6 +110,15 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     w.clearAt(20);
     await w.tick(61);
     expect(w.seen.at(-1)).toBe(sqliteText(30));
+    expect(repo.getById(w.alertId)?.state).toBe("pending");
+  });
+    it("BDAH no-ms: S24c east of UTC: of two refusals, the later Instant is the one a clear must follow, whatever the stored spelling", async () => {
+    process.env["TZ"] = "Asia/Tokyo";
+    // The later refusal (30 s) is SQLite text, the earlier one (5 s) canonical ISO; evidence at 20 s is after the earlier only.
+    const w = await refusedWork([{ key: "fixture#1", storedTs: at(30).toISOString().replace(".000Z", "Z") }, { key: "fixture#2", storedTs: at(5).toISOString() }]);
+    w.clearAt(20);
+    await w.tick(61);
+    expect(w.seen.at(-1)).toBe(at(30).toISOString().replace(".000Z", "Z"));
     expect(repo.getById(w.alertId)?.state).toBe("pending");
   });
 
@@ -134,6 +151,10 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     it("west of UTC: a hook 30 s after a refusal stored as SQLite text has moved on", () => {
       process.env["TZ"] = "America/New_York";
       expect(latestHookMovedOn(hook(60), sqliteText(30), "claude-code")).toBe(true);
+    });
+    it("BDAH no-ms: west of UTC: a hook 30 s after a refusal stored as ISO-Z seconds has moved on", () => {
+      process.env["TZ"] = "America/New_York";
+      expect(latestHookMovedOn(hook(60), at(30).toISOString().replace(".000Z", "Z"), "claude-code")).toBe(true);
     });
     it("east of UTC: a hook 10 s before a refusal stored as SQLite text has not moved on", () => {
       process.env["TZ"] = "Asia/Tokyo";

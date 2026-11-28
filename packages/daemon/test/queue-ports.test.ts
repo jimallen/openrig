@@ -161,10 +161,11 @@ describe("SqliteQueueTransitions over a migrated database", () => {
     expect(() => log.latestOwnerNotificationForQitem(Q)).not.toThrow();
   });
 
-  it("storedTransitionInstant: canonical and SQLite UTC text mint an Instant; everything else is null and never throws", () => {
+  it("storedTransitionInstant: ISO-Z and SQLite UTC text mint an Instant; everything else is null and never throws", () => {
     expect(storedTransitionInstant("2026-11-24T09:31:07.123Z")).toBe("2026-11-24T09:31:07.123Z");
     expect(storedTransitionInstant("2026-11-24 09:31:07")).toBe("2026-11-24T09:31:07.000Z");
-    for (const bad of ["", "yesterday-ish", "2026-09-02", "2026-01-01T00:00:00Z", "2026-11-24T09:31:07.123+01:00", " 2026-11-24 09:31:07", "2026-13-40 99:99:99"]) {
+    expect(storedTransitionInstant("2026-01-01T00:00:00Z")).toBe("2026-01-01T00:00:00.000Z");
+    for (const bad of ["", "yesterday-ish", "2026-09-02", "2026-01-01T00:00:00.0Z", "2026-11-24T09:31:07.123+01:00", " 2026-11-24 09:31:07", "2026-13-40 99:99:99"]) {
       expect(storedTransitionInstant(bad), bad).toBeNull();
     }
   });
