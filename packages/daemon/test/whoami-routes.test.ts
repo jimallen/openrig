@@ -78,6 +78,19 @@ describe("whoami routes", () => {
     expect(body.commands).toBeDefined();
   });
 
+  it("reports whether this request's seat credential is accepted", async () => {
+    const { node } = seedRig();
+    const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+    const svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    for (const [answer, accepted] of [[{ kind: "seat", seat: node.id, generation: "g", sessionName: "dev-impl@my-rig" }, true], [{ kind: "unknown" }, false]] as const) {
+      const app = new Hono();
+      app.use("*", async (c, next) => { c.set("whoamiService" as never, svc); c.set("seatCredentialAnswer" as never, answer); await next(); });
+      app.route("/api/whoami", whoamiRoutes());
+      const response = await app.request(`/api/whoami?nodeId=${node.id}`);
+      expect(await response.json()).toMatchObject({ seatCredentialAccepted: accepted });
+    }
+  });
+
   it("GET /api/whoami?sessionName=... returns 200", async () => {
     seedRig();
     const app = createApp();
