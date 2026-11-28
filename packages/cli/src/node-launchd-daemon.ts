@@ -80,6 +80,10 @@ export function readLoadedLaunchdDaemonJob(home: string): LaunchdDaemonJob | und
   return readLaunchdDaemonJob(home);
 }
 
+export function announceDaemonStartPath(mode: "launchd" | "detached"): void {
+  console.error(mode === "launchd" ? "Daemon start path: launchd supervisor" : "Daemon start path: detached");
+}
+
 export function createNodeLaunchdStartRoute(home: string): (options: StartOptions) => Promise<DaemonState | null> {
   return createLaunchdStartRoute({
     platform: process.platform,
@@ -113,6 +117,6 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
       }
       throw new Error("The launchd job did not publish a healthy daemon descended from its supervisor; inspect launchd and daemon logs.");
     },
-    announce: (mode) => console.log(mode === "launchd" ? "Daemon start path: launchd supervisor" : "Daemon start path: detached"),
+    announce: announceDaemonStartPath,
   });
 }

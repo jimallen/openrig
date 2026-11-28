@@ -417,9 +417,12 @@ Examples:
       // Startup uses current config. A retained endpoint must not mask an
       // explicitly selected host when deciding whether startup is local.
       const selection = new ConfigStore().resolveWithSource("daemon.host");
-      const host = selection.source === "default"
-        ? new URL(new DaemonClient().baseUrl).hostname
-        : new URL(`http://${formatDaemonHostForUrl(String(selection.value))}`).hostname;
+      const job = deps.lifecycleDeps.readLoadedSupervisorJob?.();
+      const host = job
+        ? new URL(`http://${formatDaemonHostForUrl(job.options.host ?? "127.0.0.1")}`).hostname
+        : selection.source === "default"
+          ? new URL(new DaemonClient().baseUrl).hostname
+          : new URL(`http://${formatDaemonHostForUrl(String(selection.value))}`).hostname;
       if (["127.0.0.1", "localhost", "[::1]"].includes(host)) {
         const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec, depsOverride?.checkPort);
         if (!prepared.preflight.ready) {

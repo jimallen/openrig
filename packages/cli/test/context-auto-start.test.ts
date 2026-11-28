@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
 import { prepareDaemonAutoStart } from "../src/daemon-auto-start.js";
+import { announceDaemonStartPath } from "../src/node-launchd-daemon.js";
 import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
@@ -96,9 +97,11 @@ describe("context add local auto-start", () => {
   it("auto-starts the loaded job when its address differs from config defaults", async () => {
     vi.stubEnv("OPENRIG_PORT", "");
     vi.stubEnv("OPENRIG_DB", "");
+    vi.stubEnv("OPENRIG_HOST", "");
+    vi.stubEnv("RIGGED_HOST", "");
     const f = fixture();
     let started = false;
-    const jobState = { pid: 4321, port: 42762, host: "127.0.0.2", db: join(root, "job.sqlite"), startedAt: "2026-11-28T00:00:00.000Z" };
+    const jobState = { pid: 4321, port: 42762, host: "127.0.0.1", db: join(root, "job.sqlite"), startedAt: "2026-11-28T00:00:00.000Z" };
     f.lifecycleDeps.readLoadedSupervisorJob = () => ({ options: { port: jobState.port, host: jobState.host } });
     f.lifecycleDeps.readFile = () => started ? JSON.stringify(jobState) : null;
     f.lifecycleDeps.exists = (file) => started && file.endsWith("daemon.json");
@@ -110,13 +113,16 @@ describe("context add local auto-start", () => {
       expect(options.supervisorOverrides?.port).toBeUndefined();
       expect(options.supervisorOverrides?.db).toBeUndefined();
       started = true;
+      announceDaemonStartPath("launchd");
       return Promise.resolve(jobState);
     };
     await f.add();
     expect(process.exitCode).toBeUndefined();
     expect(f.checkPort).toHaveBeenCalledWith(jobState.host, jobState.port);
     expect(f.lifecycleDeps.startViaSupervisor).toBeDefined();
-    expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.2:42762");
+    expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.1:42762");
+    expect(vi.mocked(console.log)).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(vi.mocked(console.log).mock.calls[0]?.[0]))).toMatchObject({ count: 1 });
   });
 
   it("starts a stopped local daemon with configured paths then syncs the installed pack", async () => {
