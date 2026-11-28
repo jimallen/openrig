@@ -873,6 +873,7 @@
     "scripts/generate-context-packs.test.mjs": 25,
     "scripts/install.test.mjs": 1,
     "scripts/lint-eslint.test.mjs": 6,
+    "scripts/lint-tool-cache.test.mjs": 1,
     "scripts/mirror-skills.mjs": 1,
     "scripts/mirror-skills.test.mjs": 16,
     "scripts/portability-report.test.mjs": 3,
