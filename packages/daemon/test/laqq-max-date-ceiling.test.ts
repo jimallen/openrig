@@ -2,7 +2,8 @@
 // time ("+" is 0x2B, below every digit), so a window or cutoff ending 9999-12-31 selected nothing at all. storedDayCeiling now clamps to
 // LAST_STORED_DAY_CEILING, which sorts after every stored text on that day. RED first by verify-qa3 (6 failed / 5 passed at 38be078c8,
 // and again at release-7 9c932559c); every production caller has a row here, through its own code.
-import Database from "better-sqlite3";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -50,7 +51,7 @@ describe("workspaces-laqq: callers through real SQLite", () => {
   let db: Database.Database;
   let queue: QueueRepository;
   beforeEach(() => {
-    db = new Database(":memory:");
+    db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(db, new SqliteRigEventLog(db));
