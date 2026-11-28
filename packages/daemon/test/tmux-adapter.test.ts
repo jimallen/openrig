@@ -1262,7 +1262,7 @@ describe("TmuxAdapter", () => {
       const CRED = `orseat1_${"r".repeat(43)}`;
       const issuer = () => {
         const giveBack = vi.fn();
-        const issue = vi.fn((_seat: string) => ({ value: CRED, giveBack }));
+        const issue = vi.fn((_seat: string) => ({ ok: true as const, value: CRED, giveBack }));
         return { issue, giveBack };
       };
       const fileOps = () => {
@@ -1299,7 +1299,7 @@ describe("TmuxAdapter", () => {
       it("a credential-less respawn removes the predecessor's credential before starting", async () => {
         const exec = execWithGlobal("PATH=/usr/bin\n");
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => null });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
         expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(true);
         const commands = exec.mock.calls.map(([cmd]) => cmd);
         expect(commands.findIndex((cmd) => cmd.includes("set-environment") && cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBeGreaterThanOrEqual(0);
@@ -1312,7 +1312,7 @@ describe("TmuxAdapter", () => {
           return "";
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => null });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
         expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
         expect(exec.mock.calls.some(([cmd]) => cmd.includes("respawn-pane") || cmd.includes("set-environment"))).toBe(false);
       });
@@ -1323,7 +1323,7 @@ describe("TmuxAdapter", () => {
           return "";
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
-        adapter.issueSeatCredentialsWith({ issue: () => null });
+        adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
         expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
         const commands = exec.mock.calls.map(([cmd]) => cmd);
         expect(commands.some((cmd) => cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBe(true);

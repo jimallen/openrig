@@ -18,7 +18,7 @@ import { SeatCredential } from "./seat-credential.js";
 
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";
-export type SeatCredentialRevokeReason = "archived" | "operator";
+export type SeatCredentialRevokeReason = "archived" | "operator" | "respawn";
 
 /** A recorded credential, as the store reads it back: never its value. */
 export interface StoredSeatCredential {
@@ -40,6 +40,8 @@ export interface SeatCredentialStore {
   newestId(seat: NodeId, generation: string): number | null;
   /** Revoke every live record of this seat; returns how many were revoked. */
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number;
+  liveIds(seat: NodeId): number[];
+  restoreRespawnRevocations(ids: readonly number[]): void;
   /** Whether this seat's current tenure has a live (unrevoked) credential: the readiness question, asked without a value. */
   hasLive(seat: NodeId, generation: string): boolean;
 }
@@ -61,7 +63,7 @@ export type SeatCredentialAnswer =
  *  respawn after a daemon restart): a fresh credential for the seat's current generation, and how to give it back when the respawn does not
  *  happen. Null when the seat has no current generation. The adapters hold this, not SeatCredentials, so they import only this shape. */
 export interface RespawnCredentialIssuer {
-  issue(seat: NodeId): { value: string; giveBack(): void } | null;
+  issue(seat: NodeId): { ok: true; value: string | null; giveBack(): void } | { ok: false; code: "seat_credential_revoke_failed"; message: string };
 }
 
 /** A credential minted for one launch, and how to give it back if the launch does not happen. */
@@ -101,8 +103,22 @@ export class SeatCredentials {
   respawnIssuer(): RespawnCredentialIssuer {
     return {
       issue: (seat) => {
-        const minted = this.mintForCurrent(seat);
-        return minted ? { value: minted.credential.reveal(), giveBack: () => this.abandon(minted) } : null;
+        let previous: number[];
+        try {
+          previous = this.deps.store.liveIds(seat);
+          this.deps.store.revokeSeat(seat, "respawn");
+        } catch {
+          return { ok: false, code: "seat_credential_revoke_failed", message: "The predecessor's seat credential could not be revoked; the respawn was refused." };
+        }
+        let minted: MintedSeatCredential | null;
+        try { minted = this.mintForCurrent(seat); } catch {
+          this.deps.store.restoreRespawnRevocations(previous);
+          return { ok: false, code: "seat_credential_revoke_failed", message: "The respawn credential could not be prepared; the respawn was refused." };
+        }
+        return { ok: true, value: minted?.credential.reveal() ?? null, giveBack: () => {
+          this.abandon(minted);
+          this.deps.store.restoreRespawnRevocations(previous);
+        } };
       },
     };
   }

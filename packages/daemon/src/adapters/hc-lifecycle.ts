@@ -191,7 +191,8 @@ export class HcLifecycle {
     const namedEnv = opts?.env ?? recalled?.env ?? (this.options.launches?.restartEnv(sessionEnvFromLabels(before.labels)) ?? sessionEnvFromLabels(before.labels));
     // workspaces-8en0: a respawn the caller did not hand a seat credential (an in-place restart, a respawn after a daemon restart) starts its new
     // program with a fresh one; a caller's own (the handover successor's) is kept. Given back below when nothing is started.
-    const fresh = opts?.env?.[SEAT_CREDENTIAL_ENV] !== undefined || !this.options.launches ? { env: namedEnv, giveBack: () => {} } : this.options.launches.withFreshCredential(namedEnv);
+    const fresh = opts?.env?.[SEAT_CREDENTIAL_ENV] !== undefined || !this.options.launches ? { ok: true as const, env: namedEnv, giveBack: () => {} } : this.options.launches.withFreshCredential(namedEnv);
+    if (!fresh.ok) return fresh;
     const seatEnv = fresh.env;
     const hints: SeatLaunchHints = { ...(recalled?.hints ?? {}), ...(opts?.remoteControl !== undefined ? { remoteControl: opts.remoteControl } : {}) };
     let launch: ReturnType<typeof seatEnvironment>;
@@ -235,6 +236,7 @@ export class HcLifecycle {
       return result.ok ? result : { ...result, message: `${result.message} (the previous program had already ended)` };
     }
     const warnings = [...launch.warnings, ...await this.prunePredecessors(seat, [before.address, started.address])];
+    if (this.options.launches && opts?.env?.[SEAT_CREDENTIAL_ENV] === undefined && !seatEnv[SEAT_CREDENTIAL_ENV]) warnings.push("The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled.");
     // OF-281: the app drops a one-pane tab when its terminal ends (8 ms after the kill is already too late) and names the tab it makes again by position.
     const names = this.options.placementNames ? placementNamesOf(before.labels) : null;
     if (this.options.placementNames && names && typeof started?.address === "string" && (before.labels[SPACE_LABEL] !== undefined || before.labels[TAB_LABEL] !== undefined)) {

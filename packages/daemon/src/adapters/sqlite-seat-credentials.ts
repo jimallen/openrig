@@ -47,6 +47,15 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
       .run(reason, seat).changes;
   }
 
+  liveIds(seat: NodeId): number[] {
+    return (this.db.prepare("SELECT id FROM seat_credentials WHERE node_id = ? AND revoked_at IS NULL").all(seat) as Array<{ id: number }>).map((row) => row.id);
+  }
+
+  restoreRespawnRevocations(ids: readonly number[]): void {
+    const restore = this.db.prepare("UPDATE seat_credentials SET revoked_at = NULL, revoke_reason = NULL WHERE id = ? AND revoke_reason = 'respawn'");
+    this.db.transaction(() => { for (const id of ids) restore.run(id); })();
+  }
+
   hasLive(seat: NodeId, generation: string): boolean {
     const row = this.db
       .prepare("SELECT revoked_at AS revokedAt FROM seat_credentials WHERE node_id = ? AND generation = ? ORDER BY id DESC LIMIT 1")

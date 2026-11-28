@@ -88,11 +88,14 @@ export class SeatLaunchRecords {
   /** A respawn's env with a fresh seat credential for the seat it names (OPENRIG_NODE_ID), in place of whatever credential it carried: every new
    *  program gets its own (handoffs/workspaces-8en0.md §5). With no issuer, no seat named, or no current generation, the env carries none. The
    *  give-back returns the credential when the respawn does not happen. */
-  withFreshCredential(env: Readonly<Record<string, string>>): { env: Record<string, string>; giveBack: () => void } {
+  withFreshCredential(env: Readonly<Record<string, string>>): { ok: true; env: Record<string, string>; giveBack: () => void } | { ok: false; code: "seat_credential_revoke_failed"; message: string } {
     const { [SEAT_CREDENTIAL_ENV]: _previous, ...rest } = env;
     const seat = rest["OPENRIG_NODE_ID"];
-    const issued = this.credentials && seat ? this.credentials.issue(nodeId(seat)) : null;
-    return issued ? { env: { ...rest, [SEAT_CREDENTIAL_ENV]: issued.value }, giveBack: issued.giveBack } : { env: rest, giveBack: () => {} };
+    if (!this.credentials) return { ok: true, env: rest, giveBack: () => {} };
+    if (!seat) return { ok: false, code: "seat_credential_revoke_failed", message: "The seat could not be identified for credential revocation; the respawn was refused." };
+    const issued = this.credentials.issue(nodeId(seat));
+    if (!issued.ok) return issued;
+    return { ok: true, env: issued.value ? { ...rest, [SEAT_CREDENTIAL_ENV]: issued.value } : rest, giveBack: issued.giveBack };
   }
   remember(seat: string, record: SeatLaunchRecord): void { this.records.set(seat, record); }
   recall(seat: string): SeatLaunchRecord | undefined { return this.records.get(seat); }
