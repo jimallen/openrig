@@ -49,7 +49,11 @@ export function readCodexComposer(screen: string): ComposerRead {
   if (first === EMPTY_COMPOSER) {
     // An immediate continuation could be draft text, including text resembling a footer.
     const next = lines[start + 1];
-    return next === undefined || next.trim() === "" ? { kind: "empty" } : { kind: "unreadable" };
+    if (next !== undefined && next.trim() !== "") return { kind: "unreadable" };
+    // Codex's empty layout is the placeholder, blank lines, then the footer (a ` · ` line) or nothing. Any other first line below the blanks
+    // is draft text under a first line that reads like the placeholder (workspaces-09uy F1): not empty.
+    const below = lines.slice(start + 1).find((line) => line.trim() !== "");
+    return below === undefined || below.includes(" · ") ? { kind: "empty" } : { kind: "unreadable" };
   }
   const block = [first];
   for (const line of lines.slice(start + 1)) {

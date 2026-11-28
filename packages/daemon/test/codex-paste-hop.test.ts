@@ -158,6 +158,34 @@ describe("b0jr: a turn that ended in an error leaves the seat at rest", () => {
   });
 });
 
+// workspaces-09uy F1 (verify-qa4, 9613fc982): a draft whose first line is the placeholder sentence, then a blank line, then more text, read as
+// empty and was pasted over. Codex's empty layout is the placeholder, blank lines, then the footer (a ` · ` line); any other first line below
+// the blanks is draft text, so the composer is not empty. (A draft whose text is the empty layout itself cannot be told from it: ruling 4.)
+describe("09uy F1: draft text below a blank line after the placeholder", () => {
+  const PLACEHOLDER = "› Ask Codex to do anything";
+  it.each([
+    ["an indented blank line, then indented text", `${PLACEHOLDER}\n  \n  the rest of my draft\n\n${FOOTER}\n`],
+    ["a bare blank line, then indented text", `${PLACEHOLDER}\n\n  the rest of my draft\n\n${FOOTER}\n`],
+    ["a blank line, then unindented text", `${PLACEHOLDER}\n\nthe rest of my draft\n`],
+    ["a blank line, then text, at the screen's end", `${PLACEHOLDER}\n\n  more\n`],
+  ])("%s is not empty", (_label, text) => {
+    expect(readCodexComposer(text)).toEqual({ kind: "unreadable" });
+  });
+  it.each([
+    ["the real layout with whitespace on the blank line and after the placeholder", `${PLACEHOLDER}   \n    \n${FOOTER}\n`],
+    ["two blank lines before the footer", `${PLACEHOLDER}\n\n\n${FOOTER}\n`],
+    ["the placeholder alone", `${PLACEHOLDER}\n`],
+    ["the placeholder and blank lines only", `${PLACEHOLDER}\n\n  \n`],
+  ])("control: %s is still empty", (_label, text) => {
+    expect(readCodexComposer(text)).toEqual({ kind: "empty" });
+  });
+  it("the hop types nothing into that draft", async () => {
+    const h = hop({ composer: `${PLACEHOLDER}\n  \n  the rest of my draft` });
+    await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(h.calls).toEqual([]);
+  });
+});
+
 // Captured with rig capture --host stu verify-qa@eztrack, 2026-11-28; the capture has maximum displayed line width two and no visible composer; cols is supplied by the fake hc terminal.
 describe("r8w6: the unreadable narrow pane names its width without typing", () => {
   const captured = readFileSync(new URL("./fixtures/codex-narrow-r8w6.txt", import.meta.url), "utf8");
