@@ -38,7 +38,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { readStoredStartupContext, type StoredStartupRead } from "../src/domain/seat-startup-source.js";
+import { contextRuntimeMismatch, readStoredStartupContext, type StoredStartupRead } from "../src/domain/seat-startup-source.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -1124,6 +1124,23 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(added.ok, JSON.stringify(added)).toBe(true);
       expect((added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"))).toEqual([]);
     });
+  });
+});
+
+// verify-qa N4: a seat with no runtime matches no startup context, an empty one included (the spec path's plan runtime is not
+// held non-empty by the saved-context parse, so the term is not redundant there).
+describe("workspaces-th5v: a startup context against a seat with no runtime", () => {
+  it.each([
+    ["an empty context runtime against an empty seat runtime", "", "", "its runtime '' is not the seat's ''"],
+    ["a context runtime against a null seat runtime", "claude-code", null, "its runtime 'claude-code' is not the seat's 'missing'"],
+    ["a context runtime against an empty seat runtime", "claude-code", "", "its runtime 'claude-code' is not the seat's ''"],
+    ["a context runtime against another", "pi", "claude-code", "its runtime 'pi' is not the seat's 'claude-code'"],
+  ] as const)("%s is a mismatch", (_label, context, seat, reason) => {
+    expect(contextRuntimeMismatch(context, seat)).toBe(reason);
+  });
+
+  it("a context runtime against the same seat runtime is no mismatch", () => {
+    expect(contextRuntimeMismatch("claude-code", "claude-code")).toBeNull();
   });
 });
 

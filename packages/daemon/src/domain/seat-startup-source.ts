@@ -470,7 +470,7 @@ export function storedReplayWithheld(refusal: string | null): string | null {
  * The one runtime rule of a replay (DDD review Q001): a context launches only on a seat of the runtime it was saved for, and a
  * seat with no runtime matches none. The stored path refuses startup_context_runtime_mismatch by it, and the advice asks it.
  */
-function contextRuntimeMismatch(contextRuntime: string, seatRuntime: string | null | undefined): string | null {
+export function contextRuntimeMismatch(contextRuntime: string, seatRuntime: string | null | undefined): string | null {
   return !seatRuntime || contextRuntime !== seatRuntime ? `its runtime '${contextRuntime}' is not the seat's '${seatRuntime ?? "missing"}'` : null;
 }
 
