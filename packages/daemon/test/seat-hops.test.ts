@@ -179,7 +179,7 @@ describe("the hops", () => {
         writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); },
       });
       const result = await hop.attempt({ ...message, expectedNodeId: mintNodeId("n") });
-      expect(result.kind).toBe(allowed ? "sent" : "paused");
+      expect(result.kind).toBe(allowed ? "sent" : "target_replaced");
       expect(writes.length).toBe(allowed ? 1 : 0);
     });
     it("takes the socket when eligible, marked, under the sender's name, with no paste", async () => {
