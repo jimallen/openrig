@@ -28,6 +28,9 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
+import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
+import { occupantTenuresSchema } from "../src/db/migrations/060_occupant_tenures.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -210,6 +213,9 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
       missionControlActionsSchema,
+      rigArchiveSchema,
+      occupantTenuresSchema,
+      outboxTargetNodeSchema,
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
