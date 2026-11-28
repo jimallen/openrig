@@ -192,6 +192,18 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(hop.calls).toEqual([]);
       expect(returned).toEqual([expect.objectContaining({ id: "no-node-then-added", reason: expect.stringContaining("not present at admission") })]);
     });
+    it.each([true, false])("returns a no-local-node message when its name gains multiple nodes (gate: %s)", async (hasGate) => {
+      removeSeat();
+      send("no-node-then-ambiguous");
+      addSuccessor();
+      const otherRig = rigs.createRig("eztrack");
+      const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
+      registry.registerSession(other.id, mintSessionName(SEAT));
+      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      await pumpWith(hasGate).tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned).toEqual([expect.objectContaining({ id: "no-node-then-ambiguous", reason: expect.stringContaining("not present at admission") })]);
+    });
     it("moves the admitted node with a message redirected to a successor", async () => {
       const successorSeat = "dev-successor@eztrack";
       const successor = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.successor"), { runtime: "pi" });

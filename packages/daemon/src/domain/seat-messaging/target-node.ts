@@ -35,8 +35,8 @@ export function recordedTargetWasRemoved(target: TargetNode, currentNode: NodeId
   return target.kind === "node" && (!originalExists || (currentNode !== null && target.nodeId !== currentNode));
 }
 
-export function absentTargetWasReplaced(target: TargetNode, currentNode: NodeId | null): boolean {
-  return target.kind === "noLocalNode" && currentNode !== null;
+export function absentTargetWasReplaced(target: TargetNode, hasLiveNode: boolean): boolean {
+  return target.kind === "noLocalNode" && hasLiveNode;
 }
 
 /** Resolve the best available identity for a row written before admission targets existed. */

@@ -29,7 +29,7 @@ export class DbSeatDirectory implements SeatDirectory {
     if (target) {
       const currentNode = live.length === 1 ? live[0]!.nodeId : null;
       if (target.admitted && target.admitted.kind !== "unrecorded") {
-        if (absentTargetWasReplaced(target.admitted, currentNode)) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
+        if (absentTargetWasReplaced(target.admitted, live.length > 0)) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
         const originalExists = target.admitted.kind !== "node" || this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(target.admitted.nodeId) !== undefined;
         if (recordedTargetWasRemoved(target.admitted, currentNode, originalExists)) return { kind: "removed", reason: `the node for ${seat} was removed` };
       } else {
