@@ -86,6 +86,9 @@ interface WorldOptions {
   /** workspaces-fq2f F1: the production Codex adapter, on this world's tmux with this host kind, builds the relaunch and declares its
    *  presentation-only config keys in place of the fixture's launcher, so a real relaunch core meets the restart gate. */
   realCodex?: "hc" | "tmux";
+  /** workspaces-iygn N3: what the launcher declares through the port (presentationConfigKeys) in place of the production adapter's own
+   *  list, while the production adapter still builds the relaunch. Absent: the adapter's own list. */
+  presentationKeys?: readonly string[];
 }
 
 const dbs: Database.Database[] = [];
@@ -278,7 +281,7 @@ function world(options: WorldOptions = {}) {
         if (built.ok) cores.push(built.core);
         return built;
       },
-      presentationConfigKeys: real.presentationConfigKeys,
+      presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
     }) : codex) as never },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));
@@ -292,7 +295,7 @@ function world(options: WorldOptions = {}) {
   });
   const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
-  return { db, service, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked,
+  return { db, service, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
     setRows: (next: NativeProcessRow[]) => { rows = next; },
     failTable: () => { tableUnavailable = true; },
     print: (text: string) => { paneLines.push(...text.split("\n").filter(Boolean)); } };
@@ -1053,6 +1056,26 @@ describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched b
     const w = world({ hc: {}, runningArgs: quoted([...args.without.slice(0, -2), "-c", "features.other=true", ...args.without.slice(-2)]), realCodex: "hc" });
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config features.other"] } });
+  });
+
+  it("workspaces-iygn N3: the domain exempts only what the launcher declares through the port: declaring none leaves the title key as drift", async () => {
+    const args = await relaunchArgs("hc");
+    const w = world({ hc: {}, runningArgs: quoted(args.without), realCodex: "hc", presentationKeys: [] });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config tui.terminal_title"] } });
+  });
+
+  it("workspaces-iygn N3: a key the launcher declares is exempt and the undeclared title key is not, so the set comes from the port", async () => {
+    const args = await relaunchArgs("hc");
+    const w = world({ hc: {}, runningArgs: quoted([...args.without.slice(0, -2), "-c", "features.other=true", ...args.without.slice(-2)]),
+      realCodex: "hc", presentationKeys: ["features.other"] });
+    const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(plan).toMatchObject({ ok: false, code: "settings_drift", detail: { differs: ["config tui.terminal_title"] } });
+  });
+
+  it("workspaces-iygn N4: the production Codex adapter declares exactly the title key as presentation-only, nothing that changes how Codex runs", () => {
+    const w = world({ hc: {}, realCodex: "hc" });
+    expect(w.realAdapter?.presentationConfigKeys).toEqual(["tui.terminal_title"]);
   });
 
   it("control: off hc the adapter adds no override, so the same running argv plans with nothing exempted", async () => {
