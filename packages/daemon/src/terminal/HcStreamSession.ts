@@ -108,8 +108,14 @@ export class HcStreamSession {
       onEnd: (end) => this.ended(end),
     };
     this.attaching.set(sub, seat);
-    const opened = await this.host.view(this.sessionName, handlers);
-    const withdrawn = !this.attaching.delete(sub);
+    let withdrawn: boolean;
+    let opened: ViewOpen;
+    try {
+      opened = await this.host.view(this.sessionName, handlers);
+    } finally {
+      // Resolved or rejected, the open is over: a rejected view() must not leave an opening entry that keeps the session up.
+      withdrawn = !this.attaching.delete(sub);
+    }
     if (!opened.ok) {
       this.failedOpen(sub, opened.end);
       return;

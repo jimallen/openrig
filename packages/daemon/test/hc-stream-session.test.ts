@@ -693,6 +693,21 @@ describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
     expect(late.received).toEqual(["PAINT", "still live"]);
   });
 
+  it("a co-waiter whose view() rejects leaves no opening entry: the last live viewer leaving still ends the session", async () => {
+    const host = new FakeHost();
+    const gone: string[] = [];
+    const b = broker(host, (name) => gone.push(name));
+    const live = makeSub();
+    await b.attach(live);
+    const view = host.view.bind(host);
+    host.view = () => { host.view = view; return Promise.reject(new Error("core refused the view")); };
+    await expect(b.attach(makeSub())).rejects.toThrow("core refused the view");
+    expect(gone).toEqual([]);
+    b.detach(live);
+    expect(b.subscriberCount).toBe(0);
+    expect(gone).toEqual(["dev@rig"]);
+  });
+
   it("the registry evicts a session whose only viewer detached mid-open", async () => {
     const host = new FakeHost();
     const registry = new TerminalBrokerRegistry(host);
