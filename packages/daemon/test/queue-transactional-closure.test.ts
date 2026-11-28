@@ -578,10 +578,11 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
     await h.repo.drainPendingWakeIntents();
     await h.repo.drainPendingWakeIntents();
-    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ body: string }>;
+    const returned = h.db.prepare("SELECT qitem_id, body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ qitem_id: string; body: string }>;
     expect(returned).toHaveLength(1);
     expect(returned[0]?.body).toContain("replaced");
     expect(returned[0]?.body).toContain("original wake");
+    expect(h.outbox.getById(`wake-intent-${returned[0]?.qitem_id}`)).toMatchObject({ destinationSession: "lead@rig" });
     h.db.close();
   });
   it("leaves a replaced wake pending if its return cannot be recorded, then retries it", async () => {
