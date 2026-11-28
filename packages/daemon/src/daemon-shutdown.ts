@@ -41,9 +41,14 @@ const activeResponses = new WeakMap<object, {
   endLateUpgrade?: (socket: UpgradedSocket) => void;
 }>();
 
+function pathOf(target: string): string {
+  try { return new URL(target, "http://request.invalid").pathname; } catch { return "?"; }
+}
+
 function labelOf(request: unknown): RequestLabel {
   const { method, url } = (request ?? {}) as { method?: unknown; url?: unknown };
-  const path = typeof url === "string" ? url.split("?")[0]!.split("#")[0]! : "?";
+  // The path only: no query, no fragment, and for an absolute-form target (wcwk N1) no scheme, host or userinfo.
+  const path = typeof url === "string" ? pathOf(url) : "?";
   return { method: typeof method === "string" ? method : "?", path: path || "/", sinceMs: Date.now() };
 }
 

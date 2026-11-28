@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { createServer, get as httpGet } from "node:http";
 import { once } from "node:events";
+import { connect } from "node:net";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -226,6 +227,27 @@ it("wcwk: a shutdown that times out while a request is open names the request in
     expect(error).not.toContain("secret-value");
     expect(error).not.toContain("?");
   } finally { held?.end(); ordinary.destroy(); server.closeAllConnections(); server.close(); }
+});
+
+// wcwk N1 (verify-sec): a client may send an absolute-form request target; the receipt names its path only, never its userinfo.
+it("wcwk N1: an open request with an absolute-form target and userinfo is named by its path only", async () => {
+  let held: import("node:http").ServerResponse | undefined;
+  const server = createServer((_request, response) => { response.writeHead(200, { "Content-Type": "text/plain" }); response.write("pending"); held = response; });
+  trackHttpServerResponses(server);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Expected an ephemeral TCP address");
+  const client = connect(address.port, "127.0.0.1");
+  try {
+    await once(client, "connect");
+    client.write("GET http://user:SECRET@127.0.0.1/api/abs?token=x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    await once(client, "data");
+    const open = openHttpRequests(server);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatch(/^GET \/api\/abs \(\d+(\.\d)? s\)$/);
+    expect(open.join("\n")).not.toContain("SECRET");
+  } finally { held?.end(); client.destroy(); server.closeAllConnections(); server.close(); }
 });
 
 it("wcwk: a finished request is not listed as open, and a server with nothing open lists nothing", async () => {
