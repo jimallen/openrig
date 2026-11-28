@@ -1265,8 +1265,7 @@ export class QueueRepository {
         if (changed) {
           this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });
           const senderParts = entry.senderSession.split("@");
-          const localSender = senderParts.length === 3 && getSelfHostId() !== null && senderParts[2] === getSelfHostId()
-            ? `${senderParts[0]}@${senderParts[1]}` : entry.senderSession;
+          const localSender = entry.senderSession;
           if (hasReturnQueue(localSender)) {
             const qitemId = returnQitemId(entry.outboxId);
             const existing = this.getById(qitemId);
@@ -1284,7 +1283,7 @@ export class QueueRepository {
             const item = this.getById(qitemId);
             if (item) {
               this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
-                transitionNote: `Wake target replaced: ${fate.reason}; no authenticated origin is recorded for the foreign sender, so no return was sent.` });
+                transitionNote: `Wake target replaced: ${fate.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
               returnedEvents.push(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
                 toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
             }
