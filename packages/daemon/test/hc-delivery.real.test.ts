@@ -11,6 +11,7 @@ import { HcDelivery, hcPanePid, isBlindRetrySafe, type HcDeliveryOutcome, type H
 import { deliveryTokenFor, withDeliveryToken } from "../src/adapters/hc-delivery-token.js";
 import { sweepHcUnsettled } from "../src/domain/hc-unsettled-sweep.js";
 import type { OutboxEntry } from "../src/domain/outbox-handler.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
@@ -115,6 +116,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     const row: OutboxEntry = {
       outboxId: "wake-f1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",
       tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, deliveredAtText: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
+      targetNode: targetNode.unrecorded("hc sweep fixture: no admission target"), previousOccupant: null,
     };
     await sweepHcUnsettled({
       outbox: { listHcSweepable: () => [row], settleHcUnsettled: (_id, state, label) => { settled.push({ state, detail: label.detail }); return true; }, markHcSendGone: () => { settled.push({ state: "send_gone", detail: null }); return true; } },
@@ -258,6 +260,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       const row: OutboxEntry = {
         outboxId: "wake-1", senderSession: "planner@rig", destinationSession: outcome.pending.seat, body: "x", tags: null, urgency: "routine",
         tsDispatched: "2031-03-04 05:00:00", deliveryState: "indeterminate", deliveredAt: null, deliveredAtText: null, auditPointer: null, ackDetail: JSON.stringify(outcome.pending),
+      targetNode: targetNode.unrecorded("hc sweep fixture: no admission target"), previousOccupant: null,
       };
       for (let i = 0; i < 3; i++) {
         await sweepHcUnsettled({

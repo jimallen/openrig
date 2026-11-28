@@ -491,7 +491,7 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
 
 describe("settlement: the queue write-back and the sender notice (review F3, R3)", () => {
   const row = (over: Partial<OutboxEntry>): OutboxEntry => ({ outboxId: "o1", senderSession: SENDER, destinationSession: SEAT, body: "b", tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
+    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
     return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
@@ -587,7 +587,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
 
 describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re-check named", () => {
   const row = (over: Partial<OutboxEntry>): OutboxEntry => ({ outboxId: "o1", senderSession: SENDER, destinationSession: SEAT, body: "b", tags: null,
-    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
+    urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
     return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },

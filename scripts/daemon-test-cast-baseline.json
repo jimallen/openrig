@@ -68,7 +68,7 @@
   "test/claude-interactive-launch.test.ts": 3,
   "test/claude-managed-block-destination.test.ts": 5,
   "test/claude-native-inbox.test.ts": 2,
-  "test/claude-native-wiring.test.ts": 11,
+  "test/claude-native-wiring.test.ts": 10,
   "test/claude-question-picker.test.ts": 1,
   "test/claude-remote-control-launch.test.ts": 3,
   "test/claude-resume-rotation-process-binding.test.ts": 13,
