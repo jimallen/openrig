@@ -6,6 +6,7 @@
 // with a `..` segment, which no pure function can resolve through a symlink) is in doubt, and in doubt the tree is kept: inside.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linuxProcCwds } from "../src/adapters/linux-proc-cwds.js";
@@ -100,8 +101,8 @@ describe("workspaces-j98a: one definition of inside a worktree", () => {
   });
 });
 
-// A symlink cannot be resolved by a pure function, so the adapters hand the core canonical paths. Real git and a real process here, in a short
-// private folder; the only process stopped is the one this test started.
+// A symlink cannot be resolved by a pure function, so the adapters hand the core canonical paths. Real git and a real process here, in a
+// private mkdtemp folder this test removes; the only process stopped is the one this test started.
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
@@ -118,7 +119,7 @@ describe.skipIf(process.platform !== "linux")("workspaces-j98a: a repo reached t
   });
 
   it("a process standing in <tree>/..cache through the symlink is LIVE in the report and in-use for the rule", async () => {
-    const root = realpathSync(mkdtempSync("/tmp/j98a-"));
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "j98a-")));
     const child = { proc: null as ReturnType<typeof spawn> | null };
     try {
       const main = path.join(root, "repo");

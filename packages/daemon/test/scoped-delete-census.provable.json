@@ -827,6 +827,7 @@
     "daemon/test/workspace-doctor.test.ts": 2,
     "daemon/test/workspace-frontmatter-validator.test.ts": 1,
     "daemon/test/workspace-routes.test.ts": 3,
+    "daemon/test/worktree-inside.test.ts": 1,
     "daemon/test/worktree-sweep-wiring.test.ts": 2,
     "daemon/test/y1-damaged-rows-3.test.ts": 2,
     "daemon/test/y4-paste-input.test.ts": 2,
