@@ -87,6 +87,7 @@ Keys:
   ui.terminal.*          max_live_terminals (the legacy web client's live-terminal cap; unset uses the client's own default)
   recovery.*             auto_drive_provider_prompts, provider_auth_env_allowlist,
                          post_restart_prompt (tell a seat a restore resumed that it was restarted and its background work killed; default on)
+  identity.seat_credential.enforce  acting routes that refuse a seat name its launch credential does not prove (default none: label only)
   transport.native_claude  deliver messages to Claude seats through their inbox socket, paste where a seat is ineligible (default on; a seat launched before enabling stays on paste)
   transport.message_pump   resend each message to a gated seat until its gate records the id; read at boot; a seat with no gate is unchanged (default on)
   agents.*               advisor_session, operator_session

@@ -197,6 +197,8 @@ export interface AppDeps {
   /** workspaces-8en0: the per-seat launch credentials (mint at launch and handover, resolve on every request). Absent: no credential is minted
    *  or read, as before this unit. */
   seatCredentials?: import("./domain/seat-identity/seat-credentials.js").SeatCredentials;
+  /** workspaces-8en0: the acting routes that enforce the seat credential (identity.seat_credential.enforce). Absent or empty: label mode. */
+  seatCredentialEnforce?: ReadonlySet<import("./domain/seat-identity/seat-acting-routes.js").SeatActingRoute>;
   /** P7 — daemon lifecycle record store + this boot's epoch (heartbeat + clean-shutdown). */
   daemonLifecycleStore: DaemonLifecycle;
   daemonBootEpoch: BootEpoch;
@@ -818,6 +820,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     holdBearerTokens(c, { anyPeer: [deps.terminalBearerToken], localOnly: [deps.missionControlBearerToken] });
     // workspaces-8en0: what the request's seat credential says (the seat it acts for, or why none), resolved once, for the identity helpers
     // (routes/require-sender-identity.ts). Absent seat credentials: every request reads as carrying none.
+    c.set("seatCredentialEnforce" as never, deps.seatCredentialEnforce ?? new Set());
     c.set("seatCredentialAnswer" as never, deps.seatCredentials ? deps.seatCredentials.resolve(c.req.header(SEAT_CREDENTIAL_HEADER)) : { kind: "absent" });
     await next();
   });

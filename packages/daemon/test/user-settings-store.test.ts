@@ -114,6 +114,8 @@ describe("SettingsStore (User Settings v0)", () => {
       "ui.terminal.max_live_terminals",
       "recovery.auto_drive_provider_prompts",
       "recovery.provider_auth_env_allowlist",
+      // workspaces-8en0: the acting routes that enforce the seat launch credential (default none).
+      "identity.seat_credential.enforce",
       "recovery.post_restart_prompt",
       // Native comms step 3: inbox-socket delivery to Claude seats (default off).
       "transport.native_claude",

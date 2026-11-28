@@ -29,7 +29,7 @@ import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import type { RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
-import { presentsHeldBearer, transportSenderSession } from "./require-sender-identity.js";
+import { presentsHeldBearer, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -91,6 +91,11 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
   if (c.req.query("id") !== undefined) return terminalAuthGuard()(c, next);
   return next();
 }, c => {
+  // workspaces-8en0: a body read by id acts as a seat, so an unproven seat name is refused first, before anything is looked up.
+  if (c.req.query("id") !== undefined) {
+    const unproven = unprovenSeatRefusal(c, "seat.queued-body");
+    if (unproven) return unproven;
+  }
   const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);

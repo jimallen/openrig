@@ -50,8 +50,8 @@ export function projectsRoutes(): Hono {
     if (!c.req.header("x-openrig-session")?.trim() && claim !== undefined && typeof claim !== "string") {
       return { ok: false as const, response: c.json({ error: "invalid_field", field, message: `${field} must be a string` }, 400) };
     }
-    const resolve = acting ? requireActingIdentity : requireSenderIdentity;
-    const actor = resolve(c, { verb: "classification", bodyClaim: typeof claim === "string" ? claim : undefined });
+    const bodyClaim = typeof claim === "string" ? claim : undefined;
+    const actor = acting ? requireActingIdentity(c, { verb: "classification", route: "projects.classify", bodyClaim }) : requireSenderIdentity(c, { verb: "classification", bodyClaim });
     if (!actor.ok) return actor;
     const expected = c.req.query("expectedOccupant");
     if (expected !== undefined && classifierOccupant(c.get("classifierOccupants" as never) as ClassifierOccupants, actor.session)?.generation !== expected) {

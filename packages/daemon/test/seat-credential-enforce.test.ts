@@ -1,0 +1,90 @@
+// workspaces-8en0 §7 (as changed after the design review, 2026-11-28) and §9.2: on an enforcing acting route, a request whose X-OpenRig-Session
+// names a seat of this host is refused (403 seat_credential_required) unless its launch credential proves that seat. One red row per acting
+// route, plus the controls the CoS asked for: a plain shell (no session header) and a foreign-qualified sender are unchanged, and so is a
+// route the setting does not name. Driven through the full app, so the server middleware and each route's own call are what is tested.
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createTestApp } from "./helpers/test-app.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
+import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { SEAT_ACTING_ROUTES, type SeatActingRoute } from "../src/domain/seat-identity/seat-acting-routes.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+
+const open: Database.Database[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); });
+
+/** One request per acting route: method, path, body. The ids name nothing; the refusal comes before any read. */
+const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; body?: Record<string, unknown> }> = {
+  "queue.claim": { method: "POST", path: "/api/queue/q-none/claim", body: { destinationSession: "me@rig" } },
+  "queue.unclaim": { method: "POST", path: "/api/queue/q-none/unclaim", body: { destinationSession: "me@rig" } },
+  "queue.update": { method: "POST", path: "/api/queue/q-none/update", body: { actorSession: "me@rig", note: "n" } },
+  "queue.handoff": { method: "POST", path: "/api/queue/q-none/handoff", body: { fromSession: "me@rig", toSession: "dest@rig" } },
+  "queue.handoff-and-complete": { method: "POST", path: "/api/queue/q-none/handoff-and-complete", body: { fromSession: "me@rig", toSession: "dest@rig" } },
+  "inbox.absorb": { method: "POST", path: "/api/queue/inbox/i-none/absorb", body: { receiverSession: "me@rig" } },
+  "inbox.deny": { method: "POST", path: "/api/queue/inbox/i-none/deny", body: { receiverSession: "me@rig", reason: "r" } },
+  "scope.approve": { method: "POST", path: "/api/scope/approve", body: { actorSession: "me@rig" } },
+  "proof.judge": { method: "POST", path: "/api/proof/judge", body: { actorSession: "me@rig" } },
+  "projects.classify": { method: "POST", path: "/api/projects/lease/acquire", body: { classifierSession: "me@rig" } },
+  "transport.cancel-message": { method: "POST", path: "/api/transport/cancel-message/dest@rig/m-none", body: { reason: "r" } },
+  "transport.cancel-redeliveries": { method: "POST", path: "/api/transport/cancel-redeliveries/dest@rig", body: { reason: "r" } },
+  "seat.queued-body": { method: "GET", path: "/api/seat/queued/dest@rig?id=m-none" },
+};
+
+function world(enforce: ReadonlySet<SeatActingRoute>) {
+  const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
+  const rigRepo = new RigRepository(db);
+  const rig = rigRepo.createRig("rig").id;
+  const me = rigRepo.addNode(rig, mintLogicalId("me")).id;
+  const other = rigRepo.addNode(rig, mintLogicalId("other")).id;
+  const records = new SqliteSessionRecords(db);
+  const creds = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
+  const launch = (seat: typeof me, name: string, generation: string) => {
+    const minted = creds.mint(seat, generation, "launch")!;
+    records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
+    return minted.credential.reveal();
+  };
+  const mine = launch(me, "me@rig", "g-me");
+  const theirs = launch(other, "other@rig", "g-other");
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce });
+  const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
+    const r = REQUESTS[route];
+    const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
+    const text = await res.text();
+    let error: unknown = null;
+    try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
+    return { status: res.status, error, text };
+  };
+  return { call, mine, theirs };
+}
+
+const REFUSED = { status: 403, error: "seat_credential_required" };
+
+describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
+  it("refuses a local seat name with no credential, or with another seat's credential, and names the seat and the route", async () => {
+    const w = world(new Set([route]));
+    const bare = await w.call(route, { "X-OpenRig-Session": "me@rig" });
+    expect(bare).toMatchObject(REFUSED);
+    expect(bare.text).toContain("me@rig cannot act here");
+    expect(bare.text).toContain(route);
+    expect(await w.call(route, { "X-OpenRig-Session": "me@rig", "X-OpenRig-Seat-Credential": w.theirs })).toMatchObject(REFUSED);
+  });
+
+  it("the seat's own credential is not refused for it", async () => {
+    const w = world(new Set([route]));
+    expect((await w.call(route, { "X-OpenRig-Session": "me@rig", "X-OpenRig-Seat-Credential": w.mine })).error).not.toBe("seat_credential_required");
+  });
+
+  it("controls: a plain shell (no session header), a foreign-qualified sender, and the same route not enforced are unchanged", async () => {
+    const enforced = world(new Set([route]));
+    expect((await enforced.call(route, {})).error).not.toBe("seat_credential_required");
+    expect((await enforced.call(route, { "X-OpenRig-Session": "me@rig@far-host" })).error).not.toBe("seat_credential_required");
+    const off = world(new Set());
+    expect((await off.call(route, { "X-OpenRig-Session": "me@rig" })).error).not.toBe("seat_credential_required");
+  });
+});

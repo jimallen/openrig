@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credentials.js";
+import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
 import { presentedBearer, requestPeer } from "../middleware/auth-bearer-token.js";
 
 /**
@@ -74,6 +75,33 @@ export function seatCredentialAnswer(c: Context): SeatCredentialAnswer {
 export function credentialProvesSeat(c: Context, session: string): boolean {
   const answer = seatCredentialAnswer(c);
   return answer.kind === "seat" && answer.sessionName === session;
+}
+
+/** workspaces-8en0: whether `route` enforces the seat credential on this daemon (identity.seat_credential.enforce, set on the context by server.ts). */
+export function enforcesSeatCredential(c: Context, route: SeatActingRoute): boolean {
+  return ((c.get("seatCredentialEnforce" as never) as ReadonlySet<string> | undefined) ?? new Set<string>()).has(route);
+}
+
+/**
+ * workspaces-8en0 (8en0 design §7, as changed after review on 2026-11-28): on an enforcing acting route, a request whose X-OpenRig-Session names
+ * a seat of this host is refused unless its seat credential proves that same seat. Refused, never read as "no identity": a seat's CLI sends
+ * this home's terminal token on every request, so "no identity" would give a seat that misstates its name the plain shell's reading. Null (go
+ * on) for a request with no session header (a plain shell), a foreign-qualified sender (member@rig@otherhost), a proven seat, or a route that
+ * does not enforce.
+ */
+export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Response | null {
+  const session = transportSenderSession(c);
+  if (!session || session.split("@").length >= 3 || !enforcesSeatCredential(c, route) || credentialProvesSeat(c, session)) return null;
+  const answer = seatCredentialAnswer(c);
+  const why = answer.kind === "absent" ? "this request carries no seat credential"
+    : answer.kind === "seat" ? "its seat credential is another seat's"
+    : `its seat credential is ${answer.kind}`;
+  return c.json({
+    error: "seat_credential_required",
+    message: `${session} cannot act here: this route (${route}) acts only for a seat its launch credential proves, and ${why}. ` +
+      "Run the command from that seat's own shell, where OPENRIG_SEAT_CREDENTIAL is set at launch; a seat launched before this daemon minted " +
+      "credentials gets one when it is relaunched. Nothing was changed.",
+  }, 403);
 }
 
 function transportProvenance(c: Context): Exclude<IdentityProvenance, "relay:v1"> {
@@ -170,7 +198,9 @@ export function presentsHeldBearer(c: Context): boolean {
  * shell, the web UI: provenance claimed:v1); otherwise the caller is asked to run from a seat (400 actor_required). Routes that only
  * record who did something keep requireSenderIdentity.
  */
-export function requireActingIdentity(c: Context, opts: { verb: string; bodyClaim?: string | null }): SenderIdentity {
+export function requireActingIdentity(c: Context, opts: { verb: string; route: SeatActingRoute; bodyClaim?: string | null }): SenderIdentity {
+  const refused = unprovenSeatRefusal(c, opts.route);
+  if (refused) return { ok: false, response: refused };
   const session = transportSenderSession(c);
   if (session) return { ok: true, session, provenance: transportProvenance(c) };
   const claim = opts.bodyClaim?.trim();

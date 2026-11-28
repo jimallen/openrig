@@ -4,6 +4,7 @@ import { SqliteRsiA2aFacts } from "./adapters/sqlite-rsi-a2a-facts.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
+import { SEAT_ACTING_ROUTES, parseSeatCredentialEnforce } from "./domain/seat-identity/seat-acting-routes.js";
 import { SeatCredentials } from "./domain/seat-identity/seat-credentials.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "./adapters/sqlite-seat-credentials.js";
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
@@ -858,6 +859,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // at a respawn, and the request middleware resolves (server.ts).
   const seatCredentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: sessionRecords });
   tmuxAdapter.issueSeatCredentialsWith(seatCredentials.respawnIssuer());
+  // workspaces-8en0 §8.3: the acting routes that enforce the credential. Read once at start (a change needs a daemon restart, as any setting);
+  // an id that names no acting route enforces nothing and is said loudly, never guessed into a route.
+  const seatCredentialEnforce = parseSeatCredentialEnforce(String(daemonSettings.resolveOne("identity.seat_credential.enforce").value ?? ""));
+  if (seatCredentialEnforce.unknown.length > 0) {
+    console.error(`[openrig] identity.seat_credential.enforce names no acting route: ${seatCredentialEnforce.unknown.join(", ")} (ignored). Acting routes: ${SEAT_ACTING_ROUTES.join(", ")}`);
+  }
+  if (seatCredentialEnforce.routes.size > 0) console.log(`[openrig] seat credential enforced on: ${[...seatCredentialEnforce.routes].join(", ")}`);
   const nodeLauncher = new NodeLauncher({ seatWriter, workspaceRepository, launchGenerations, seatCredentials,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
@@ -1869,6 +1877,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRecords,
     launchGenerations,
     seatCredentials,
+    seatCredentialEnforce: seatCredentialEnforce.routes,
     rigRepo,
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db) },

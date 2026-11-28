@@ -331,6 +331,8 @@ export function createTestApp(
     missionControlBearerToken?: string | null;
     /** workspaces-8en0: the per-seat launch credentials, as startup.ts wires them; omitted, none is minted or read. */
     seatCredentials?: import("../../src/domain/seat-identity/seat-credentials.js").SeatCredentials;
+    /** workspaces-8en0: the acting routes that enforce the seat credential; omitted, none (label mode). */
+    seatCredentialEnforce?: ReadonlySet<import("../../src/domain/seat-identity/seat-acting-routes.js").SeatActingRoute>;
     permissionDriftObserver?: {
       diagnose(nodeId: string): import("../../src/domain/permission-drift.js").PermissionDriftDiagnostic | null;
     };
@@ -528,6 +530,7 @@ export function createTestApp(
     sessionRecords,
     launchGenerations,
     ...(opts?.seatCredentials ? { seatCredentials: opts.seatCredentials } : {}),
+    ...(opts?.seatCredentialEnforce ? { seatCredentialEnforce: opts.seatCredentialEnforce } : {}),
     queueRepo, // workspaces-8en0: the queue routes read it from the context (server.ts), so a test app can drive them
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),

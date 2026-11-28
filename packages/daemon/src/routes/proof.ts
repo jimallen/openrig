@@ -4,7 +4,7 @@ import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { JudgmentError, evidenceAt, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
-import { resolveRecordedProvenance, requireActingIdentity } from "./require-sender-identity.js";
+import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { projectById } from "../domain/workspace/project-read.js";
 import { ProjectReadError } from "../domain/workspace/project-catalog.js";
 
@@ -96,12 +96,14 @@ export function proofRoutes(): Hono {
     return c.json({ ...readSliceReadiness(dir, undefined, undefined, bound), ...common, ...(refs.length ? { preparedEvidence: refs.map(ref => evidenceAt(preparedRoot, dir, ref)) } : {}) });
   });
   app.post("/judge", async c => {
+    const unproven = unprovenSeatRefusal(c, "proof.judge"); // workspaces-8en0: first, before the body is read or anything is looked up
+    if (unproven) return unproven;
     const body = await c.req.json<JudgeInput & { actorSession?: string; project?: string; projectRoot?: string }>().catch(() => null);
     if (!body || typeof body.scope !== "string" || typeof body.item !== "string" || typeof body.expectedRevision !== "string" || !(body.expectedPrevious === null || typeof body.expectedPrevious === "string") || (body.evidence !== undefined && (!Array.isArray(body.evidence) || body.evidence.some(e => typeof e !== "string")))) throw new JudgmentError("judgment_invalid", "Provide scope, item, expected revision/predecessor and evidence references; rig proof judge resolves these in the ordinary path");
     if ((body.actorSession !== undefined && typeof body.actorSession !== "string") || typeof body.reason !== "string" || (body.operationId !== undefined && (typeof body.operationId !== "string" || !body.operationId.trim())) || (body.subject !== undefined && (!body.subject || typeof body.subject !== "object" || typeof body.subject.kind !== "string" || typeof body.subject.ref !== "string")) || (body.replace !== undefined && typeof body.replace !== "boolean")) throw new JudgmentError("judgment_invalid", "Reason, operation identity and subject must have their declared types");
     if (body.expectedEvidence !== undefined && (!Array.isArray(body.expectedEvidence) || body.expectedEvidence.some(e => !e || typeof e.ref !== "string" || typeof e.sha256 !== "string"))) throw new JudgmentError("judgment_invalid", "Expected evidence must be prepared reference/digest pairs");
     if (body.subject?.comparison !== undefined && typeof body.subject.comparison !== "string") throw new JudgmentError("judgment_invalid", "Comparison must be an evidence reference");
-    const identity = requireActingIdentity(c, { verb: "proof judgment", bodyClaim: body.actorSession });
+    const identity = requireActingIdentity(c, { verb: "proof judgment", route: "proof.judge", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     const { project: _project, projectRoot: _projectRoot, ...input } = body;
     const { root, scope, owner, project } = target(c, body.scope, body.project, body.projectRoot);

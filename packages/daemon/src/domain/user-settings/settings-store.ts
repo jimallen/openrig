@@ -85,6 +85,7 @@ export const SETTINGS_VALID_KEYS = [
   "ui.terminal.max_live_terminals",
   "recovery.auto_drive_provider_prompts",
   "recovery.provider_auth_env_allowlist",
+  "identity.seat_credential.enforce",
   // OF-182: tell a seat whose conversation a restore resumed that it was restarted and its background work killed (default on).
   "recovery.post_restart_prompt",
   // Native comms step 3: deliver messages to Claude seats through the seat's inbox socket (default on since S2).
@@ -247,6 +248,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "ui.terminal.max_live_terminals": { primary: "OPENRIG_UI_TERMINAL_MAX_LIVE_TERMINALS" },
   "recovery.auto_drive_provider_prompts": { primary: "OPENRIG_RECOVERY_AUTO_DRIVE_PROVIDER_PROMPTS" },
   "recovery.provider_auth_env_allowlist": { primary: "OPENRIG_RECOVERY_PROVIDER_AUTH_ENV_ALLOWLIST" },
+  "identity.seat_credential.enforce": { primary: "OPENRIG_IDENTITY_SEAT_CREDENTIAL_ENFORCE" },
   "recovery.post_restart_prompt": { primary: "OPENRIG_RECOVERY_POST_RESTART_PROMPT" },
   "transport.native_claude": { primary: "OPENRIG_TRANSPORT_NATIVE_CLAUDE" },
   "transport.message_pump": { primary: "OPENRIG_TRANSPORT_MESSAGE_PUMP" },
@@ -347,6 +349,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "ui.terminal.max_live_terminals": ["ui", "terminal", "maxLiveTerminals"],
   "recovery.auto_drive_provider_prompts": ["recovery", "autoDriveProviderPrompts"],
   "recovery.provider_auth_env_allowlist": ["recovery", "providerAuthEnvAllowlist"],
+  "identity.seat_credential.enforce": ["identity", "seatCredential", "enforce"],
   "recovery.post_restart_prompt": ["recovery", "postRestartPrompt"],
   "transport.native_claude": ["transport", "nativeClaude"],
   "transport.message_pump": ["transport", "messagePump"],
@@ -619,6 +622,9 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "ui.enabled": return false;
     case "recovery.auto_drive_provider_prompts": return false;
     case "recovery.provider_auth_env_allowlist": return "";
+    // workspaces-8en0: the acting routes that refuse a seat name its launch credential does not prove (domain/seat-identity/seat-acting-routes.ts).
+    // Empty (label mode) by default; the CoS flips routes only when every live seat reads credential yes.
+    case "identity.seat_credential.enforce": return "";
     case "recovery.post_restart_prompt": return true;
     case "transport.native_claude": return true;
     case "transport.message_pump": return true;

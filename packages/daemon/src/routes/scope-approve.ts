@@ -7,13 +7,15 @@ import { Hono } from "hono";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope, type ScopeTier } from "../domain/scope/scope-approve.js";
-import { resolveRecordedProvenance, requireActingIdentity } from "./require-sender-identity.js";
+import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
 
 export function scopeApproveRoutes(): Hono {
   const app = new Hono();
 
   app.post("/", async (c) => {
+    const unproven = unprovenSeatRefusal(c, "scope.approve"); // workspaces-8en0: first, before the body is read or anything is looked up
+    if (unproven) return unproven;
     const body = await c.req.json<{
       scopeTier?: string;
       scopePath?: string;
@@ -36,7 +38,7 @@ export function scopeApproveRoutes(): Hono {
     // header (transport:v1), not refused; absent header + no body actor → 400 actor_required (parameter
     // completeness). onBehalfOf stays a body field recorded BESIDE the transport-derived actor
     // (delegation stays data — the reference pair the sweep generalizes).
-    const identity = requireActingIdentity(c, { verb: "scope approval", bodyClaim: body.actorSession });
+    const identity = requireActingIdentity(c, { verb: "scope approval", route: "scope.approve", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     // Omitting approvalScope means delivery (back-compatible default).
     const approvalScope: ApprovalScope = body.approvalScope === undefined ? "delivery" : (body.approvalScope as ApprovalScope);

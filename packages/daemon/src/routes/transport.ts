@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { presentsHeldBearer, requireSenderIdentity, transportSenderSession } from "./require-sender-identity.js";
+import { presentsHeldBearer, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -219,6 +219,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   // The operator's end of a message nothing can deliver (rig seat cancel-message): by id, naming its seat, with a reason. No state of the pump
   // needs this to move, but a message that will never pass a gate holds its seat's queue, and this is the way out.
   router.post("/cancel-message/:seat/:id", async (c) => {
+    const unproven = unprovenSeatRefusal(c, "transport.cancel-message"); // workspaces-8en0: first, before the body is read or anything is looked up
+    if (unproven) return unproven;
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
@@ -248,6 +250,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   // queued ahead of the seat's current work. Allowed to a plain shell, the operator seat, and a seat of the destination's own rig; not to a
   // seat for having sent one of them. Each row records who and why. Originals are never touched.
   router.post("/cancel-redeliveries/:seat", async (c) => {
+    const unproven = unprovenSeatRefusal(c, "transport.cancel-redeliveries"); // workspaces-8en0: first, before the body is read or anything is looked up
+    if (unproven) return unproven;
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const store = c.get("seatMessages" as never) as SeatMessages | undefined;
