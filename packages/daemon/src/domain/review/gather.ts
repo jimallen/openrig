@@ -42,6 +42,16 @@ import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
 import type { QitemId } from "../qitem-id.js";
 import { instantOf, storedInstantMs } from "../time-values.js";
+
+/** Whether stored time `a` is later than stored time `b`, by Instant (workspaces-hxz2 F001). A time the mint cannot read is never
+ *  the later one; a readable time is later than an unreadable one. Text order is not time order: SQLite's "YYYY-MM-DD HH:MM:SS"
+ *  sorts before every ISO time on its day. */
+function storedLater(a: string | null | undefined, b: string | null | undefined): boolean {
+  const at = storedInstantMs(a);
+  if (at === null) return false;
+  const bt = storedInstantMs(b);
+  return bt === null || at > bt;
+}
 import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
 export interface ReviewGathererDeps {
@@ -440,17 +450,20 @@ export class ReviewGatherer {
           ),
           now,
         );
-        const item = this.db
+        // The instance's newest open exception item, by Instant (hxz2 F001): ordering ts_created as text put a SQLite-text time
+        // behind every ISO time on its day.
+        const items = this.db
           .prepare(
             `SELECT qitem_id, destination_session, tier, ts_created, summary
              FROM queue_items
              WHERE state IN ('pending','in-progress','blocked')
                AND tags LIKE ? AND tags LIKE ?
-             ORDER BY ts_created DESC LIMIT 1`,
+             ORDER BY rowid`,
           )
-          .get(`%"instance:${row.instance_id}"%`, `%"workflow-exception"%`) as
-          | { qitem_id: QitemId; destination_session: string; tier: string | null; ts_created: string; summary: string | null }
-          | undefined;
+          .all(`%"instance:${row.instance_id}"%`, `%"workflow-exception"%`) as Array<
+          { qitem_id: QitemId; destination_session: string; tier: string | null; ts_created: string; summary: string | null }
+        >;
+        const item = items.reduce<(typeof items)[number] | undefined>((acc, r) => (!acc || storedLater(r.ts_created, acc.ts_created) ? r : acc), undefined);
         out.push({
           instanceId: row.instance_id,
           workflowName: row.workflow_name,
@@ -596,10 +609,10 @@ export class ReviewGatherer {
     return [...bySession.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([session, e]) => {
-        const latest = e.rows.reduce((acc, r) => (r.ts_updated > acc.ts_updated ? r : acc), e.rows[0]!);
+        const latest = e.rows.reduce((acc, r) => (storedLater(r.ts_updated, acc.ts_updated) ? r : acc), e.rows[0]!);
         const parked = e.rows
           .filter((r) => !!r.blocked_on)
-          .reduce<QitemRow | null>((acc, r) => (!acc || r.ts_updated > acc.ts_updated ? r : acc), null);
+          .reduce<QitemRow | null>((acc, r) => (!acc || storedLater(r.ts_updated, acc.ts_updated) ? r : acc), null);
         return {
           agentName: sessionMemberLabel(session), // OPR.0.4.6.MH1 FR-8: shared contract
           sessionName: session,
@@ -655,7 +668,7 @@ export class ReviewGatherer {
       if (rowSlices.length === 0) continue;
       const entry = recent.get(r.destination_session) ?? { latest: r, slices: new Set<string>() };
       // workspaces-hxz2 S18: the latest row is the newest update by Instant, not by text (the filter above admits only readable times).
-      if ((storedInstantMs(r.ts_updated) ?? 0) > (storedInstantMs(entry.latest.ts_updated) ?? 0)) entry.latest = r;
+      if (storedLater(r.ts_updated, entry.latest.ts_updated)) entry.latest = r;
       for (const s of rowSlices) entry.slices.add(s);
       recent.set(r.destination_session, entry);
     }

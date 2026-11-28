@@ -194,6 +194,75 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       expect(row).not.toContain("2026-11-26T04:00:00.000Z");
     });
 
+    // DDD re-review F001 at 63bfd2979: the holders' latest and parked rows were picked by comparing ts_updated as text. A holder's
+    // `doing` is its parked row's summary, else its latest row's, and its last transition is that row's update.
+    const holderRow = () => new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
+      indexer: new SliceIndexer({ slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeAgents("rig")?.rows[0];
+    it("S18 F001: a holder's latest active row is the newest by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
+      await sliceRow("in-progress", { ts_updated: "2026-11-26 05:00:00", summary: "newer work" });
+      expect(holderRow()).toMatchObject({ doing: "newer work", lastTransitionIso: "2026-11-26 05:00:00" });
+    });
+    it("S18 F001: a holder parked on two rows is parked on the newer by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T03:00:00.000Z", summary: "active work" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26T04:00:00.000Z", blocked_on: "w", summary: "older wait" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26 05:00:00", blocked_on: "w", summary: "newer wait" });
+      expect(holderRow()).toMatchObject({ doing: "newer wait", lastTransitionIso: "2026-11-26 05:00:00" });
+    });
+    it("S18 F001 control: ISO 05:00 over ISO 04:00, active and parked", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T05:00:00.000Z", summary: "newer work" });
+      expect(holderRow()).toMatchObject({ doing: "newer work", lastTransitionIso: "2026-11-26T05:00:00.000Z" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26T01:00:00.000Z", blocked_on: "w", summary: "older wait" });
+      await sliceRow("blocked", { ts_updated: "2026-11-26T02:00:00.000Z", blocked_on: "w", summary: "newer wait" });
+      expect(holderRow()).toMatchObject({ doing: "newer wait", lastTransitionIso: "2026-11-26T02:00:00.000Z" });
+    });
+    it("S18 F001: a holder row whose update the mint cannot read is never its newest", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "readable work" });
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T09:00:00", summary: "unreadable work" });
+      expect(holderRow()).toMatchObject({ doing: "readable work", lastTransitionIso: "2026-11-26T04:00:00.000Z" });
+    });
+
+    it("S18 F001: a readable update after an unreadable one is the newest, whichever row comes first", async () => {
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T09:00:00", summary: "unreadable work" });
+      await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "readable work" });
+      expect(holderRow()).toMatchObject({ doing: "readable work", lastTransitionIso: "2026-11-26T04:00:00.000Z" });
+    });
+
+    // DDD re-review F001 (gatherWorkflowExceptions): a workflow instance's open exception item was the newest by ts_created as text.
+    async function exceptionItem(ts: string): Promise<QitemId> {
+      const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "exception", nudge: false,
+        tags: ["instance:wf-1", "workflow-exception"] });
+      db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(ts, row.qitemId);
+      return row.qitemId;
+    }
+    const composedWithInstance = () => {
+      db.prepare(`INSERT OR IGNORE INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status)
+        VALUES ('wf-1','demo','1','owner@rig','2026-11-26T00:00:00.000Z','failed')`).run();
+      return JSON.stringify(composeRig());
+    };
+    it("S17 F001: a failed instance's open exception item is its newest by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
+      const older = await exceptionItem("2026-11-26T04:00:00.000Z");
+      const newer = await exceptionItem("2026-11-26 05:00:00");
+      const composed = composedWithInstance();
+      expect(composed).toContain(`exception item ${newer}`);
+      expect(composed).not.toContain(older);
+    });
+    it("S17 F001 control: an ISO 05:00 over an ISO 04:00", async () => {
+      const older = await exceptionItem("2026-11-26T04:00:00.000Z");
+      const newer = await exceptionItem("2026-11-26T05:00:00.000Z");
+      const composed = composedWithInstance();
+      expect(composed).toContain(`exception item ${newer}`);
+      expect(composed).not.toContain(older);
+    });
+    it("S17 F001: an exception item whose creation time the mint cannot read is never the newest", async () => {
+      const readable = await exceptionItem("2026-11-26T04:00:00.000Z");
+      const unreadable = await exceptionItem("2026-11-26T09:00:00");
+      const composed = composedWithInstance();
+      expect(composed).toContain(`exception item ${readable}`);
+      expect(composed).not.toContain(unreadable);
+    });
+
     /** Today's handoffs, newest first, as qitem ids. */
     const settledIds = () => composeRig().settled.map((r) => r.qitemId);
     async function handoffAt(ts: string): Promise<QitemId> {
