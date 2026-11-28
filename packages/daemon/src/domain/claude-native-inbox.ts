@@ -542,7 +542,7 @@ export class ClaudeNativeInbox {
         generation: row.occupantGeneration ?? null, acceptedAt: storedInstantOf(row.tsDispatched), admitted: row.targetNode,
         previousOccupant: row.previousOccupant, guardNodeId: row.guardBinding?.nodeId ?? null,
       });
-      if (fate.kind === "unknown") continue;
+      if (fate.kind === "unknown" || fate.kind === "vacant") continue;
       if (fate.kind === "removed") {
         if (this.deps.outbox.settleNative(row.outboxId, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason })) {
           this.notify(row.outboxId, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });

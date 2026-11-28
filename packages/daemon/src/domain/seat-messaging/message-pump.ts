@@ -146,7 +146,7 @@ export class MessagePump {
   }
 
   /** No message stays held waiting for a person: it leaves the guard when the guard lifts, and at once when its seat is gone for good (its rig is archived,
-   *  or no live rig ever had the seat; Jim, 2026-11-01). A held message with a removed target node rejoins immediately so it can return to its sender. An unbound vacant seat still waits.
+   *  or no live rig ever had the seat; Jim, 2026-11-01). A vacant seat waits while its rig is live; a replacement or archive lets held messages return.
    *  A seat with no gate keeps its held rows while it lives, as it keeps everything else. */
   private rejoinHeld(): void {
     const at = new Date(this.clock()).toISOString();
@@ -209,7 +209,8 @@ export class MessagePump {
       if (fate?.kind === "unknown" && message.targetNode.kind === "node") {
         this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, "target_ambiguous");
       }
-      return fate?.kind === "gone" || fate?.kind === "removed" ? this.end(message, fate.reason) : "stop";
+      return fate?.kind === "removed" ? this.end(message, fate.reason, true, "target_replaced")
+        : fate?.kind === "gone" ? this.end(message, fate.reason) : "stop";
     }
     const lookup = await this.readGate(gate, message);
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
@@ -224,7 +225,7 @@ export class MessagePump {
     }
     if (this.endIfNoLongerWanted(message)) return "next";
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
-    if (fate.kind === "removed") return this.end(message, fate.reason);
+    if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
     // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.
     // This line comes before the lifecycle ends below, on purpose: lifecycle-class text and a previous-occupant copy for a vacant seat also WAIT (they are
     // returned once a successor exists, as an ended occupant's text is, or once the rig is archived), rather than going back at once as they did when a
@@ -328,7 +329,7 @@ export class MessagePump {
       else {
         const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt, admitted: member.targetNode, previousOccupant: member.previousOccupant, guardNodeId: member.guardNodeId });
         if (fate.kind === "removed") {
-          if (await this.end(member, fate.reason, false) === "stop") return null;
+          if (await this.end(member, fate.reason, false, "target_replaced") === "stop") return null;
         } else if (!this.endIfNoLongerWanted(member)) rows.push(member);
       }
     }

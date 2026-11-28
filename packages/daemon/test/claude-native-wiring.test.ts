@@ -705,6 +705,13 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     expect(x.sent).toEqual([{ body: "a", ids: ["wake-intent-a"] }]);
     expect(x.settled).toEqual([["wake-intent-b", "failed"], ["wake-intent-a", "delivered"]]);
   });
+  it("keeps a native fallback waiting when its seat is vacant on a live rig", async () => {
+    const x = io({ ok: true, verified: true });
+    const seatDirectory = { fate: () => ({ kind: "vacant" as const, rig: "rig" }) };
+    await failOverToTmux(x.deps, { ...x.io, seatDirectory }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a"], sessionName: SEAT, senderSession: SENDER, body: "a", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([]);
+    expect(x.settled).toEqual([]);
+  });
 });
 
 // OF-191: the daemon keeps a proven process's pass only through this start-time lookup; without it wired in startup the

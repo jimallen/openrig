@@ -16,9 +16,10 @@ import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/se
  * A seat's fate, read from the rig records. Unarchived wins: a rig recreated under the same names is the seat's successor at the same
  * address. A target-aware lookup first identifies messages bound to a removed node or, for unbound messages, sent before that node existed. This build keeps no record of a successor under a different name, so
  * `successor` is never returned from here; the port carries it for when one exists.
- * With no live row, the seat's rig decides (OF-209, Jim 2026-11-01): a live rig of that name that had the seat (its own event history, seat-history.ts) means
- * it was removed (`rig remove`), so the seat is `vacant`; unbound messages wait for a successor; a live rig that never had it makes the seat `gone` with
- * "no seat ... in rig ...". Only when no live rig carries the name does an archived rig of that name make it `gone` as "archived".
+ * With no live row, the seat's rig decides (OF-209, Jim 2026-11-01, and 2026-11-28 for bound messages): a live rig of that name that had the seat (its
+ * own event history, seat-history.ts) means it was removed (`rig remove`), so the seat is `vacant` and every message, bound or not, waits for a successor;
+ * with no live rig and an archived one of that name the seat is `gone` as "archived". Otherwise the target check runs first, and a seat left without a
+ * verdict is `gone`: "no seat ... in rig ..." for a live rig that never had it, else "no seat ... exists".
  */
 export class DbSeatDirectory implements SeatDirectory {
   constructor(private readonly db: Database.Database, private readonly generations: GenerationNodeLookup) {}
@@ -26,12 +27,18 @@ export class DbSeatDirectory implements SeatDirectory {
   fate(seat: string, target?: Parameters<SeatDirectory["fate"]>[1]): SeatFate {
     const rows = seatRows(this.db, seat);
     const live = rows.filter((row) => row.archivedAt === null);
+    const liveRigs = live.length === 0 ? liveRigsNamedBy(this.db, seat) : [];
+    // OF-209 (Jim, 2026-11-28 11:18Z): a seat removed from a RUNNING rig waits, ahead of any target check, so a bound message is not returned while its
+    // rig runs; it goes back once a successor exists (the target check below, on the next look) or the rig is archived (the next line). Every other
+    // seat with no live row still takes the target check first, so a message bound to a node that no longer exists is refused, never sent.
+    if (liveRigs.some((rig) => rigHadSeat(this.db, rig.id, seat))) return { kind: "vacant", rig: liveRigs[0]!.name };
+    if (live.length === 0 && liveRigs.length === 0 && rows.length > 0) return { kind: "gone", reason: `rig ${rows[0]!.rig} is archived` };
     if (target) {
       const currentNode = live.length === 1 ? live[0]!.nodeId : null;
       if (target.admitted && target.admitted.kind !== "unrecorded") {
         if (absentTargetWasReplaced(target.admitted, live.length > 0)) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
         const originalExists = target.admitted.kind !== "node" || this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(target.admitted.nodeId) !== undefined;
-        if (recordedTargetWasRemoved(target.admitted, currentNode, originalExists)) return { kind: "removed", reason: `the node for ${seat} was removed` };
+        if (recordedTargetWasRemoved(target.admitted, currentNode, originalExists)) return { kind: "removed", reason: `the target node for ${seat} was replaced` };
       } else {
         const generationNode = target.generation === null ? null : this.generations.nodeOfGeneration(target.generation);
         const previousNode = target.previousOccupant && target.previousOccupant !== "unknown" ? this.generations.nodeOfGeneration(target.previousOccupant) : null;
@@ -40,7 +47,7 @@ export class DbSeatDirectory implements SeatDirectory {
         const originalExists = originalNode !== null && this.db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(originalNode) !== undefined;
         const legacyFate = legacyTargetFate({ generation: target.generation, generationNode, originalNode, originalExists, currentNode,
           acceptedAt: target.acceptedAt, currentNodeCreatedAt: node ? storedInstantOf(node.createdAt) : null });
-        if (legacyFate === "removed") return { kind: "removed", reason: `the node for ${seat} was removed` };
+        if (legacyFate === "removed") return { kind: "removed", reason: `the target node for ${seat} was replaced` };
         if (legacyFate === "possibly_removed") {
           return { kind: "removed", reason: `the node for ${seat} may have been replaced` };
         }
@@ -48,14 +55,7 @@ export class DbSeatDirectory implements SeatDirectory {
     }
     if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation, nodeId: live[0]!.nodeId };
     if (live.length > 1) return { kind: "unknown" };
-    const liveRigs = liveRigsNamedBy(this.db, seat);
-    if (liveRigs.length > 0) {
-      // The seat's rig runs but nobody answers to the seat. If that rig had the seat it was removed, and a successor may come; if it never did (a typo, or
-      // a seat only an archived rig of the same name had), nothing will ever arrive, and the reason says so.
-      if (liveRigs.some((rig) => rigHadSeat(this.db, rig.id, seat))) return { kind: "vacant", rig: liveRigs[0]!.name };
-      return { kind: "gone", reason: `no seat ${seat} in rig ${liveRigs[0]!.name}` };
-    }
-    if (rows.length > 0) return { kind: "gone", reason: `rig ${rows[0]!.rig} is archived` };
+    if (liveRigs.length > 0) return { kind: "gone", reason: `no seat ${seat} in rig ${liveRigs[0]!.name}` };
     return { kind: "gone", reason: `no seat ${seat} exists` };
   }
 }

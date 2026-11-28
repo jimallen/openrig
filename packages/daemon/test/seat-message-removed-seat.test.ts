@@ -271,10 +271,31 @@ describe("a seat removed from a live rig (OF-209)", () => {
   });
 
   describe.each([["a gate the seat still declares", true], ["no gate (the node is gone)", false]] as const)("the pump, with %s", (_name, hasGate) => {
-    it("returns bound messages when their node is removed", async () => {
+    it("waits for a removed seat on a live rig, then returns its message if a replacement appears", async () => {
+      send("waiting-bound");
+      removeSeat();
+      const pump = pumpWith(hasGate);
+      await pump.tick();
+      expect(returned).toEqual([]);
+      expect(row(db, "waiting-bound").message_state).not.toBe("undeliverable");
+      expect(hop.calls).toEqual([]);
+      addSuccessor();
+      now += 2 * MIN;
+      await pump.tick();
+      expect(hop.calls).toEqual([]);
+      expect(returned).toEqual([{ id: "waiting-bound", sender: "exec-cos@eztrack", reason: expect.stringContaining("replaced") }]);
+      expect(row(db, "waiting-bound").message_state).toBe("undeliverable");
+    });
+    it("keeps bound messages waiting until a replacement appears", async () => {
       send("m1"); send("m2");
       removeSeat();
       const pump = pumpWith(hasGate);
+      await pump.tick();
+      expect(returned).toEqual([]);
+      expect(row(db, "m1").message_state).not.toBe("undeliverable");
+      expect(row(db, "m2").message_state).not.toBe("undeliverable");
+      addSuccessor();
+      now += 2 * MIN;
       await pump.tick();
       expect(returned.map((item) => item.id)).toEqual(["m1", "m2"]);
       expect(row(db, "m1").message_state).toBe("undeliverable");
@@ -293,14 +314,15 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toEqual(["m1", "m2"]);
     });
-    it("keeps the removed-node reason if the rig is later archived", async () => {
+    it("returns a waiting message with the archived-rig reason when its rig is archived", async () => {
       send("m1");
       removeSeat();
       const pump = pumpWith(hasGate);
       await pump.tick();
+      expect(returned).toEqual([]);
       db.prepare("UPDATE rigs SET archived_at = '2026-11-03 08:40:00' WHERE id = ?").run(liveRigId);
       await pump.tick();
-      expect(returned).toEqual([{ id: "m1", sender: "exec-cos@eztrack", reason: `the node for ${SEAT} was removed` }]);
+      expect(returned).toEqual([{ id: "m1", sender: "exec-cos@eztrack", reason: "rig eztrack is archived" }]);
     });
   });
 
@@ -361,7 +383,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
       expect(hop.calls, "the old instruction must not reach the new node with the same seat name").toEqual([]);
       expect(returned).toEqual([expect.objectContaining({ id, sender: "exec-cos@eztrack" })]);
-      expect(row(db, id)).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
+      expect(row(db, id)).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
     it("does not deliver a previously rebound pending message to a replacement node", async () => {
       gate.hold = true;
@@ -533,7 +555,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
-    it("reports held messages separately and returns them when the node is removed", async () => {
+    it("reports held messages separately and returns them when a replacement appears", async () => {
       new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       new OutboxHandler(db).retain({ outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET message_hold_released_at = '2026-11-03T09:00:00.000Z' WHERE outbox_id = 'h2'").run();  // the guard let it go: not held any more
@@ -542,6 +564,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       send("m1");
       const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(result).toMatchObject({ ok: true, pendingMessageIds: ["m1"], heldMessageIds: ["h1"] });
+      await pumpWith(true).tick();
+      expect(returned).toEqual([]);
+      addSuccessor();
+      now += 2 * MIN;
       await pumpWith(true).tick();
       expect(returned.map((item) => item.id)).toEqual(["h1", "m1"]);
       expect(row(db, "h1").message_state).toBe("undeliverable");
@@ -590,6 +616,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(result).toMatchObject({ ok: true, status: "ok", removedLogicalIds: ["dev.a", "dev.b"], pendingMessageIds: ["a1", "b1"], heldMessageIds: [] });
       expect(row(db, "a1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(POD_SEATS[0]!).kind).toBe("vacant");
+      await pumpWith(true).tick();
+      expect(returned).toEqual([]);
+      for (const member of ["a", "b"]) rigs.addNode(mintRigId(liveRigId), mintLogicalId(`dev.${member}`), { runtime: "codex" });
+      now += 2 * MIN;
       await pumpWith(true).tick();
       expect(returned.map((item) => item.id).sort()).toEqual(["a1", "b1"]);
     });

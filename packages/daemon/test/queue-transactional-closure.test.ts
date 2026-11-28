@@ -37,6 +37,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
 interface SendCall {
   session: string;
@@ -547,6 +550,23 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
 // executable prefix; this pin is what stops such a row being sent as a real wake
 // when it points at nothing.
 describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
+  it("keeps a wake pending for a removed seat until its replacement appears", async () => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const id = `wake-intent-${item.qitemId}`;
+    h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("old")));
+    // `rig remove`'s own records path: it writes session.detached and node.removed, then deletes the node, as production does.
+    new SqliteRigRecords(h.db, new RigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
+    await h.repo.drainPendingWakeIntents();
+    expect(h.calls).toEqual([]);
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
+    h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
+    await h.repo.drainPendingWakeIntents();
+    expect(h.calls).toEqual([]);
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
+    h.db.close();
+  });
   it("fails a queued wake for a removed node before sending it", async () => {
     const h = makeHarness();
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });

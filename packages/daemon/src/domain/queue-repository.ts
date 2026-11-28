@@ -1249,7 +1249,7 @@ export class QueueRepository {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
         previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
       });
-      if (fate.kind === "unknown") return false;
+      if (fate.kind === "unknown" || fate.kind === "vacant") return false;
       if (fate.kind === "removed") {
         const changed = this.outbox!.failSupersededWake(entry.outboxId, entry.tags ?? []);
         if (changed) this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });

@@ -99,7 +99,7 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
         guardNodeId: entry.guardBinding?.nodeId ?? null });
       if (fate.kind === "removed") {
         io.settleFallback(id, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason });
-      } else if (fate.kind !== "unknown") {
+      } else if (fate.kind !== "unknown" && fate.kind !== "vacant") {
         if (fate.kind === "live" && fate.nodeId !== undefined) expectedNodeId = fate.nodeId;
         safe.push(entry);
       }
