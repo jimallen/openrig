@@ -888,12 +888,11 @@ export class SeatLifecycleService {
   }
 
   private lastRequestedEffort(nodeId: NodeId): EffortReport["requested"] {
-    const row = this.db.prepare("SELECT payload, created_at FROM events WHERE node_id = ? AND type = 'node.effort_changed' ORDER BY seq DESC LIMIT 1")
-      .get(nodeId) as { payload: string; created_at: string } | undefined;
+    const row = this.eventBus.eventLog.nodeEventsNewestFirst(nodeId, ["node.effort_changed"], 1)[0];
     if (!row) return null;
     try {
       const payload = JSON.parse(row.payload) as { to?: string | null; reason?: string; operator?: string | null };
-      return { value: payload.to ?? null, at: row.created_at, reason: payload.reason ?? "", operator: payload.operator ?? null };
+      return { value: payload.to ?? null, at: row.createdAt, reason: payload.reason ?? "", operator: payload.operator ?? null };
     } catch {
       return null;
     }

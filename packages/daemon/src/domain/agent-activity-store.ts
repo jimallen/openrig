@@ -76,10 +76,6 @@ interface SessionLookupRow {
   runtime: string | null;
 }
 
-interface EventPayloadRow {
-  payload: string;
-}
-
 export class AgentActivityStore {
   readonly db: Database.Database;
   private readonly eventBus: EventBus;
@@ -214,18 +210,21 @@ export class AgentActivityStore {
    *  tagged with another generation, or with none, is dropped. When the live occupant cannot be told (no resolver, or it answers null) nothing
    *  counts: the caller then has no idle spell and raises no alert. */
   recentRecorded(nodeId: NodeId): AgentActivity[] {
-    const rows = this.db.prepare(
-      `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
-    ).all(nodeId) as EventPayloadRow[];
+    const payloads = this.activityPayloads(nodeId);
     const live = this.resolveOccupantGeneration?.(nodeId) ?? null;
     if (live === null) return [];
     const own: AgentActivity[] = [];
-    for (const row of rows) {
-      const activity = parseActivityPayload(row.payload)?.activity;
+    for (const payload of payloads) {
+      const activity = parseActivityPayload(payload)?.activity;
       if (!activity || activity.generation !== live) continue;
       own.push(activity);
     }
     return own;
+  }
+
+  /** The node's newest ACTIVITY_SCAN_ROWS agent.activity payloads, newest first, as the log keeps them (workspaces-4h0f E1: asked of the bus's log). */
+  private activityPayloads(nodeId: NodeId): string[] {
+    return this.eventBus.eventLog.recentAgentActivityPayloads(nodeId, ACTIVITY_SCAN_ROWS);
   }
 
   getLatestRecorded(nodeId: NodeId): AgentActivity | null {
@@ -235,11 +234,9 @@ export class AgentActivityStore {
   /** The latest activity of a node: pickLatestByOrdering over its newest ACTIVITY_SCAN_ROWS rows, with the question calls of its current turn
    *  read from the same rows (workspaces-o9o.4 F3: the question's own start can sit far back; workspaces-o9o.57: so can the prompt itself). */
   private _pickLatest(nodeId: NodeId): ReturnType<typeof parseActivityPayload> | null {
-    const rows = this.db.prepare(
-      `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
-    ).all(nodeId) as EventPayloadRow[];
-    if (rows.length === 0) return null;
-    const parsed = rows.map((r) => parseActivityPayload(r.payload));
+    const payloads = this.activityPayloads(nodeId);
+    if (payloads.length === 0) return null;
+    const parsed = payloads.map(parseActivityPayload);
     return pickLatestByOrdering(parsed, questionCallsIn(parsed));
   }
 
@@ -248,18 +245,14 @@ export class AgentActivityStore {
    *  tool's permission prompt (workspaces-o9o.57). */
   /** The seat's latest word, as the posture reads it (pickLatestByOrdering over ACTIVITY_SCAN_ROWS rows). */
   private _latestActivity(nodeId: NodeId): AgentActivity | null {
-    const rows = this.db.prepare(
-      `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
-    ).all(nodeId) as EventPayloadRow[];
-    const parsed = rows.map((r) => parseActivityPayload(r.payload));
+    const payloads = this.activityPayloads(nodeId);
+    const parsed = payloads.map(parseActivityPayload);
     return pickLatestByOrdering(parsed, questionCallsIn(parsed))?.activity ?? null;
   }
 
   private _questionStillOpen(nodeId: NodeId): AgentActivity | null {
-    const rows = this.db.prepare(
-      `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
-    ).all(nodeId) as EventPayloadRow[];
-    const parsed = rows.map((r) => parseActivityPayload(r.payload));
+    const payloads = this.activityPayloads(nodeId);
+    const parsed = payloads.map(parseActivityPayload);
     const questions = questionCallsIn(parsed);
     const latest = pickLatestByOrdering(parsed, questions)?.activity ?? null;
     if (!latest || latest.dialog !== "question" || latest.state !== "needs_input") return null;
@@ -277,10 +270,8 @@ export class AgentActivityStore {
     try {
       const nodeId = input.nodeId ?? (input.sessionName ? this._resolveSession({ sessionName: input.sessionName })?.node_id : null);
       if (!nodeId) return [];
-      const rows = this.db.prepare(
-        `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
-      ).all(nodeId) as EventPayloadRow[];
-      const parsed = rows.map((r) => parseActivityPayload(r.payload));
+      const payloads = this.activityPayloads(nodeId);
+      const parsed = payloads.map(parseActivityPayload);
       if (input.sessionName && parsed[0]?.sessionName !== undefined && parsed[0]?.sessionName !== input.sessionName) return [];
       return openToolCallsIn(parsed);
     } catch {

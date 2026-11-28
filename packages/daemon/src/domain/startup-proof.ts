@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import type Database from "better-sqlite3";
+import type { RigEventLog } from "./rig-event-log.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { NodeOriented } from "./types.js";
@@ -137,7 +137,6 @@ export function verifyStartupProof(
   input: StartupProofInput,
 ): StartupProofResult {
   const { store, eventBus } = deps;
-  const db = store.db;
 
   // (a) IDENTITY — resolve {sessionId,nodeId,rigId}; an unknown identity is
   // rejected and NO node-scoped state is projected (we cannot attribute an
@@ -162,9 +161,7 @@ export function verifyStartupProof(
   }
 
   // A new lean launch retires any earlier challenge without deleting history.
-  const challengeRow = db.prepare(
-    "SELECT type, payload, seq FROM events WHERE node_id = ? AND type IN ('node.startup_challenged','node.startup_proof_skipped') ORDER BY seq DESC LIMIT 1"
-  ).get(resolved.nodeId) as ChallengeRow | undefined;
+  const challengeRow: ChallengeRow | undefined = eventBus.eventLog.nodeEventsNewestFirst(resolved.nodeId, CHALLENGE_TYPES, 1)[0];
   if (!challengeRow || challengeRow.type === "node.startup_proof_skipped") {
     // Never challenged (e.g. a resumed restore, or a non-agent path). A proof
     // has nothing to verify against — reject as stale WITHOUT appending an
@@ -231,6 +228,9 @@ export function verifyStartupProof(
  * an explicitly lean fresh launch. NEVER derived from startup_status.
  */
 type OrientedEventRow = { type: string; payload: string; seq: number };
+/** The events a startup challenge is read from, and every proof event the oriented fold reads (workspaces-4h0f E1: asked of the log). */
+const CHALLENGE_TYPES = ["node.startup_challenged", "node.startup_proof_skipped"] as const;
+const PROOF_TYPES = [...CHALLENGE_TYPES, "node.startup_proof_verified", "node.startup_proof_rejected"] as const;
 
 /**
  * The pure oriented fold over ONE node's proof events (seq DESC). Extracted
@@ -261,11 +261,8 @@ function orientedFromRows(rows: OrientedEventRow[]): NodeOriented {
   return "missing";
 }
 
-export function deriveOriented(db: Database.Database, nodeId: NodeId): NodeOriented {
-  const rows = db.prepare(
-    "SELECT type, payload, seq FROM events WHERE node_id = ? AND type IN ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected') ORDER BY seq DESC"
-  ).all(nodeId) as OrientedEventRow[];
-  return orientedFromRows(rows);
+export function deriveOriented(events: RigEventLog, nodeId: NodeId): NodeOriented {
+  return orientedFromRows(events.nodeEventsNewestFirst(nodeId, PROOF_TYPES));
 }
 
 /**
@@ -278,14 +275,14 @@ export function deriveOriented(db: Database.Database, nodeId: NodeId): NodeOrien
  * identical verdict. Nodes with no proof events are simply absent (caller
  * defaults to "n-a", matching the no-challenge branch).
  */
-export function buildOrientedMap(db: Database.Database): Map<string, NodeOriented> {
-  const rows = db.prepare(
-    "SELECT node_id, type, payload, seq FROM events WHERE type IN ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected') ORDER BY node_id, seq DESC"
-  ).all() as Array<{ node_id: NodeId; type: string; payload: string; seq: number }>;
+export function buildOrientedMap(events: RigEventLog): Map<string, NodeOriented> {
+  const rows = events.eventsOfTypesByNode(PROOF_TYPES);
   const byNode = new Map<string, OrientedEventRow[]>();
   for (const r of rows) {
-    let list = byNode.get(r.node_id);
-    if (!list) { list = []; byNode.set(r.node_id, list); }
+    // The key is the node column as stored, as the batched read keyed it before (a null column grouped under null then too).
+    const key = r.nodeId as string;
+    let list = byNode.get(key);
+    if (!list) { list = []; byNode.set(key, list); }
     list.push({ type: r.type, payload: r.payload, seq: r.seq });
   }
   const out = new Map<string, NodeOriented>();

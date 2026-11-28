@@ -155,7 +155,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
-    monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), undefined, enforcer);
+    monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), undefined, enforcer);
   });
 
   afterEach(() => {

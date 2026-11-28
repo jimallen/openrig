@@ -224,25 +224,25 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const insert = (type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)").run(rig.id, node.id, type, payload);
     insert("node.startup_failed", JSON.stringify({ type: "node.startup_failed", sessionId: "s1", freshContextPending: true }));
-    expect(hasPendingFreshStartup(db, node.id, "s1"), "control: the readable row is pending").toBe(true);
+    expect(hasPendingFreshStartup(new SqliteRigEventLog(db), node.id, "s1"), "control: the readable row is pending").toBe(true);
     insert("node.startup_failed", NOT_JSON);
-    expect(hasPendingFreshStartup(db, node.id, "s1")).toBe(false);
+    expect(hasPendingFreshStartup(new SqliteRigEventLog(db), node.id, "s1")).toBe(false);
     // Review B3: the tri-state tells "no pending" from "cannot tell"; a promoter must not read the second as the first.
-    expect(readFreshStartupPending(db, node.id, "s1")).toBe("unreadable");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "s1")).toBe("unreadable");
   });
 
   it("readFreshStartupPending: pending / not_pending / unreadable are three different answers", () => {
     const rig = setup.rigRepo.createRig("r");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const insert = (type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)").run(rig.id, node.id, type, payload);
-    expect(readFreshStartupPending(db, node.id, "s1"), "no startup event at all").toBe("not_pending");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "s1"), "no startup event at all").toBe("not_pending");
     insert("node.startup_failed", JSON.stringify({ type: "node.startup_failed", sessionId: "s1", freshContextPending: true }));
-    expect(readFreshStartupPending(db, node.id, "s1")).toBe("pending");
-    expect(readFreshStartupPending(db, node.id, "other"), "another occupant's pending context").toBe("not_pending");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "s1")).toBe("pending");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "other"), "another occupant's pending context").toBe("not_pending");
     insert("node.startup_ready", JSON.stringify({ type: "node.startup_ready" }));
-    expect(readFreshStartupPending(db, node.id, "s1")).toBe("not_pending");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "s1")).toBe("not_pending");
     insert("node.startup_pending", "[1]");
-    expect(readFreshStartupPending(db, node.id, "s1"), "parses but is not an event").toBe("unreadable");
+    expect(readFreshStartupPending(new SqliteRigEventLog(db), node.id, "s1"), "parses but is not an event").toBe("unreadable");
   });
 });
 

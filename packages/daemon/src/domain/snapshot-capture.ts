@@ -228,9 +228,7 @@ export class SnapshotCapture {
   }
 
   private materializedRoster(rigId: RigId): NodeId[] | null {
-    const row = this.db.prepare(
-      "SELECT payload FROM events WHERE rig_id = ? AND type = 'topology.roster_recorded' ORDER BY seq DESC LIMIT 1",
-    ).get(rigId) as { payload: string } | undefined;
+    const row = this.eventBus.eventLog.rigEventsNewestFirst(rigId, ["topology.roster_recorded"], 1)[0];
     if (!row) return null;
     try {
       const parsed = JSON.parse(row.payload) as { intendedNodeIds?: unknown };

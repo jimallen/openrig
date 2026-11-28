@@ -24,6 +24,12 @@ const toStored = (row: EventRow): StoredEvent => ({
   createdAt: row.created_at,
 });
 
+/** One bound parameter per type, for `type IN (…)`. An empty list would be an SQL error, so callers always name at least one type. */
+const placeholders = (types: readonly string[]): string => {
+  if (types.length === 0) throw new Error("SqliteRigEventLog: a read by type names at least one type");
+  return types.map(() => "?").join(", ");
+};
+
 /**
  * Append one event row on `db` and return it with the seq and time the log gave it. For ANOTHER ADAPTER that must commit an event together with its
  * own aggregate's write: call it inside that adapter's transaction, on the connection the transaction is on (the pocg.9 composition rule: adapter to
@@ -126,6 +132,55 @@ export class SqliteRigEventLog implements RigEventLog {
       `SELECT seq FROM events WHERE rig_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ?${beforeSeq !== undefined ? " AND seq < ?" : ""} ORDER BY seq`,
     ).all(...(beforeSeq !== undefined ? [rigId, afterSeq, beforeSeq] : [rigId, afterSeq])) as Array<{ seq: number }>;
     return rows.map((row) => row.seq);
+  }
+
+  nodeEventsNewestFirst(nodeId: NodeId, types: readonly string[], limit?: number): StoredEvent[] {
+    const rows = this.db.prepare(
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE node_id = ? AND type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(nodeId, ...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+    return rows.map(toStored);
+  }
+
+  rigEventsNewestFirst(rigId: RigId, types: readonly string[], limit?: number): StoredEvent[] {
+    const rows = this.db.prepare(
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(rigId, ...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+    return rows.map(toStored);
+  }
+
+  eventsNewestFirst(types: readonly string[], limit?: number): StoredEvent[] {
+    const rows = this.db.prepare(
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${placeholders(types)}) ORDER BY seq DESC${limit !== undefined ? " LIMIT ?" : ""}`,
+    ).all(...types, ...(limit !== undefined ? [limit] : [])) as EventRow[];
+    return rows.map(toStored);
+  }
+
+  eventsOfTypesByNode(types: readonly string[]): StoredEvent[] {
+    const rows = this.db.prepare(
+      `SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE type IN (${placeholders(types)}) ORDER BY node_id, seq DESC`,
+    ).all(...types) as EventRow[];
+    return rows.map(toStored);
+  }
+
+  latestRestoreCompletedAfter(rigId: RigId, afterSeq: number): StoredEvent | undefined {
+    const row = this.db.prepare(
+      "SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND type = 'restore.completed' AND seq > ? ORDER BY seq DESC LIMIT 1",
+    ).get(rigId, afterSeq) as EventRow | undefined;
+    return row ? toStored(row) : undefined;
+  }
+
+  latestNodeReconciliationOfAttempt(rigId: RigId, nodeId: NodeId, attemptId: number): StoredEvent | undefined {
+    const row = this.db.prepare(
+      "SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND json_valid(payload) AND json_extract(payload, '$.attemptId') = ? ORDER BY seq DESC LIMIT 1",
+    ).get(rigId, nodeId, attemptId) as EventRow | undefined;
+    return row ? toStored(row) : undefined;
+  }
+
+  latestDamagedNodeReconciliationSeqAfter(rigId: RigId, nodeId: NodeId, afterSeq: number): number | undefined {
+    const row = this.db.prepare(
+      "SELECT seq FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ? ORDER BY seq DESC LIMIT 1",
+    ).get(rigId, nodeId, afterSeq) as { seq: number } | undefined;
+    return row?.seq;
   }
 
   /** TRANSITIONAL (see RigEventLog.sharesConnectionWith). */

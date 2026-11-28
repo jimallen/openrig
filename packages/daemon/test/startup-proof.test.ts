@@ -51,7 +51,7 @@ describe("startup-proof — issue + verify", () => {
   it("VERIFIED sets oriented=verified (append-only accepted evidence)", () => {
     const challenge = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     // Before a proof: challenged but not proven.
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
 
     const result = verifyStartupProof({ store: ctx.store, eventBus: ctx.eventBus }, {
       sessionName: ctx.sessionName,
@@ -59,7 +59,7 @@ describe("startup-proof — issue + verify", () => {
       answer: challenge.expectedAnswer,
     });
     expect(result.ok).toBe(true);
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("verified");
 
     // Accepted evidence is a distinct append-only event.
     const verified = ctx.db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_proof_verified'").get(ctx.nodeId) as { n: number };
@@ -79,20 +79,20 @@ describe("startup-proof — issue + verify", () => {
     expect(verifyStartupProof(ctx, proof).ok).toBe(true);
     ctx.eventBus.emit({ type: "node.startup_proof_skipped", rigId: ctx.rigId, nodeId: ctx.nodeId, reason: "not_selected" });
     expect(verifyStartupProof(ctx, proof)).toMatchObject({ ok: false, code: "challenge_stale" });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("n-a");
-    expect(buildOrientedMap(ctx.db).get(ctx.nodeId)).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("n-a");
+    expect(buildOrientedMap(new SqliteRigEventLog(ctx.db)).get(ctx.nodeId)).toBe("n-a");
     expect(ctx.db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_verified'").get()).toEqual({ n: 1 });
     expect(ctx.db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_rejected'").get()).toEqual({ n: 0 });
     issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
-    expect(buildOrientedMap(ctx.db).get(ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
+    expect(buildOrientedMap(new SqliteRigEventLog(ctx.db)).get(ctx.nodeId)).toBe("missing");
   });
 
   it("DELIVERY-READY is not orientation: a challenged-but-unproven node is oriented=missing", () => {
     issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     // startup_status may be ready (delivery) — orientation is independent.
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
   });
 
   it("WRONG (plausible-but-content-wrong) answer is rejected; oriented NOT set", () => {
@@ -103,7 +103,7 @@ describe("startup-proof — issue + verify", () => {
       answer: "0".repeat(32), // right shape, wrong content
     });
     expect(result).toMatchObject({ ok: false, code: "contract_mismatch" });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("rejected");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("rejected");
     const rejected = ctx.db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'node.startup_proof_rejected'").get(ctx.nodeId) as { payload: string };
     expect(JSON.parse(rejected.payload).reason).toBe("contract_mismatch");
   });
@@ -120,7 +120,7 @@ describe("startup-proof — issue + verify", () => {
       if (!result.ok) expect(result.code).toBe("bare_ack");
     }
     // A bare ACK must never render oriented/verified.
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("rejected");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("rejected");
   });
 
   it("REPLAY of a prior launch's valid answer is rejected as stale", () => {
@@ -138,7 +138,7 @@ describe("startup-proof — issue + verify", () => {
     // A stale replay carries the OLD challengeId, so it does not downgrade the
     // CURRENT launch's orientation — it stays honestly `missing` (awaiting a
     // valid proof for the current challenge). The rejection is still audited.
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
     const rejected = ctx.db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_proof_rejected'").get(ctx.nodeId) as { n: number };
     expect(rejected.n).toBe(1);
 
@@ -149,7 +149,7 @@ describe("startup-proof — issue + verify", () => {
       answer: second.expectedAnswer,
     });
     expect(fresh.ok).toBe(true);
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("verified");
   });
 
   it("IDENTITY mismatch (unknown session) is rejected; no node state projected", () => {
@@ -161,7 +161,7 @@ describe("startup-proof — issue + verify", () => {
     });
     expect(result).toMatchObject({ ok: false, code: "identity_unbound" });
     // The real node stays challenged/missing — no rejection attributed to it.
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
   });
 
   // rev1-r2 BLOCKING keystone: resolveSession prioritizes nodeId and does NOT
@@ -184,8 +184,8 @@ describe("startup-proof — issue + verify", () => {
     expect(result).toMatchObject({ ok: false, code: "identity_mismatch" });
     // node-a is NOT verified (keystone) and NOT downgraded to rejected — a
     // cross-seat proof must not touch its projection at all.
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
-    expect(deriveOriented(ctx.db, nodeB.id)).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), nodeB.id)).toBe("n-a");
     const rejected = ctx.db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'node.startup_proof_rejected'").get() as { n: number };
     expect(rejected.n).toBe(0);
   });
@@ -199,7 +199,7 @@ describe("startup-proof — issue + verify", () => {
       answer: challenge.expectedAnswer,
     });
     expect(result.ok).toBe(true);
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("verified");
   });
 
   it("a proof against a node that was NEVER challenged is rejected without projecting rejected", () => {
@@ -211,7 +211,7 @@ describe("startup-proof — issue + verify", () => {
     });
     expect(result).toMatchObject({ ok: false, code: "challenge_stale" });
     // No challenge issued → oriented stays honestly n-a (no false-downgrade).
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("n-a");
   });
 });
 
@@ -226,13 +226,13 @@ describe("startup-proof — non-proof signals never satisfy proof", () => {
     ctx.eventBus.emit({ type: "agent.session_identity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", sessionId: "thread-1", provenance: "hook" });
     ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), fallback: false, stale: false } });
     // None of these are startup proof → still missing (not verified).
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
   });
 
   it("a resumed restore (never challenged) projects oriented=n-a even with runtime activity", () => {
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
     ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), fallback: false, stale: false } });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("n-a");
   });
 });
 
@@ -282,7 +282,7 @@ describe("startup-proof — authenticated route ingestion", () => {
     const res = await post({ eventFamily: "startup_proof", sessionName: ctx.sessionName, challengeId: challenge.challengeId, answer: challenge.expectedAnswer });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, oriented: "verified" });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("verified");
   });
 
   it("rejects a bare ACK via the hook (422 bare_ack) and never orients", async () => {
@@ -290,7 +290,7 @@ describe("startup-proof — authenticated route ingestion", () => {
     const res = await post({ eventFamily: "startup_proof", sessionName: ctx.sessionName, challengeId: challenge.challengeId, answer: "ack" });
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ ok: false, code: "bare_ack" });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).not.toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).not.toBe("verified");
   });
 
   it("rejects an unknown identity via the hook (404 identity_unbound)", async () => {
@@ -306,7 +306,7 @@ describe("startup-proof — authenticated route ingestion", () => {
     const res = await post({ eventFamily: "startup_proof", nodeId: ctx.nodeId, sessionName: "dev-worker-b@test-rig", challengeId: challengeA.challengeId, answer: challengeA.expectedAnswer });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ ok: false, code: "identity_mismatch" });
-    expect(deriveOriented(ctx.db, ctx.nodeId)).not.toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).not.toBe("verified");
   });
 });
 

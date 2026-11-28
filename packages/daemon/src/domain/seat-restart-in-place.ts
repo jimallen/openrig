@@ -248,9 +248,7 @@ export class CodexInPlaceRestart {
 
   /** The newest started-event seq for a node; a request records it before waiting for the lifecycle lease. */
   latestStartedSeq(nodeId: NodeId): number {
-    const row = this.deps.db.prepare("SELECT MAX(seq) AS seq FROM events WHERE node_id = ? AND type = ?")
-      .get(nodeId, RESTART_STARTED) as { seq: number | null } | undefined;
-    return row?.seq ?? 0;
+    return this.deps.eventBus.eventLog.nodeEventsNewestFirst(nodeId, [RESTART_STARTED], 1)[0]?.seq ?? 0;
   }
 
   /** Every gate, read-only. Returns the report a restart would start from, or the refusal it would give. */
@@ -405,8 +403,7 @@ export class CodexInPlaceRestart {
    * pane that names the expected account. Nothing is typed into the seat.
    */
   async verify(target: InPlaceRestartTarget, input: { expectAccount?: string | null }): Promise<InPlaceVerifyResult> {
-    const rows = this.deps.db.prepare("SELECT type, payload FROM events WHERE node_id = ? AND type IN (?, ?) ORDER BY seq DESC LIMIT 1")
-      .all(target.seat.nodeId, RESTART_STARTED, RESTART_FINISHED) as Array<{ type: string; payload: string }>;
+    const rows = this.deps.eventBus.eventLog.nodeEventsNewestFirst(target.seat.nodeId, [RESTART_STARTED, RESTART_FINISHED], 1);
     const latest = rows[0];
     if (!latest) return { ok: false, code: "no_restart_recorded", message: "This seat has no recorded in-place restart to verify." };
     if (latest.type === RESTART_STARTED) return { ok: false, code: "restart_not_completed", message: "The latest in-place restart of this seat has not finished." };
@@ -586,8 +583,7 @@ export class CodexInPlaceRestart {
    *  A started restart from before this daemon started can't still be running: it is reported, not refused. */
   private restartHistory(nodeId: NodeId, seenStartedSeq: number | null):
     | Pick<InPlaceRestartReport, "staleRestart" | "lastRestart"> | InPlaceRestartRefusal {
-    const rows = this.deps.db.prepare("SELECT seq, type, payload, created_at FROM events WHERE node_id = ? AND type IN (?, ?) ORDER BY seq DESC LIMIT 2")
-      .all(nodeId, RESTART_STARTED, RESTART_FINISHED) as Array<{ seq: number; type: string; payload: string; created_at: string }>;
+    const rows = this.deps.eventBus.eventLog.nodeEventsNewestFirst(nodeId, [RESTART_STARTED, RESTART_FINISHED], 2);
     const latest = rows[0];
     const lastFinished = rows.find((row) => row.type === RESTART_FINISHED);
     // OF-51: a damaged finished record reports no lastRestart.
@@ -597,7 +593,7 @@ export class CodexInPlaceRestart {
       return { ok: false, code: "restart_in_progress", message: "Another in-place restart of this seat ran while this request waited; not restarting again. Inspect its result first (--plan shows it as lastRestart)." };
     }
     if (latest?.type !== RESTART_STARTED) return lastRestart;
-    const startedAt = new Date(`${latest.created_at.replace(" ", "T")}Z`);
+    const startedAt = new Date(`${latest.createdAt.replace(" ", "T")}Z`);
     const started = readStoredJsonObject<{ oldPid?: number; pane?: string }>(latest.payload) ?? {};
     if (!(startedAt.getTime() < this.daemonStartedAt.getTime())) {
       return { ok: false, code: "restart_in_progress", message: `An in-place restart of this seat started at ${startedAt.toISOString()} under this daemon and has not recorded a result yet; it is still running. --plan shows its result once it finishes.` };

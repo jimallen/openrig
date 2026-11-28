@@ -5,6 +5,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
+import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
@@ -72,8 +73,8 @@ export type FreshStartupPending = "pending" | "not_pending" | "unreadable";
 /** Tri-state (OF-51, review B3). `unreadable`: the newest startup event of the seat is damaged, so it cannot be said
  *  whether the saved context was delivered. Callers that PROMOTE a seat (context-monitor marks it ready) must not on
  *  `unreadable`; callers that CONTINUE a fresh delivery (canContinueFresh) must not either. */
-export function readFreshStartupPending(db: Database.Database, nodeId: NodeId, sessionId: string): FreshStartupPending {
-  const row = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type IN ('node.startup_pending', 'node.startup_ready', 'node.startup_failed') ORDER BY seq DESC LIMIT 1").get(nodeId) as { payload: string } | undefined;
+export function readFreshStartupPending(events: RigEventLog, nodeId: NodeId, sessionId: string): FreshStartupPending {
+  const row = events.nodeEventsNewestFirst(nodeId, ["node.startup_pending", "node.startup_ready", "node.startup_failed"], 1)[0];
   if (!row) return "not_pending";
   const event = readStoredJsonObject(row.payload);
   if (!event) return "unreadable";
@@ -82,8 +83,8 @@ export function readFreshStartupPending(db: Database.Database, nodeId: NodeId, s
 
 /** Whether a fresh delivery is pending. An unreadable newest startup event is NOT pending (never replay an uncertain
  *  delivery); use `readFreshStartupPending` where the difference matters. */
-export function hasPendingFreshStartup(db: Database.Database, nodeId: NodeId, sessionId: string): boolean {
-  return readFreshStartupPending(db, nodeId, sessionId) === "pending";
+export function hasPendingFreshStartup(events: RigEventLog, nodeId: NodeId, sessionId: string): boolean {
+  return readFreshStartupPending(events, nodeId, sessionId) === "pending";
 }
 
 // -- Types --
@@ -876,7 +877,7 @@ export class StartupOrchestrator {
    * daemon loss during delivery: uncertain delivery is never blindly replayed.
    */
   canContinueFresh(nodeId: NodeId, sessionId: string): boolean {
-    return hasPendingFreshStartup(this.db, nodeId, sessionId);
+    return hasPendingFreshStartup(this.eventBus.eventLog, nodeId, sessionId);
   }
 
   /**

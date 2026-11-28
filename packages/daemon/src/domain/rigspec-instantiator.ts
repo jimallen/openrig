@@ -1343,7 +1343,7 @@ export class PodRigInstantiator {
         || this.db.prepare("SELECT 1 FROM applied_launch_observations a JOIN occupant_tenures t USING (generation_uuid) WHERE t.node_id = ?").get(nodeId)) {
         return "A native identity or applied launch was recorded; first-start retry cannot replace it.";
       }
-      const events = this.db.prepare("SELECT type, payload FROM events WHERE node_id = ? AND type IN ('node.startup_ready', 'node.startup_failed') ORDER BY seq").all(nodeId) as Array<{ type: string; payload: string }>;
+      const events = this.deps.eventBus.eventLog.nodeEventsNewestFirst(nodeId, ["node.startup_ready", "node.startup_failed"]).reverse(); // oldest first
       if (events.some(e => e.type === "node.startup_ready")) return "This seat previously reached startup readiness.";
       // Old producers have no structured phase field. Admit only their exact
       // projection-failure prefixes, which precede launchHarness in startNode.

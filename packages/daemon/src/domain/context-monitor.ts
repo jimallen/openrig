@@ -9,6 +9,7 @@ import {
 import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js";
 import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
+import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { NodeId } from "./node-id.js";
@@ -62,6 +63,8 @@ interface RuntimeReadinessChecker {
 export class ContextMonitor {
   private db: Database.Database;
   private sessionRecords: SessionRecords;
+  /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
+  private events: RigEventLog;
   private store: ContextUsageStore;
   private claudeContextProvisioner: ClaudeContextProvisioner | null;
   private compactionEnforcer: ClaudeCompactionEnforcer | null;
@@ -75,6 +78,7 @@ export class ContextMonitor {
     db: Database.Database,
     store: ContextUsageStore,
     sessionRecords: SessionRecords,
+    events: RigEventLog,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -83,6 +87,7 @@ export class ContextMonitor {
   ) {
     this.db = db;
     this.sessionRecords = sessionRecords;
+    this.events = events;
     this.store = store;
     this.usageSamples = usageSamples ?? null;
     this.providerWindowSampler = providerWindowSampler ?? null;
@@ -324,7 +329,7 @@ export class ContextMonitor {
           // startup may have reached an attention gate while we were observing.
           // An unreadable newest startup event cannot show the saved context was delivered: the seat stays as it is
           // (OF-51, review B3), as it did when the parse threw here at base.
-          if (readFreshStartupPending(this.db, session.node_id, session.session_id) !== "not_pending") return;
+          if (readFreshStartupPending(this.events, session.node_id, session.session_id) !== "not_pending") return;
           // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
           this.sessionRecords.transitionStartup(session.session_id, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });

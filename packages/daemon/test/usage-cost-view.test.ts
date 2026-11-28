@@ -26,6 +26,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -169,7 +170,7 @@ describe("the poll tick carries the estimate into the series", () => {
       context_window: { context_window_size: 200000, used_percentage: 10, remaining_percentage: 90, total_input_tokens: 1000, total_output_tokens: 100 },
       cost: { total_cost_usd: 0.77 },
     }));
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db),
+    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined, undefined, new SqliteUsageSamples(db), () => []);
     await monitor.pollOnce();

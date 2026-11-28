@@ -17,6 +17,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("ContextMonitor readiness write reservation", () => {
   let db: Database.Database;
@@ -46,7 +47,7 @@ describe("ContextMonitor readiness write reservation", () => {
     return (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(sessionId) as { startup_status: string }).startup_status;
   }
   function monitor(checkReady: () => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db),
+    return new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db),
       undefined, undefined, { codex: { checkReady } });
   }
   const result = (ready: boolean): ReadinessResult => ready ? { ready: true } : { ready: false, code: "trust_gate" };

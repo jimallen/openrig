@@ -5,6 +5,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { eventsNodeTypeIndexSchema } from "../src/db/migrations/047_events_node_type_index.js";
 import { deriveOriented } from "../src/domain/startup-proof.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * OPR.0.4.3 hotfix proof — the daemon /healthz-wedge cure (migration 047).
@@ -88,7 +89,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
     it("returns 'n-a' when the node was never challenged", () => {
       const db = mkDb(true);
       seedNoise(db, 300);
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("n-a");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("n-a");
       db.close();
     });
 
@@ -96,7 +97,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       const db = mkDb(true);
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_challenged", payload: { challengeId: "c1" } });
       seedNoise(db, 300);
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("missing");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("missing");
       db.close();
     });
 
@@ -105,7 +106,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_challenged", payload: { challengeId: "c1" } });
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_proof_verified", payload: { challengeId: "c1" } });
       seedNoise(db, 300);
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("verified");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("verified");
       db.close();
     });
 
@@ -114,7 +115,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_challenged", payload: { challengeId: "c1" } });
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_proof_rejected", payload: { challengeId: "c1" } });
       seedNoise(db, 300);
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("rejected");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("rejected");
       db.close();
     });
 
@@ -123,7 +124,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_challenged", payload: { challengeId: "c1" } });
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_proof_rejected", payload: { challengeId: "c1" } });
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_proof_verified", payload: { challengeId: "c1" } });
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("verified");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("verified");
       db.close();
     });
 
@@ -133,7 +134,7 @@ describe("OPR.0.4.3 healthz-wedge — migration 047 events indexes", () => {
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_proof_verified", payload: { challengeId: "c1" } });
       insertEvent(db, { rigId: RIG, nodeId: TARGET, type: "node.startup_challenged", payload: { challengeId: "c2" } });
       // c2 is the current challenge and has no proof → missing (the older c1 verify must not leak through).
-      expect(deriveOriented(db, mintNodeId(TARGET))).toBe("missing");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(TARGET))).toBe("missing");
       db.close();
     });
   });

@@ -52,6 +52,24 @@ export interface RigEventLog {
   restoreReconciliationsOfAttempt(rigId: RigId, attemptId: number): StoredEvent[];
   /** The seqs of the rig's restore.outcome_reconciled events after `afterSeq` (and before `beforeSeq` when given) whose payload is not valid JSON, oldest first. */
   damagedRestoreReconciliationSeqs(rigId: RigId, afterSeq: number, beforeSeq: number | undefined): number[];
+  // ---- workspaces-4h0f E1: the questions of the last single-table readers (startup, startup proof, effort, in-place restart, roster, restore
+  // reconciliation, post-restart). Each answers exactly what the SQL it replaced answered; the readers keep their own rules for what a
+  // row means (a damaged payload, which event of a pair wins).
+
+  /** The node's stored events of these types, newest first; at most `limit` of them when it is given. */
+  nodeEventsNewestFirst(nodeId: NodeId, types: readonly string[], limit?: number): StoredEvent[];
+  /** The rig's stored events of these types, newest first; at most `limit` of them when it is given. */
+  rigEventsNewestFirst(rigId: RigId, types: readonly string[], limit?: number): StoredEvent[];
+  /** Every rig's stored events of these types, newest first; at most `limit` of them when it is given. */
+  eventsNewestFirst(types: readonly string[], limit?: number): StoredEvent[];
+  /** The stored events of these types grouped by node (in node id order), newest first within each node. */
+  eventsOfTypesByNode(types: readonly string[]): StoredEvent[];
+  /** The rig's newest restore.completed event after `afterSeq`, or undefined. */
+  latestRestoreCompletedAfter(rigId: RigId, afterSeq: number): StoredEvent | undefined;
+  /** The newest readable restore.outcome_reconciled event of this rig and node whose payload names this restore attempt, or undefined. */
+  latestNodeReconciliationOfAttempt(rigId: RigId, nodeId: NodeId, attemptId: number): StoredEvent | undefined;
+  /** The seq of the newest restore.outcome_reconciled event of this rig and node after `afterSeq` whose payload is not valid JSON, or undefined. */
+  latestDamagedNodeReconciliationSeqAfter(rigId: RigId, nodeId: NodeId, afterSeq: number): number | undefined;
   /**
    * TRANSITIONAL (pocg.9; deleted with U12d, which removes the EventBus in-transaction path): true when this log writes through the same
    * connection as `handle`. The guards that refuse an event bus on another connection than their own database ask this.

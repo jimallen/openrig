@@ -198,7 +198,7 @@ describe("AgentSpec startup integration", () => {
     const types = events.map((e) => e.type);
     expect(types).toContain("node.startup_pending");
     expect(types).toContain("node.startup_ready");
-    expect(deriveOriented(db, node.id)).toBe(selection === "authenticated" ? "missing" : "n-a");
+    expect(deriveOriented(new SqliteRigEventLog(db), node.id)).toBe(selection === "authenticated" ? "missing" : "n-a");
     const stored = db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as { startup_actions_json: string };
     expect(JSON.parse(stored.startup_actions_json)).toEqual(configResult.config.startup.actions);
     const storedFiles = db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id=?").get(node.id) as { resolved_files_json: string };

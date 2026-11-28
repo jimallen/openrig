@@ -65,6 +65,21 @@ class FakeLog implements RigEventLog {
   damagedRestoreReconciliationSeqs(rigId: typeof RIG, afterSeq: number, beforeSeq: number | undefined): number[] {
     return this.ofType("restore.outcome_reconciled").filter((r) => { if (r.rigId !== rigId || r.seq <= afterSeq || (beforeSeq !== undefined && r.seq >= beforeSeq)) return false; try { JSON.parse(r.payload); return false; } catch { return true; } }).map((r) => r.seq);
   }
+  private newestFirst(rows: StoredEvent[], limit?: number): StoredEvent[] { const out = [...rows].reverse(); return limit === undefined ? out : out.slice(0, limit); }
+  nodeEventsNewestFirst(nodeId: string, types: readonly string[], limit?: number): StoredEvent[] { return this.newestFirst(this.rows.filter((r) => r.nodeId === nodeId && types.includes(r.type)), limit); }
+  rigEventsNewestFirst(rigId: typeof RIG, types: readonly string[], limit?: number): StoredEvent[] { return this.newestFirst(this.rows.filter((r) => r.rigId === rigId && types.includes(r.type)), limit); }
+  eventsNewestFirst(types: readonly string[], limit?: number): StoredEvent[] { return this.newestFirst(this.rows.filter((r) => types.includes(r.type)), limit); }
+  eventsOfTypesByNode(types: readonly string[]): StoredEvent[] {
+    return this.newestFirst(this.rows.filter((r) => types.includes(r.type))).sort((a, b) => (a.nodeId ?? "") < (b.nodeId ?? "") ? -1 : (a.nodeId ?? "") > (b.nodeId ?? "") ? 1 : b.seq - a.seq);
+  }
+  latestRestoreCompletedAfter(rigId: typeof RIG, afterSeq: number): StoredEvent | undefined { return this.ofType("restore.completed").filter((r) => r.rigId === rigId && r.seq > afterSeq).at(-1); }
+  private readable(payload: string): { attemptId?: unknown } | undefined { try { return JSON.parse(payload) as { attemptId?: unknown }; } catch { return undefined; } }
+  latestNodeReconciliationOfAttempt(rigId: typeof RIG, nodeId: string, attemptId: number): StoredEvent | undefined {
+    return this.ofType("restore.outcome_reconciled").filter((r) => r.rigId === rigId && r.nodeId === nodeId && this.readable(r.payload)?.attemptId === attemptId).at(-1);
+  }
+  latestDamagedNodeReconciliationSeqAfter(rigId: typeof RIG, nodeId: string, afterSeq: number): number | undefined {
+    return this.ofType("restore.outcome_reconciled").filter((r) => r.rigId === rigId && r.nodeId === nodeId && r.seq > afterSeq && this.readable(r.payload) === undefined).at(-1)?.seq;
+  }
 }
 
 describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
@@ -216,6 +231,52 @@ describe("the question methods answer what the SQL they replaced answered (one t
       expect(log.damagedRestoreReconciliationSeqs(RIG, 4, undefined), "strictly after").toEqual([]);
       expect(log.damagedRestoreReconciliationSeqs(RIG, 1, 4), "strictly before").toEqual([]);
     });
+    // ---- workspaces-4h0f E1: the questions the nine remaining single-table readers ask ------------------------------------------------------------
+    it(`${name}: newest-first reads of a node's, a rig's and every rig's events of the named types, limited when asked`, () => {
+      const { log, seed } = make();
+      const at = (n: number) => `2026-05-04T11:0${n}:00.000Z`;
+      seed({ rigId: "rig-1", nodeId: "n1", type: "node.startup_pending", payload: '{"a":1}', createdAt: at(0) }); // seq 1
+      seed({ rigId: "rig-1", nodeId: "n2", type: "node.startup_ready", payload: '{"b":2}', createdAt: at(1) });   // seq 2
+      seed({ rigId: "rig-1", nodeId: "n1", type: "node.startup_failed", payload: "{damaged", createdAt: at(2) });  // seq 3
+      seed({ rigId: "rig-2", nodeId: "n1", type: "node.startup_ready", payload: '{"c":3}', createdAt: at(3) });   // seq 4
+      seed({ rigId: "rig-1", nodeId: "n1", type: "agent.activity", payload: '{"d":4}', createdAt: at(4) });       // seq 5
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"e":5}', createdAt: at(5) });    // seq 6
+      const STARTUP = ["node.startup_pending", "node.startup_ready", "node.startup_failed"];
+      const seqs = (rows: StoredEvent[]) => rows.map((row) => row.seq);
+      expect(seqs(log.nodeEventsNewestFirst(N1, STARTUP)), "this node only, these types only, newest first").toEqual([4, 3, 1]);
+      expect(seqs(log.nodeEventsNewestFirst(N1, STARTUP, 1))).toEqual([4]);
+      expect(seqs(log.nodeEventsNewestFirst(N1, ["node.startup_ready"], 2))).toEqual([4]);
+      expect(log.nodeEventsNewestFirst(mintNodeId("n9"), STARTUP)).toEqual([]);
+      expect(log.nodeEventsNewestFirst(N1, STARTUP, 1)[0]).toMatchObject({ seq: 4, rigId: R2, nodeId: N1, type: "node.startup_ready", payload: '{"c":3}', createdAt: at(3) });
+      expect(seqs(log.rigEventsNewestFirst(RIG, STARTUP)), "this rig only").toEqual([3, 2, 1]);
+      expect(seqs(log.rigEventsNewestFirst(RIG, ["restore.completed", "node.startup_ready"], 1))).toEqual([6]);
+      expect(seqs(log.eventsNewestFirst(["node.startup_ready"]))).toEqual([4, 2]);
+      expect(seqs(log.eventsNewestFirst(["node.startup_ready", "agent.activity"], 2))).toEqual([5, 4]);
+      expect(seqs(log.eventsOfTypesByNode(STARTUP)), "grouped by node id, newest first inside each node").toEqual([4, 3, 1, 2]);
+    });
+    it(`${name}: the newest completion after an attempt, and a node's own reconciliation of it, readable or damaged`, () => {
+      const { log, seed } = make();
+      const at = (n: number) => `2026-05-04T12:0${n}:00.000Z`;
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });                    // seq 1
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"first"}', createdAt: at(1) });              // seq 2
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"n":"a"}', createdAt: at(2) }); // seq 3
+      seed({ rigId: "rig-1", nodeId: "n2", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"n":"b"}', createdAt: at(3) }); // seq 4
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"n":"c"}', createdAt: at(4) }); // seq 5
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: "{damaged", createdAt: at(5) });               // seq 6
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"second"}', createdAt: at(6) });             // seq 7
+      seed({ rigId: "rig-2", nodeId: null, type: "restore.completed", payload: '{"result":"other"}', createdAt: at(7) });              // seq 8
+      seed({ rigId: "rig-2", nodeId: "n1", type: "restore.outcome_reconciled", payload: "{damaged", createdAt: at(8) });               // seq 9
+      expect(log.latestRestoreCompletedAfter(RIG, 1)?.seq, "the newest, not the first").toBe(7);
+      expect(log.latestRestoreCompletedAfter(RIG, 7), "strictly after").toBeUndefined();
+      expect(log.latestRestoreCompletedAfter(R2, 0)?.payload).toBe('{"result":"other"}');
+      expect(log.latestNodeReconciliationOfAttempt(RIG, N1, 1)?.seq, "this node's newest readable one").toBe(5);
+      expect(log.latestNodeReconciliationOfAttempt(RIG, N2, 1)?.seq).toBe(4);
+      expect(log.latestNodeReconciliationOfAttempt(RIG, N1, 2)).toBeUndefined();
+      expect(log.latestDamagedNodeReconciliationSeqAfter(RIG, N1, 1)).toBe(6);
+      expect(log.latestDamagedNodeReconciliationSeqAfter(RIG, N1, 6), "strictly after").toBeUndefined();
+      expect(log.latestDamagedNodeReconciliationSeqAfter(RIG, N2, 0), "another node's damage is not this node's").toBeUndefined();
+      expect(log.latestDamagedNodeReconciliationSeqAfter(R2, N1, 0), "another rig's damage is not this rig's").toBe(9);
+    });
   }
 });
 
@@ -266,7 +327,10 @@ describe("placement and the transitional seam", () => {
   // ---- U7b: who still names the events table (workspaces-pocg.9). Two rows: the converted readers hold none, and the holders still left are an
   // ONLY-FALLS list, each with the unit that owns it, so none can be added and each leaves when its unit ports it.
   const EVENTS_TABLE = /\b(FROM|JOIN|INTO|UPDATE|DELETE\s+FROM)\s+events\b/i; // any case, any whitespace (a newline between the keyword and the table is still the table)
-  const CONVERTED_READERS = ["domain/claude-native-inbox.ts", "domain/seat-skill-drift.ts", "domain/fresh-occupant-relation.ts", "domain/seat-messaging/input-point.ts", "domain/restore-attempt-receipt.ts"];
+  const CONVERTED_READERS = ["domain/claude-native-inbox.ts", "domain/seat-skill-drift.ts", "domain/fresh-occupant-relation.ts", "domain/seat-messaging/input-point.ts", "domain/restore-attempt-receipt.ts",
+    // workspaces-4h0f E1: the nine single-table readers now ask the log (eventBus.eventLog, or an explicit events parameter).
+    "domain/agent-activity-store.ts", "domain/post-restart-wiring.ts", "domain/restore-orchestrator.ts", "domain/rigspec-instantiator.ts", "domain/seat-lifecycle-service.ts",
+    "domain/seat-restart-in-place.ts", "domain/snapshot-capture.ts", "domain/startup-orchestrator.ts", "domain/startup-proof.ts"];
   it("the events-table pattern reads SQL as SQL: any case, any whitespace, a newline between the keyword and the table (R6 of the U7b review), and nothing else", () => {
     for (const sql of ["SELECT 1 FROM events WHERE x", "select 1 from events", "SELECT 1\n  FROM\n    events e", "SELECT 1 FROM\tevents", "INSERT INTO events (a)", "UPDATE events SET a = 1", "DELETE\nFROM events", "x JOIN events y ON 1"]) {
       expect(EVENTS_TABLE.test(sql), sql).toBe(true);
@@ -282,12 +346,13 @@ describe("placement and the transitional seam", () => {
     expect(EVENTS_TABLE.test(code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text))).toBe(true);
   });
   const EVENTS_TABLE_HOLDERS: Record<string, string> = {
-    "domain/agent-activity-store.ts": "U12c", "domain/context-monitor.ts": "U12c (a correlated subquery over nodes, sessions and bindings)", "domain/crash/crash-cart-discovery.ts": "U12d (one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
-    "domain/finite-telemetry.ts": "U11 (the exported events page statement the query-plan controls pin)",
-    "domain/post-restart-wiring.ts": "U7 (mixed: subscribes and reads)", "domain/queue-repository.ts": "U11", "domain/restore-orchestrator.ts": "U12d", "domain/rigspec-instantiator.ts": "U10",
-    "domain/rsi/event-class-source.ts": "U7 (a read-only RSI handle and one snapshot transaction across tables)", "domain/rsi/event-sources.ts": "U12d (detector SQL fragments over events.payload)",
-    "domain/rsi/orphaned-job-source.ts": "U8 (a read-only RSI handle and one snapshot transaction across tables)", "domain/seat-attention-reconciler.ts": "U12c", "domain/seat-lifecycle-service.ts": "U12d",
-    "domain/seat-messaging/seat-history.ts": "U12a (events joined to rigs for the rig name: it moves with the topology port)", "domain/seat-restart-in-place.ts": "U12d", "domain/snapshot-capture.ts": "U4", "domain/startup-orchestrator.ts": "U12d", "domain/startup-proof.ts": "U7 (mixed: emits and reads)",
+    // workspaces-4h0f: the units that empty this list. R1a: the seat-startup read model; R1b: host telemetry and crash-cart facts (finite-telemetry keeps
+    // its shared transaction); R1c: the RSI read models (event-class-source moved here from E1: the domain opens its read-only handle); U11: the queue port.
+    "domain/context-monitor.ts": "U12c (R1a: a correlated subquery over nodes, sessions and bindings)", "domain/crash/crash-cart-discovery.ts": "U12d (R1b: one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
+    "domain/finite-telemetry.ts": "U11 (R1b: the exported events page statement the query-plan controls pin)", "domain/queue-repository.ts": "U11 (the legacy-schema branch's closure-overdue read)",
+    "domain/rsi/event-class-source.ts": "U7 (R1c: a read-only RSI handle and one snapshot transaction)", "domain/rsi/event-sources.ts": "U12d (R1c: detector SQL fragments over events.payload)",
+    "domain/seat-messaging/seat-history.ts": "U12a (events joined to rigs for the rig name: it moves with the topology port; SessionTransport, which calls it, holds no log yet)",
+    "domain/rsi/orphaned-job-source.ts": "U8 (R1c: a read-only RSI handle and one snapshot transaction across tables)", "domain/seat-attention-reconciler.ts": "U12c (R1a: the latest startup error, a correlated subquery over sessions, nodes and bindings)",
   };
   it("the domain files that still name the events table are exactly the pinned list, each owned by a unit (the list only falls)", () => {
     const holders = SOURCES.filter((file) => file.path.startsWith(`domain${sep}`) && file.path !== join("domain", "event-bus.ts") && EVENTS_TABLE.test(code(file.text))).map((file) => file.path.split(sep).join("/")).sort();

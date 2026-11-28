@@ -22,6 +22,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { testOutboxPortsOver } from "./helpers/outbox-ports.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createDb } from "../src/db/connection.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -120,7 +122,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, UNAVAILABLE_SESSION_RECORDS,undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()),undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -347,7 +349,7 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const usage={availability:'known',fresh:true,usedPercentage:90};
  const db={prepare:()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]})};
  const store={readAndNormalize:()=>usage,persist:()=>{}};
- const monitor=new ContextMonitor(db as any,store as any, UNAVAILABLE_SESSION_RECORDS,undefined,f.e);
+ const monitor=new ContextMonitor(db as any,store as any, UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()),undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

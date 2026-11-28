@@ -2299,9 +2299,8 @@ export class RestoreOrchestrator {
     nodeId: NodeId,
   ): Promise<ReconcileNodeResult> {
     // Locate the latest restore attempt for this rig.
-    const startedRow = this.db.prepare(
-      "SELECT seq, payload FROM events WHERE rig_id = ? AND type = 'restore.started' ORDER BY seq DESC LIMIT 1"
-    ).get(rigId) as { seq: number; payload: string } | undefined;
+    const events = this.eventBus.eventLog;
+    const startedRow = events.rigEventsNewestFirst(rigId, ["restore.started"], 1)[0];
     if (!startedRow) {
       return { ok: false, code: "no_attempt", detail: "No restore.started event recorded for this rig." };
     }
@@ -2310,9 +2309,7 @@ export class RestoreOrchestrator {
     // Find the node's most recent post-attempt outcome from the most-recent
     // restore.completed event for this rig. If the latest outcome is not
     // failed or attention_required, the reconciler has nothing to upgrade.
-    const completedRow = this.db.prepare(
-      "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed' AND seq > ? ORDER BY seq DESC LIMIT 1"
-    ).get(rigId, attemptId) as { payload: string } | undefined;
+    const completedRow = events.latestRestoreCompletedAfter(rigId, attemptId);
     let nodeStatus: RestoreNodeResult["status"] | null = null;
     let nodeLogicalId: LogicalId | null = null;
     if (completedRow) {
@@ -2342,9 +2339,7 @@ export class RestoreOrchestrator {
     // `seq > attemptId` was written during this attempt, whatever is left of its text (overwritten, cut after the digits).
     // It refuses by name and writes nothing. A damaged row from an older attempt (`seq < attemptId`) is not this attempt's and
     // is ignored.
-    const priorReconciliation = this.db.prepare(
-      "SELECT payload FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND json_valid(payload) AND json_extract(payload, '$.attemptId') = ? ORDER BY seq DESC LIMIT 1",
-    ).get(rigId, nodeId, attemptId) as { payload: string } | undefined;
+    const priorReconciliation = events.latestNodeReconciliationOfAttempt(rigId, nodeId, attemptId);
     if (priorReconciliation) {
       try {
         const prior = JSON.parse(priorReconciliation.payload) as Extract<import("./types.js").RigEvent, { type: "restore.outcome_reconciled" }>;
@@ -2355,11 +2350,9 @@ export class RestoreOrchestrator {
         // A malformed prior row is not positive evidence; continue to the live proof.
       }
     } else {
-      const damagedPrior = this.db.prepare(
-        "SELECT seq FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ? ORDER BY seq DESC LIMIT 1",
-      ).get(rigId, nodeId, attemptId) as { seq: number } | undefined;
-      if (damagedPrior) {
-        return { ok: false, code: "prior_reconciliation_unreadable", detail: `Saved events row ${damagedPrior.seq} (restore.outcome_reconciled for attempt ${attemptId}, node ${nodeId}) is not readable JSON, so whether this node is already reconciled is unknown; nothing was written. Repair the event row, or run a new restore.` };
+      const damagedPriorSeq = events.latestDamagedNodeReconciliationSeqAfter(rigId, nodeId, attemptId);
+      if (damagedPriorSeq !== undefined) {
+        return { ok: false, code: "prior_reconciliation_unreadable", detail: `Saved events row ${damagedPriorSeq} (restore.outcome_reconciled for attempt ${attemptId}, node ${nodeId}) is not readable JSON, so whether this node is already reconciled is unknown; nothing was written. Repair the event row, or run a new restore.` };
       }
     }
 

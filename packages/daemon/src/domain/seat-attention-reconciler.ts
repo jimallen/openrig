@@ -655,9 +655,7 @@ export class SeatAttentionReconciler {
   private getDerivedAttentionOutcome(session: { nodeId: NodeId; rigId: RigId; sessionStatus: string }): DerivedAttentionOutcome | null {
     if (!this.deps.db) return null;
 
-    const rows = this.deps.db.prepare(
-      "SELECT type, payload FROM events WHERE rig_id = ? AND type IN ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled') ORDER BY seq DESC"
-    ).all(session.rigId) as { type: string; payload: string }[];
+    const rows = this.deps.eventBus.eventLog.rigEventsNewestFirst(session.rigId, ["restore.completed", "restore.subset_completed", "restore.outcome_reconciled"]);
 
     let sawLegacyReconciliation = false;
     for (const row of rows) {

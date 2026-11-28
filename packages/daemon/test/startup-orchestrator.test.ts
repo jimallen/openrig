@@ -1061,7 +1061,7 @@ describe("StartupOrchestrator", () => {
 
     const challenged = db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_challenged'").get(seed.nodeId) as { n: number };
     expect(challenged.n).toBe(1);
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("missing");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("missing");
     // The challenge instruction is embedded in the first delivered prompt.
     expect(sendText.mock.calls[0]?.[1]).toContain("startup orientation challenge");
   });
@@ -1079,7 +1079,7 @@ describe("StartupOrchestrator", () => {
       expect(sendText.mock.calls.map((c) => c[1])).toHaveLength(2);
       expect(sendText.mock.calls[0]![1]).toContain("startup orientation challenge");
       expect(sendText.mock.calls[1]![1]).toBe(STARTUP_PROOF_INSTRUCTION_LINE);
-      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("missing");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("missing");
     });
 
     it("sends no line to a Codex seat, which already acts on the pasted challenge", async () => {
@@ -1120,7 +1120,7 @@ describe("StartupOrchestrator", () => {
     }));
     expect(sendText).toHaveBeenCalledTimes(1);
     expect(sendText).toHaveBeenCalledWith("r01-impl", "rig tui");
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("n-a");
   });
 
   it("does NOT challenge a resumed restore (oriented=n-a)", async () => {
@@ -1133,7 +1133,7 @@ describe("StartupOrchestrator", () => {
     }));
     const challenged = db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_challenged'").get(seed.nodeId) as { n: number };
     expect(challenged.n).toBe(0);
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("n-a");
   });
 
   it.each([false, true])("omission delivers authored identity with files=%s and adds no exercise", async (withFiles) => {
@@ -1148,7 +1148,7 @@ describe("StartupOrchestrator", () => {
     expect(adapter.project).toHaveBeenCalledOnce();
     expect(adapter.checkReady).toHaveBeenCalledTimes(2);
     expect(tmux.sendText).toHaveBeenCalledExactlyOnceWith("r01-impl", makeIdentityAction().value);
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("n-a");
     const row = db.prepare("SELECT payload FROM events WHERE type='node.startup_pending'").get() as { payload: string };
     expect(JSON.parse(row.payload).startupProof).toEqual({ mode: "none", source: "default" });
   });
@@ -1161,7 +1161,7 @@ describe("StartupOrchestrator", () => {
       nodeId: mintNodeId(seed.nodeId), challengeId: challenge.challengeId, answer: challenge.expectedAnswer,
     });
     expect(submit().ok).toBe(true);
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("verified");
     return { seed, submit };
   }
 
@@ -1183,7 +1183,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({
         launchHarness: launchAdapter(),
         checkReady: vi.fn(async () => {
-          observedAtReadiness.push(deriveOriented(db, mintNodeId(seed.nodeId)));
+          observedAtReadiness.push(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId)));
           if (readiness === "throws") throw new Error("fixture readiness error");
           if (readiness === "attention") return { ready: false, code: "login_required", reason: "fixture login" };
           return { ready: readiness === "ready", reason: "fixture timeout" };
@@ -1197,7 +1197,7 @@ describe("StartupOrchestrator", () => {
       expect(adapter.launchHarness).toHaveBeenCalledTimes(mode === "fresh-fallback" ? 2 : 1);
       expect(observedAtReadiness.length).toBeGreaterThan(0);
       expect(observedAtReadiness.every(value => value === "n-a")).toBe(true);
-      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("n-a");
       expect(submit()).toMatchObject({ ok: false, code: "challenge_stale" });
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 1 });
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_verified'").get()).toEqual({ n: 1 });
@@ -1213,7 +1213,7 @@ describe("StartupOrchestrator", () => {
       expect(result.startupStatus).toBe("failed");
       expect(launch).toHaveBeenCalledTimes(mode === "fresh-fallback" ? 2 : 1);
       expect(adapter.checkReady).not.toHaveBeenCalled();
-      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
+      expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("verified");
       expect(submit().ok).toBe(true);
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 0 });
     });
@@ -1228,7 +1228,7 @@ describe("StartupOrchestrator", () => {
       startupActions: [makeAction({ type: "startup_proof", value: "none" })],
     }));
     expect(result.startupStatus).toBe("attention_required");
-    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
+    expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("verified");
     expect(submit().ok).toBe(true);
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 0 });
   });

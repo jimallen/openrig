@@ -13,6 +13,7 @@ import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { seatId } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { NodeOriented } from "../domain/types.js";
+import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
@@ -142,7 +143,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   orientedSeats(): Map<string, NodeOriented> {
-    return buildOrientedMap(this.db);
+    return buildOrientedMap(new SqliteRigEventLog(this.db));
   }
 
   latestStartupFailure(rig: RigId, node: NodeId): string | null {

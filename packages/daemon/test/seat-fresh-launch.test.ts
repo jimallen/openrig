@@ -524,7 +524,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     } else {
       expect(result.ok).toBe(true);
       expect(projectedPlan?.startup.actions).toEqual(actions);
-      expect(deriveOriented(db, seat.node.id)).toBe(value === "authenticated" ? "missing" : "n-a");
+      expect(deriveOriented(new SqliteRigEventLog(db), seat.node.id)).toBe(value === "authenticated" ? "missing" : "n-a");
     }
   });
 

@@ -19,7 +19,8 @@ import type { SessionName } from "./session-name.js";
 
 export interface PostRestartWiringOptions {
   db: Database.Database;
-  eventBus: Pick<EventBus, "subscribe">;
+  /** The bus the notifier listens on, and its log, which `rederiveFromLog` reads the restores from (workspaces-4h0f E1). */
+  eventBus: Pick<EventBus, "subscribe" | "eventLog">;
   send: PostRestartDeps["send"];
   outbox: PostRestartDeps["outbox"];
   handOff?: PostRestartDeps["handOff"];
@@ -89,9 +90,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
   return {
     notifier,
     rederiveFromLog: async () => {
-      const rows = db
-        .prepare("SELECT seq, rig_id AS rigId, payload, created_at AS createdAt FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 200")
-        .all() as Array<{ seq: number; rigId: RigId | null; payload: string; createdAt: string }>;
+      const rows = o.eventBus.eventLog.eventsNewestFirst(["restore.completed"], 200);
       // The window is the ungated loop's. A seat the pump serves has none, so a restore past it is still handled for such a seat (its id is fixed, so
       // a row that exists ends the call), and not for the others. Without this a daemon down across the restore for over 30 minutes never told the seat.
       const open = rows.filter((r) => r.rigId);

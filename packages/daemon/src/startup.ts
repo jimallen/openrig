@@ -3207,7 +3207,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
-  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, claudeAdapter, compactionEnforcer, {
+  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,
