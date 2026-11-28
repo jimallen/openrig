@@ -12,6 +12,7 @@ import {SessionTransport} from '../src/domain/session-transport.js';
 import {SeatDeliveryGuard} from '../src/domain/seat-delivery-guard.js';
 import {TmuxAdapter} from '../src/adapters/tmux.js';
 import {ContextMonitor} from '../src/domain/context-monitor.js';
+import type { EligibleSession } from '../src/domain/seat-startup-facts.js';
 import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
@@ -122,7 +123,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }),undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -349,7 +350,8 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const usage={availability:'known',fresh:true,usedPercentage:90};
  const db={prepare:()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]})};
  const store={readAndNormalize:()=>usage,persist:()=>{}};
- const monitor=new ContextMonitor(db as any,store as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }),undefined,f.e);
+ const candidate: EligibleSession={node_id:mintNodeId('node-one'),session_id:'session-one',session_name:mintSessionName(seat),runtime:'claude-code',resume_token:null,cwd,startup_status:'ready',status:'running',startup_completed_at:null,binding_id:null,binding_attachment_type:'tmux',binding_session:null,binding_pane:null,binding_window:null,binding_updated_at:null,generation_uuid:null,startup_event_seq:null};
+ const monitor=new ContextMonitor(db as any,store as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

@@ -2,7 +2,7 @@
 // startup_status=attention_required. Managed writer + append-only audit.
 
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SeatStartupFacts } from "./seat-startup-facts.js";
 import type { SessionRecords } from "./session-records.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
@@ -10,7 +10,7 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
-import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
+import { registeredPaneOf } from "./binding-pane.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
@@ -250,6 +250,7 @@ export interface CaptureFn {
 }
 
 interface ClearAttentionDeps {
+  startupFacts: SeatStartupFacts;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -592,26 +593,7 @@ export class SeatAttentionReconciler {
     bindingPane: string | null;
     latestError: string | null;
   } | null {
-    const latest = findLatestSessionNameMatch(this.deps.sessionRegistry.db, sessionName);
-    const row = latest ? this.deps.sessionRegistry.db.prepare(
-      `SELECT s.id, s.node_id, n.rig_id, n.logical_id, n.runtime, s.resume_token, ${registeredPaneSql(this.deps.sessionRegistry.db)} AS tmux_pane, s.startup_status, s.status,
-              (SELECT e.payload FROM events e WHERE e.node_id = s.node_id AND e.type IN ('node.startup_attention_required','node.startup_failed') ORDER BY e.seq DESC LIMIT 1) as latest_error_payload
-       FROM sessions s
-       JOIN nodes n ON n.id = s.node_id
-       LEFT JOIN bindings b ON b.node_id = s.node_id
-       WHERE s.id = ?`
-    ).get(latest.id) as {
-      id: string;
-      node_id: NodeId;
-      rig_id: RigId;
-      logical_id: LogicalId;
-      startup_status: string;
-      status: string;
-      runtime: string | null;
-      resume_token: string | null;
-      tmux_pane: string | null;
-      latest_error_payload: string | null;
-    } | undefined : undefined;
+    const row = this.deps.startupFacts.latestSessionNamed(sessionName);
 
     if (!row) return null;
 

@@ -1,3 +1,4 @@
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // 51-08 A1 — the WIRING pin: the series accrues from the REAL 30s tick
 // (ContextMonitor.pollOnce), not from a store call a test makes directly.
 // PM-ruled decision 1: piggyback the existing tick — no parallel sampler.
@@ -51,7 +52,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
     monitor = new ContextMonitor(
       db,
-      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db),
+      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       {
         ensureContextCollector: vi.fn(),
         checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })),
@@ -137,7 +138,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     };
     const m2 = new ContextMonitor(
       db,
-      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db),
+      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined,
       undefined,

@@ -1,3 +1,4 @@
+import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
@@ -1731,7 +1732,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
-  const seatAttentionReconciler = new SeatAttentionReconciler({ seatWriter, listProcesses: nativeListProcesses,
+  const seatAttentionReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
     sessionRegistry, sessionRecords, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
@@ -3207,7 +3208,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
-  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, claudeAdapter, compactionEnforcer, {
+  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,

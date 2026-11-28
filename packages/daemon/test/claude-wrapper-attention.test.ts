@@ -19,6 +19,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -52,7 +53,7 @@ function fixture(token: string | null = null) {
   };
   const listProcesses = vi.fn(async (): Promise<NativeProcessRow[]> => [root, child]);
   const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
-  const deps = { seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const deps = { startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses });
   const app = new Hono();

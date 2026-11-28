@@ -369,29 +369,28 @@ describe("placement and the transitional seam", () => {
   const CONVERTED_READERS = ["domain/claude-native-inbox.ts", "domain/seat-skill-drift.ts", "domain/fresh-occupant-relation.ts", "domain/seat-messaging/input-point.ts", "domain/restore-attempt-receipt.ts",
     // workspaces-4h0f E1: the nine single-table readers now ask the log (eventBus.eventLog, or an explicit events parameter).
     "domain/agent-activity-store.ts", "domain/post-restart-wiring.ts", "domain/restore-orchestrator.ts", "domain/rigspec-instantiator.ts", "domain/seat-lifecycle-service.ts",
-    "domain/seat-restart-in-place.ts", "domain/snapshot-capture.ts", "domain/startup-orchestrator.ts", "domain/startup-proof.ts"];
+    "domain/seat-restart-in-place.ts", "domain/snapshot-capture.ts", "domain/startup-orchestrator.ts", "domain/startup-proof.ts",
+    "domain/context-monitor.ts", "domain/seat-attention-reconciler.ts"];
   it("the events-table pattern reads SQL as SQL: any case, any whitespace, a newline between the keyword and the table (R6 of the U7b review), and nothing else", () => {
     for (const sql of ["SELECT 1 FROM events WHERE x", "select 1 from events", "SELECT 1\n  FROM\n    events e", "SELECT 1 FROM\tevents", "INSERT INTO events (a)", "UPDATE events SET a = 1", "DELETE\nFROM events", "x JOIN events y ON 1"]) {
       expect(EVENTS_TABLE.test(sql), sql).toBe(true);
     }
     for (const text of ["FROM events_archive", "SELECT 1 FROM eventsAfter", "the events table", "SELECT 1 FROM rigs", "hasEventsFrom(events)"]) expect(EVENTS_TABLE.test(text), text).toBe(false);
   });
-  it("the converted readers hold no events table name (positive control: the adapter and the pinned holders below do)", () => {
-    for (const path of CONVERTED_READERS) {
-      const file = SOURCES.find((candidate) => candidate.path === path.split("/").join(sep));
-      expect(file, `${path} exists`).toBeDefined();
-      expect(EVENTS_TABLE.test(code(file!.text)), `${path} still names the events table`).toBe(false);
-    }
+  it.each(CONVERTED_READERS)("converted reader %s holds no events table name", (path) => {
+    const file = SOURCES.find((candidate) => candidate.path === path.split("/").join(sep));
+    expect(file, `${path} exists`).toBeDefined();
+    expect(EVENTS_TABLE.test(code(file!.text)), `${path} still names the events table`).toBe(false);
     expect(EVENTS_TABLE.test(code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text))).toBe(true);
   });
   const EVENTS_TABLE_HOLDERS: Record<string, string> = {
     // workspaces-4h0f: the units that empty this list. R1a: the seat-startup read model; R1b: host telemetry and crash-cart facts (finite-telemetry keeps
     // its shared transaction); R1c: the RSI read models (event-class-source moved here from E1: the domain opens its read-only handle); U11: the queue port.
-    "domain/context-monitor.ts": "U12c (R1a: a correlated subquery over nodes, sessions and bindings)", "domain/crash/crash-cart-discovery.ts": "U12d (R1b: one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
+    "domain/crash/crash-cart-discovery.ts": "U12d (R1b: one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
     "domain/finite-telemetry.ts": "U11 (R1b: the exported events page statement the query-plan controls pin)", "domain/queue-repository.ts": "U11 (the legacy-schema branch's closure-overdue read)",
     "domain/rsi/event-class-source.ts": "U7 (R1c: a read-only RSI handle and one snapshot transaction)", "domain/rsi/event-sources.ts": "U12d (R1c: detector SQL fragments over events.payload)",
     "domain/seat-messaging/seat-history.ts": "U12a (events joined to rigs for the rig name: it moves with the topology port; SessionTransport, which calls it, holds no log yet)",
-    "domain/rsi/orphaned-job-source.ts": "U8 (R1c: a read-only RSI handle and one snapshot transaction across tables)", "domain/seat-attention-reconciler.ts": "U12c (R1a: the latest startup error, a correlated subquery over sessions, nodes and bindings)",
+    "domain/rsi/orphaned-job-source.ts": "U8 (R1c: a read-only RSI handle and one snapshot transaction across tables)",
   };
   it("the domain files that still name the events table are exactly the pinned list, each owned by a unit (the list only falls)", () => {
     const holders = SOURCES.filter((file) => file.path.startsWith(`domain${sep}`) && file.path !== join("domain", "event-bus.ts") && EVENTS_TABLE.test(code(file.text))).map((file) => file.path.split(sep).join("/")).sort();

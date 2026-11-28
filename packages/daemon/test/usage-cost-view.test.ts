@@ -1,3 +1,4 @@
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OPR.0.7.0.2 (cost reporting, first atom): Claude's statusline cost estimate reaches the usage series bound to
 // its native session; the cost view labels each seat's figure by kind, source, window and coverage, and reports
 // absent or stale evidence as such, never as zero. Codex shows tokens with the method-scoped no-cost note.
@@ -170,7 +171,7 @@ describe("the poll tick carries the estimate into the series", () => {
       context_window: { context_window_size: 200000, used_percentage: 10, remaining_percentage: 90, total_input_tokens: 1000, total_output_tokens: 100 },
       cost: { total_cost_usd: 0.77 },
     }));
-    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db),
+    const monitor = new ContextMonitor(db, new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
       undefined, undefined, new SqliteUsageSamples(db), () => []);
     await monitor.pollOnce();

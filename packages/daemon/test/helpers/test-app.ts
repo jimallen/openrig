@@ -1,3 +1,4 @@
+import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
 import { senderAlias } from "./sender-alias.js";
 import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
@@ -483,7 +484,7 @@ export function createTestApp(
     isRegisteredOccupantGeneration: (nodeId, generation) =>
       sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
   });
-  const seatAttentionReconciler = new SeatAttentionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+  const seatAttentionReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
     eventBus,
     agentActivityStore,

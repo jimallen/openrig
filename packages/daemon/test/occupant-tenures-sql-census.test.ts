@@ -18,11 +18,11 @@ const TABLE = /\boccupant_tenures\b/;
 /** SQL strings naming the table, per production file. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
+  "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
   "daemon/src/adapters/sqlite-session-records.ts": 8,
   "daemon/src/domain/applied-launch-observation-store.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
   "daemon/src/domain/claude-managed-launch.ts": 1,
-  "daemon/src/domain/context-monitor.ts": 1,
   "daemon/src/domain/finite-telemetry.ts": 2,
   "daemon/src/domain/fresh-occupant-relation.ts": 1,
   "daemon/src/domain/rigspec-instantiator.ts": 2,

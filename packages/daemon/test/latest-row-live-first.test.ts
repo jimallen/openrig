@@ -1,4 +1,5 @@
 import { createDb } from "../src/db/connection.js";
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OF-2 — every name-keyed "latest row" lookup resolves a session name live-first.
 //
 // Production consequence: an archived rig keeps its session rows. A rig recreated under the same seat
@@ -149,7 +150,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("seat-attention-reconciler latest-session lookup names the live node", () => {
     const svc = Object.create(SeatAttentionReconciler.prototype) as unknown as { deps: unknown; findLatestSessionByName(n: string): { nodeId: string; rigId: string; runtime: string | null } | null };
-    svc.deps = { sessionRegistry: { db } };
+    svc.deps = { startupFacts: new SqliteSeatStartupFacts(db) };
     const found = svc.findLatestSessionByName(NAME);
     expect(found?.nodeId).toBe(live.nodeId);
     expect(found?.rigId).toBe(live.rigId);

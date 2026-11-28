@@ -1,3 +1,4 @@
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // hc cutover, W11: the daemon's vocabulary for a seat bound to an hc terminal. Until cutover both attachment types
 // exist, so every row here pairs the hc behaviour with the tmux behaviour that must not move.
 //
@@ -238,7 +239,7 @@ describe("ContextMonitor polls hc seats", () => {
   let sessionRegistry: SessionRegistry;
   let store: ContextUsageStore;
   let monitor: ContextMonitor;
-  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[4]>["checkReady"]>>;
+  let checkReady: Mock<NonNullable<NonNullable<ConstructorParameters<typeof ContextMonitor>[5]>["checkReady"]>>;
   let dir: string;
 
   beforeEach(() => {
@@ -251,7 +252,7 @@ describe("ContextMonitor polls hc seats", () => {
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), { ensureContextCollector: vi.fn(), checkReady });
+    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();

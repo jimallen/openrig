@@ -11,7 +11,7 @@ import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
-import { registeredPaneSql } from "./binding-pane.js";
+import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
@@ -19,27 +19,6 @@ import { instantOf } from "./time-values.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
-
-interface EligibleSession {
-  node_id: NodeId;
-  session_id: string;
-  session_name: SessionName;
-  runtime: string | null;
-  resume_token: string | null;
-  cwd: string | null;
-  startup_status: "pending" | "ready" | "attention_required" | "failed" | null;
-  status: string;
-  startup_completed_at: string | null;
-  binding_id: string | null;
-  /** The query admits only these two; a missing binding reads as tmux. */
-  binding_attachment_type: "tmux" | "hc";
-  binding_session: string | null;
-  binding_pane: string | null;
-  binding_window: string | null;
-  binding_updated_at: string | null;
-  generation_uuid: string | null;
-  startup_event_seq: number | null;
-}
 
 interface ClaudeContextProvisioner {
   ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void;
@@ -79,6 +58,7 @@ export class ContextMonitor {
     store: ContextUsageStore,
     sessionRecords: SessionRecords,
     events: RigEventLog,
+    private readonly startupFacts: SeatStartupFacts,
     claudeContextProvisioner?: ClaudeContextProvisioner,
     compactionEnforcer?: ClaudeCompactionEnforcer,
     readinessCheckers?: Record<string, RuntimeReadinessChecker | undefined>,
@@ -87,6 +67,7 @@ export class ContextMonitor {
   ) {
     // workspaces-4h0f E1: the startup-pending check reads the log inside this monitor's immediate transaction, so the log must be on this connection.
     if (!events.sharesConnectionWith(db)) throw new Error("ContextMonitor: the event log must read through the same database connection as the monitor's own (db)");
+    if (!startupFacts.readsSameEventsAs(events)) throw new Error("ContextMonitor: startup facts must read through the same database connection");
     this.db = db;
     this.sessionRecords = sessionRecords;
     this.events = events;
@@ -236,48 +217,7 @@ export class ContextMonitor {
 
   /** Query for managed runtime sessions with readable context sources. */
   private getEligibleSessions(nodeId?: NodeId): EligibleSession[] {
-    return this.db.prepare(`
-      SELECT
-        n.id as node_id,
-        s.id as session_id,
-        s.session_name,
-        n.runtime,
-        s.resume_token,
-        n.cwd,
-        s.startup_status,
-        s.status,
-        s.startup_completed_at,
-        b.id AS binding_id,
-        COALESCE(b.attachment_type, 'tmux') AS binding_attachment_type,
-        b.tmux_session AS binding_session,
-        ${registeredPaneSql(this.db)} AS binding_pane,
-        b.tmux_window AS binding_window,
-        b.updated_at AS binding_updated_at,
-        (SELECT generation_uuid FROM occupant_tenures t WHERE t.node_id = n.id
-          ORDER BY generation_ordinal DESC LIMIT 1) AS generation_uuid,
-        (SELECT MAX(seq) FROM events e WHERE e.node_id = n.id
-          AND e.type IN ('node.startup_pending', 'node.startup_ready', 'node.startup_failed')) AS startup_event_seq
-      FROM nodes n
-      JOIN rigs r ON r.id = n.rig_id
-      JOIN sessions s ON s.node_id = n.id
-        AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE (
-          (n.runtime = 'claude-code' AND s.status = 'running')
-          OR (n.runtime = 'stub' AND s.status = 'running')
-          OR (
-            n.runtime = 'codex'
-            AND (
-              s.resume_token IS NOT NULL
-              OR s.startup_status IN ('failed', 'attention_required')
-            )
-          )
-        )
-        AND (r.archived_at IS NULL OR s.status = 'running')
-        AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-        AND COALESCE(b.tmux_session, s.session_name) IS NOT NULL
-        ${nodeId === undefined ? "" : "AND n.id = ?"}
-    `).all(...(nodeId === undefined ? [] : [nodeId])) as EligibleSession[];
+    return this.startupFacts.contextPollingCandidates(nodeId);
   }
 
   private readContextUsage(session: EligibleSession) {
