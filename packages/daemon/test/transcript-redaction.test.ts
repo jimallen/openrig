@@ -139,6 +139,13 @@ const twins: Array<[string, (text: string) => string]> = [
 ];
 
 describe("transcript redaction policy (both twins)", () => {
+  it("redacts the whole seat credential in both transcript and packet output", () => {
+    const credential = "orseat1_" + fill(43, "a-_9");
+    const text = `before ${credential} after`;
+    expect(redactTranscriptContent(text)).toBe("before [REDACTED] after");
+    expect(redact(text)).toBe("before [REDACTED] after");
+    expect(hasSecretPattern(text)).toBe(true);
+  });
   for (const [twin, apply] of twins) {
     describe(twin, () => {
       for (const row of SECRET_ROWS) {
