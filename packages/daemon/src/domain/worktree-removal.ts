@@ -88,16 +88,29 @@ export function isUnderDependencyTree(relPath: string, hasPackageJson: (dir: str
   return false;
 }
 
-/** The one definition of "inside a worktree" in seat worktree placement (workspaces-j98a): the removal rule and the sweep report
- *  (worktree-sweep.ts) both ask it, so a process the report calls LIVE is exactly one that keeps the tree here as in-use. True when `child`
- *  is `parent` or lies inside it, compared segment by segment, so `<tree>/..cache` is inside and `<tree>b` is not. The adapters hand both paths
- *  over canonical (realpath, /proc cwd links). A path that is not (relative, or with a `..` segment, which no pure function can resolve through
- *  a symlink) is in doubt, and in doubt the answer is "inside": the tree is kept, never called idle. */
-export function within(parent: string, child: string): boolean {
+/** Where `child` lies with respect to `parent`, in seat worktree placement's one definition of "inside a worktree" (workspaces-j98a): the
+ *  removal rule and the sweep report (worktree-sweep.ts) both ask it. Compared segment by segment, so `<tree>/..cache` is inside and `<tree>b`
+ *  is not. The adapters hand both paths over canonical (realpath, /proc cwd links); a path that is not (relative, or with a `..` segment, which
+ *  no pure function can resolve through a symlink) is "in-doubt", and each caller reads doubt the way that keeps its own answer safe. */
+export type PathPlacement = "inside" | "outside" | "in-doubt";
+
+export function pathPlacement(parent: string, child: string): PathPlacement {
   const outer = absoluteSegments(parent);
   const inner = absoluteSegments(child);
-  if (outer === null || inner === null) return true;
-  return outer.length <= inner.length && outer.every((segment, i) => segment === inner[i]);
+  if (outer === null || inner === null) return "in-doubt";
+  return outer.length <= inner.length && outer.every((segment, i) => segment === inner[i]) ? "inside" : "outside";
+}
+
+/** `child` is `parent` or inside it, reading doubt as inside: for the questions where "inside" keeps something (a process in a tree keeps it
+ *  in use and LIVE; a tree holding another checkout is kept). */
+export function within(parent: string, child: string): boolean {
+  return pathPlacement(parent, child) !== "outside";
+}
+
+/** `child` is surely `parent` or inside it, reading doubt as outside: for the questions where "outside" is the safe answer (a tree not surely
+ *  under .rig-worktrees is OUTSIDE, which the sweep never touches; an entry holding no tree surely is listed as a STRAY). */
+export function surelyWithin(parent: string, child: string): boolean {
+  return pathPlacement(parent, child) === "inside";
 }
 
 /** An absolute path's segments ("" and "." dropped), or null when the path is relative or has a `..` segment. */

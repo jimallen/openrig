@@ -25,7 +25,7 @@
 // terminal or the queue body raw), and capped here. The rows and the error lines are the report's fingerprint: counts, the trigger and the
 // time are outside it, so a sweep that finds the same leftovers again sends nothing.
 import path from "node:path";
-import { within } from "./worktree-removal.js";
+import { surelyWithin, within } from "./worktree-removal.js";
 
 /** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
@@ -125,7 +125,7 @@ export function parseOwnerMarker(text: string): WorktreeOwner | null {
 /** The class of one registered tree. `processes` failing makes every tree that would otherwise be idle UNREADABLE: never idle on a missing fact. */
 export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: LiveSeatsRead, processes: ProcessCwds): { cls: SweepClass; why: string } {
   if (tree.prunable) return { cls: "PRUNABLE", why: "registered, but its directory is gone" };
-  if (!within(path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR), tree.path) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
+  if (!surelyWithin(path.posix.join(repo.mainWorktree, RIG_WORKTREES_DIR), tree.path) || path.posix.resolve(tree.path) === path.posix.resolve(repo.mainWorktree, RIG_WORKTREES_DIR)) {
     return { cls: "OUTSIDE", why: `registered outside ${RIG_WORKTREES_DIR}; the sweep never removes it` };
   }
   const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
@@ -181,7 +181,7 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
   // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001).
-  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => within(entry, tree.path)));
+  const strays = listing.rigWorktreeEntries.filter((entry) => !listing.trees.some((tree) => surelyWithin(entry, tree.path)));
   for (const stray of strays) {
     rows.push({ cls: "STRAY", repo: repo.mainWorktree, path: stray, owner: "unknown", why: `under ${RIG_WORKTREES_DIR} but not a registered worktree`, command: nextCommand("STRAY", repo, stray) });
   }

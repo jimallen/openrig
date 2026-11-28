@@ -2,8 +2,9 @@
 // path is inside a worktree, because a process standing in a tree must be LIVE in the report exactly when the rule keeps the tree as in-use.
 // They had two predicates: the report's read `<tree>/..cache` (a child whose name begins with two dots) as outside, the rule's read
 // `/elsewhere/../<tree>/x` (a real traversal) as outside, so each could call a tree idle that the other kept. One predicate now serves both
-// (`within` in worktree-removal.ts). Paths reach it canonical from the adapters (realpath, /proc cwd links); a path that is not (relative, or
-// with a `..` segment, which no pure function can resolve through a symlink) is in doubt, and in doubt the tree is kept: inside.
+// (`pathPlacement` in worktree-removal.ts). Paths reach it canonical from the adapters (realpath, /proc cwd links); a path that is not
+// (relative, or with a `..` segment, which no pure function can resolve through a symlink) is in doubt, and each site reads doubt its safe way:
+// a process in doubt keeps the tree (LIVE, in-use; `within`), a tree path in doubt is OUTSIDE and a stray stays listed (`surelyWithin`).
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linuxProcCwds } from "../src/adapters/linux-proc-cwds.js";
 import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.js";
-import { removalKeepReasons, within, type WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
+import { pathPlacement, removalKeepReasons, surelyWithin, within, type WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
 import { classifyWorktree, sweepRepo, type ProcessCwds, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
 const REPO: SweepRepo = { commonDir: "/repo/.git", mainWorktree: "/repo" };
@@ -82,10 +83,30 @@ describe("workspaces-j98a: one definition of inside a worktree", () => {
     expect(strays).toEqual(["/repo/.rig-worktrees/empty"]);
   });
 
+  // verify-qa3 N1 (65fb629af): at OUTSIDE and STRAY the safe answer to a path in doubt is the other one. OUTSIDE is the class the sweep
+  // never touches, and a stray left unlisted is the miss, so there doubt reads as "not surely inside".
+  it("a tree path in doubt (a .. segment, or relative) is OUTSIDE, never counted as under .rig-worktrees", () => {
+    for (const p of ["/repo/.rig-worktrees/../elsewhere/x", "/repo/.rig-worktrees/a/../b", "repo/.rig-worktrees/a"]) {
+      expect(classifyWorktree(reportTree(p), REPO, NOBODY_LIVE, { ok: true, cwds: [] }).cls, p).toBe("OUTSIDE");
+    }
+  });
+
+  it("an entry beside a tree whose path is in doubt is still a STRAY", () => {
+    const listing = { trees: [reportTree("/repo/.rig-worktrees/grp/../other")], rigWorktreeEntries: ["/repo/.rig-worktrees/grp"] };
+    const strays = sweepRepo(REPO, listing, NOBODY_LIVE, { ok: true, cwds: [] }).rows.filter((r) => r.cls === "STRAY").map((r) => r.path);
+    expect(strays).toEqual(["/repo/.rig-worktrees/grp"]);
+  });
+
   it("the rule keeps a tree that holds another checkout named ..nested, and not one beside it", () => {
     const contains = (other: string): boolean => removalKeepReasons(removalFacts(TREE, [], [other]), POLICY).some((r) => r.code === "contains-another-worktree");
     expect(contains(`${TREE}/..nested`)).toBe(true);
     expect(contains(`${TREE}-b`)).toBe(false);
+    expect(contains(`${TREE}/x/../y`)).toBe(true); // in doubt: kept
+  });
+
+  it("pathPlacement has three answers, and within and surelyWithin read doubt opposite ways", () => {
+    expect([pathPlacement("/a/b", "/a/b/c"), pathPlacement("/a/b", "/a/bc"), pathPlacement("/a/b", "/a/b/../c"), pathPlacement("a/b", "/a/b")]).toEqual(["inside", "outside", "in-doubt", "in-doubt"]);
+    expect([surelyWithin("/a/b", "/a/b/c"), surelyWithin("/a/b", "/a/bc"), surelyWithin("/a/b", "/a/b/../c"), surelyWithin("a/b", "/a/b")]).toEqual([true, false, false, false]);
   });
 
   it("within: by segment on canonical paths; the root holds everything; not canonical is inside", () => {
