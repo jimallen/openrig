@@ -46,3 +46,7 @@ packages/daemon/context-packs/
 
 # Internal build receipts; never commit
 /.evidence/
+
+# Local tool caches
+/.npm/
+/.cache/
