@@ -620,10 +620,7 @@ it("receipt bounds retain an endpoint on the last four-digit UTC year", async ()
   const t = await setup();
   t.time("9999-12-31T23:59:30.000Z");
   t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = 'root'").run("9999-12-31T23:59:00.000Z");
-  // Isolate the receipt query: the transition-window adapter has its own separate day-bound behavior.
-  const transitions = t.queue.transitionLog.listForQitem(mintQitemId("root"));
-  vi.spyOn(t.queue.transitionLog, "touchedQitemsInWindow").mockReturnValue([{ qitemId: mintQitemId("root"), count: transitions.length }]);
-  vi.spyOn(t.queue.transitionLog, "listForQitemWindow").mockReturnValue(transitions);
+  // No adapter is mocked: the transition-window queries and the receipt query share storedDayCeiling's clamp past 9999-12-31 (workspaces-laqq).
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','9999-12-31T23:59:00.000Z')").run();
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES('last','run','accept','evaluator','root','done','owner@rig','9999-12-31T23:59:30Z')").run();
   expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["last"]);
