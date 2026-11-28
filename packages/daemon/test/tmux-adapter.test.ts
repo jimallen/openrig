@@ -1296,6 +1296,40 @@ describe("TmuxAdapter", () => {
         expect(giveBack).toHaveBeenCalledTimes(1);
       });
 
+      it("a credential-less respawn removes the predecessor's credential before starting", async () => {
+        const exec = execWithGlobal("PATH=/usr/bin\n");
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        adapter.issueSeatCredentialsWith({ issue: () => null });
+        expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(true);
+        const commands = exec.mock.calls.map(([cmd]) => cmd);
+        expect(commands.findIndex((cmd) => cmd.includes("set-environment") && cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBeGreaterThanOrEqual(0);
+        expect(commands.findIndex((cmd) => cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBeLessThan(commands.findIndex((cmd) => cmd.includes("respawn-pane")));
+      });
+
+      it("does not respawn when the old session environment cannot be saved", async () => {
+        const exec = vi.fn<ExecFn>(async (cmd: string) => {
+          if (cmd.startsWith("tmux show-environment -t")) throw new Error("unreadable");
+          return "";
+        });
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        adapter.issueSeatCredentialsWith({ issue: () => null });
+        expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
+        expect(exec.mock.calls.some(([cmd]) => cmd.includes("respawn-pane") || cmd.includes("set-environment"))).toBe(false);
+      });
+
+      it("restores an absent session credential if a credential-less respawn fails", async () => {
+        const exec = vi.fn<ExecFn>(async (cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) throw new Error("pane still active");
+          return "";
+        });
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        adapter.issueSeatCredentialsWith({ issue: () => null });
+        expect(await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).toMatchObject({ ok: false });
+        const commands = exec.mock.calls.map(([cmd]) => cmd);
+        expect(commands.some((cmd) => cmd.includes("-r OPENRIG_SEAT_CREDENTIAL"))).toBe(true);
+        expect(commands.some((cmd) => cmd.includes("-u OPENRIG_SEAT_CREDENTIAL"))).toBe(true);
+      });
+
       it("a respawn handed its own credential (the handover successor) keeps it and mints none", async () => {
         const exec = execWithGlobal("PATH=/usr/bin\n");
         const files = fileOps();

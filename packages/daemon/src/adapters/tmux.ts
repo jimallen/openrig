@@ -1022,8 +1022,22 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       // names (OPENRIG_NODE_ID), through the same secret channel; it is given back when the respawn does not happen, so a live program tmux
       // refused to respawn over keeps acting.
       const fresh = await this.freshRespawnCredential(pane, opts?.env);
+      const removeOldCredential = !!this.respawnCredentials && !fresh && opts?.env?.[SEAT_CREDENTIAL_ENV] === undefined;
+      const exact = exactTarget(pane, "pane");
+      let before: Map<string, string> | null = null;
+      if (removeOldCredential) {
+        before = await this.readSessionEnvValues(exact, [SEAT_CREDENTIAL_ENV]);
+        if (before === null) return { ok: false, code: "unknown", message: "Could not read the session environment before removing the previous seat credential; the pane was not respawned." };
+        try {
+          const argv = ["tmux", "set-environment", "-t", exact, "-r", SEAT_CREDENTIAL_ENV];
+          await this.run(argv, posixJoinArgv(argv));
+        } catch (err) {
+          return classifyWriteError(err);
+        }
+      }
       const result = await this.respawnPaneUnchecked(pane, command, fresh ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts);
       if (!result.ok) fresh?.giveBack();
+      if (!result.ok && removeOldCredential) await this.restoreSessionEnv(exact, [SEAT_CREDENTIAL_ENV], before);
       return result;
     });
   }
