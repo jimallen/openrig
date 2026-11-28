@@ -1224,14 +1224,14 @@ export class MessageStore implements SeatMessages {
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: string): { received: number; returned: number } {
     const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };
-    const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence = 'seat_gone' AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
+    const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced') AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
     return { received: received.n, returned: returned.n };
   }
 
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
   unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }> {
     return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, message_closed_reason AS reason FROM outbox_entries
-      WHERE message_state = 'undeliverable' AND ack_evidence = 'seat_gone' AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
+      WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced') AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
       .all(sinceIso) as Array<{ id: string; seat: string; reason: string | null }>;
   }
 

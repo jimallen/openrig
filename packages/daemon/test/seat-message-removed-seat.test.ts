@@ -404,6 +404,16 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);
       if (replaced) expect(row(db, "unknown-node")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
+    it("includes a replaced target in the returned message count", () => {
+      send("returned-target");
+      store.recordUndeliverable(messageId("returned-target"), "replaced", "return-item", "2026-01-01T00:00:00.000Z", "target_replaced");
+      expect(store.endedSince("2025-01-01T00:00:00.000Z").returned).toBe(1);
+    });
+    it("includes a replaced target in the unreturned message report", () => {
+      send("unreturned-target");
+      store.recordUndeliverable(messageId("unreturned-target"), "replaced", null, "2026-01-01T00:00:00.000Z", "target_replaced");
+      expect(store.unreturnedSince("2025-01-01T00:00:00.000Z")).toEqual([expect.objectContaining({ id: "unreturned-target" })]);
+    });
     it.each([
       ["one second before", "2026-01-01T11:59:59.999Z", true, false],
       ["the same second at its start", "2026-01-01T12:00:00.000Z", true, false],
