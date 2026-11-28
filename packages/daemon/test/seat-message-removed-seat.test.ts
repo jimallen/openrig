@@ -182,6 +182,23 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(returned.some((item) => item.id === "legacy-time")).toBe(shouldReturn);
       if (shouldReturn) expect(row(db, "legacy-time")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
+    it.each([
+      ["previous occupant", "2026-01-01T11:59:59.999Z", true],
+      ["previous occupant", "2026-01-01T12:00:00.900Z", true],
+      ["previous occupant", "2026-01-01T12:00:01.000Z", false],
+      ["guard binding", "2026-01-01T11:59:59.999Z", true],
+      ["guard binding", "2026-01-01T12:00:00.900Z", true],
+      ["guard binding", "2026-01-01T12:00:01.000Z", false],
+    ])("legacy row resolved by %s at %s obeys the timestamp rule", async (source, acceptedAt, shouldReturn) => {
+      send("legacy-resolved-time");
+      db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
+      const previous = source === "previous occupant" ? first : null;
+      const binding = source === "guard binding" ? JSON.stringify({ nodeId, session: SEAT, occupant: null, pane: null }) : null;
+      db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = NULL, message_previous_occupant = ?, guard_binding = ?, ts_dispatched = ? WHERE outbox_id = 'legacy-resolved-time'").run(previous, binding, acceptedAt);
+      await pumpWith(true).tick();
+      expect(hop.calls.flatMap((call) => call.ids).includes("legacy-resolved-time")).toBe(!shouldReturn);
+      expect(returned.some((item) => item.id === "legacy-resolved-time")).toBe(shouldReturn);
+    });
     it("records the node at admission and delivers after a same-node occupant change", async () => {
       send("same-node");
       expect(row(db, "same-node")).toMatchObject({ target_node_id: nodeId, target_node_recorded: 1 });
