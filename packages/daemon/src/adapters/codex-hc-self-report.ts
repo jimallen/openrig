@@ -28,7 +28,8 @@
 //     cannot retract the last answer;
 //   - a terminal that is no longer live is an explicit `unknown` with a fresh seq, which DOES retract a stale `working`;
 //   - a live terminal that has not reported a status yet is null (hooks and sampling decide);
-//   - working → working; idle or done → idle-at-prompt; blocked → working with needs-input count 1 (the turn is open and a
+//   - working → working; idle, done or error → idle-at-prompt (error: hc 0.1.22's third way a turn ends, for example a Codex
+//     content-safety block; the seat is back at its prompt, workspaces-iejh); blocked → working with needs-input count 1 (the turn is open and a
 //     dialog owns the input); a status this map does not know → unknown, with no needs-input claim.
 // Every answer from a live, reporting terminal carries its needs-input count, so leaving `blocked` is an observed clear.
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
@@ -78,6 +79,7 @@ export function readCodexHcSelfReportEvidence(input: {
       return { ...live, activity: "working", needsInput: { count: 0, reason: null } };
     case "idle":
     case "done":
+    case "error":
       return { ...live, activity: "idle-at-prompt", needsInput: { count: 0, reason: null } };
     case "blocked": {
       const kind = terminal.status?.kind;

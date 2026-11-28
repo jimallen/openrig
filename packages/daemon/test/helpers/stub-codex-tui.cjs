@@ -45,5 +45,12 @@ process.stdin.on("data", (chunk) => {
   }
 });
 process.stdout.write("\u001b[?2004h");
-status("idle");
-paint();
+// STUB_START (workspaces-iejh): `error` starts as a turn that ended in an error, the composer showing; `error-dialog` starts in error with a
+// dialog painted and no composer. The dialog is this stub's own shape, not one measured on Codex: it stands for any screen with no composer.
+if (process.env.STUB_START === "error-dialog") {
+  status("error");
+  process.stdout.write("\u001b[2J\u001b[H  Allow this command?\r\n  1. Yes   2. No\r\n");
+} else {
+  status(process.env.STUB_START === "error" ? "error" : "idle");
+  paint();
+}

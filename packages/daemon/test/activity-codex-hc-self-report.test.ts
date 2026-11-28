@@ -111,6 +111,18 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
     expect(s.decidedBy).toBe("self-report");
   });
 
+  // workspaces-iejh (b0jr review N1): hc 0.1.22 ends a turn as done, blocked or error. A turn that ended in an error (a Codex content-safety
+  // block) leaves the seat at its prompt; read as unknown, an error seat with nothing queued showed only "seat unknown".
+  it("RED iejh: a turn that ended in an error reads idle at the prompt, with nothing needing input", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "error", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = svc.getSeatState(mintNodeId(SEAT))!;
+    expect(s.activity).toBe("idle-at-prompt");
+    expect(s.decidedBy).toBe("self-report");
+    expect(s.needsInput).toEqual({ count: 0, reason: null });
+  });
+
   it("RED: a Codex that died (terminal finished) retracts working at once: unknown, never a stale working", async () => {
     const { svc, db, clock, state } = harness();
     state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));

@@ -40,22 +40,36 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  async function seat(relay = RELAY): Promise<{ name: string; rollout: string; prompts: () => string[] }> {
+  async function seat(relay = RELAY, start: "idle" | "error" | "error-dialog" = "idle"): Promise<{ name: string; rollout: string; prompts: () => string[] }> {
     serial += 1;
     const name = `hop${serial}@rig`;
     const rollout = join(home, `rollout-${serial}.jsonl`);
     await core.client.call("terminal.run", {
       argv: [process.execPath, TUI], name: hcTerminalName(name), labels: { [SEAT_LABEL]: name }, cwd: home, no_parent: true, no_notify: true, outlive_parent: true,
-      env: { STUB_RELAY: relay, STUB_ROLLOUT: rollout, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" },
+      env: { STUB_RELAY: relay, STUB_ROLLOUT: rollout, STUB_START: start, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: name, OPENRIG_NODE_ID: "n", OPENRIG_RUNTIME: "codex" },
     });
     const terminal = () => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(name) });
-    await waitUntil(terminal, (t) => t.status?.state === "idle", "stub ready");
-    await waitUntil(() => screen(name), (s) => s.includes("Ask Codex to do anything"), "stub painted");
+    await waitUntil(terminal, (t) => t.status?.state === (start === "idle" ? "idle" : "error"), "stub ready");
+    await waitUntil(() => screen(name), (s) => s.includes(start === "error-dialog" ? "Allow this command?" : "Ask Codex to do anything"), "stub painted");
     return { name, rollout, prompts: () => existsSync(rollout) ? readFileSync(rollout, "utf8").trim().split("\n") : [] };
   }
   const screen = async (name: string) => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(name), lines: 200 })).text;
   const attempt = (name: string, id: string, body: string) => hop.attempt({ ids: [messageId(id)], seat: name, body, messageClass: "content", lane: 2 } satisfies SeatMessage);
   const count = async (read: () => string[], n: number) => waitUntil(async () => read().length, (c) => c === n, `${n} rollout records`);
+
+  // workspaces-iejh (b0jr review N2): hc 0.1.22 ends a turn as done, blocked or error, and the hop counts error as at rest (b0jr).
+  it("iejh E1: a seat whose turn ended in an error takes the message through a real core: one prompt", async () => {
+    const s = await seat(RELAY, "error");
+    await expect(attempt(s.name, "e1", `Reply with ONE\n${marker("e1")}`)).resolves.toEqual({ kind: "sent" });
+    await count(s.prompts, 1);
+  }, 40_000 * MAX_LOAD_SCALE);
+  it("iejh E2: in error with no composer on the screen (a dialog, in this stub's own shape), nothing is typed", async () => {
+    const s = await seat(RELAY, "error-dialog");
+    const before = await screen(s.name);
+    await expect(attempt(s.name, "e2", `Reply with ONE\n${marker("e2")}`)).resolves.toEqual({ kind: "paused", reason: "screen_unreadable" });
+    expect(await screen(s.name)).toBe(before);
+    expect(s.prompts()).toEqual([]);
+  }, 40_000 * MAX_LOAD_SCALE);
 
   it("sends a message, and the repeat is dropped by the gate", async () => {
     const s = await seat();
