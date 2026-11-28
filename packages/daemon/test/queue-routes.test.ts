@@ -1,3 +1,4 @@
+const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { holdBearerTokens } from "../src/routes/require-sender-identity.js";
 import { Hono } from "hono";
@@ -74,7 +75,7 @@ describe("queue routes", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);
-    queueRepo.attachOutbox(outbox); // W1 MF2: handoff routes need a wake-intent store
+    queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
   });
 
@@ -84,7 +85,7 @@ describe("queue routes", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
     });
-    queueRepo.attachOutbox(outbox);
+    queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
     app = buildApp({ eventBus: bus, queueRepo, inboxHandler: inbox, outboxHandler: outbox });
     const source = verb === "create" ? null : await queueRepo.create({
       sourceSession: "a@r", destinationSession: "a@r", body: "source", nudge: false,
@@ -540,6 +541,17 @@ describe("queue routes", () => {
       .prepare("SELECT identity_provenance FROM outbox_entries WHERE outbox_id = ?")
       .get(outboxId) as { identity_provenance: string | null } | undefined;
     expect(row?.identity_provenance).toBe("claimed:v1");
+  });
+
+  it("outbox record refuses an ambiguous destination without writing a row", async () => {
+    queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "unknown" }) });
+    const res = await app.request("/api/queue/outbox/record", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig" },
+      body: JSON.stringify({ destinationSession: "you@rig", body: "hi" }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ reason: "seat_identity_ambiguous" });
+    expect(db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 0 });
   });
 
   it("outbox record — header present + differing body senderSession → wire supersedes (transport:v1); 409 retired", async () => {
@@ -1620,7 +1632,7 @@ describe("queue routes", () => {
       });
       const strictInbox = new InboxHandler(strictDb, strictBus, strictRepo);
       const strictOutbox = new OutboxHandler(strictDb);
-      strictRepo.attachOutbox(strictOutbox); // W1 MF2
+      strictRepo.attachOutbox(strictOutbox, fixtureSeatDirectory); // W1 MF2
       strictApp = buildApp({
         eventBus: strictBus,
         queueRepo: strictRepo,

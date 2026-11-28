@@ -1,3 +1,6 @@
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // W1 — TRANSACTIONAL CLOSURE (mission release-0.5.1, 51-06).
 //
 // Atom origin: workspace/missions/release-0.5.1/WAVE-CONVERSION-state-vs-truth-2026-08-07-pm-openrig.md
@@ -89,7 +92,7 @@ function makeHarness(opts?: { deferTransport?: boolean; resolveOccupantGeneratio
   // post-commit deliver is skipped without a transport) — the crash window a drain
   // recovers from.
   if (!opts?.deferTransport) repo.attachTransport(transport);
-  repo.attachOutbox(outbox);
+  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
   return {
     db, bus, outbox, repo, calls, outcome, transport,
     attachTransport: () => repo.attachTransport(transport),
@@ -109,7 +112,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
     migrate(db2, [outboxEntriesSchema]);
     const repo = new QueueRepository(db1, new EventBus(db1, new SqliteRigEventLog(db1)), sqliteQueuePorts(db1), { validateRig: () => true });
     const foreignOutbox = new OutboxHandler(db2); // different connection
-    expect(() => repo.attachOutbox(foreignOutbox)).toThrow(/db|connection|same/i);
+    expect(() => repo.attachOutbox(foreignOutbox, testOutboxPorts(repo.db).seatDirectory)).toThrow(/db|connection|same/i);
     db1.close();
     db2.close();
   });
@@ -501,7 +504,7 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     });
     repo.attachTransport(transport);
     const outbox = new OutboxHandler(db);
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const { created } = await repo.handoff({
       qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y",
@@ -522,13 +525,13 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
       resolveOccupantGeneration: () => "22222222-current-occupant-tenure",
     });
     const outbox = new OutboxHandler(db);
-    repo.attachOutbox(outbox);
+    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
     // A REAL successor qitem so the intent references an existing target (MF5).
     const successor = await repo.create({ nudge: false, sourceSession: "driver@rig", destinationSession: "reviewer@rig", body: "z" });
     // A committed-but-undelivered intent whose frozen envelope carries the ORIGINAL gen.
     const FROZEN =
       `From: driver@rig\nTo: reviewer@rig\nSent: 08-08 19:44Z · gen 11111111\n---\nQueue handoff: ${successor.qitemId} - check your queue.\n---\n↩ Reply: rig send driver@rig '...'`;
-    outbox.record({ outboxId: `wake-intent-${successor.qitemId}`, senderSession: "driver@rig", destinationSession: "reviewer@rig", body: FROZEN, auditPointer: successor.qitemId });
+    outbox.record({ outboxId: `wake-intent-${successor.qitemId}`, senderSession: "driver@rig", destinationSession: "reviewer@rig", body: FROZEN, auditPointer: successor.qitemId }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "reviewer@rig"));
     repo.attachTransport(transport); // tenure swap: transport now available
     outcome.mode = "verified";
     await repo.drainPendingWakeIntents();
@@ -544,6 +547,56 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
 // executable prefix; this pin is what stops such a row being sent as a real wake
 // when it points at nothing.
 describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
+  it("fails a queued wake for a removed node before sending it", async () => {
+    const h = makeHarness();
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const id = `wake-intent-${item.qitemId}`;
+    h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "old wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("removed-node")));
+    const tally = await h.repo.drainPendingWakeIntents();
+    expect(h.calls).toEqual([]);
+    expect(tally.failed).toBe(1);
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced", deliveredAt: null });
+    h.db.close();
+  });
+  it.each([
+    ["before", "2026-01-01T11:59:59.000Z", false],
+    ["same second", "2026-01-01T12:00:00.700Z", false],
+    ["after", "2026-01-01T12:00:01.000Z", true],
+    ["unparseable time", "", false],
+  ])("applies the legacy timestamp rule to a wake %s", async (_label, dispatched, delivered) => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id, created_at) VALUES ('current', 'r', 'reviewer', '2026-01-01 12:00:00'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'current', 'tmux', 'reviewer@rig', '%1')");
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const id = `wake-intent-${item.qitemId}`;
+    h.outbox.record({ outboxId: id, senderSession: "lead@rig", destinationSession: "reviewer@rig", body: "wake", auditPointer: item.qitemId }, targetNode.unrecorded("legacy fixture"));
+    h.db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(dispatched, id);
+    await h.repo.drainPendingWakeIntents();
+    expect(h.calls).toHaveLength(delivered ? 1 : 0);
+    expect(h.outbox.getById(id)).toMatchObject(delivered ? { deliveryState: "delivered" } : { deliveryState: "failed", ackEvidence: "target_replaced" });
+    h.db.close();
+  });
+  it("checks each correlated peer before combining wakes for the same destination", async () => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('current', 'r', 'reviewer'); INSERT INTO sessions(id, node_id, session_name, status) VALUES ('s', 'current', 'reviewer@rig', 'running'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'current', 'tmux', 'reviewer@rig', '%1')");
+    const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    const common = { senderSession: "lead@rig", destinationSession: "reviewer@rig", auditPointer: item.qitemId, tags: ["queue:return:shared"] };
+    expect(item.state).toBe("pending");
+    expect(testOutboxPorts(h.db).seatDirectory.fate("reviewer@rig")).toMatchObject({ kind: "live", nodeId: "current" });
+    h.outbox.record({ ...common, outboxId: "wake-intent-current", body: "current wake" }, targetNode.node(mintNodeId("current")));
+    h.outbox.record({ ...common, outboxId: "wake-intent-old", body: "old wake" }, targetNode.node(mintNodeId("removed-node")));
+    let peerStateAtSend: string | undefined;
+    h.repo.attachTransport({ send: async (session, text) => {
+      peerStateAtSend = h.outbox.getById("wake-intent-old")?.deliveryState;
+      h.calls.push({ session, text });
+      return { ok: true, verified: true };
+    } });
+    const tally = await h.repo.drainPendingWakeIntents();
+    expect(h.outbox.getById("wake-intent-current"), JSON.stringify({ tally, row: h.outbox.getById("wake-intent-current") })).toMatchObject({ deliveryState: "delivered" });
+    expect(h.calls).toEqual([{ session: "reviewer@rig", text: "current wake" }]);
+    expect(peerStateAtSend).toBe("failed");
+    expect(h.outbox.getById("wake-intent-old")).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced", deliveredAt: null });
+    h.db.close();
+  });
   it("a wake-intent pointing at a NONEXISTENT qitem is failed, never sent", async () => {
     const h = makeHarness();
     h.outbox.record({
@@ -552,7 +605,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
       destinationSession: "victim@rig",
       body: "forged wake payload",
       auditPointer: "qitem-does-not-exist",
-    });
+    }, targetNodeAtAdmission(testOutboxPorts(h.outbox.db).seatDirectory, "victim@rig"));
     h.outcome.mode = "verified";
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toHaveLength(0); // never sent as a real wake
@@ -579,7 +632,7 @@ describe("W1 re-seal BLOCKING 1 — abandoned `sending` claims reconcile to inde
 
     // Reopen: a fresh repo on the SAME db runs the startup recovery sweep.
     const reopened = new QueueRepository(g.db, new EventBus(g.db, new SqliteRigEventLog(g.db)), sqliteQueuePorts(g.db), { validateRig: () => true });
-    reopened.attachOutbox(g.outbox);
+    reopened.attachOutbox(g.outbox, testOutboxPorts(reopened.db).seatDirectory);
     reopened.attachTransport(g.transport);
     g.outcome.mode = "verified";
     const reconciled = reopened.reconcileAbandonedWakeIntents();
@@ -605,7 +658,7 @@ describe("W1 — the executable drain selector is exact-case", () => {
     const q = await h.repo.create({ nudge: false, sourceSession: "driver@rig", destinationSession: "reviewer@rig", body: "z" });
     h.calls.length = 0; // ignore the create-time nudge; count only drain sends
     const variantId = `WAKE-INTENT-${q.qitemId}`; // uppercase variant, real target qitem
-    h.outbox.record({ outboxId: variantId, senderSession: "attacker@rig", destinationSession: "victim@rig", body: "variant", auditPointer: q.qitemId });
+    h.outbox.record({ outboxId: variantId, senderSession: "attacker@rig", destinationSession: "victim@rig", body: "variant", auditPointer: q.qitemId }, targetNodeAtAdmission(testOutboxPorts(h.outbox.db).seatDirectory, "victim@rig"));
     h.outcome.mode = "verified";
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toHaveLength(0); // the variant was never selected/sent
@@ -630,7 +683,7 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       migrate(db1, ALL_MIGRATIONS);
       const outbox1 = new OutboxHandler(db1);
       const repo1 = new QueueRepository(db1, new EventBus(db1, new SqliteRigEventLog(db1)), sqliteQueuePorts(db1), { validateRig: () => true });
-      repo1.attachOutbox(outbox1); // no transport ⇒ immediate deliver skipped ⇒ intent pending
+      repo1.attachOutbox(outbox1, testOutboxPorts(repo1.db).seatDirectory); // no transport ⇒ immediate deliver skipped ⇒ intent pending
       const source = await repo1.create({ sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x", nudge: false });
       const { created } = await repo1.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
       const intentId = `wake-intent-${created.qitemId}`;
@@ -643,7 +696,7 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       const outbox2 = new OutboxHandler(db2);
       const { transport, calls } = makeMockTransport();
       const repo2 = new QueueRepository(db2, new EventBus(db2, new SqliteRigEventLog(db2)), sqliteQueuePorts(db2), { validateRig: () => true });
-      repo2.attachOutbox(outbox2);
+      repo2.attachOutbox(outbox2, testOutboxPorts(repo2.db).seatDirectory);
       repo2.attachTransport(transport);
       expect(outbox2.getById(intentId)!.deliveryState).toBe("sending"); // survived the reopen
 
@@ -665,11 +718,21 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
 
 
 describe("ordinary create wake durability", () => {
+  it("keeps the item and records an ambiguous-seat refusal without staging a wake", async () => {
+    const h = makeHarness();
+    h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'a'), ('b', 'r', 'b'); INSERT INTO bindings(id, node_id, tmux_session) VALUES ('ba', 'a', 'reviewer@rig'), ('bb', 'b', 'reviewer@rig')");
+    const item = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
+    expect(item).toMatchObject({ state: "pending", lastNudgeResult: expect.stringContaining("does not resolve to one seat node") });
+    expect(h.db.prepare("SELECT 1 FROM outbox_entries WHERE audit_pointer = ?").get(item.qitemId)).toBeUndefined();
+    expect(h.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(item.qitemId)).toMatchObject({ transition_note: expect.stringContaining("seat_identity_ambiguous") });
+    expect(h.calls).toEqual([]);
+    h.db.close();
+  });
   it("preserves the task and reports an unretained wake, rolling back partial intent staging", async () => {
     const h = makeHarness();
     try {
       const record = h.outbox.record.bind(h.outbox);
-      vi.spyOn(h.outbox, "record").mockImplementationOnce((input) => { record(input); throw new Error("create intent fault"); });
+      vi.spyOn(h.outbox, "record").mockImplementationOnce((input, target) => { record(input, target); throw new Error("create intent fault"); });
       const row = await h.repo.create({ sourceSession: "writer@rig", destinationSession: "reader@rig", body: "work" });
       expect(row).toMatchObject({ body: "work", lastNudgeResult: "failed:wake not retained: create intent fault" });
       expect(h.db.prepare("SELECT * FROM queue_items").all()).toHaveLength(1);
@@ -699,14 +762,14 @@ describe("ordinary create wake durability", () => {
       migrate(db, ALL_MIGRATIONS);
       const outbox = new OutboxHandler(db);
       const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-      repo.attachOutbox(outbox); // no transport: retain pending work for startup
+      repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory); // no transport: retain pending work for startup
       const row = await repo.create({ sourceSession: "writer@rig", destinationSession: "reader@rig", body: "retained work" });
       expect(outbox.getById(`wake-intent-${row.qitemId}`)?.deliveryState).toBe("pending");
       db.close(); db = undefined;
       db = createDb(dbPath);
       const reopened = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       const { transport, calls } = makeMockTransport();
-      reopened.attachOutbox(new OutboxHandler(db));
+      reopened.attachOutbox(new OutboxHandler(db), testOutboxPorts(reopened.db).seatDirectory);
       reopened.attachTransport(transport);
       expect(reopened.getById(row.qitemId)?.body).toBe("retained work");
       expect(reopened.reconcileAbandonedWakeIntents()).toBe(0);
@@ -718,4 +781,16 @@ describe("ordinary create wake durability", () => {
       for (const suffix of ["", "-journal", "-wal", "-shm"]) rmSync(`${dbPath}${suffix}`, { force: true });
     }
   });
+});
+
+it.each(["handoff", "handoffAndComplete"] as const)("%s rolls back when its successor has an ambiguous seat", async (method) => {
+  const h = makeHarness();
+  h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('a', 'r', 'a'), ('b', 'r', 'b'); INSERT INTO bindings(id, node_id, tmux_session) VALUES ('ba', 'a', 'reviewer@rig'), ('bb', 'b', 'reviewer@rig')");
+  const source = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "driver@rig", body: "work" });
+  await expect(h.repo[method]({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "next" })).rejects.toMatchObject({ code: "seat_identity_ambiguous" });
+  expect(h.repo.getById(source.qitemId)).toMatchObject({ state: "pending" });
+  expect(h.db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 1 });
+  expect(h.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({ n: 0 });
+  expect(h.calls).toEqual([]);
+  h.db.close();
 });
