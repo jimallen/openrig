@@ -822,6 +822,14 @@ describe("sweep: the deadline rule (R3)", () => {
     expect(row(f.db, id)).toMatchObject({ state: "failed", evidence: "target_replaced" });
   });
 
+  it("waits when its seat is vacant on a live rig: no fallback, nothing settled (OF-209)", async () => {
+    const f = make({ seatDirectory: { fate: () => ({ kind: "vacant" as const, rig: "rig1" }) } }); const id = await pending(f);
+    recordActivity(f.db, "Stop", at(f, 5_000));
+    f.clock.t += 130_000;
+    expect(f.inbox.sweep()).toEqual({ fallbacks: [], settled: [] });
+    expect(row(f.db, id)?.state).toBe("sending");
+  });
+
   it("before the deadline nothing moves, even after a boundary", async () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
