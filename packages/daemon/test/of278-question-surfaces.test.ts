@@ -103,6 +103,13 @@ describe("describeQueuedForSend: the rig send wording for the same rows", () => 
     expect(describeQueuedForSend(held, now, false)).toBe("3 queued for this seat, oldest 6h21m");
     expect(describeQueuedForSend({ ...held, oldestAt: "not a time" }, now, true)).toBe("3 queued (seat busy) for this seat");
   });
+  it("m5ju: for an urgent send, says it goes ahead of the routine messages not yet tried and counts the others, never itself", () => {
+    const held = { count: 7, oldestAt: "2031-03-04T13:37:00.000Z", line: "7 held, oldest 2h44m" };
+    const now = Date.parse("2031-03-04T16:21:00.000Z");
+    expect(describeQueuedForSend(held, now, true, "urgent")).toBe("urgent: it goes ahead of the routine messages not yet tried; 6 others queued (seat busy) for this seat, oldest 2h44m");
+    expect(describeQueuedForSend({ ...held, count: 2 }, now, false, "urgent")).toBe("urgent: it goes ahead of the routine messages not yet tried; 1 other queued for this seat, oldest 2h44m");
+    expect(describeQueuedForSend(held, now, false, "routine")).toBe("7 queued for this seat, oldest 2h44m");
+  });
 });
 
 describe("describeHeld", () => {

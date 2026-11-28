@@ -247,6 +247,27 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     expect([urgencyOf("u1"), urgencyOf("r1")]).toEqual(["urgent", "routine"]);
     expect(hopped[0]).toMatchObject({ ids: ["u1"], urgency: "urgent" });
   });
+  // workspaces-m5ju: on stu, "(7 queued for this seat, oldest 2h44m)" after `rig send --urgent` read as "waiting behind 7": the count held the
+  // urgent message itself and six routine ones it goes ahead of. The reply for an urgent send says where it stands.
+  const backlog = async (hono: { request: Hono["request"] }, n: number) => {
+    for (let i = 1; i <= n; i++) expect((await post(hono, { session: SEAT, text: `routine ${i}`, deliveryId: `r${i}` })).status).toBe(200);
+    db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id LIKE 'r%'").run(new Date(Date.now() - (164 * 60_000 + 30_000)).toISOString());
+  };
+  const warningOf = async (res: Response) => String(((await res.json()) as { warning?: unknown }).warning ?? "");
+  it("R3 (m5ju): an urgent send behind six routine messages says it goes ahead of them, and counts the others, not itself", async () => {
+    const hono = app();
+    await backlog(hono, 6);
+    const warning = await warningOf(await post(hono, { session: SEAT, text: "stop now", deliveryId: "u1", urgent: true }));
+    expect(warning).toContain("urgent: it goes ahead of the routine messages not yet tried; 6 others queued for this seat, oldest 2h44m");
+    expect(warning).not.toContain("7 queued");
+  });
+  it("R4 (m5ju, control): a routine send behind the same six keeps today's count, which includes it", async () => {
+    const hono = app();
+    await backlog(hono, 6);
+    const warning = await warningOf(await post(hono, { session: SEAT, text: "later", deliveryId: "x1" }));
+    expect(warning).toContain("(7 queued for this seat, oldest 2h44m");
+    expect(warning).not.toContain("urgent");
+  });
   it.each([["yes"], [1], [null]])("R2: urgent %j is refused and nothing is stored", async (urgent) => {
     const hono = app();
     const res = await post(hono, { session: SEAT, text: "x", deliveryId: "u1", urgent });

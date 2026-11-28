@@ -1775,7 +1775,7 @@ export class SessionTransport {
       // These rows wait for the pump, not for a typing-guard release: they are "queued", never "held" (`rig seat held-messages` lists only
       // guard-retained rows, so "3 held" beside its empty list read as a stuck seat). `rig seat queued` lists them by row (workspaces-o9o.9).
       const busy = seatPosture?.kind === "busy"; // an unknown-open-turn only may be busy: its posture line says so itself
-      const queued = heldMessages ? ` (${describeQueuedForSend(heldMessages, nowMs, busy)}; list them: ${setOff(queuedListCommand(sessionName, shellWord))})` : "";
+      const queued = heldMessages ? ` (${describeQueuedForSend(heldMessages, nowMs, busy, opts?.urgency ?? "routine")}; list them: ${setOff(queuedListCommand(sessionName, shellWord))})` : "";
       return { ok: true, sessionName, sent: false, verified: false, outcome: "retained", reason: HANDED_TO_PUMP, outboxIds: ids,
         warning: `Accepted, not yet received: OpenRig carries it until the seat's gate records it.${seatPosture ? ` (seat ${seatPosture.line})` : ""}${queued}`,
         ...(seatPosture ? { seatPosture } : {}), ...(heldMessages ? { heldMessages } : {}) };
