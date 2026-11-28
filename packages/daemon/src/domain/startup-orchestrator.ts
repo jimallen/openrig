@@ -522,6 +522,7 @@ export class StartupOrchestrator {
           const launchResult = await input.adapter.launchHarness(withCodeMode(input.binding, codeMode), {
             name: input.sessionName ?? input.binding.tmuxSession ?? "",
             resumeToken: launchResumeToken,
+            ...(launchResumeToken && input.adapter.runtime === "claude-code" ? { readinessTimeoutMs: resolveReadinessTimeoutMs(input.readinessTimeoutMs, this.readinessSettings) } : {}),
             ...(input.forkSource && !launchResumeToken ? { forkSource: input.forkSource } : {}),
           });
           if (launchResult.ok) {

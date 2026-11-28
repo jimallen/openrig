@@ -141,7 +141,7 @@ describe("managed Claude full down/up", () => {
 });
 
 // A pod-aware resume rolls a seat back as unresumable only on the runtime's own report that the
-// conversation doesn't exist. A Claude that returns to its shell for another reason stays failed,
+// conversation doesn't exist. An unverified shell at the deadline stays failed as a timeout,
 // with its pane and binding kept so its output can still be read.
 describe("pod-aware Claude resume failure outcomes", () => {
   const dbs: ReturnType<typeof createFullTestDb>[] = [];
@@ -222,7 +222,8 @@ describe("pod-aware Claude resume failure outcomes", () => {
 
     if (mode === "generic-exit") {
       expect(outcome.status).toBe("failed");
-      expect(outcome.error).toContain("pane returned to shell instead of entering Claude");
+      expect(outcome.error).toContain("not ready within 30 seconds");
+      expect(outcome.paneTail).toContain("Error: Claude exited before its interface opened");
       expect(outcome.error).not.toMatch(/unresumable/i);
       expect(up.result.rigResult).toBe("failed");
       expect(tmux.killSession).not.toHaveBeenCalled();

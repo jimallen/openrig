@@ -51,8 +51,11 @@ describe("o9o.72 A: claude resume never says retry_fresh on an unreadable proces
     expect(result.ok ? "" : result.message).toContain("process table could not be read");
   });
 
-  it("control: the same screen with a readable table that lacks Claude is still retry_fresh", async () => {
-    expect(await resumeWith(readableWithoutClaude)).toMatchObject({ ok: false, code: "retry_fresh" });
+  it("a readable table that lacks Claude at launch time does not prove the launch has exited", async () => {
+    const result = await resumeWith(readableWithoutClaude);
+    expect(result).toMatchObject({ ok: false, code: "attention_required" });
+    if (result.ok) throw new Error("Expected an unresolved resume");
+    expect(result.message).toContain("not ready within 0 seconds");
   });
 });
 

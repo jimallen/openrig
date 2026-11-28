@@ -651,7 +651,7 @@ describe("Claude Code runtime adapter", () => {
     capture.mockResolvedValue("No conversation found with session ID: abc-123\nuser@example.test %");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123", readinessTimeoutMs: 3000 });
 
     expect(capture).toHaveBeenCalledTimes(17);
     expect(result).toEqual({
@@ -662,19 +662,47 @@ describe("Claude Code runtime adapter", () => {
     });
   });
 
-  it("launchHarness leaves a pane that is back at its shell unmarked", async () => {
+  it("a shell that is still visible at the deadline reports a timeout without fresh fallback", async () => {
     const tmux = mockTmux();
     (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh");
     (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Error: Claude exited\nuser@example.test %");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123", readinessTimeoutMs: 3000 });
 
-    expect(result).toEqual({
-      ok: false,
-      error: "Claude resume failed: pane returned to shell instead of entering Claude",
-      recovery: "retry_fresh",
-    });
+    expect(result).toMatchObject({ ok: false, error: "Claude resume was not ready within 3 seconds", paneTail: "Error: Claude exited | user@example.test %" });
+  });
+
+  it("does not reject a staged resume merely because the shell is still visible", async () => {
+    const tmux = mockTmux();
+    let elapsed = 0;
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve(elapsed >= 3200 ? "claude" : "zsh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(elapsed >= 3200 ? "Claude Code v2\n❯ " : "shell prompt"));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: (ms) => { elapsed += ms; return Promise.resolve(); } });
+    const binding = makeBinding();
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("r01-impl"), resumeToken: "abc-123" });
+    expect(elapsed).toBeGreaterThanOrEqual(3200);
+    expect(await adapter.checkReady(binding)).toMatchObject({ ready: true });
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  it("reports a terminal that ended during resume as an exit", async () => {
+    const tmux = mockTmux();
+    Object.defineProperty(tmux, "hostKind", { value: "hc" });
+    tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123" }))
+      .toMatchObject({ ok: false, error: "Claude resume failed: the terminal ended during launch", recovery: "retry_fresh" });
+  });
+
+  it("keeps the missing-conversation reason when the terminal ended", async () => {
+    const tmux = mockTmux();
+    Object.defineProperty(tmux, "hostKind", { value: "hc" });
+    tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve("No conversation found with session ID: abc-123"));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
+    expect(await adapter.launchHarness(makeBinding(), { name: mintSessionName("r01-impl"), resumeToken: "abc-123" }))
+      .toMatchObject({ ok: false, missingConversation: true, error: "Claude resume failed: no conversation found for the requested session" });
   });
 
   it("launchHarness auto-accepts Claude workspace trust prompt only when explicitly configured", async () => {

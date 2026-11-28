@@ -201,12 +201,32 @@ describe("ClaudeResumeAdapter", () => {
         .toMatchObject({ ok: false, code });
     });
 
-    it("retains positive returned-to-shell refusal", async () => {
+    it("retains an unverified shell as a timeout, without fresh fallback", async () => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
         getPaneCommand: async () => "zsh", capturePaneContent: async () => "$ ",
       }), { pollMs: 0, maxWaitMs: 0 });
+      const result = await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo");
+      expect(result).toMatchObject({ ok: false, code: "attention_required" });
+      if (result.ok) throw new Error("Expected an unresolved resume");
+      expect(result.message).toContain("not ready within 0 seconds");
+    });
+
+    it("reports a terminal that ended during resume as an exit", async () => {
+      const tmux = mockTmux();
+      Object.defineProperty(tmux, "hostKind", { value: "hc" });
+      tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+      const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0 });
       expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
-        .toMatchObject({ ok: false, code: "retry_fresh" });
+        .toMatchObject({ ok: false, code: "retry_fresh", message: "Claude resume failed: the terminal ended during launch" });
+    });
+
+    it("keeps the missing-conversation reason when the terminal ended", async () => {
+      const tmux = mockTmux({ capturePaneContent: () => Promise.resolve("No conversation found with session ID: retained-history") });
+      Object.defineProperty(tmux, "hostKind", { value: "hc" });
+      tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+      const adapter = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0 });
+      expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
+        .toMatchObject({ ok: false, code: "retry_fresh", message: "Claude resume failed: no conversation found for the requested session" });
     });
 
     it("waits for Claude to become the foreground command before succeeding", async () => {
@@ -401,7 +421,7 @@ describe("ClaudeResumeAdapter", () => {
 
     it.each([
       ["2.1.283", "attention_required"],
-      ["sh", "retry_fresh"],
+      ["sh", "attention_required"],
     ] as const)("does not accept the prompt behind %s when the native process carries another resume token", async (paneCommand, expectedCode) => {
       const tmux = mockTmux({
         getPanePid: vi.fn(async () => 1234),

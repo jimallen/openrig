@@ -33,6 +33,8 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
+import { mockShellCommand } from "./helpers/shell-command-mock.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -771,6 +773,39 @@ describe("StartupOrchestrator", () => {
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session).toBeDefined();
     expect(session!.startupStatus).toBe("failed");
+  });
+
+  it("a pending Claude resume that does not become ready reports a timeout, not a shell exit", async () => {
+    const seed = seedSession();
+    const terminal = mockShellCommand(mockTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve("shell prompt")),
+    }));
+    const adapter = new ClaudeCodeAdapter({ tmux: terminal, sleep: async () => {},
+      fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
+    const result = await createOrchestrator({ tmux: terminal }).startNode(makeInput(seed, {
+      adapter, resumeToken: "fixture-token", resumeType: "claude_id", readinessTimeoutMs: 1,
+    }));
+    expect(result.startupStatus).toBe("failed");
+    if (result.ok) throw new Error("A pending resume must not be ready at the deadline");
+    expect(result.errors.join(" ")).toContain("not ready within 0.001 seconds");
+    expect(result.errors.join(" ")).not.toContain("returned to shell");
+  });
+
+  it("a Claude resume ready after three seconds reaches ready through startup", async () => {
+    const seed = seedSession();
+    let elapsed = 0;
+    const terminal = mockShellCommand(mockTmux({
+      getPaneCommand: vi.fn(() => Promise.resolve(elapsed >= 3200 ? "claude" : "zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve(elapsed >= 3200 ? "Claude Code v2\n❯ " : "shell prompt")),
+    }));
+    const adapter = new ClaudeCodeAdapter({ tmux: terminal, sleep: (ms) => { elapsed += ms; return Promise.resolve(); },
+      fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
+    const result = await createOrchestrator({ tmux: terminal }).startNode(makeInput(seed, {
+      adapter, resumeToken: "fixture-token", resumeType: "claude_id", readinessTimeoutMs: 5000,
+    }));
+    expect(result.startupStatus, JSON.stringify(result)).toBe("ready");
+    expect(elapsed).toBeGreaterThanOrEqual(3200);
   });
 
   it("recoverable interactive startup blockers become attention_required", async () => {

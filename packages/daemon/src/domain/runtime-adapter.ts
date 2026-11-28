@@ -275,7 +275,7 @@ export interface RuntimeAdapter {
    */
   launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: ForkSource },
+    opts: { name: string; resumeToken?: string; forkSource?: ForkSource; readinessTimeoutMs?: number },
   ): Promise<HarnessLaunchResult>;
 
   /** Check if the runtime harness is responsive and ready. */

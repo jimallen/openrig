@@ -43,6 +43,9 @@ import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
+import { DEFAULT_READINESS_TIMEOUT_MS } from "../domain/readiness-timeout.js";
+import { paneTailQuote } from "../domain/launch-failure-report.js";
 import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -89,8 +92,6 @@ function jsonObjectOrEmpty(text: string | null): Record<string, unknown> {
     return {};
   }
 }
-
-const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
 /**
  * Claude Code runtime adapter. Projects resources to .claude/ targets
@@ -318,7 +319,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
   async launchHarness(
     binding: NodeBinding,
-    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource; readinessTimeoutMs?: number },
   ): Promise<HarnessLaunchResult> {
     binding = { ...binding };
     this.autoLaunches.delete(binding.nodeId);
@@ -441,7 +442,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess };
     this.autoLaunches.set(binding.nodeId, launch);
     if (opts.resumeToken) {
-      const verification = await this.verifyResumeLaunch(binding);
+      const verification = await this.verifyResumeLaunch(binding, opts.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS);
       // The process readiness pinned first, if it observed one: the caller records it, not a later read.
       const launchedProcess = launch.process ? { launchedProcess: { ...launch.process } } : {};
       if (!verification.ok) return { ...verification, ...launchedProcess };
@@ -547,9 +548,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     } catch { return probe; }
   }
 
-  private async verifyResumeLaunch(binding: NodeBinding): Promise<HarnessLaunchResult> {
+  private async verifyResumeLaunch(binding: NodeBinding, timeoutMs: number): Promise<HarnessLaunchResult> {
     const tmuxSession = binding.tmuxSession!;
-    const attempts = 16;
+    const attempts = Math.max(1, Math.ceil(timeoutMs / 200) + 1);
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
@@ -563,6 +564,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           recovery: "retry_fresh",
           missingConversation: true,
         };
+      }
+
+      if (await runnerTerminalEnded(this.tmux, tmuxSession)) {
+        return { ok: false, error: "Claude resume failed: the terminal ended during launch", recovery: "retry_fresh" };
       }
 
       if (probe.status === "resumed") {
@@ -586,12 +591,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         if (!enterResult.ok) {
           return { ok: false, error: `Claude trust prompt auto-drive failed: ${enterResult.message}` };
         }
-        await this.sleep(200);
+        await this.sleep(Math.min(200, Math.max(0, timeoutMs - attempt * 200)));
         continue;
       }
 
       if (attempt < attempts - 1) {
-        await this.sleep(200);
+        await this.sleep(Math.min(200, Math.max(0, timeoutMs - attempt * 200)));
       }
     }
 
@@ -622,15 +627,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       };
     }
 
-    if (finalCommand && SHELL_COMMANDS.has(finalCommand)) {
-      return {
-        ok: false,
-        error: "Claude resume failed: pane returned to shell instead of entering Claude",
-        recovery: "retry_fresh",
-      };
-    }
-
-    return { ok: false, error: "Claude resume failed: timed out waiting for Claude to become active" };
+    // The shell might still run the staged command; timeout is not evidence of exit.
+    const paneTail = paneTailQuote(finalContent);
+    return { ok: false, error: `Claude resume was not ready within ${timeoutMs / 1000} seconds`, ...(paneTail ? { paneTail } : {}) };
   }
 
   private projectEntry(entry: ProjectionEntry, cwd: string, managedBlockFile: ClaudeManagedBlockFile, warnings: string[], owner?: string): boolean {

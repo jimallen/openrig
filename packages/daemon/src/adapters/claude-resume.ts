@@ -16,6 +16,7 @@ import { unresolvedClaudePermissionModes } from "../domain/native-permission-sel
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import type { NodeId } from "../domain/node-id.js";
 
 import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports.js";
@@ -170,6 +171,10 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         };
       }
 
+      if (await runnerTerminalEnded(this.tmux, tmuxSessionName)) {
+        return { ok: false, code: "retry_fresh", message: "Claude resume failed: the terminal ended during launch" };
+      }
+
       // L3: Claude resume-selection prompt → attention_required (not failed).
       // The runtime is alive and recoverable but blocked on operator selection.
       // Decision 2 forbids auto-answering; surface evidence and let the
@@ -252,15 +257,16 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     if (finalProbe.code === "returned_to_shell") {
       return {
         ok: false,
-        code: "retry_fresh",
-        message: "Claude resume failed: pane returned to shell instead of entering Claude",
+        code: "attention_required",
+        message: `Claude resume was not ready within ${maxWaitMs / 1000} seconds; a shell is visible, but the launch may still start; launch retained.`,
+        evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
       };
     }
 
     return {
       ok: false,
       code: "attention_required",
-      message: `Claude resume could not be verified; launch retained: ${finalProbe.detail}`,
+      message: `Claude resume was not ready within ${maxWaitMs / 1000} seconds; launch retained: ${finalProbe.detail}`,
       evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
     };
   }
