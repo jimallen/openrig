@@ -43,8 +43,8 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
 
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number {
     return this.db
-      .prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE node_id = ? AND revoked_at IS NULL")
-      .run(reason, seat).changes;
+      .prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE node_id = ? AND (revoked_at IS NULL OR (? <> 'respawn' AND revoke_reason = 'respawn'))")
+      .run(reason, seat, reason).changes;
   }
 
   liveIds(seat: NodeId): number[] {

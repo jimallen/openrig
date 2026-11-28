@@ -21,7 +21,7 @@ export class SqliteRigRecords implements RigRecords {
   archiveRig(rigId: RigId): Committed {
     return this.db.transaction((): Committed => {
       const changed = this.rigRepo.archiveRig(rigId);
-      if (changed) this.db.prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = 'archived' WHERE revoked_at IS NULL AND node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(rigId);
+      if (changed) this.db.prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = 'archived' WHERE (revoked_at IS NULL OR revoke_reason = 'respawn') AND node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(rigId);
       return { changed, event: changed ? appendEventInTransaction(this.db, { type: "rig.archived", rigId }) : null };
     })();
   }
