@@ -21,6 +21,7 @@ import { SeatDeliveryGuard, resolveGuardTarget, type GuardTarget } from "../src/
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -2646,6 +2647,7 @@ describe("SessionTransport", () => {
   function attachGuard(tmux: TmuxAdapter): SeatDeliveryGuard {
     db.exec(outboxEntriesSchema.sql);
     db.exec(seatDeliveryGuardSchema.sql);
+    db.exec(outboxTargetNodeSchema.sql);
     const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     (tmux as unknown as { deliveryGuard?: SeatDeliveryGuard }).deliveryGuard = guard;
     return guard;
