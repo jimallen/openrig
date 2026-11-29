@@ -325,18 +325,18 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const d = db();
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
-    let writes = 0;
+    let writes = 0; const notices: string[] = [];
     const onSettled = createNativeSettlementHandler({
       recordNudgeAttempt: (id, result) => repo.recordNudgeAttempt(id, result),
       recordNativeTargetReplaced: (id) => repo.recordNativeTargetReplaced(id),
-      sendNotice: () => Promise.resolve(undefined),
-      isAgentSeat: () => false,
+      sendNotice: (_to, text) => { notices.push(text); return Promise.resolve(undefined); },
+      isAgentSeat: (sender) => sender === SENDER,
     });
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; }, onSettled, deadlineMs: 0 });
     await registered(d, inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
-    const result = await inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     expect(result.kind).toBe("written");
     expect(writes).toBe(1);
     const id = result.outboxIds[0]!;
@@ -351,10 +351,39 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     expect(repo.listTransitions(item.qitemId).map((t) => t.transitionNote)).toContain("delivery unconfirmed: target replaced after a native write");
     expect(outbox.getById(id)).toMatchObject({ deliveryState: "indeterminate", deliveredAt: null });
     expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("A later native take is blocked as a duplicate");
+    expect(notices[0]).not.toContain("It may still arrive");
     expect(repo.getById(item.qitemId)?.lastNudgeWireResult).toBe("indeterminate:native_target_replaced");
     expect(classifyWakeResult(repo.getById(item.qitemId)?.lastNudgeWireResult ?? null)).toBe("unconfirmed");
     repo.recordNativeTargetReplaced(item.qitemId);
     expect(repo.listTransitions(item.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
+  });
+
+  it.each(["guard_target_changed", "target_replaced"])("n6u6: %s after a live fallback check settles unconfirmed without a resend", async (reason) => {
+    const d = db();
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
+    let writes = 0; let attempts = 0;
+    const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
+    await registered(d, inbox);
+    const eligible = await inbox.eligibility(SEAT);
+    if (!eligible.ok) throw new Error(eligible.reason);
+    const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const id = result.outboxIds[0]!;
+    expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
+    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
+    await failOverToTmux(deps, {
+      seatDirectory: { fate: () => ({ kind: "live", nodeId: mintNodeId("node-a"), occupantGeneration: null }) },
+      send: () => { attempts += 1; return Promise.resolve({ ok: false, reason }); },
+      labelFor: () => ({ path: "none", evidence: "target_replaced" }),
+      settleFallback: (outboxId, state, label) => outbox.settleFallback(outboxId, state, label),
+      getById: (outboxId) => outbox.getById(outboxId),
+    }, [{ outboxId: id, outboxIds: [id], sessionName: SEAT, senderSession: SENDER, body: "wake", auditPointer: item.qitemId, wake: true }]);
+    expect([writes, attempts]).toEqual([1, 1]);
+    expect(outbox.getById(id)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "native", ackEvidence: "target_replaced", deliveredAt: null });
+    expect(repo.listTransitions(item.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
+    expect(classifyWakeResult(repo.getById(item.qitemId)?.lastNudgeWireResult ?? null)).toBe("unconfirmed");
   });
 
   it("n6u6: target replaced between sweep and fallback records unconfirmed without fallback input", async () => {
@@ -784,6 +813,16 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     await failOverToTmux(deps, { ...x.io, seatDirectory, settleFallback: () => false }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a"], sessionName: SEAT, senderSession: "queue@system", body: "a", auditPointer: "qitem-a", wake: true }]);
     expect(x.sent).toEqual([]);
     expect(replacementReports).toBe(0);
+    expect(x.recorded).toEqual([]);
+  });
+  it("reports only the group members whose target-change settlement wins", async () => {
+    const x = io({ ok: false, reason: "guard_target_changed" });
+    const reported: string[] = [];
+    const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => { reported.push(id); } };
+    const settleFallback = (id: string) => id === "wake-intent-a";
+    await failOverToTmux(deps, { ...x.io, settleFallback }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([{ body: "a\nb", ids: ["wake-intent-a", "wake-intent-b"] }]);
+    expect(reported).toEqual(["qitem-a"]);
     expect(x.recorded).toEqual([]);
   });
   it("keeps a native fallback waiting when its seat is vacant on a live rig", async () => {

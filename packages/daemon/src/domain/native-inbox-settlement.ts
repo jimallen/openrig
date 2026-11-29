@@ -23,10 +23,10 @@ export interface NativeSettlementDeps {
 }
 
 /** System-authored text typed into the sender's pane, so it is stripped like every system sender's (OF-169). */
-export function nativeNoticeText(row: Pick<OutboxEntry, "outboxId" | "destinationSession"> & { nativeWrittenAtText?: string | null }, what: string): string {
+export function nativeNoticeText(row: Pick<OutboxEntry, "outboxId" | "destinationSession"> & { nativeWrittenAtText?: string | null }, what: string, targetReplaced = false): string {
   // ncomms-3b: the message may still arrive (a late native take is the delivery), so a resend is invited only after a check.
   return inertStartupText(`OpenRig delivery notice: your message to ${row.destinationSession} (outbox ${row.outboxId}, written ${row.nativeWrittenAtText ?? "earlier"}) ${what} `
-    + `It may still arrive. Before resending, check the seat (${setOff(`rig capture ${shellWord(row.destinationSession)}`)}), so it is not sent twice.`);
+    + `${targetReplaced ? "A later native take is blocked as a duplicate; the original seat may already have taken it." : "It may still arrive."} Before resending, check the seat (${setOff(`rig capture ${shellWord(row.destinationSession)}`)}), so it is not sent twice.`);
 }
 
 /** The inbox's onSettled: called once per settlement. */
@@ -40,7 +40,7 @@ export function createNativeSettlementHandler(deps: NativeSettlementDeps): (row:
     }
     if (outcome.kind === "unconfirmed" && deps.isAgentSeat(row.senderSession)) {
       void deps.sendNotice(row.senderSession, nativeNoticeText(row,
-        `is UNCONFIRMED (${outcome.detail ?? "no confirmation"}): the seat did not confirm taking it, and it was not re-sent automatically, to avoid a duplicate.`));
+        `is UNCONFIRMED (${outcome.detail ?? "no confirmation"}): the seat did not confirm taking it, and it was not re-sent automatically, to avoid a duplicate.`, outcome.evidence === "target_replaced"));
     }
   };
 }
@@ -112,6 +112,14 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
     if (safe.length === 0) continue;
     const first = safe[0]!;
     const res = await io.send({ ...f, outboxId: first.outboxId, outboxIds: safe.map((entry) => entry.outboxId), body: safe.map((entry) => entry.body).join("\n"), auditPointer: first.auditPointer, ...(expectedNodeId ? { expectedNodeId } : {}) });
+    if (!res.ok && (res.reason === "guard_target_changed" || res.reason === "target_replaced")) {
+      for (const entry of safe) {
+        if (io.settleFallback(entry.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: res.reason })) {
+          createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: res.reason });
+        }
+      }
+      continue;
+    }
     const outcome = nativeFallbackOutcome(res, io.labelFor(res));
     for (const { outboxId: id } of safe) {
       io.settleFallback(id, outcome.state, outcome.label);

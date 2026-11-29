@@ -290,7 +290,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
 
   // Native comms step 3 (review F3): a native wake awaiting its ack, and one the sweeper settled indeterminate at the
   // hard deadline, are unconfirmed like a tmux one: no re-send to the destination, escalation past the window.
-  it.each(["native-ack-pending", "indeterminate:native_unconfirmed:no_boundary_by_hard_deadline"])(
+  it.each(["native-ack-pending", "indeterminate:native_unconfirmed:no_boundary_by_hard_deadline", "indeterminate:native_target_replaced"])(
     "NATIVE UNCONFIRMED (%s) + NO PICKUP ESCALATES without any re-send", async (result) => {
       const baton = await mkBaton();
       setNudgeResult(baton.qitemId, result, 45);
