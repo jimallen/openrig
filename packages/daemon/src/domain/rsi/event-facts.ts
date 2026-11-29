@@ -1,4 +1,4 @@
-import type { RsiEventExemption, RsiEventPolicy } from "./event-policy.js";
+import type { CompactionPolicy, PermissionStallPolicy, RsiEventPolicy } from "./event-policy.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 
@@ -13,8 +13,8 @@ export interface RsiEventFacts {
   sharesSnapshotWith(connection: object): boolean;
   groups(policy: RsiEventPolicy, since: string): RsiEventGroup[];
   unjudged(type: string, since: string): RsiUnjudgedEvents;
-  hookIdentities(since: string): number;
-  unreadableIdentities(since: string): number;
-  exemptSeats(since: string, exemption: RsiEventExemption): RsiExemptSeat[];
-  blindSeats(runtimes: readonly string[]): RsiBlindSeat[];
+  hookIdentities(since: string, policy: CompactionPolicy): number;
+  unreadableIdentities(since: string, policy: CompactionPolicy): number;
+  exemptSeats(since: string, policy: PermissionStallPolicy): RsiExemptSeat[];
+  blindSeats(policy: PermissionStallPolicy): RsiBlindSeat[];
 }
