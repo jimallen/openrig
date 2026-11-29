@@ -30,6 +30,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -132,6 +133,30 @@ it("a paired remote's unproved local header does not become the transport sender
 });
 
 const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify"];
+
+it("label mode keeps the headerless body actor with bad and live credentials", async () => {
+  const w = world(new Set());
+  for (const credential of ["invalid", w.theirs]) {
+    const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
+    const item = await created.json() as { qitemId: string };
+    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": credential }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+    expect(claimed.status).toBe(200);
+    expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
+  }
+});
+
+it("accepts a host-qualified body actor naming the credential's own seat", async () => {
+  const prior = getSelfHostId();
+  setSelfHostId("local-host");
+  try {
+    const w = world(new Set(["queue.claim"]));
+    const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
+    const item = await created.json() as { qitemId: string };
+    const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig@local-host" }) });
+    expect(claimed.status).toBe(200);
+    expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "seat-credential:v1" });
+  } finally { setSelfHostId(prior); }
+});
 
 describe.each(BODY_ACTOR_ROUTES)("headerless credential on %s", (route) => {
   it("refuses a body actor different from the credential's seat", async () => {
