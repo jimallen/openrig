@@ -1,3 +1,4 @@
+import type { StartupRigNames } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
@@ -32,4 +33,10 @@ export interface SeatStartupRecords {
   hasContext(nodeId: NodeId): boolean;
   snapshotCopies(rigId: RigId): Iterable<StartupSnapshotRecord>;
   namedSnapshot(snapshotId: string): NamedStartupSnapshot;
+}
+
+/** Startup readers and their rig store are composed as one unit. */
+export interface StartupReadPorts {
+  readonly startupRecords: SeatStartupRecords;
+  readonly rigNames: StartupRigNames;
 }

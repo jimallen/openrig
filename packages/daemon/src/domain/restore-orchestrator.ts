@@ -1,3 +1,4 @@
+import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
@@ -185,8 +186,7 @@ interface RestoreOrchestratorDeps {
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
-  startupRecords: SeatStartupRecords;
-  rigNames: StartupRigNames;
+  startupStore: StartupReadPorts;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   /** Where the pane identity check records what it observed (workspaces-pocg.10.5.6); the rebind-and-verify callers pass it on, and the identity writes of this class move onto it (workspaces-pocg.10.5.5). */
@@ -235,6 +235,7 @@ type RestoreSeatOpts = {
 
 export class RestoreOrchestrator {
   readonly db: Database.Database;
+  readonly startupStore: StartupReadPorts;
   readonly startupRecords: SeatStartupRecords;
   readonly rigNames: StartupRigNames;
   private activeRestores = new Set<string>();
@@ -267,8 +268,9 @@ export class RestoreOrchestrator {
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
-    this.startupRecords = deps.startupRecords;
-    this.rigNames = deps.rigNames;
+    this.startupStore = deps.startupStore;
+    this.startupRecords = deps.startupStore.startupRecords;
+    this.rigNames = deps.startupStore.rigNames;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.settings = deps.settings;
     if (deps.db !== deps.rigRepo.db) {

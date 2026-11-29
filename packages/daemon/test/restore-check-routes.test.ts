@@ -110,7 +110,7 @@ describe("Restore check routes", () => {
 
   it("restore parity requires its startup ports and app composition reads its own store", async () => {
     const ports = testSeatStartupPorts(db);
-    const compose = (given: { startupRecords?: typeof ports.startupRecords; rigNames?: typeof ports.rigNames }) =>
+    const compose = (given: { startupStore?: typeof ports.startupStore }) =>
       createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, { runtimeAdapters: {}, ...given });
     expect(() => compose({})).toThrow("required for restore parity");
     expect(() => compose(ports)).not.toThrow();

@@ -1,3 +1,4 @@
+import type { StartupReadPorts } from "../domain/seat-startup-records.js";
 import type { SeatStartupRecords } from "../domain/seat-startup-records.js";
 import type { StartupRigNames } from "../domain/rig-ref.js";
 import type { EventBus } from "../domain/event-bus.js";
@@ -204,8 +205,7 @@ export function createRestoreCheckService(
      *  validate and refuse; without them it judges a seat's saved context from `getStartupContext` alone. */
     runtimeAdapters?: Record<string, RuntimeAdapter | undefined>;
     specReader?: SeatStartupSpecReader | null;
-    startupRecords?: SeatStartupRecords;
-    rigNames?: StartupRigNames;
+    startupStore?: StartupReadPorts;
     /** The process lister the liveness probe reads an agent seat's program through (the app's `listProcesses`); none handed: the table is unavailable. */
     listProcesses?: NativeProcessLister;
     /** The Session aggregate's port (the app's `sessionRecords`), asked who else owns a live session's name; none handed: the question throws. */
@@ -213,7 +213,7 @@ export function createRestoreCheckService(
   },
 ): RestoreCheckService {
   const rigDb = rigRepo.db;
-  if (opts?.runtimeAdapters && (!opts.startupRecords || !opts.rigNames)) throw new Error("restore-check: startup records and rig names are required for restore parity");
+  if (opts?.runtimeAdapters && !opts.startupStore) throw new Error("restore-check: startup bundle is required for restore parity");
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
   const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");
@@ -316,7 +316,7 @@ export function createRestoreCheckService(
         return { ...classification, sessionNames, sessionOwners, sessionOwnerRigIds };
       }
       : undefined,
-    restoreParity: opts?.runtimeAdapters && opts.startupRecords && opts.rigNames ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupRecords, opts.rigNames) : undefined,
+    restoreParity: opts?.runtimeAdapters && opts.startupStore ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupStore.startupRecords, opts.startupStore.rigNames) : undefined,
   };
   return new RestoreCheckService(serviceDeps);
 }
@@ -350,8 +350,7 @@ restoreCheckRoutes.get("/", async (c) => {
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
-      startupRecords: c.get("startupRecords" as never) as SeatStartupRecords,
-      rigNames: c.get("startupRigNames" as never) as StartupRigNames,
+      startupStore: c.get("startupReadPorts" as never) as StartupReadPorts,
     });
     const result = await service.checkWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,

@@ -339,8 +339,7 @@ rigsRoutes.get("/:id/status", async (c) => {
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
-      startupRecords: c.get("startupRecords" as never) as import("../domain/seat-startup-records.js").SeatStartupRecords,
-      rigNames: c.get("startupRigNames" as never) as import("../domain/rig-ref.js").StartupRigNames,
+      startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
       .recovery;
@@ -400,7 +399,7 @@ async function planRefusals(
   try {
     return { refusals: await predictedPlanRefusals(
       {
-        startupRecords: c.get("startupRecords") as import("../domain/seat-startup-records.js").SeatStartupRecords, rigNames: c.get("startupRigNames") as import("../domain/rig-ref.js").StartupRigNames, rigRepo: repo, specReader: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? null,
+        startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).startupRecords, rigNames: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rigNames, rigRepo: repo, specReader: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? null,
         runtimeAdapters: (c.get("runtimeAdapters") as Record<string, RuntimeAdapter> | undefined) ?? {}, exists: existsSync,
       },
       rig, snapshot, freshLogicalIds, "spec",
