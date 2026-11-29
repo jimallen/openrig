@@ -181,11 +181,10 @@ export class MessagePump {
         if (!head) return;
         const visited = await this.visit(head, asked, () => {
           const pending = !passed && !this.stopped && head.urgency === "routine" && head.attempts > 0 ? this.deps.store.urgentBehind(head) : null;
-          if (pending && isUnknownDelivery(pending) && !this.canBoundUnknown(pending)) return Promise.resolve("uncertain");
-          const urgent = passed || this.stopped ? null : this.urgentPast(head, true);
+          const urgent = pending?.lastRefusal === "delivery_outcome_unknown:bounded" ? pending : passed || this.stopped ? null : this.urgentPast(head, true);
           if (!urgent) return;
           passed = true;
-          return this.visit(urgent, asked);
+          return this.visit(urgent, asked, undefined, true);
         });
         if (visited === "next") continue;
         if (visited === "uncertain") return;
@@ -206,7 +205,7 @@ export class MessagePump {
   private urgentPast(stopped: StoredMessage, includeUncertain = false): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
     if (!head || head.id !== stopped.id) return null;
-    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null || isUnknownDelivery(head) || head.pauseReason === "guard_held") return null;
+    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
     // The oldest open urgent row, attempted or not: one already attempted (typed or refused) may have its text on the screen, so it is not
     // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).
     const urgent = this.deps.store.urgentBehind(head);
@@ -220,7 +219,7 @@ export class MessagePump {
     return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
 
-  private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined): Promise<Visit> {
+  private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
     const gate = this.deps.ports.gateFor(message.seat);
     if (!gate) {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
@@ -282,12 +281,11 @@ export class MessagePump {
       return "stop";
     }
     // A legacy unknown row has no safe expiry; start a full cap from its first observation.
-    if (message.lastRefusal === "delivery_outcome_unknown") {
-      if (this.canBoundUnknown(message)) this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+    if (message.lastRefusal === "delivery_outcome_unknown" && this.canBoundUnknown(message)) {
+      this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       return "uncertain";
     }
     if (message.lastRefusal === "delivery_outcome_unknown:bounded") {
-      if (!this.canBoundUnknown(message)) return "uncertain";
       if (message.nextAttemptAtMs === null) {
         this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
         return "uncertain";
@@ -313,7 +311,7 @@ export class MessagePump {
         if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
       }
     }
-    return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined);
+    return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined, urgentPrevisit);
   }
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
@@ -382,11 +380,11 @@ export class MessagePump {
     return rows;
   }
 
-  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined): Promise<Visit> {
+  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined, urgentPrevisit: boolean): Promise<Visit> {
     const hop = this.deps.ports.hopFor(message.seat);
     if (!hop) return "stop";
     const now = this.clock();
-    if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return message.pauseReason === "guard_held" ? "uncertain" : "stop";
+    if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
     if (!this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs))) return "stop";
@@ -412,7 +410,7 @@ export class MessagePump {
         if (result.socketRefusal !== undefined) this.deps.store.recordRefusal(id, result.socketRefusal);
       }
     }
-    return (result.kind === "refused" && result.reason === "delivery_outcome_unknown") || (result.kind === "paused" && result.reason === "guard_held") ? "uncertain" : "stop";
+    return (result.kind === "refused" && result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) || (urgentPrevisit && result.kind === "paused" && result.reason === "guard_held") ? "uncertain" : "stop";
   }
 
   /** One text however many rows: the group's is every body in staging order, as a drain wrote it. */
