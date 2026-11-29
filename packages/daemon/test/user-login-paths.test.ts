@@ -10,7 +10,8 @@ import {
   mergeProtectedPaths,
   type ProtectedPathsSource,
 } from "../src/domain/files/path-safety.js";
-import { RelativeUserLoginLocationError, userLoginPaths, type UserLoginLocations } from "../src/domain/user-login-paths.js";
+import { CODEX_LOGIN_FILES, PI_OPERATOR_LOGIN_FILES, RelativeUserLoginLocationError, userLoginPaths, type UserLoginLocations } from "../src/domain/user-login-paths.js";
+import { SEAT_CREDENTIAL_LINKS } from "../src/domain/credential-file.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const at: UserLoginLocations = {
@@ -31,6 +32,11 @@ describe("workspaces-oqgv: userLoginPaths", () => {
       ],
       folders: [],
     });
+  });
+
+  it("names every shared file the seat credential links point at, and only those", () => {
+    const shared = Object.values(SEAT_CREDENTIAL_LINKS).map((link) => `${link.runtime}:${link.sharedFile}`).sort();
+    expect([...CODEX_LOGIN_FILES.map((f) => `codex:<CODEX_HOME>/${f}`), ...PI_OPERATOR_LOGIN_FILES.map((f) => `pi:<pi.operator_login_dir>/${f}`)].sort()).toEqual(shared);
   });
 
   it("names no operator Pi login when the host declares none", () => {

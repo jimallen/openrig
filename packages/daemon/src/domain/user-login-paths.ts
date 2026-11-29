@@ -10,16 +10,22 @@
 // Only the login files are listed, not their folders: the skill and plugin readers serve skills/ and plugins/ from those same homes.
 // The conversation folders beside them (~/.codex/sessions, ~/.claude/projects) are workspaces-9rda.
 import * as path from "node:path";
+import { SEAT_CREDENTIAL_LINKS } from "./credential-file.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
 
+/** The shared files a runtime's seats link to (credential-file.ts SEAT_CREDENTIAL_LINKS), by name: a link added there is protected here. */
+function sharedLoginFiles(runtime: string): readonly string[] {
+  return Object.values(SEAT_CREDENTIAL_LINKS).filter((link) => link.runtime === runtime).map((link) => path.basename(link.sharedFile));
+}
+
 /** In the shared Codex home: the login, and the config that can hold MCP servers' keys. */
-export const CODEX_LOGIN_FILES = ["auth.json", "config.toml"] as const;
+export const CODEX_LOGIN_FILES = sharedLoginFiles("codex");
 
 /** In a Claude home: the login Claude Code keeps. */
 export const CLAUDE_LOGIN_FILE = ".credentials.json";
 
 /** In the operator's Pi login folder: what a Pi seat links to (pi-operator-login.ts). */
-export const PI_OPERATOR_LOGIN_FILES = ["auth.json", "models.json"] as const;
+export const PI_OPERATOR_LOGIN_FILES = sharedLoginFiles("pi");
 
 /** Where the daemon resolves each runtime's login. Every location is absolute. */
 export interface UserLoginLocations {
