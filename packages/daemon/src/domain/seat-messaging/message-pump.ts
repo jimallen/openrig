@@ -179,6 +179,13 @@ export class MessagePump {
       for (;;) {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
         if (!head) return;
+        // A bounded urgent send must expire even when the routine head cannot read its gate.
+        const bounded = !passed && head.urgency === "routine" && head.attempts > 0 ? this.deps.store.urgentBehind(head) : null;
+        if (bounded?.lastRefusal === "delivery_outcome_unknown:bounded") {
+          passed = true;
+          if (await this.visit(bounded, asked, undefined, true) !== "next") return;
+          continue;
+        }
         const visited = await this.visit(head, asked, () => {
           const pending = !passed && !this.stopped && head.urgency === "routine" && head.attempts > 0 ? this.deps.store.urgentBehind(head) : null;
           const urgent = pending?.lastRefusal === "delivery_outcome_unknown:bounded" ? pending : passed || this.stopped ? null : this.urgentPast(head, true);
@@ -219,9 +226,25 @@ export class MessagePump {
     return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
 
+  private expireBounded(message: StoredMessage): Visit | undefined {
+    if (message.lastRefusal !== "delivery_outcome_unknown:bounded") return undefined;
+    if (message.nextAttemptAtMs === null) {
+      this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      return "uncertain";
+    }
+    if (this.clock() < message.nextAttemptAtMs) return "uncertain";
+    const detail = `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`;
+    for (const row of this.deps.store.groupOf(message)) {
+      if (!this.deps.store.expireUnknown(row.id, this.clock(), detail)) return "uncertain";
+    }
+    return "next";
+  }
+
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
     const gate = this.deps.ports.gateFor(message.seat);
     if (!gate) {
+      const bounded = this.expireBounded(message);
+      if (bounded !== undefined) return bounded;
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
       // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
@@ -242,6 +265,8 @@ export class MessagePump {
       this.forgetText(message.seat);
       return "next";
     }
+    const bounded = this.expireBounded(message);
+    if (bounded !== undefined) return bounded;
     if (this.endIfNoLongerWanted(message)) return "next";
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
     if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
@@ -284,18 +309,6 @@ export class MessagePump {
     if (message.lastRefusal === "delivery_outcome_unknown" && this.canBoundUnknown(message)) {
       this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       return "uncertain";
-    }
-    if (message.lastRefusal === "delivery_outcome_unknown:bounded") {
-      if (message.nextAttemptAtMs === null) {
-        this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
-        return "uncertain";
-      }
-      if (this.clock() < message.nextAttemptAtMs) return "uncertain";
-      const detail = `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`;
-      for (const row of this.deps.store.groupOf(message)) {
-        if (!this.deps.store.expireUnknown(row.id, this.clock(), detail)) return "uncertain";
-      }
-      return "next";
     }
     // A part arrived: the next one is due now, on a fresh backoff, not at the end of the last one's.
     if (lookup.nextPart !== undefined && lookup.nextPart - 1 > message.partsDone) {

@@ -43,6 +43,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   let holdUrgent: (() => Promise<{ ok: true }>) | undefined;
   let unknownUrgent: (() => Promise<{ ok: false; code: string; message: string }>) | undefined;
   let gateSeen: Set<string>;
+  let gateMode: "up" | "unavailable" | "absent";
   let reads: number;
   let screenOverride: string | undefined;
 
@@ -53,7 +54,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);
-    holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined; gateSeen = new Set(); reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+    holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined; gateSeen = new Set(); gateMode = "up"; reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}, hopAvailable: () => boolean = () => true): MessagePump {
@@ -67,9 +68,9 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && unknownUrgent ? unknownUrgent() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
     });
-    const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
+    const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateMode === "unavailable" ? { kind: "unavailable", cause: "gate down" } : gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
     return new MessagePump({
-      store, ports: { gateFor: () => gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
+      store, ports: { gateFor: () => gateMode === "absent" ? null : gate, hopFor: () => hopAvailable() ? wrap(hop) : null }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
     });
   }
@@ -133,6 +134,39 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     release(); await run;
     expect(beforeRelease).toEqual(["u1"]);
     expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it.each([[false, "unavailable"], [true, "unavailable"], [false, "absent"], [true, "absent"]] as const)("F3: unknown urgent expires through %s routine head and %s gate", async (routineHead, outage) => {
+    if (routineHead) typedEarlier("r1", now);
+    accept("u1", "urgent");
+    unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "held" });
+    const p = pump();
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    gateMode = outage;
+    now += HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1;
+    await p.ask(SEAT);
+    expect(new OutboxHandler(db).getById("u1")?.deliveryState).not.toBe("indeterminate");
+    expect(typedIds()).toEqual(["u1"]);
+    now += 1;
+    await p.ask(SEAT);
+    expect(new OutboxHandler(db).getById("u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`, deliveredAt: null });
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    expect(keys).toEqual([]);
+  });
+
+  it.each([false, true])("F3: an available receipt wins at expiry with routine head %s", async (routineHead) => {
+    if (routineHead) typedEarlier("r1", now);
+    accept("u1", "urgent");
+    unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "held" });
+    const p = pump();
+    await p.ask(SEAT);
+    gateSeen.add("u1");
+    now += HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS;
+    await p.ask(SEAT);
+    expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("delivered");
+    expect(typedIds().filter((id) => id === "u1")).toEqual(["u1"]);
   });
 
   it("F2: no routine retry while an urgent send outcome is unknown and held", async () => {
@@ -359,7 +393,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     let lookups = 0;
     await pump((hop) => hop, () => {
       lookups += 1;
-      if (lookups === 2) store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "startup", lane: 0, messageClass: "lifecycle" });
+      if (lookups === 2) store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "startup", lane: 0, messageClass: "lifecycle" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
     }).ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
   });
