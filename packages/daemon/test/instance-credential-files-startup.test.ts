@@ -3,7 +3,7 @@
 // home and a database configured outside it (OPENRIG_DB / db.path), then reads through GET /api/files/read: the terminal token, the
 // home's database, the configured database with its live WAL sidecars and a login in each seat runtime home (codex-seats, state/pi,
 // state/omp) answer 403 path_protected; an ordinary file under each root still reads.
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +73,26 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       db.close();
       if (ownership.kind === "owned") ownership.release();
     }
+  });
+
+  it("refuses the actual database opened through a symlink followed by dot-dot", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pwp3-startup-"));
+    scratch.push(root);
+    mkdirSync(join(root, "actual", "nested"), { recursive: true });
+    mkdirSync(join(root, "links"));
+    symlinkSync(join(root, "actual", "nested"), join(root, "links", "jump"));
+    writeFileSync(join(root, "plain.md"), "ordinary");
+    const dbPath = `${root}/links/jump/../private.sqlite`;
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${realpathSync(root)}`);
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db } = await createDaemon({ dbPath });
+    try {
+      expect(existsSync(join(root, "actual", "private.sqlite"))).toBe(true);
+      const response = await app.request("/api/files/read?root=all&path=actual%2Fprivate.sqlite");
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ error: "path_protected" });
+      expect((await app.request("/api/files/read?root=all&path=plain.md")).status).toBe(200);
+    } finally { db.close(); }
   });
 
   // workspaces-70be (lxf5 residual R6): a pane transcript holds a seat's full terminal output, secrets included. The folder the
