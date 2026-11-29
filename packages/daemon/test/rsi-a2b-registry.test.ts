@@ -38,6 +38,17 @@ describe("the A2b registry", () => {
     expect(unarmed.map((s) => [s.name, ...(s.detectors ?? [])])).toEqual(EXPECTED.map(([name, id]) => [name, id]));
   });
 
+  it("composes the default Pi compaction class", () => {
+    const f = fixture();
+    for (let i = 0; i < 9; i++) f.activity({ seat: "verify-sec@eztrack", rawEvent: "active", rawSubtype: "compaction", runtime: "pi", hoursAgo: 2 });
+    const sources = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
+    const source = sources.find((s) => s.name === "rsi-compaction-storm");
+    expect(source).toBeDefined();
+    const records = new HealthProjectionService([source!]).records();
+    expect(records).toHaveLength(1);
+    expect(records[0]!.explanation).toContain("pi-compaction 9");
+  });
+
   it("rejects facts on another connection before opening the snapshot", () => {
     const f = fixture();
     const other = f.deps().connection;

@@ -1,3 +1,4 @@
+import * as eventPolicy from "./event-policy.js";
 import type { RsiEventFacts } from "./event-facts.js";
 import type { HealthObservationSource } from "../health/health-detectors.js";
 import { RETENTION_DEFAULTS } from "../queue-retention.js";
@@ -39,12 +40,12 @@ export function createA2bSources(options: A2bSourceOptions): HealthObservationSo
   const connection = new RsiReadOnlyConnection(options.dbPath);
   const deps = { connection, eventFacts: options.eventFactsOf(connection), instanceId: options.instanceId, now: options.now, rowLimit: options.rowLimit };
   const sources: RsiFindingSource[] = [
-    createCompactionStormSource(deps),
+    createCompactionStormSource(deps, eventPolicy.RSI_EVENT_POLICIES["compactions"]),
     new ContextHighWaterSource(deps),
     new ProviderWeeklyWindowSource(deps),
     new OutboxUnsettledSource(deps, options.outboxQuestionsOf),
-    createPermissionStallSource(deps),
-    createWatchdogDeliveryFailureSource(deps),
+    createPermissionStallSource(deps, eventPolicy.RSI_EVENT_POLICIES["permission-stalls"]),
+    createWatchdogDeliveryFailureSource(deps, eventPolicy.RSI_EVENT_POLICIES["watchdog-failures"]),
     new ProjectReportSource(deps),
     // D10 always registers (integ21c review N2): with retention off it reads as a complete zero.
     new RetentionLagSource({ ...deps, retentionEnabled: options.retentionEnabled,

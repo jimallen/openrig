@@ -47,6 +47,11 @@ export class RsiUnknownEventPolicyError extends Error {
   constructor() { super("Unknown RSI event policy"); this.name = "RsiUnknownEventPolicyError"; }
 }
 
+/** The independent SessionStart cross-check requires disjoint event classes. */
+export function assertCompactionClassesDistinct(policy: CompactionPolicy): void {
+  if (policy.piClass === policy.otherClass || policy.knownSessionSubtypes.includes(policy.piClass)) throw new RsiUnknownEventPolicyError();
+}
+
 export const RSI_EVENT_POLICIES = {
   compactions: {
     kind: "compactions", eventType: "agent.activity", windowHours: 24, sessionStartEvent: "SessionStart", compactSubtype: "compact",

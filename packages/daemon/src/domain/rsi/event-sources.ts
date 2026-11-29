@@ -1,5 +1,5 @@
 import type { RsiEventFacts } from "./event-facts.js";
-import { RSI_EVENT_POLICIES, type RsiEventPolicy } from "./event-policy.js";
+import { assertCompactionClassesDistinct, type RsiEventPolicy, type CompactionPolicy, type PermissionStallPolicy, type WatchdogFailurePolicy } from "./event-policy.js";
 import type { HealthScope } from "../health/health-projection.js";
 import {
   RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE,
@@ -27,28 +27,25 @@ import type { NodeId } from "../node-id.js";
  *  - D12 counts `deliveryStatus = 'failed'` only; `retained` and any other status are not failures.
  */
 export const COMPACTION_STORM_THRESHOLD = 8;
-export const COMPACTION_STORM_WINDOW_HOURS = RSI_EVENT_POLICIES.compactions.windowHours;
 export const PERMISSION_STALL_THRESHOLD = 8;
-export const PERMISSION_STALL_WINDOW_HOURS = RSI_EVENT_POLICIES["permission-stalls"].windowHours;
 export const WATCHDOG_DELIVERY_FAILURE_THRESHOLD = 3;
-export const WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS = RSI_EVENT_POLICIES["watchdog-failures"].windowHours;
 
 /** Detector policy and thresholds for the grouped event facts read. */
-interface EventThresholdConfig {
+interface EventThresholdConfig<P extends RsiEventPolicy> {
   name: string;
   detectorId: string;
   className: string;
   threshold: number;
   /** The subject the count is kept per (a seat session name, a job id). */
-  policy: RsiEventPolicy;
+  policy: P;
   subjectNoun: string;
   classLabel: string;
   /** An independent series that must agree with the judged events; a disagreement throws (source unavailable). `classes` is the
    *  judged events split by the policy classes, so a check can leave out the classes its series does not cover. */
-  crossCheck?(facts: RsiEventFacts, since: string, judgedEvents: number, classes: ReadonlyMap<string, number>): void;
+  crossCheck?(facts: RsiEventFacts, since: string, judgedEvents: number, classes: ReadonlyMap<string, number>, policy: P): void;
   /** What a reader of the coverage must know about what this detector did NOT judge (seats exempt or invisible to it), read with the
    *  window's `since`. A `note` rides the source's coverage row; a `notice` is its own coverage row (status `notice`, never partial). */
-  coverageNotes?(facts: RsiEventFacts, since: string): CoverageNote[];
+  coverageNotes?(facts: RsiEventFacts, since: string, policy: P): CoverageNote[];
   scope(row: { rigId: RigId | null; nodeId: NodeId | null }, instanceId: string): HealthScope;
   describe(subject: string, n: number): { summary: string; thresholdText: string; suggestedInspection: string; fixHint: string };
 }
@@ -65,11 +62,11 @@ const seatScope = (row: { rigId: RigId | null; nodeId: NodeId | null }, instance
 
 export type RsiEventSourceDeps = RsiFindingSourceDeps & { eventFacts: RsiEventFacts };
 
-class EventThresholdSource extends RsiFindingSource {
+class EventThresholdSource<P extends RsiEventPolicy> extends RsiFindingSource {
   readonly name: string;
   readonly detectors: readonly string[];
 
-  constructor(private readonly eventDeps: RsiEventSourceDeps, private readonly config: EventThresholdConfig) {
+  constructor(private readonly eventDeps: RsiEventSourceDeps, private readonly config: EventThresholdConfig<P>) {
     super(eventDeps);
     if (!eventDeps.eventFacts.sharesSnapshotWith(eventDeps.connection)) throw new Error("RSI event facts must share the source snapshot");
     this.name = config.name;
@@ -102,7 +99,7 @@ class EventThresholdSource extends RsiFindingSource {
       }
       subjects.set(row.k, s);
     }
-    c.crossCheck?.(facts, since, events, classes);
+    c.crossCheck?.(facts, since, events, classes, c.policy);
 
     const firing = [...subjects.entries()].filter(([, s]) => s.hits >= c.threshold)
       .sort(([ka, a], [kb, b]) => b.hits - a.hits || (ka < kb ? -1 : ka > kb ? 1 : 0));
@@ -136,7 +133,7 @@ class EventThresholdSource extends RsiFindingSource {
     const unjudgedNote = unjudged.n > 0
       ? `${unjudged.n} ${c.policy.eventType} event(s) in the window (seq ${unjudged.first_seq} to ${unjudged.last_seq}) have a payload that is not readable JSON and were not judged (a damaged payload cannot be classified, so this may include events the detector would have ignored); the counts above leave them out. Repair or remove the event rows.`
       : undefined;
-    const coverageNotes = c.coverageNotes?.(facts, since) ?? [];
+    const coverageNotes = c.coverageNotes?.(facts, since, c.policy) ?? [];
     const note = [unjudgedNote, ...coverageNotes.filter((n) => n.kind === "note").map((n) => n.text)].filter((t): t is string => t !== undefined).join(" ");
     const notices = coverageNotes.filter((n) => n.kind === "notice").map((n) => n.text);
     return {
@@ -152,16 +149,16 @@ class EventThresholdSource extends RsiFindingSource {
  * rawSubtype `compaction` for each `compaction_start` (pi-runner.ts). Measured on a backup of the live database, 2026-11-07 09:10Z:
  * 47 in 24 h for four Pi seats, equal to the `compaction` records in those seats' Pi session files (OF-268).
  */
-const PI_COMPACTION_CLASS = "pi-compaction";
 
 /** D5: one seat records at least 8 compactions in 24 h: `SessionStart/compact` for hook runtimes, `active/compaction` for pi and omp. */
-export function createCompactionStormSource(deps: RsiEventSourceDeps): RsiFindingSource {
+export function createCompactionStormSource(deps: RsiEventSourceDeps, policy: CompactionPolicy): RsiFindingSource {
+  assertCompactionClassesDistinct(policy);
   return new EventThresholdSource(deps, {
     name: "rsi-compaction-storm",
     detectorId: RSI_COMPACTION_STORM,
     className: "seat-compaction-storm",
     threshold: COMPACTION_STORM_THRESHOLD,
-    policy: RSI_EVENT_POLICIES.compactions,
+    policy,
     subjectNoun: "seat",
     classLabel: "SessionStart and Pi compaction events by kind",
     // Rev1's independent control: every SessionStart hook event is followed by one agent.session_identity
@@ -169,25 +166,25 @@ export function createCompactionStormSource(deps: RsiEventSourceDeps): RsiFindin
     // provenance 'rpc' and never emit a SessionStart, so only the hook series is comparable. A disagreement means
     // the counted series is wrong. OF-268: the judged events now also hold the pi and omp compactions, which are not SessionStarts
     // and have no identity event; the comparison is over the SessionStart events only, so it neither breaks nor passes them.
-    crossCheck: (facts, since, judged, classes) => {
-      const sessionStarts = judged - (classes.get(PI_COMPACTION_CLASS) ?? 0);
-      const identities = facts.hookIdentities(since, RSI_EVENT_POLICIES.compactions);
+    crossCheck: (facts, since, judged, classes, policy) => {
+      const sessionStarts = judged - (classes.get(policy.piClass) ?? 0);
+      const identities = facts.hookIdentities(since, policy);
       if (identities !== sessionStarts) {
         // OF-168: the count above leaves out an identity event whose payload is not JSON (its provenance cannot be read). Say so, so a
         // disagreement caused by a damaged row is not read as a wrong counted series.
-        const unreadable = facts.unreadableIdentities(since, RSI_EVENT_POLICIES.compactions);
+        const unreadable = facts.unreadableIdentities(since, policy);
         const damaged = unreadable > 0 ? ` (${unreadable} agent.session_identity event(s) in the window have a payload that is not readable JSON and were not counted; repair or remove them)` : "";
         throw new Error(`${RSI_COMPACTION_STORM}: ${sessionStarts} SessionStart activity events disagree with ${identities} hook agent.session_identity events in the same window${damaged}`);
       }
     },
-    coverageNotes: () => [{
+    coverageNotes: (_facts, _since, policy) => [{
       kind: "note",
-      text: "Hook seats are counted from SessionStart/compact; pi and omp seats from their active/compaction activity (the runner posts it for each compaction start). A runtime that posts neither is not seen.",
+      text: `Hook seats are counted from ${policy.sessionStartEvent}/${policy.compactSubtype}; ${policy.piRuntimes.join(" and ")} seats from their ${policy.piActiveEvent}/${policy.piCompactionSubtype} activity (the runner posts it for each compaction start). A runtime that posts neither is not seen.`,
     }],
     scope: seatScope,
     describe: (seat, n) => ({
-      summary: `Seat ${seat} recorded ${n} context compactions in the last ${COMPACTION_STORM_WINDOW_HOURS} h.`,
-      thresholdText: `a seat records >= ${COMPACTION_STORM_THRESHOLD} agent.activity events with rawEvent SessionStart and rawSubtype compact, or (pi, omp) rawEvent active and rawSubtype compaction, within ${COMPACTION_STORM_WINDOW_HOURS} h`,
+      summary: `Seat ${seat} recorded ${n} context compactions in the last ${policy.windowHours} h.`,
+      thresholdText: `a seat records >= ${COMPACTION_STORM_THRESHOLD} ${policy.eventType} events with rawEvent ${policy.sessionStartEvent} and rawSubtype ${policy.compactSubtype}, or (${policy.piRuntimes.join(", ")}) rawEvent ${policy.piActiveEvent} and rawSubtype ${policy.piCompactionSubtype}, within ${policy.windowHours} h`,
       suggestedInspection: `Inspect the context hygiene and model window of seat ${seat}.`,
       fixHint: "Fix lands in a persona (context hygiene) or a spec (model or window).",
     }),
@@ -208,13 +205,13 @@ const seatList = (names: readonly string[]): string =>
   names.length === 0 ? "" : ` (${names.slice(0, NAMED_SEATS_SHOWN).join(", ")}${names.length > NAMED_SEATS_SHOWN ? `, and ${names.length - NAMED_SEATS_SHOWN} more` : ""})`;
 
 /** D9: one seat records at least 8 `needs_input` activity events in 24 h. */
-export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindingSource {
+export function createPermissionStallSource(deps: RsiEventSourceDeps, policy: PermissionStallPolicy): RsiFindingSource {
   return new EventThresholdSource(deps, {
     name: "rsi-permission-stall",
     detectorId: RSI_PERMISSION_STALL,
     className: "seat-permission-stall",
     threshold: PERMISSION_STALL_THRESHOLD,
-    policy: RSI_EVENT_POLICIES["permission-stalls"],
+    policy,
     subjectNoun: "seat",
     // A coordinator seat is not judged at all (OF-269): it is in neither the population nor the hits. coverageNotes says how many it left out.
     // Nor is a pi or omp seat (OF-268 review F2): the coverage notice says they are not judged, and the runner reports needs_input only for an
@@ -233,23 +230,23 @@ export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindin
     // 12 hours: Jim answered all 151 of exec-cos's modals within 11.7 h (median 0.7 min, p95 4.4 h), and a later
     // answer must not hide an old prompt. The lookup walks idx_events_node_type_seq from the row's own seq.
     classLabel: "activity events by state",
-    coverageNotes: (facts, since) => {
-      const exempt = facts.exemptSeats(since, RSI_EVENT_POLICIES["permission-stalls"]);
+    coverageNotes: (facts, since, policy) => {
+      const exempt = facts.exemptSeats(since, policy);
       const exemptNames = exempt.map((r) => r.seat ?? "(unattributed)").sort();
       // Runtimes whose runner cannot report a permission prompt: Pi's needs_input is an open or leftover paste only (pi-runtime-adapter.ts);
       // measured, none of the 13,964 Pi activity events of the live database is needs_input. Seats of the live rigs, by latest session.
-      const blind = facts.blindSeats(RSI_EVENT_POLICIES["permission-stalls"]);
+      const blind = facts.blindSeats(policy);
       return [
-        { kind: "note" as const, text: `Coordinator seats (nodes whose agent_ref is the chief-of-staff persona) are exempt: they ask Jim in a modal and were not judged. ${exempt.reduce((t, r) => t + r.n, 0)} needs_input event(s) from ${exempt.length} coordinator seat(s) in the last ${PERMISSION_STALL_WINDOW_HOURS} h were left out${seatList(exemptNames)}.` },
+        { kind: "note" as const, text: `Coordinator seats (nodes whose agent_ref is the chief-of-staff persona) are exempt: they ask Jim in a modal and were not judged. ${exempt.reduce((t, r) => t + r.n, 0)} ${policy.needsInputState} event(s) from ${exempt.length} coordinator seat(s) in the last ${policy.windowHours} h were left out${seatList(exemptNames)}.` },
         ...(blind.length > 0
-          ? [{ kind: "notice" as const, text: `${blind.length} seat(s) on runtime pi or omp are not judged: the runner reports no permission prompts${seatList(blind.map((b) => b.name))}.` }]
+          ? [{ kind: "notice" as const, text: `${blind.length} seat(s) on runtime ${policy.excludedRuntimes.join(" or ")} are not judged: the runner reports no permission prompts${seatList(blind.map((b) => b.name))}.` }]
           : []),
       ];
     },
     scope: seatScope,
     describe: (seat, n) => ({
-      summary: `Seat ${seat} stalled for input ${n} times in the last ${PERMISSION_STALL_WINDOW_HOURS} h.`,
-      thresholdText: `a seat records >= ${PERMISSION_STALL_THRESHOLD} agent.activity events with state needs_input within ${PERMISSION_STALL_WINDOW_HOURS} h`,
+      summary: `Seat ${seat} stalled for input ${n} times in the last ${policy.windowHours} h.`,
+      thresholdText: `a seat records >= ${PERMISSION_STALL_THRESHOLD} ${policy.eventType} events with state ${policy.needsInputState} within ${policy.windowHours} h`,
       suggestedInspection: `Inspect the permission policy and prompts of seat ${seat}.`,
       fixHint: "Fix lands in a spec (permission policy) or a persona.",
     }),
@@ -257,19 +254,19 @@ export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindin
 }
 
 /** D12: one watchdog job records at least 3 failed deliveries in 7 days. */
-export function createWatchdogDeliveryFailureSource(deps: RsiEventSourceDeps): RsiFindingSource {
+export function createWatchdogDeliveryFailureSource(deps: RsiEventSourceDeps, policy: WatchdogFailurePolicy): RsiFindingSource {
   return new EventThresholdSource(deps, {
     name: "rsi-watchdog-delivery-failure",
     detectorId: RSI_WATCHDOG_DELIVERY_FAILURE,
     className: "watchdog-job-delivery-failure",
     threshold: WATCHDOG_DELIVERY_FAILURE_THRESHOLD,
-    policy: RSI_EVENT_POLICIES["watchdog-failures"],
+    policy,
     subjectNoun: "job",
     classLabel: "sent wake-ups by delivery status",
     scope: (_row, instanceId) => ({ type: "instance", instanceId }),
     describe: (job, n) => ({
-      summary: `Watchdog job ${job} failed to deliver ${n} wake-ups in the last ${WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS / 24} days.`,
-      thresholdText: `a watchdog job records >= ${WATCHDOG_DELIVERY_FAILURE_THRESHOLD} watchdog.evaluation_fired events with deliveryStatus failed within ${WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS / 24} days`,
+      summary: `Watchdog job ${job} failed to deliver ${n} wake-ups in the last ${policy.windowHours / 24} days.`,
+      thresholdText: `a watchdog job records >= ${WATCHDOG_DELIVERY_FAILURE_THRESHOLD} ${policy.eventType} events with deliveryStatus ${policy.failureStatus} within ${policy.windowHours / 24} days`,
       suggestedInspection: `Inspect the watchdog history and the delivery transport of job ${job}.`,
       fixHint: "Fix lands in OpenRig code (transport).",
     }),

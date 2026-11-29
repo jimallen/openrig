@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource, type RsiEventSourceDeps,
+  createCompactionStormSource as compactionSource, createPermissionStallSource as permissionSource, createWatchdogDeliveryFailureSource as watchdogSource, type RsiEventSourceDeps,
 } from "../src/domain/rsi/event-sources.js";
 import { RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE } from "../src/domain/rsi/detector-ids.js";
 import type { RsiFindingSource } from "../src/domain/rsi/finding-builder.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { INSTANCE, NOW, cleanupFixtures, fixture, span, stamp } from "./rsi-a2b-fixture.js";
+
+import { RSI_EVENT_POLICIES, RsiUnknownEventPolicyError, type CompactionPolicy } from "../src/domain/rsi/event-policy.js";
+
+const createCompactionStormSource = (deps: RsiEventSourceDeps, policy: CompactionPolicy = RSI_EVENT_POLICIES.compactions) => compactionSource(deps, policy);
+const createPermissionStallSource = (deps: RsiEventSourceDeps) => permissionSource(deps, RSI_EVENT_POLICIES["permission-stalls"]);
+const createWatchdogDeliveryFailureSource = (deps: RsiEventSourceDeps) => watchdogSource(deps, RSI_EVENT_POLICIES["watchdog-failures"]);
 
 afterEach(cleanupFixtures);
 
@@ -646,6 +652,43 @@ describe("OF-268 D5: Pi seats' compactions are counted from their own activity r
     seed(f, "verify-sec@eztrack", 9);
     f.activity({ seat: "hook@r", rawEvent: "SessionStart", rawSubtype: "startup", hoursAgo: 2, identity: false });
     expect(() => createCompactionStormSource(f.deps()).read()).toThrowError(/1 SessionStart activity events disagree with 0 hook agent.session_identity/);
+  });
+
+  it("a changed Pi class still separates Pi compactions from hook SessionStarts", () => {
+    const f = fixture();
+    const policy = { ...RSI_EVENT_POLICIES.compactions, piClass: "runner-compaction" };
+    seed(f, "verify-sec@eztrack", 9);
+    for (let i = 0; i < 3; i++) f.activity({ seat: "hook@r", rawEvent: "SessionStart", rawSubtype: "startup", hoursAgo: 2 });
+    const source = createCompactionStormSource(f.deps(), policy);
+    expect(() => source.read()).not.toThrow();
+    const [record] = f.records(source);
+    expect(span(record!).count).toBe(9);
+    expect(record!.explanation).toContain("runner-compaction 9");
+    expect(record!.explanation).not.toContain("pi-compaction");
+  });
+
+  it("under a changed policy the cross-check still bites", () => {
+    const f = fixture();
+    const policy = { ...RSI_EVENT_POLICIES.compactions, piClass: "runner-compaction" };
+    seed(f, "verify-sec@eztrack", 9);
+    f.activity({ seat: "hook@r", rawEvent: "SessionStart", rawSubtype: "startup", hoursAgo: 2, identity: false });
+    expect(() => createCompactionStormSource(f.deps(), policy).read()).toThrow(/1 SessionStart activity events disagree with 0 hook/);
+  });
+
+  it("a changed identity type reaches the cross-check through the source", () => {
+    const f = fixture();
+    const policy = { ...RSI_EVENT_POLICIES.compactions, identityEventType: "alternate.identity", identityProvenance: "alternate" };
+    f.activity({ seat: "hook@r", rawEvent: "SessionStart", rawSubtype: "startup", hoursAgo: 2, identity: false });
+    f.event("alternate.identity", { provenance: "alternate" }, stamp(2));
+    expect(() => createCompactionStormSource(f.deps(), policy).read()).not.toThrow();
+    expect(() => createCompactionStormSource(f.deps()).read()).toThrow(/1 SessionStart activity events disagree with 0 hook/);
+  });
+
+  it("rejects a Pi class that collides with a SessionStart or other class at construction", () => {
+    const f = fixture();
+    for (const piClass of ["compact", "other"]) {
+      expect(() => createCompactionStormSource(f.deps(), { ...RSI_EVENT_POLICIES.compactions, piClass })).toThrow(RsiUnknownEventPolicyError);
+    }
   });
 
   it("says on the coverage row which runtimes it counts and how", () => {

@@ -1,3 +1,4 @@
+import { RSI_EVENT_POLICIES } from "../src/domain/rsi/event-policy.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -351,7 +352,7 @@ describe("RSI event-threshold detectors (D9 permission stall)", () => {
   const needsInput = (f: ReturnType<typeof fixture>, hoursAgo: number) =>
     f.activity({ seat: "seat-a@r", rawEvent: "Notification", rawSubtype: null, state: "needs_input", hoursAgo });
   const noteOf = (f: ReturnType<typeof fixture>) => {
-    const service = new HealthProjectionService([createPermissionStallSource(f.deps())]);
+    const service = new HealthProjectionService([createPermissionStallSource(f.deps(), RSI_EVENT_POLICIES["permission-stalls"])]);
     return { records: service.records(), coverage: service.coverage()[0] };
   };
 
@@ -480,7 +481,7 @@ describe("RSI cross-check and outbox detector", () => {
     f.activity({ seat: "seat-a@r", rawEvent: "SessionStart", rawSubtype: "compact", hoursAgo: 2, identity: false });
     f.event("agent.session_identity", NOT_JSON, stamp(2));
     f.event("agent.session_identity", NOT_JSON, stamp(40));
-    const service = new HealthProjectionService([createCompactionStormSource(f.deps())]);
+    const service = new HealthProjectionService([createCompactionStormSource(f.deps(), RSI_EVENT_POLICIES.compactions)]);
     service.records();
 
     const [coverage] = service.coverage();
@@ -492,7 +493,7 @@ describe("RSI cross-check and outbox detector", () => {
   it("compaction storm: a disagreement with nothing damaged does not mention damage", () => {
     const f = fixture();
     f.activity({ seat: "seat-a@r", rawEvent: "SessionStart", rawSubtype: "compact", hoursAgo: 2, identity: false });
-    const service = new HealthProjectionService([createCompactionStormSource(f.deps())]);
+    const service = new HealthProjectionService([createCompactionStormSource(f.deps(), RSI_EVENT_POLICIES.compactions)]);
     service.records();
 
     const [coverage] = service.coverage();
