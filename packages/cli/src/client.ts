@@ -320,7 +320,11 @@ export class DaemonClient {
       try {
         const target = await Promise.race([
           (async () => {
-            const res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal });
+            const protectedTransport = this.mayCarryHomeToken() && (this.fetchImpl === globalThis.fetch || this.injectedOwnership);
+            const transport = protectedTransport
+              ? this.protectFetch && this.injectedOwnership ? this.protectFetch(this.fetchImpl, this.connectionOwnership) : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
+              : this.fetchImpl;
+            const res = await transport(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal, ...(protectedTransport ? { headers: terminalAuthHeaders() } : {}) });
             return res.ok ? (await res.json() as { selfHostId?: unknown }).selfHostId : undefined;
           })(),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), Math.min(this.timeoutMs, 1000)); }),
