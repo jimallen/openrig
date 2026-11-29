@@ -44,6 +44,13 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
     }
     for (const seat of this.store.openBySeat()) {
       const ageMs = now.getTime() - (seat.oldestAcceptedAt === null ? Number.NaN : Date.parse(seat.oldestAcceptedAt));
+      // Compatibility can affect any open row, not just the head whose pause is described below.
+      if (seat.farUnboundCount > 0) {
+        const detail = seat.farBindingMode === "far_unbound" && seat.pauseReason === "far_unbound"
+          ? "the receiver now supports binding, so the head is held rather than rebound"
+          : "compatibility delivery continues without remote node verification";
+        rows.push(notice(`${seat.farUnboundCount} message(s) to ${seat.seat} are far_unbound; ${detail}.`));
+      }
       // A draft is named at once: a person is the only one who can clear it, and they may not know a message waits behind it.
       if (seat.pauseReason === "draft") {
         rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait behind a draft in its composer (oldest ${seat.headId}). The draft is never touched; they go the moment it is sent or cleared.`));
@@ -66,11 +73,7 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
         continue;
       }
       // A far seat that lost its gate: only that host can change it, and the row can be cancelled here by id.
-      if (seat.farBindingMode === "far_unbound") {
-        const detail = seat.pauseReason === "far_unbound" ? "the receiver now supports binding, so the row is held rather than rebound" : "compatibility delivery continues without remote node verification";
-        rows.push(notice(`${seat.open} message(s) to ${seat.seat} are far_unbound (oldest ${seat.headId}); ${detail}.`));
-        continue;
-      }
+      if (seat.pauseReason === "far_unbound" && seat.farBindingMode === "far_unbound") continue;
       if (seat.pauseReason === "far_unbound") {
         rows.push(notice(`${seat.open} message(s) to ${seat.seat} have no captured remote node (oldest ${seat.headId}). They cannot be safely rebound; cancel the row by id or inspect whether it was already received.`));
         continue;

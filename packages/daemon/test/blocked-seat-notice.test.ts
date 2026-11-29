@@ -25,7 +25,7 @@ const HUMAN = "human@kernel";
 
 function summary(over: Partial<OpenSeatSummary> = {}): OpenSeatSummary {
   return {
-    seat: "cos@eztrack", open: 21, headId: "m-head", oldestAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["oldestAcceptedAt"],
+    seat: "cos@eztrack", open: 21, farUnboundCount: 0, headId: "m-head", oldestAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["oldestAcceptedAt"],
     oldestAcceptedAtText: new Date(T0).toISOString(), attempts: 3, pauseReason: "long_no_socket", lastRefusal: "socket_missing", state: "attempting", ...over,
   };
 }

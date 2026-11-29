@@ -97,6 +97,8 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
 export type MessageOutcome = "received" | "undeliverable" | "open" | "unknown";
 
 export interface OpenSeatSummary {
+  /** Open rows accepted without a remote node binding, including rows behind the head. */
+  farUnboundCount: number;
   farBindingMode?: "far_unbound";
   seat: string;
   open: number;

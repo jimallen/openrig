@@ -1232,17 +1232,18 @@ export class MessageStore implements SeatMessages {
 
   /** One line per seat with an open message: how many, and the oldest. SELECT only. */
   openBySeat(): OpenSeatSummary[] {
-    const rows = this.db.prepare(`SELECT seat, open, oldest FROM (
+    const rows = this.db.prepare(`SELECT seat, open, oldest, far_unbound_count FROM (
       SELECT destination_session AS seat, count(*) OVER (PARTITION BY destination_session) AS open, ts_dispatched AS oldest,
+        sum(CASE WHEN far_binding_mode = 'far_unbound' THEN 1 ELSE 0 END) OVER (PARTITION BY destination_session) AS far_unbound_count,
         min(rowid) OVER (PARTITION BY destination_session) AS first_row,
         row_number() OVER (PARTITION BY destination_session ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, outbox_id ASC) AS rn
       FROM outbox_entries WHERE ${OPEN}
-    ) WHERE rn = 1 ORDER BY first_row`).all() as Array<{ seat: string; open: number; oldest: string }>;
+    ) WHERE rn = 1 ORDER BY first_row`).all() as Array<{ seat: string; open: number; oldest: string; far_unbound_count: number }>;
     return rows.map((r) => {
       const head = this.headOf(r.seat)!;
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
       // ones behind it, and their age must not reset when it arrives.
-      return { seat: r.seat, open: r.open, headId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
+      return { seat: r.seat, open: r.open, farUnboundCount: r.far_unbound_count, headId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
         pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state,
         ...(head.farBindingMode ? { farBindingMode: head.farBindingMode } : {}) };
     });
