@@ -72,8 +72,11 @@ describe("a session records the Claude home it was launched with", () => {
 describe("startup wires each reader of a seat's Claude files to the seat's launched home", () => {
   const startup = readFileSync(path.join(import.meta.dirname, "../src/startup.ts"), "utf8");
   it.each([
-    // workspaces-oqgv: the daemon's own selection is named once, since the protected paths list it too.
-    ["the daemon's own selection", "const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), \".claude\");"],
+    // workspaces-oqgv: the daemon's own selection is named once, since the protected paths list it too, beside the default
+    // ~/.claude it falls back to (N5: the default is protected even when CLAUDE_CONFIG_DIR names another home).
+    ["the daemon's home", "const daemonHome = os.homedir();"],
+    ["the default Claude home", "const defaultClaudeHome = nodePath.join(daemonHome, \".claude\");"],
+    ["the daemon's own selection", "const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? defaultClaudeHome;"],
     ["the readers, over the daemon's own selection", "seatClaudeHomeReaders(db, daemonClaudeHome)"],
     ["the self-report rung's sessions/ dir", "nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), \"sessions\")"],
     ["the continuity transcript lookup", "const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);"],
@@ -85,5 +88,13 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     ["the per-home login read","readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
   ])("%s", (_label, wiring) => {
     expect(startup).toContain(wiring);
+  });
+  // The lines above hold only if nothing beside them selects another home: the readers are built once, and each name is bound once.
+  it.each([
+    ["the readers are built once", /\bseatClaudeHomeReaders\(/g],
+    ["the daemon's own selection is bound once", /\b(?:const|let|var)\s+daemonClaudeHome\b/g],
+    ["the default Claude home is bound once", /\b(?:const|let|var)\s+defaultClaudeHome\b/g],
+  ])("%s", (_label, site) => {
+    expect(startup.match(site)?.length).toBe(1);
   });
 });
