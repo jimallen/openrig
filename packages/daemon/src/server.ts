@@ -4,7 +4,7 @@ import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
 import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
-import { remoteWriteGateMiddleware } from "./middleware/auth-bearer-token.js";
+import { presentedBearer, remoteWriteGateMiddleware, requestPeer } from "./middleware/auth-bearer-token.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
 import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";
@@ -869,6 +869,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));
 
   app.get("/healthz", (c) => {
+    const held = [deps.terminalBearerToken, deps.missionControlBearerToken].map((token) => token?.trim() ?? "").filter(Boolean);
+    if (requestPeer(c) !== "in-process" && presentedBearer(c.req.header("Authorization"), held) !== "matches") {
+      return c.json({ status: "ok" });
+    }
     // OPR.0.4.3.21 — enrich the health surface with event-loop wedge evidence
     // when the monitor is wired. Absent monitor keeps the exact legacy body so
     // existing probes / tests that assert `{ status: "ok" }` are unchanged.
