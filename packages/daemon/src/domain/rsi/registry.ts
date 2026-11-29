@@ -1,4 +1,7 @@
 import { join } from "node:path";
+import type { RsiEventFacts } from "./event-facts.js";
+import type { RsiReadOnlyConnection } from "./finding-builder.js";
+import type { RsiA2aFacts } from "./a2a-facts.js";
 import type { HealthObservationSource } from "../health/health-detectors.js";
 import { createA2bSources } from "./a2b-sources.js";
 import type { OutboxQuestionsOf } from "./outbox-source.js";
@@ -13,6 +16,8 @@ export const knownFixesPath = (openrigHome: string): string => join(openrigHome,
 
 export interface RsiSourceContext {
   dbPath: string;
+  a2aFactsOf: () => RsiA2aFacts;
+  eventFactsOf(connection: RsiReadOnlyConnection): RsiEventFacts;
   /** OPENRIG_HOME: where the anchors live, AND the instance id of every instance-scoped finding. */
   openrigHome: string;
   /** The slow-operation log D13 reads. Defaults to `<openrigHome>/logs/slow-operations.jsonl`. */
@@ -51,11 +56,11 @@ export function createRsiSources(ctx: RsiSourceContext): HealthObservationSource
   const now = ctx.now;
   const sources: HealthObservationSource[] = [
     new TelemetryHealthSource({ dbPath: ctx.dbPath, now }),
-    new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { dbPath: ctx.dbPath, knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
-    new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { dbPath: ctx.dbPath, knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
-    new OrphanedParkedOwnerJobSource({ dbPath: ctx.dbPath, knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
+    new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
+    new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
+    new OrphanedParkedOwnerJobSource({ facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new SlowOpFileSource({ logPath: ctx.slowOpLogPath ?? join(ctx.openrigHome, "logs", "slow-operations.jsonl"), instanceId, now, lastAliveAt: ctx.slowOpRecorderAliveAt }),
-    ...createA2bSources({ dbPath: ctx.dbPath, instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
+    ...createA2bSources({ dbPath: ctx.dbPath, eventFactsOf: ctx.eventFactsOf, instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
   ];
   return sources.map((source) => new BudgetedRsiSource(source, { ...ctx.budget, now }));
 }

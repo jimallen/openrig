@@ -1,3 +1,4 @@
+import type { RsiEventFacts } from "./event-facts.js";
 import type { HealthObservationSource } from "../health/health-detectors.js";
 import { RETENTION_DEFAULTS } from "../queue-retention.js";
 import {
@@ -11,6 +12,7 @@ import { ContextHighWaterSource, ProviderWeeklyWindowSource, RetentionLagSource 
 
 export interface A2bSourceOptions {
   dbPath: string;
+  eventFactsOf(connection: RsiReadOnlyConnection): RsiEventFacts;
   instanceId: string;
   /** False when the daemon runs no retention sweep: a surviving old row is then expected, not a defect,
    * and D10 reports a complete zero-count read noted `retention disabled` (it is still registered). */
@@ -34,7 +36,8 @@ export interface A2bSourceOptions {
  * wired anywhere else.
  */
 export function createA2bSources(options: A2bSourceOptions): HealthObservationSource[] {
-  const deps = { connection: new RsiReadOnlyConnection(options.dbPath), instanceId: options.instanceId, now: options.now, rowLimit: options.rowLimit };
+  const connection = new RsiReadOnlyConnection(options.dbPath);
+  const deps = { connection, eventFacts: options.eventFactsOf(connection), instanceId: options.instanceId, now: options.now, rowLimit: options.rowLimit };
   const sources: RsiFindingSource[] = [
     createCompactionStormSource(deps),
     new ContextHighWaterSource(deps),

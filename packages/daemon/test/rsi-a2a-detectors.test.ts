@@ -1,3 +1,5 @@
+import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
+import { SqliteRsiA2aFacts } from "../src/adapters/sqlite-rsi-a2a-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { execFileSync } from "node:child_process";
@@ -60,9 +62,9 @@ function fixture() {
   const writeFixes = (anchors: unknown) => writeFileSync(fixesPath, typeof anchors === "string" ? anchors : JSON.stringify(anchors));
   type Extra = { rowLimit?: number; budget?: { budgetMs?: number; nowMs?: () => number } };
   // The instance id is the daemon's OPENRIG_HOME (registry.ts); the fixture's home is its temp dir.
-  const d1 = (extra: Extra = {}) => new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { dbPath, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
-  const d2 = (extra: Extra = {}) => new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { dbPath, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
-  const d3 = (extra: Extra = {}) => new OrphanedParkedOwnerJobSource({ dbPath, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
+  const d1 = (extra: Extra = {}, facts = new SqliteRsiA2aFacts(dbPath)) => new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { facts, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
+  const d2 = (extra: Extra = {}, facts = new SqliteRsiA2aFacts(dbPath)) => new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { facts, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
+  const d3 = (extra: Extra = {}, facts = new SqliteRsiA2aFacts(dbPath)) => new OrphanedParkedOwnerJobSource({ facts, knownFixesPath: fixesPath, instanceId: dir, now: () => NOW, ...extra });
   return { dir, dbPath, fixesPath, db, event, startupFailed, bootstrapFailed, rig, job, writeFixes, d1, d2, d3 };
 }
 
@@ -78,6 +80,36 @@ const records = (...sources: ConstructorParameters<typeof HealthProjectionServic
 
 /** A deterministic millisecond clock: every reading advances by one. */
 const tickingClock = () => { let t = 0; return () => t++; };
+
+it("A2a facts match complete original rows, counts and order in one snapshot", () => {
+  const f = fixture();
+  f.startupFailed("first", "2031-03-01 01:00:00");
+  f.startupFailed("second", "2031-03-02 02:00:00");
+  f.db.prepare("INSERT INTO events (type, payload, created_at) VALUES ('node.startup_failed', '{damaged', '2031-03-03 03:00:00')").run();
+  f.event("rig.deleted", null, "2031-03-02 04:00:00");
+  f.rig("r1", "alpha"); f.rig("r2", "beta", "2031-03-01 00:00:00");
+  f.job("parked-owner-consumer", "worker@alpha", "active", "2031-03-01 01:00:00");
+  f.job("parked-owner-consumer", "worker@beta", "active", "2031-03-02 02:00:00");
+  const facts = new SqliteRsiA2aFacts(f.dbPath);
+  try {
+    const since = "2031-02-28 00:00:00", type = "node.startup_failed", policy = "parked-owner-consumer";
+    facts.inSnapshot(() => {
+      const originalRows = f.db.prepare("SELECT seq, created_at, payload FROM events WHERE type = ? AND created_at >= ? ORDER BY seq DESC LIMIT ?").all(type, since, 10);
+      expect(originalRows).toHaveLength(3);
+      expect([...facts.eventRows(type, since, 10)]).toEqual(originalRows);
+      expect(JSON.stringify([...facts.eventRows(type, since, 10)])).toBe(JSON.stringify(originalRows));
+      expect(facts.eventCount(type, since)).toBe((f.db.prepare("SELECT count(*) AS n FROM events WHERE type = ? AND created_at >= ?").get(type, since) as { n: number }).n);
+      expect(facts.latestRigDeletion()).toBe((f.db.prepare("SELECT max(created_at) AS created_at FROM events WHERE type = 'rig.deleted'").get() as { created_at: string | null }).created_at);
+      expect(facts.rigs()).toEqual(f.db.prepare("SELECT name, archived_at FROM rigs").all());
+      expect(facts.distinctRigNames()).toBe((f.db.prepare("SELECT count(DISTINCT name) AS n FROM rigs").get() as { n: number }).n);
+      expect(facts.activeJobs(policy)).toBe((f.db.prepare("SELECT count(*) AS n FROM watchdog_jobs WHERE state = 'active' AND policy = ?").get(policy) as { n: number }).n);
+      const originalJobs = f.db.prepare("SELECT rowid AS seq, target_session, registered_at FROM watchdog_jobs WHERE state = 'active' AND policy = ? ORDER BY rowid DESC LIMIT ?").all(policy, 10);
+      expect(originalJobs).toHaveLength(2);
+      expect([...facts.jobRows(policy, 10)]).toEqual(originalJobs);
+      expect(JSON.stringify([...facts.jobRows(policy, 10)])).toBe(JSON.stringify(originalJobs));
+    });
+  } finally { facts.readonlyHandle().close(); }
+});
 
 describe("the closed class normalisers", () => {
   it("map each D1 startup-failure message to its class, with Codex's non-interactive resume as its own class", () => {
@@ -549,7 +581,7 @@ describe("registration", () => {
     expect(knownFixesPath("/h")).toBe("/h/rsi/known-fixes.json");
     writeFileSync(join(f.dir, "rsi", "known-fixes.json"), "{ broken");
 
-    const sources = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir });
+    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(f.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir });
     const service = new HealthProjectionService(sources);
     service.records();
 
@@ -564,15 +596,19 @@ describe("registration", () => {
       expect(bySource.get(name)).toMatchObject({ status: "unavailable" });
     }
     expect(bySource.get("rsi-telemetry")).not.toMatchObject({ status: "unavailable" });
-    expect(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
+    expect(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(":memory:"), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
   });
 
   it("gives every new source its own read-only handle", () => {
     const f = fixture();
-    for (const source of [f.d1(), f.d2(), f.d3()]) {
+    const adapters = [new SqliteRsiA2aFacts(f.dbPath), new SqliteRsiA2aFacts(f.dbPath), new SqliteRsiA2aFacts(f.dbPath)];
+    const sources = [f.d1({}, adapters[0]!), f.d2({}, adapters[1]!), f.d3({}, adapters[2]!)];
+    for (const [index, source] of sources.entries()) {
       source.read();
-      expect(() => source.readonlyHandle().prepare("INSERT INTO rigs (id, name) VALUES ('x', 'x')").run())
+      const facts = adapters[index]!;
+      expect(() => facts.readonlyHandle().prepare("INSERT INTO rigs (id, name) VALUES ('x', 'x')").run())
         .toThrowError(expect.objectContaining({ code: "SQLITE_READONLY" }));
+      facts.readonlyHandle().close();
     }
   });
 
@@ -605,7 +641,7 @@ describe("anchor refusals are permanent and self-consistent (recordedAt)", () =>
     const f = fixture();
     f.writeFixes([anchorOf({ recordedAt: "2031-03-02T10:00:00Z" })]); // recorded 03-02 10:00, claims a deployment on 03-03
     threeHits(f);
-    const early = new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { dbPath: f.dbPath, knownFixesPath: f.fixesPath, instanceId: f.dir, now: () => new Date("2031-03-02T20:00:00Z") });
+    const early = new EventClassHealthSource(STARTUP_FAILURE_DETECTOR, { facts: new SqliteRsiA2aFacts(f.dbPath), knownFixesPath: f.fixesPath, instanceId: f.dir, now: () => new Date("2031-03-02T20:00:00Z") });
     const later = f.d1(); // NOW is 2031-03-04, after the claimed deployment
 
     expect(records(early)).toHaveLength(1);

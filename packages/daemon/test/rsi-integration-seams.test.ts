@@ -1,3 +1,5 @@
+import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
+import { SqliteRsiA2aFacts } from "../src/adapters/sqlite-rsi-a2a-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -67,7 +69,7 @@ describe("the one registry: instance id", () => {
     // D12 (A2b): one watchdog job with three failed deliveries in 7 days.
     for (const hours of [30, 20, 10]) h.failedFire("job-d12", hoursBefore(wall, hours));
 
-    const records = new HealthProjectionService(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir })).records();
+    const records = new HealthProjectionService(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir })).records();
 
     // Positive controls: each seeded detector fired, and each is named, so the scope check below is never vacuous.
     for (const detector of [RSI_STARTUP_FAILURE_CLASS, RSI_ORPHANED_PARKED_OWNER_JOB, RSI_WATCHDOG_DELIVERY_FAILURE]) {
@@ -84,7 +86,7 @@ describe("the one registry: instance id", () => {
 describe("the one registry: the per-source time budget wraps every source", () => {
   it("registers each source exactly once, each inside the budget wrapper", () => {
     const h = home();
-    const sources = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir });
+    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir });
 
     expect(sources.map((s) => s.name).sort()).toEqual(REGISTRY_SOURCES);
     for (const source of sources) expect(source, `${source.name} is not budgeted`).toBeInstanceOf(BudgetedRsiSource);
@@ -92,7 +94,7 @@ describe("the one registry: the per-source time budget wraps every source", () =
 
   it("notes every source's over-budget read and keeps it complete: slow is not incomplete", () => {
     const h = home();
-    const service = new HealthProjectionService(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, budget: { budgetMs: 1, nowMs: tickingClock() } }));
+    const service = new HealthProjectionService(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, budget: { budgetMs: 1, nowMs: tickingClock() } }));
     service.records();
     const coverage = service.coverage();
 
@@ -104,7 +106,7 @@ describe("the one registry: the per-source time budget wraps every source", () =
 
   it("leaves a read inside its budget unnoted (the control)", () => {
     const h = home();
-    const service = new HealthProjectionService(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, budget: { budgetMs: 1e9 } }));
+    const service = new HealthProjectionService(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, budget: { budgetMs: 1e9 } }));
     service.records();
     const coverage = service.coverage();
 
@@ -120,7 +122,7 @@ describe("the one registry: the per-source time budget wraps every source", () =
     let slow = false;
     let t = 0;
     // Each clock reading advances 5 s while `slow`: every read is then over its 1000 ms budget.
-    const sources = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW, budget: { nowMs: () => (t += slow ? 5_000 : 0) } });
+    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW, budget: { nowMs: () => (t += slow ? 5_000 : 0) } });
     const projection = new HealthProjectionService(sources);
     const d12 = () => (h.db.prepare("SELECT fingerprint, state FROM rsi_finding_state WHERE source = 'rsi-watchdog-delivery-failure' ORDER BY fingerprint").all() as Array<{ fingerprint: string; state: string }>);
 
@@ -154,7 +156,7 @@ describe("the one registry: D10 with retention off", () => {
     // Wall clock, so the same fixture reads identically at the pre-fix base (whose registry has no `now`).
     const NOW = new Date();
     h.db.prepare("INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 's@r', ?, 10)").run(hoursBefore(NOW, 60 * 24).toISOString());
-    const sources = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, retentionEnabled: false, now: () => NOW });
+    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, retentionEnabled: false, now: () => NOW });
     const service = new HealthProjectionService(sources);
 
     expect(sources.map((s) => s.name).sort()).toEqual(REGISTRY_SOURCES);
@@ -164,7 +166,7 @@ describe("the one registry: D10 with retention off", () => {
       partial: false, order: "single table", note: "retention disabled at daemon start; a change to retention.enabled takes effect at the next daemon start",
     });
     // Control: the same old row with retention on is a finding.
-    expect(new HealthProjectionService(createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW })).records()
+    expect(new HealthProjectionService(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW })).records()
       .filter((r) => r.detector === "rsi.retention-lag")).toHaveLength(1);
   });
 
@@ -174,11 +176,11 @@ describe("the one registry: D10 with retention off", () => {
     const NOW = new Date();
     h.db.prepare("INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 's@r', ?, 10)").run(hoursBefore(NOW, 60 * 24).toISOString());
     const state = () => h.db.prepare("SELECT state FROM rsi_finding_state WHERE source = 'rsi-retention-lag'").all();
-    const on = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW });
+    const on = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW });
     scanFindingState(h.db, new HealthProjectionService(on), on, NOW);
     expect(state()).toEqual([{ state: "active" }]);
 
-    const off = createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW, retentionEnabled: false });
+    const off = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(h.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: h.dbPath, openrigHome: h.dir, now: () => NOW, retentionEnabled: false });
     scanFindingState(h.db, new HealthProjectionService(off), off, NOW);
     expect(state()).toEqual([{ state: "quiet" }]);
   });

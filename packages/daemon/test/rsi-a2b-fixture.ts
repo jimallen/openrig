@@ -1,3 +1,5 @@
+import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
+import type { RsiEventSourceDeps } from "../src/domain/rsi/event-sources.js";
 import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { HealthProjectionService, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
 import type { HealthRecord } from "../src/domain/health/health-projection.js";
-import { RsiReadOnlyConnection, sqliteUtcStamp, type RsiFindingSourceDeps } from "../src/domain/rsi/finding-builder.js";
+import { RsiReadOnlyConnection, sqliteUtcStamp } from "../src/domain/rsi/finding-builder.js";
 
 /** Far from wall clock (2026): a wall-clock reversion would move every fixture row out of its window. */
 export const NOW = new Date("2031-03-04T05:06:07.000Z");
@@ -36,8 +38,10 @@ export function fixture() {
   const db = createDb(dbPath);
   open.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const deps = (extra: { rowLimit?: number } = {}): RsiFindingSourceDeps =>
-    ({ connection: new RsiReadOnlyConnection(dbPath), instanceId: INSTANCE, now: () => NOW, ...extra });
+  const deps = (extra: { rowLimit?: number } = {}): RsiEventSourceDeps => {
+    const connection = new RsiReadOnlyConnection(dbPath);
+    return { connection, eventFacts: new SqliteRsiEventFacts(connection), instanceId: INSTANCE, now: () => NOW, ...extra };
+  };
 
   const event = (type: string, payload: unknown, createdAt: string, ids: { rigId?: string; nodeId?: string } = {}) =>
     Number(db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)")

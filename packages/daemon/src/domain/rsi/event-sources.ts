@@ -1,6 +1,5 @@
-import type Database from "better-sqlite3";
+import type { RsiEventFacts, RsiEventQuestion } from "./event-facts.js";
 import type { HealthScope } from "../health/health-projection.js";
-import { PDA_HELD_CODES } from "../runner-vocabulary.js";
 import {
   RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE,
 } from "./detector-ids.js";
@@ -42,31 +41,24 @@ interface EventThresholdConfig {
   windowHours: number;
   threshold: number;
   /** The subject the count is kept per (a seat session name, a job id). */
-  subjectSql: string;
+  question: RsiEventQuestion;
   subjectNoun: string;
   /** Which events are judged at all: the population the control is read against. */
-  universeSql: string;
   /** Which judged events support a finding. */
-  hitSql: string;
   /** The partition of every judged event into a closed list of classes plus `other`. */
-  classSql: string;
   classLabel: string;
   /** An independent series that must agree with the judged events; a disagreement throws (source unavailable). `classes` is the
    *  judged events split by `classSql`, so a check can leave out the classes its series does not cover. */
-  crossCheck?(db: Database.Database, since: string, judgedEvents: number, classes: ReadonlyMap<string, number>): void;
+  crossCheck?(facts: RsiEventFacts, since: string, judgedEvents: number, classes: ReadonlyMap<string, number>): void;
   /** What a reader of the coverage must know about what this detector did NOT judge (seats exempt or invisible to it), read with the
    *  window's `since`. A `note` rides the source's coverage row; a `notice` is its own coverage row (status `notice`, never partial). */
-  coverageNotes?(db: Database.Database, since: string): CoverageNote[];
+  coverageNotes?(facts: RsiEventFacts, since: string): CoverageNote[];
   scope(row: { rigId: RigId | null; nodeId: NodeId | null }, instanceId: string): HealthScope;
   describe(subject: string, n: number): { summary: string; thresholdText: string; suggestedInspection: string; fixHint: string };
 }
 
 interface CoverageNote { text: string; kind: "note" | "notice" }
 
-interface GroupRow {
-  k: string; cls: string; hit: number; n: number; first_seq: number; last_seq: number;
-  first_seen: string; last_seen: string; rig_id: RigId | null; node_id: NodeId | null;
-}
 interface Subject {
   events: number; hits: number; firstSeq: number; lastSeq: number; firstSeen: string; lastSeen: string;
   rigId: RigId | null; nodeId: NodeId | null;
@@ -75,25 +67,25 @@ interface Subject {
 const seatScope = (row: { rigId: RigId | null; nodeId: NodeId | null }, instanceId: string): HealthScope =>
   row.rigId && row.nodeId ? { type: "seat", rigId: row.rigId, seatId: row.nodeId } : { type: "instance", instanceId };
 
+export type RsiEventSourceDeps = RsiFindingSourceDeps & { eventFacts: RsiEventFacts };
+
 class EventThresholdSource extends RsiFindingSource {
   readonly name: string;
   readonly detectors: readonly string[];
 
-  constructor(deps: RsiFindingSourceDeps, private readonly config: EventThresholdConfig) {
-    super(deps);
+  constructor(private readonly eventDeps: RsiEventSourceDeps, private readonly config: EventThresholdConfig) {
+    super(eventDeps);
+    if (!eventDeps.eventFacts.sharesSnapshotWith(eventDeps.connection)) throw new Error("RSI event facts must share the source snapshot");
     this.name = config.name;
     this.detectors = [config.detectorId];
   }
 
-  protected query({ db, now, limit }: SourceContext): SourceResult {
+  protected query({ now, limit }: SourceContext): SourceResult {
     const c = this.config;
     const since = sqliteUtcStamp(hoursBefore(now, c.windowHours));
     // ONE grouped pass over the window; everything else is derived below.
-    const rows = db.prepare(`SELECT coalesce(${c.subjectSql}, '(unattributed)') AS k, ${c.classSql} AS cls,
-        CASE WHEN ${c.hitSql} THEN 1 ELSE 0 END AS hit, count(*) AS n,
-        min(seq) AS first_seq, max(seq) AS last_seq, min(created_at) AS first_seen, max(created_at) AS last_seen,
-        max(json_extract(payload, '$.rigId')) AS rig_id, max(json_extract(payload, '$.nodeId')) AS node_id
-      FROM events WHERE type = ? AND created_at >= ? AND json_valid(payload) AND (${c.universeSql}) GROUP BY k, cls, hit`).all(c.eventType, since) as GroupRow[];
+    const facts = this.eventDeps.eventFacts;
+    const rows = facts.groups(c.question, since);
 
     const subjects = new Map<string, Subject>();
     const classes = new Map<string, number>();
@@ -114,7 +106,7 @@ class EventThresholdSource extends RsiFindingSource {
       }
       subjects.set(row.k, s);
     }
-    c.crossCheck?.(db, since, events, classes);
+    c.crossCheck?.(facts, since, events, classes);
 
     const firing = [...subjects.entries()].filter(([, s]) => s.hits >= c.threshold)
       .sort(([ka, a], [kb, b]) => b.hits - a.hits || (ka < kb ? -1 : ka > kb ? 1 : 0));
@@ -144,12 +136,11 @@ class EventThresholdSource extends RsiFindingSource {
     // OF-168: the grouped read above counts only events whose payload is JSON (json_extract over a damaged payload would end the whole
     // scan). A damaged event cannot be judged, so it is in neither the universe nor the hits: the coverage row says how many were left
     // out, so a quiet detector is not read as "every event was judged". Nothing about which events are counted changes.
-    const unjudged = db.prepare("SELECT count(*) AS n, min(seq) AS first_seq, max(seq) AS last_seq FROM events WHERE type = ? AND created_at >= ? AND NOT json_valid(payload)")
-      .get(c.eventType, since) as { n: number; first_seq: number | null; last_seq: number | null };
+    const unjudged = facts.unjudged(c.eventType, since);
     const unjudgedNote = unjudged.n > 0
       ? `${unjudged.n} ${c.eventType} event(s) in the window (seq ${unjudged.first_seq} to ${unjudged.last_seq}) have a payload that is not readable JSON and were not judged (a damaged payload cannot be classified, so this may include events the detector would have ignored); the counts above leave them out. Repair or remove the event rows.`
       : undefined;
-    const coverageNotes = c.coverageNotes?.(db, since) ?? [];
+    const coverageNotes = c.coverageNotes?.(facts, since) ?? [];
     const note = [unjudgedNote, ...coverageNotes.filter((n) => n.kind === "note").map((n) => n.text)].filter((t): t is string => t !== undefined).join(" ");
     const notices = coverageNotes.filter((n) => n.kind === "notice").map((n) => n.text);
     return {
@@ -159,20 +150,16 @@ class EventThresholdSource extends RsiFindingSource {
   }
 }
 
-const KNOWN_SESSION_START = `('startup', 'resume', 'compact', 'clear')`;
-const KNOWN_ACTIVITY_STATES = `('idle', 'running', 'needs_input', 'unknown')`;
-const KNOWN_DELIVERY_STATUSES = `('ok', 'failed', 'retained')`;
 
 /**
  * A compaction of a Pi (or OMP) seat. Those runtimes post no SessionStart; the runner posts `agent.activity` rawEvent `active`,
  * rawSubtype `compaction` for each `compaction_start` (pi-runner.ts). Measured on a backup of the live database, 2026-11-07 09:10Z:
  * 47 in 24 h for four Pi seats, equal to the `compaction` records in those seats' Pi session files (OF-268).
  */
-const PI_COMPACTION_SQL = `(json_extract(payload, '$.activity.rawEvent') = 'active' AND json_extract(payload, '$.activity.rawSubtype') = 'compaction' AND json_extract(payload, '$.runtime') IN ('pi', 'omp'))`;
 const PI_COMPACTION_CLASS = "pi-compaction";
 
 /** D5: one seat records at least 8 compactions in 24 h: `SessionStart/compact` for hook runtimes, `active/compaction` for pi and omp. */
-export function createCompactionStormSource(deps: RsiFindingSourceDeps): RsiFindingSource {
+export function createCompactionStormSource(deps: RsiEventSourceDeps): RsiFindingSource {
   return new EventThresholdSource(deps, {
     name: "rsi-compaction-storm",
     detectorId: RSI_COMPACTION_STORM,
@@ -180,24 +167,21 @@ export function createCompactionStormSource(deps: RsiFindingSourceDeps): RsiFind
     eventType: "agent.activity",
     windowHours: COMPACTION_STORM_WINDOW_HOURS,
     threshold: COMPACTION_STORM_THRESHOLD,
-    subjectSql: `json_extract(payload, '$.sessionName')`,
+    question: "compactions",
     subjectNoun: "seat",
-    universeSql: `(json_extract(payload, '$.activity.rawEvent') = 'SessionStart' OR ${PI_COMPACTION_SQL})`,
-    hitSql: `(json_extract(payload, '$.activity.rawSubtype') = 'compact' OR ${PI_COMPACTION_SQL})`,
-    classSql: `CASE WHEN ${PI_COMPACTION_SQL} THEN '${PI_COMPACTION_CLASS}' WHEN json_extract(payload, '$.activity.rawSubtype') IN ${KNOWN_SESSION_START} THEN json_extract(payload, '$.activity.rawSubtype') ELSE 'other' END`,
     classLabel: "SessionStart and Pi compaction events by kind",
     // Rev1's independent control: every SessionStart hook event is followed by one agent.session_identity
     // event with provenance 'hook' (live 24 h: 33 = 33; all time: 800 = 800). Pi and OMP seats post identity with
     // provenance 'rpc' and never emit a SessionStart, so only the hook series is comparable. A disagreement means
     // the counted series is wrong. OF-268: the judged events now also hold the pi and omp compactions, which are not SessionStarts
     // and have no identity event; the comparison is over the SessionStart events only, so it neither breaks nor passes them.
-    crossCheck: (db, since, judged, classes) => {
+    crossCheck: (facts, since, judged, classes) => {
       const sessionStarts = judged - (classes.get(PI_COMPACTION_CLASS) ?? 0);
-      const identities = (db.prepare("SELECT count(*) AS n FROM events WHERE type = 'agent.session_identity' AND json_valid(payload) AND json_extract(payload, '$.provenance') = 'hook' AND created_at >= ?").get(since) as { n: number }).n;
+      const identities = facts.hookIdentities(since);
       if (identities !== sessionStarts) {
         // OF-168: the count above leaves out an identity event whose payload is not JSON (its provenance cannot be read). Say so, so a
         // disagreement caused by a damaged row is not read as a wrong counted series.
-        const unreadable = (db.prepare("SELECT count(*) AS n FROM events WHERE type = 'agent.session_identity' AND created_at >= ? AND NOT json_valid(payload)").get(since) as { n: number }).n;
+        const unreadable = facts.unreadableIdentities(since);
         const damaged = unreadable > 0 ? ` (${unreadable} agent.session_identity event(s) in the window have a payload that is not readable JSON and were not counted; repair or remove them)` : "";
         throw new Error(`${RSI_COMPACTION_STORM}: ${sessionStarts} SessionStart activity events disagree with ${identities} hook agent.session_identity events in the same window${damaged}`);
       }
@@ -225,13 +209,12 @@ export function createCompactionStormSource(deps: RsiFindingSourceDeps): RsiFind
  * spec at launch only), so the rig is not part of the binding. Live database, 2026-11-07: 36 of 307 nodes resolve, all `exec.cos`;
  * among the 15 nodes of the live rigs only eztrack's, and the kernel has none.
  */
-const COORDINATOR_NODE_SQL = `EXISTS (SELECT 1 FROM nodes cn WHERE cn.id = events.node_id AND (cn.agent_ref LIKE '%/chief-of-staff' OR cn.agent_ref LIKE '%:chief-of-staff'))`;
 const NAMED_SEATS_SHOWN = 20;
 const seatList = (names: readonly string[]): string =>
   names.length === 0 ? "" : ` (${names.slice(0, NAMED_SEATS_SHOWN).join(", ")}${names.length > NAMED_SEATS_SHOWN ? `, and ${names.length - NAMED_SEATS_SHOWN} more` : ""})`;
 
 /** D9: one seat records at least 8 `needs_input` activity events in 24 h. */
-export function createPermissionStallSource(deps: RsiFindingSourceDeps): RsiFindingSource {
+export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindingSource {
   return new EventThresholdSource(deps, {
     name: "rsi-permission-stall",
     detectorId: RSI_PERMISSION_STALL,
@@ -239,12 +222,11 @@ export function createPermissionStallSource(deps: RsiFindingSourceDeps): RsiFind
     eventType: "agent.activity",
     windowHours: PERMISSION_STALL_WINDOW_HOURS,
     threshold: PERMISSION_STALL_THRESHOLD,
-    subjectSql: `json_extract(payload, '$.sessionName')`,
+    question: "permission-stalls",
     subjectNoun: "seat",
     // A coordinator seat is not judged at all (OF-269): it is in neither the population nor the hits. coverageNotes says how many it left out.
     // Nor is a pi or omp seat (OF-268 review F2): the coverage notice says they are not judged, and the runner reports needs_input only for an
     // open or leftover paste, never a permission prompt, so they are out of the population and the controls too.
-    universeSql: `NOT ${COORDINATOR_NODE_SQL} AND COALESCE(json_extract(payload, '$.runtime'), '') NOT IN ('pi', 'omp')`,
     // A pda runner's held-message report reads needs_input so the seat shows in rig ps (OF-89); it is a delivery
     // hold, re-reported while it lasts, not a permission stall, so it is not a hit.
     // A question to Jim is not a stall either (Jim, 2026-10-31: the rig asks in a modal). Claude Code reports its
@@ -258,27 +240,13 @@ export function createPermissionStallSource(deps: RsiFindingSourceDeps): RsiFind
     // PostToolUse first (a racing or subagent tool) also counts: ambiguous, so reported. The answer must come within
     // 12 hours: Jim answered all 151 of exec-cos's modals within 11.7 h (median 0.7 min, p95 4.4 h), and a later
     // answer must not hide an old prompt. The lookup walks idx_events_node_type_seq from the row's own seq.
-    hitSql: `json_extract(payload, '$.activity.state') = 'needs_input' AND NOT (json_extract(payload, '$.activity.rawEvent') IS 'Notification' AND COALESCE(json_extract(payload, '$.activity.rawSubtype'), '') IN (${PDA_HELD_CODES.map((c) => `'${c}'`).join(", ")}))`
-      + ` AND NOT (json_extract(payload, '$.activity.rawEvent') IS 'PermissionRequest' AND json_extract(payload, '$.activity.rawSubtype') IS 'AskUserQuestion')`
-      + ` AND NOT (json_extract(payload, '$.activity.rawEvent') IS 'Notification' AND COALESCE((SELECT CASE WHEN json_extract(nx.payload, '$.activity.rawEvent') = 'PostToolUse' THEN json_extract(nx.payload, '$.activity.rawSubtype') END`
-      + ` FROM events nx WHERE nx.node_id = events.node_id AND nx.type = 'agent.activity' AND nx.seq > events.seq`
-      + ` AND nx.created_at <= datetime(events.created_at, '+12 hours')`
-      + ` AND json_valid(nx.payload) AND (json_extract(nx.payload, '$.activity.rawEvent') = 'PostToolUse' OR json_extract(nx.payload, '$.activity.state') = 'needs_input')`
-      + ` AND json_extract(nx.payload, '$.sessionName') IS json_extract(events.payload, '$.sessionName')`
-      + ` AND json_extract(nx.payload, '$.activity.generation') IS json_extract(events.payload, '$.activity.generation')`
-      + ` ORDER BY nx.seq LIMIT 1), '') = 'AskUserQuestion')`,
-    classSql: `CASE WHEN json_extract(payload, '$.activity.state') IN ${KNOWN_ACTIVITY_STATES} THEN json_extract(payload, '$.activity.state') ELSE 'other' END`,
     classLabel: "activity events by state",
-    coverageNotes: (db, since) => {
-      const exempt = db.prepare(`SELECT json_extract(payload, '$.sessionName') AS seat, count(*) AS n FROM events
-        WHERE type = 'agent.activity' AND created_at >= ? AND json_valid(payload) AND json_extract(payload, '$.activity.state') = 'needs_input' AND ${COORDINATOR_NODE_SQL}
-        GROUP BY seat`).all(since) as Array<{ seat: string | null; n: number }>;
+    coverageNotes: (facts, since) => {
+      const exempt = facts.exemptSeats(since);
       const exemptNames = exempt.map((r) => r.seat ?? "(unattributed)").sort();
       // Runtimes whose runner cannot report a permission prompt: Pi's needs_input is an open or leftover paste only (pi-runtime-adapter.ts);
       // measured, none of the 13,964 Pi activity events of the live database is needs_input. Seats of the live rigs, by latest session.
-      const blind = db.prepare(`SELECT s.session_name AS name FROM nodes n JOIN rigs r ON r.id = n.rig_id
-        JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
-        WHERE r.archived_at IS NULL AND n.runtime IN ('pi', 'omp') ORDER BY s.session_name`).all() as Array<{ name: string }>;
+      const blind = facts.blindSeats();
       return [
         { kind: "note" as const, text: `Coordinator seats (nodes whose agent_ref is the chief-of-staff persona) are exempt: they ask Jim in a modal and were not judged. ${exempt.reduce((t, r) => t + r.n, 0)} needs_input event(s) from ${exempt.length} coordinator seat(s) in the last ${PERMISSION_STALL_WINDOW_HOURS} h were left out${seatList(exemptNames)}.` },
         ...(blind.length > 0
@@ -297,7 +265,7 @@ export function createPermissionStallSource(deps: RsiFindingSourceDeps): RsiFind
 }
 
 /** D12: one watchdog job records at least 3 failed deliveries in 7 days. */
-export function createWatchdogDeliveryFailureSource(deps: RsiFindingSourceDeps): RsiFindingSource {
+export function createWatchdogDeliveryFailureSource(deps: RsiEventSourceDeps): RsiFindingSource {
   return new EventThresholdSource(deps, {
     name: "rsi-watchdog-delivery-failure",
     detectorId: RSI_WATCHDOG_DELIVERY_FAILURE,
@@ -305,11 +273,8 @@ export function createWatchdogDeliveryFailureSource(deps: RsiFindingSourceDeps):
     eventType: "watchdog.evaluation_fired",
     windowHours: WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS,
     threshold: WATCHDOG_DELIVERY_FAILURE_THRESHOLD,
-    subjectSql: `json_extract(payload, '$.jobId')`,
+    question: "watchdog-failures",
     subjectNoun: "job",
-    universeSql: `1`,
-    hitSql: `json_extract(payload, '$.deliveryStatus') = 'failed'`,
-    classSql: `CASE WHEN json_extract(payload, '$.deliveryStatus') IN ${KNOWN_DELIVERY_STATUSES} THEN json_extract(payload, '$.deliveryStatus') ELSE 'other' END`,
     classLabel: "sent wake-ups by delivery status",
     scope: (_row, instanceId) => ({ type: "instance", instanceId }),
     describe: (job, n) => ({

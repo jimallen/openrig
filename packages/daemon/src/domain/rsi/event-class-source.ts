@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { RsiA2aFacts } from "./a2a-facts.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import {
@@ -13,7 +13,6 @@ import {
 } from "./known-fixes.js";
 import { buildTelemetryFinding, sqliteUtcStamp, unavailableCoverage } from "./finding-builder.js";
 import { RsiReadBudget, type RsiReadBudgetOptions } from "./read-budget.js";
-import { openRsiReadOnlyDatabase } from "./telemetry-source.js";
 
 /** Hits within the window needed before a recurring-class detector (D1, D2) fires. */
 export const RSI_CLASS_RECURRENCE_THRESHOLD = 3;
@@ -46,11 +45,10 @@ export const BOOTSTRAP_FAILURE_DETECTOR: EventClassDetector = {
   classify: classifyBootstrapFailure,
 };
 
-interface EventRow { seq: number; created_at: string; payload: string }
 interface Hit { seq: number; ms: number; createdAt: string }
 
 export interface EventClassSourceDeps {
-  dbPath: string;
+  facts: RsiA2aFacts;
   /** The daemon instance id (OPENRIG_HOME): the scope of a finding about the whole instance. */
   instanceId: string;
   knownFixesPath: string;
@@ -67,7 +65,6 @@ export interface EventClassSourceDeps {
 export class EventClassHealthSource implements HealthObservationSource {
   readonly name: string;
   readonly detectors: readonly string[];
-  private db: Database.Database | null = null;
   private lastCoverage: HealthSourceCoverage[] = [];
   private lastHistorical: HistoricalFixedHits[] = [];
   private lastRefused: readonly RefusedAnchor[] = [];
@@ -77,10 +74,6 @@ export class EventClassHealthSource implements HealthObservationSource {
     this.name = detector.sourceName;
     this.detectors = [detector.detectorId];
     this.budget = new RsiReadBudget(deps.budget);
-  }
-
-  readonlyHandle(): Database.Database {
-    return this.db ??= openRsiReadOnlyDatabase(this.deps.dbPath);
   }
 
   coverage(): readonly HealthSourceCoverage[] {
@@ -110,23 +103,22 @@ export class EventClassHealthSource implements HealthObservationSource {
     }
     this.lastRefused = refusalsFor(fixes, this.detector.detectorId);
 
-    const db = this.readonlyHandle();
+    const facts = this.deps.facts;
     const limit = this.deps.rowLimit ?? RSI_EVENT_ROW_LIMIT;
     const windowStart = sqliteUtcStamp(new Date(now.getTime() - RSI_CLASS_WINDOW_DAYS * 86_400_000));
     const byClass = new Map<string, Hit[]>();
     let total = 0;
     let evaluated = 0;
-    db.transaction(() => {
-      total = (db.prepare("SELECT count(*) AS n FROM events WHERE type = ? AND created_at >= ?").get(this.detector.eventType, windowStart) as { n: number }).n;
+    facts.inSnapshot(() => {
+      total = facts.eventCount(this.detector.eventType, windowStart);
       this.budget.start();
-      for (const row of db.prepare("SELECT seq, created_at, payload FROM events WHERE type = ? AND created_at >= ? ORDER BY seq DESC LIMIT ?")
-        .iterate(this.detector.eventType, windowStart, limit) as IterableIterator<EventRow>) {
+      for (const row of facts.eventRows(this.detector.eventType, windowStart, limit)) {
         if (this.budget.exceeded()) break;
         const cls = this.detector.classify(eventErrorText(row.payload));
         byClass.set(cls, [...byClass.get(cls) ?? [], { seq: row.seq, ms: parseSqliteUtcMs(row.created_at), createdAt: row.created_at }]);
         evaluated++;
       }
-    })();
+    });
     const judged = [...byClass].sort(([a], [b]) => a.localeCompare(b)).map(([cls, hits]) => {
       const subjectKey = `class:${cls}`;
       const fingerprint = rsiFingerprint(this.detector.detectorId, subjectKey);

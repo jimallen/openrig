@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { RsiA2aFacts } from "./a2a-facts.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { PARKED_OWNER_POLICY_NAME, rigFromAnchor } from "../policies/parked-owner-consumer.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
@@ -10,13 +10,11 @@ import {
 } from "./known-fixes.js";
 import { buildTelemetryFinding, unavailableCoverage } from "./finding-builder.js";
 import { RsiReadBudget, type RsiReadBudgetOptions } from "./read-budget.js";
-import { openRsiReadOnlyDatabase } from "./telemetry-source.js";
 
 export const RSI_JOB_ROW_LIMIT = 5_000;
 export const ORPHANED_PARKED_OWNER_JOB_CLASS = "parked-owner-job-without-live-rig";
 const SUBJECT_KEY = "parked-owner-jobs-without-live-rig";
 
-interface JobRow { seq: number; target_session: string; registered_at: string }
 
 /** The two controls D3 reports beside its count. */
 export interface OrphanedJobControls {
@@ -39,7 +37,6 @@ export interface OrphanedJobControls {
 export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
   readonly name = "rsi-orphaned-parked-owner-job";
   readonly detectors = [RSI_ORPHANED_PARKED_OWNER_JOB];
-  private db: Database.Database | null = null;
   private lastCoverage: HealthSourceCoverage[] = [];
   private lastHistorical: HistoricalFixedHits[] = [];
   private lastRefused: readonly RefusedAnchor[] = [];
@@ -47,13 +44,9 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
   private readonly budget: RsiReadBudget;
 
   constructor(private readonly deps: {
-    dbPath: string; knownFixesPath: string; instanceId: string; now?: () => Date; rowLimit?: number; budget?: RsiReadBudgetOptions;
+    facts: RsiA2aFacts; knownFixesPath: string; instanceId: string; now?: () => Date; rowLimit?: number; budget?: RsiReadBudgetOptions;
   }) {
     this.budget = new RsiReadBudget(deps.budget);
-  }
-
-  readonlyHandle(): Database.Database {
-    return this.db ??= openRsiReadOnlyDatabase(this.deps.dbPath);
   }
 
   coverage(): readonly HealthSourceCoverage[] { return this.lastCoverage; }
@@ -75,7 +68,7 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
     }
     this.lastRefused = refusalsFor(fixes, RSI_ORPHANED_PARKED_OWNER_JOB);
 
-    const db = this.readonlyHandle();
+    const facts = this.deps.facts;
     const limit = this.deps.rowLimit ?? RSI_JOB_ROW_LIMIT;
     let total = 0;
     let evaluated = 0;
@@ -97,20 +90,19 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
      * LATEST INSTANT, max(created_at), not the newest row by seq: a clock that stepped back would give a later
      * seq an earlier created_at and hide a later deletion (OF-79 N1-1). idx_events_type_created_at serves it. */
     let latestDeletedMs: number | null = null;
-    db.transaction(() => {
+    facts.inSnapshot(() => {
       if (verdict.anchor !== null) {
-        const deleted = db.prepare("SELECT max(created_at) AS created_at FROM events WHERE type = 'rig.deleted'").get() as { created_at: string | null };
-        latestDeletedMs = deleted.created_at === null ? null : parseSqliteUtcMs(deleted.created_at);
+        const deleted = facts.latestRigDeletion();
+        latestDeletedMs = deleted === null ? null : parseSqliteUtcMs(deleted);
       }
-      for (const row of db.prepare("SELECT name, archived_at FROM rigs").all() as Array<{ name: string; archived_at: string | null }>) {
+      for (const row of facts.rigs()) {
         if (row.archived_at === null) liveNames.add(row.name);
         else latestArchivedMs.set(row.name, Math.max(latestArchivedMs.get(row.name) ?? Number.NEGATIVE_INFINITY, parseSqliteUtcMs(row.archived_at)));
       }
-      distinctRigNames = (db.prepare("SELECT count(DISTINCT name) AS n FROM rigs").get() as { n: number }).n;
-      total = (db.prepare("SELECT count(*) AS n FROM watchdog_jobs WHERE state = 'active' AND policy = ?").get(PARKED_OWNER_POLICY_NAME) as { n: number }).n;
+      distinctRigNames = facts.distinctRigNames();
+      total = facts.activeJobs(PARKED_OWNER_POLICY_NAME);
       this.budget.start();
-      for (const row of db.prepare("SELECT rowid AS seq, target_session, registered_at FROM watchdog_jobs WHERE state = 'active' AND policy = ? ORDER BY rowid DESC LIMIT ?")
-        .iterate(PARKED_OWNER_POLICY_NAME, limit) as IterableIterator<JobRow>) {
+      for (const row of facts.jobRows(PARKED_OWNER_POLICY_NAME, limit)) {
         if (this.budget.exceeded()) break;
         const rigName = rigFromAnchor(row.target_session);
         if (liveNames.has(rigName)) liveRigJobs++;
@@ -123,7 +115,7 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
         }
         evaluated++;
       }
-    })();
+    });
     this.lastControls = { activeParkedOwnerJobs: total, liveRigJobs, distinctRigNames };
 
     const historical = orphans.filter((job) => isHistoricalFixed(verdict, job.instantMs));

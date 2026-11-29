@@ -1,4 +1,6 @@
 import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
+import { SqliteRsiEventFacts } from "./adapters/sqlite-rsi-event-facts.js";
+import { SqliteRsiA2aFacts } from "./adapters/sqlite-rsi-a2a-facts.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
@@ -1510,7 +1512,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // sweep's own retention resolution (index.ts).
   const { createRsiSources } = await import("./domain/rsi/registry.js");
   const { RETENTION_DEFAULTS } = await import("./domain/queue-retention.js");
-  const rsiTelemetrySources = createRsiSources({ dbPath, openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db),
+  const rsiTelemetrySources = createRsiSources({ dbPath, eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(dbPath), openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db),
     slowOpRecorderAliveAt: slowOpRecorder?.lastAliveAt ? () => slowOpRecorder.lastAliveAt!() : undefined,
     retentionEnabled: healthSettingsStore.resolveOne("retention.enabled").value === true,
     retentionDays: () => { const v = healthSettingsStore.resolveOne("retention.usage_samples_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.usageSamplesRetentionDays; },

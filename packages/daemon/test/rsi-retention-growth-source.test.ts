@@ -1,3 +1,5 @@
+import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
+import { SqliteRsiA2aFacts } from "../src/adapters/sqlite-rsi-a2a-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { RSI_RETENTION_DISABLED_GROWTH } from "../src/domain/rsi/detector-ids.js";
@@ -157,7 +159,7 @@ describe("D15 retention-disabled growth (OF-81)", () => {
       f.db.transaction(() => { for (let i = 0; i < n; i++) stmt.run(new Date(hoursAgo(days(20)).getTime() - i * 1000).toISOString()); })();
     };
     const run = (f: Fixture, retentionEnabled: boolean) => new HealthProjectionService(
-      createRsiSources({ outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir, retentionEnabled, now: () => NOW }),
+      createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(f.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir, retentionEnabled, now: () => NOW }),
     ).records().filter((r) => r.detector === RSI_RETENTION_DISABLED_GROWTH);
 
     const at = fixture();
