@@ -113,6 +113,21 @@ it("orders stopped work by milliseconds rather than the identifier within a seco
   insert.run("a-later", "2026-11-24T12:00:00.900Z", "2026-11-24T12:00:00.900Z");
   expect(new SqliteCrashCartFacts(db).whereWorkStopped().map((row) => row.qitemId)).toEqual(["a-later", "z-earlier"]);
 });
+
+it("header lastActivityAt ranks by stored_instant_ms: ignores impossible dates, preserves sub-second precision, and reads extended years (3gvk)", () => {
+  db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  const insert = db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, 's@r', 'd@r', 'done', 'work')");
+  // Impossible date: SQLite datetime('2099-02-31T00:00:00Z') rolls over to 2099-03-03; stored_instant_ms rejects it (NULLS LAST).
+  insert.run("q-impossible", "2031-03-04T12:00:00.000Z", "2099-02-31T00:00:00Z");
+  insert.run("q-early-ms", "2031-03-04T12:00:00.000Z", "2031-03-04T12:00:00.100Z");
+  insert.run("q-late-ms", "2031-03-04T12:00:00.000Z", "2031-03-04T12:00:00.900Z");
+  expect(new SqliteCrashCartFacts(db).header().lastActivityAt).toEqual({ raw: "2031-03-04T12:00:00.900Z" });
+
+  // Extended-year stored instant: SQLite datetime() returns NULL, stored_instant_ms parses it cleanly.
+  insert.run("q-extended", "2031-03-04T12:00:00.000Z", "+010000-01-01T00:00:00.000Z");
+  expect(new SqliteCrashCartFacts(db).header().lastActivityAt).toEqual({ raw: "+010000-01-01T00:00:00.000Z" });
+});
 it("crash-cart facts equal the complete original rows and order", () => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);

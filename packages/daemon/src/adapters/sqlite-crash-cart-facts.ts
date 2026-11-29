@@ -26,9 +26,9 @@ function readHeader(db: Database.Database): Omit<CrashCartHeader, "stopReason" |
   const id = db
     .prepare("SELECT host_id, minted_at, reconciled_at FROM self_host_identity WHERE singleton = 1")
     .get() as { host_id: string; minted_at: string; reconciled_at: string } | undefined;
-  // Newest write across the durable tables. datetime() in ORDER BY normalizes the mixed timestamp
-  // formats (ISO-Z app writes vs SQLite `datetime('now')` defaults) so the comparison is chronological;
-  // we return the ORIGINAL string of that newest row.
+  // Newest write across the durable tables. stored_instant_ms() compares every stored timestamp
+  // format chronologically at millisecond precision (rejecting impossible dates as NULLS LAST
+  // and parsing extended years); we return the ORIGINAL string of that newest row.
   const act = db
     .prepare(
       `SELECT ts FROM (
@@ -38,7 +38,7 @@ function readHeader(db: Database.Database): Omit<CrashCartHeader, "stopReason" |
          UNION ALL SELECT ts_updated FROM queue_items
          UNION ALL SELECT last_seen_at FROM discovered_sessions
          UNION ALL SELECT reconciled_at FROM self_host_identity WHERE singleton = 1
-       ) WHERE ts IS NOT NULL ORDER BY datetime(ts) DESC LIMIT 1`,
+       ) WHERE ts IS NOT NULL ORDER BY stored_instant_ms(ts) DESC NULLS LAST LIMIT 1`,
     )
     .get() as { ts: string } | undefined;
   return {
