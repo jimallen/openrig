@@ -19,6 +19,11 @@ import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/ad
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_ACTING_ROUTES, type SeatActingRoute } from "../src/domain/seat-identity/seat-acting-routes.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { InboxHandler } from "../src/domain/inbox-handler.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -73,8 +78,10 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const messages = new MessageStore(db);
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const inboxHandler = new InboxHandler(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
   const directory = new DbSeatDirectory(db, records);
-  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler } });
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
     const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
