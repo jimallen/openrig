@@ -3,7 +3,7 @@ import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-f
 import { senderAlias } from "./sender-alias.js";
 import type { ProtectedPaths } from "../../src/domain/files/path-safety.js";
 import { instanceCredentialPaths } from "../../src/domain/instance-credential-paths.js";
-import { getOpenRigHome } from "../../src/openrig-compat.js";
+import { getLegacyRiggedHome, getOpenRigHome } from "../../src/openrig-compat.js";
 import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
@@ -519,7 +519,7 @@ export function createTestApp(
 
   const hostEnvironment = fixedHostEnvironment();
   const fileIo = createNodeFileIo();
-  const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome(), { dbPath: null, transcriptsRoots: [] });
+  const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome(), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: getLegacyRiggedHome() });
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   const testAppDeps = {

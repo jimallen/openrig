@@ -792,9 +792,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reader of OPENRIG_HOME here (relative only when the launch folder was gone before daemon-cwd-anchor could rebase it).
   const instancePaths = instanceCredentialPaths(nodePath.resolve(OPENRIG_HOME), {
     dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
-    // workspaces-70be N1: the legacy ~/.rigged/transcripts always, since startServer creates the home's own folder before this runs, so
-    // the compatible state path never falls back to it on a running daemon while a migrated install may still hold old transcripts there.
-    transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot, nodePath.join(getLegacyRiggedHome(), TRANSCRIPTS_FOLDER)],
+    transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
+    legacyRiggedHome: getLegacyRiggedHome(),
   });
 
   // Shared launch identity/activity env — used by NodeLauncher at launch AND

@@ -33,9 +33,9 @@ export function localRead(request: LocalRequest) {
     transcriptsRoots: [
       ...(config.transcripts.path ? [placed("transcripts.path", config.transcripts.path)] : []),
       placed("OPENRIG_HOME", getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER)),
-      // workspaces-70be N1: the legacy ~/.rigged/transcripts always, as the daemon does, whether or not the home has its own folder.
-      path.join(getLegacyRiggedHome(), TRANSCRIPTS_FOLDER),
     ],
+    // workspaces-70be N1: the list always refuses the legacy home's transcripts, as the daemon's does.
+    legacyRiggedHome: getLegacyRiggedHome(),
   }));
   const roots = safety.allowlist;
   if (request.op === "roots") {

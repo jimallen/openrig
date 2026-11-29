@@ -12,7 +12,9 @@
 //   put it outside the home) are listed;
 // - the pane transcripts folders (workspaces-70be, lxf5 residual R6): a transcript holds a seat's full terminal output, secrets
 //   included. The home's default folder is listed, and each folder the caller names: the one the transcript store writes to
-//   (transcripts.path, else the compatible state path), and the legacy ~/.rigged/transcripts, which both callers always name (70be N1).
+//   (transcripts.path, else the compatible state path). The legacy ~/.rigged/transcripts is refused whatever the caller names
+//   (70be N1): a migrated install can still hold old transcripts there, while the compatible path never falls back to it once the
+//   home has its own folder, which startServer creates before the daemon is composed.
 // Files that only name a secret held elsewhere (hosts.yaml's bearer_file, slack-connector.json's secrets file) are not in it, nor are
 // logins outside the home (~/.codex, ~/.pi-durable): under a root that holds the home, a link to them leaves the root (path_escape).
 import * as path from "node:path";
@@ -47,13 +49,15 @@ export interface InstanceCredentialLocations {
   readonly dbPath: string | null;
   /** Each folder pane transcripts are written to or read from, absolute; an empty name names none. */
   readonly transcriptsRoots: readonly string[];
+  /** The legacy home (~/.rigged, openrig-compat getLegacyRiggedHome), absolute: its transcripts folder is always refused (70be N1). */
+  readonly legacyRiggedHome: string;
 }
 
 /** A location named relative to a working directory: refusing it is the invariant that keeps the list from protecting another folder
  *  than the one the daemon writes to. */
 export class RelativeInstanceLocationError extends Error {
-  constructor(readonly location: "openrigHome" | "dbPath" | "transcriptsRoots", readonly value: string) {
-    super(`The instance's ${{ openrigHome: "home", dbPath: "database", transcriptsRoots: "transcripts folder" }[location]} must be named by an absolute path, not "${value}"`);
+  constructor(readonly location: "openrigHome" | "dbPath" | "transcriptsRoots" | "legacyRiggedHome", readonly value: string) {
+    super(`The instance's ${{ openrigHome: "home", dbPath: "database", transcriptsRoots: "transcripts folder", legacyRiggedHome: "legacy home" }[location]} must be named by an absolute path, not "${value}"`);
     this.name = "RelativeInstanceLocationError";
   }
 }
@@ -65,15 +69,15 @@ function absolute(location: RelativeInstanceLocationError["location"], value: st
 
 /**
  * The instance's credential files and folders, for the file routes to refuse. The home's default database and default transcripts
- * folder are refused whatever the caller names. A relative home or location throws RelativeInstanceLocationError.
+ * folder, and the legacy home's transcripts folder, are refused whatever the caller names. A relative home or location throws RelativeInstanceLocationError.
  */
 export function instanceCredentialPaths(home: string, locations: InstanceCredentialLocations): ProtectedPaths {
   // The home is a location like the others: every token file and default below is named under it (70be F7).
   const openrigHome = absolute("openrigHome", home);
-  const { dbPath, transcriptsRoots } = locations;
+  const { dbPath, transcriptsRoots, legacyRiggedHome } = locations;
   const databases = new Set([path.join(openrigHome, DEFAULT_DB_FILE)]);
   if (dbPath !== null && dbPath.length > 0 && dbPath !== ":memory:") databases.add(absolute("dbPath", dbPath));
-  const transcripts = new Set([path.join(openrigHome, TRANSCRIPTS_FOLDER)]);
+  const transcripts = new Set([path.join(openrigHome, TRANSCRIPTS_FOLDER), path.join(absolute("legacyRiggedHome", legacyRiggedHome), TRANSCRIPTS_FOLDER)]);
   for (const root of transcriptsRoots) if (root.length > 0) transcripts.add(absolute("transcriptsRoots", root));
   return {
     files: [
