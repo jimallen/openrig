@@ -49,9 +49,9 @@ import type {
 import {
   PathSafety,
   FilePathSafetyError,
-  isProtectedPaths,
+  isProtectedPathsInput,
   type AllowlistRoot,
-  type ProtectedPaths,
+  type ProtectedPathsInput,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
 import { sha256Hex } from "../domain/files/file-write-service.js";
@@ -68,9 +68,9 @@ function fileIoOf(c: { get: ContextGetter }): FileIo {
 }
 
 /** workspaces-lxf5 R5: the instance's credential files, refused under every root, as server.ts wires them. */
-function protectedPathsOf(c: { get: ContextGetter }): ProtectedPaths {
+function protectedPathsOf(c: { get: ContextGetter }): ProtectedPathsInput {
   const paths = c.get("protectedPaths");
-  if (!isProtectedPaths(paths)) throw new Error("the protected paths are not wired into this app (createApp needs protectedPaths)");
+  if (!isProtectedPathsInput(paths)) throw new Error("the protected paths are not wired into this app (createApp needs protectedPaths)");
   return paths;
 }
 

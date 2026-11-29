@@ -295,6 +295,8 @@ import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-refer
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { OMP_STATE_FOLDER, PDA_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { userLoginPaths } from "./domain/user-login-paths.js";
+import { mergeProtectedPaths } from "./domain/files/path-safety.js";
 import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
@@ -467,7 +469,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   migrate(db, ALL_MIGRATIONS);
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
-  const seatClaudeHomes = seatClaudeHomeReaders(db, process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), ".claude"));
+  const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), ".claude");
+  const seatClaudeHomes = seatClaudeHomeReaders(db, daemonClaudeHome);
 
   // 51-09 increment 1 — establish the daemon's durable self-host identity at
   // boot (mint on first boot, reconcile thereafter). host.name is a display-only
@@ -782,6 +785,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     enabled: transcriptsEnabled,
     transcriptsRoot,
   });
+  // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
+  // workspaces-70be: with every folder the transcripts are written to or read from.
+  // The home and the database by absolute path: a relative one meant this process's working directory, as it does to every other
+  // reader of OPENRIG_HOME here (relative only when the launch folder was gone before daemon-cwd-anchor could rebase it).
+  const instancePaths = instanceCredentialPaths(nodePath.resolve(OPENRIG_HOME), {
+    dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
+    transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
+  });
 
   // Shared launch identity/activity env — used by NodeLauncher at launch AND
   // by the seat-handover full-cycle composer when it creates a successor
@@ -956,6 +967,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const value = openSettingsStore().resolveOne("pi.operator_login_dir").value;
       return typeof value === "string" && value.trim() ? value : undefined;
     } catch { return undefined; }
+  };
+  // workspaces-oqgv: the protected list's read of pi.operator_login_dir. Unlike piOperatorLoginDir above, a failed read throws, so the
+  // file routes refuse rather than drop the operator's login from the list.
+  const piOperatorLoginDirOrThrow = (): string | null => {
+    const value = openSettingsStore().resolveOne("pi.operator_login_dir").value;
+    return typeof value === "string" && value.trim() ? value : null;
   };
   // OF-279: the member's pi.link_operator_models, by session name, for every launch and resume (like the model overrides).
   const piLinkOperatorModelsFor = piRetained.linkOperatorModelsFor;
@@ -1879,14 +1896,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatInventory,
     seatWriter,
     fileIo,
-    // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
-    // workspaces-70be: with every folder the transcripts are written to or read from.
-    // The home and the database by absolute path: a relative one meant this process's working directory, as it does to every other
-    // reader of OPENRIG_HOME here (relative only when the launch folder was gone before daemon-cwd-anchor could rebase it).
-    protectedPaths: instanceCredentialPaths(nodePath.resolve(OPENRIG_HOME), {
-      dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
-      transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
-    }),
+    // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
+    // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
+    protectedPaths: { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({
+      codexHome,
+      claudeHomes: [daemonClaudeHome, ...seatClaudeHomes.seatHomes()],
+      // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
+      pdaTokenFile: nodePath.resolve(resolvePdaTokenFile(process.env, daemonHome)),
+      piOperatorLoginDir: piOperatorLoginDirOrThrow(),
+    })) },
     authStatusCommand,
     sessionRecords,
     launchGenerations,

@@ -367,8 +367,9 @@ export interface AppDeps {
   filesAllowlist?: import("./domain/files/path-safety.js").AllowlistRoot[];
   /** The files context's file system (workspaces-egy6.1 S2a), built once in startup.ts. */
   fileIo: FileIo;
-  /** workspaces-lxf5 R5: the instance's credential files, which the file, plugin and skill routes refuse under every root. */
-  protectedPaths: import("./domain/files/path-safety.js").ProtectedPaths;
+  /** workspaces-lxf5 R5: the instance's credential files, which the file, plugin and skill routes refuse under every root; workspaces-oqgv:
+   *  with the user's runtime logins, built at every check. */
+  protectedPaths: import("./domain/files/path-safety.js").ProtectedPathsInput;
   /** UI Enhancement Pack v0 — atomic write service (item 4). */
   fileWriteService?: import("./domain/files/file-write-service.js").FileWriteService | null;
   /** UI Enhancement Pack v0 — workspace PROGRESS.md indexer (item 1B). */

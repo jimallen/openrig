@@ -25,9 +25,9 @@ import { resolveActorWithDeferral } from "./require-sender-identity.js";
 import {
   PathSafety,
   FilePathSafetyError,
-  isProtectedPaths,
+  isProtectedPathsInput,
   type AllowlistRoot,
-  type ProtectedPaths,
+  type ProtectedPathsInput,
 } from "../domain/files/path-safety.js";
 import { isFileIo, type FileIo } from "../domain/files/files-ports.js";
 import {
@@ -44,7 +44,7 @@ export interface FilesRoutesDeps {
   /** The file system the routes read through (workspaces-egy6.1 S2a). */
   fileIo: FileIo;
   /** workspaces-lxf5 R5: the instance's credential files, refused under every root. */
-  protectedPaths: ProtectedPaths;
+  protectedPaths: ProtectedPathsInput;
 }
 
 /** Operator Surface Reconciliation v0 item 5: file-read truncation
@@ -62,7 +62,7 @@ export function filesRoutes(): Hono {
     const writeService = c.get("fileWriteService" as never) as FileWriteService | null | undefined;
     const fileIo = c.get("fileIo");
     const protectedPaths = c.get("protectedPaths");
-    if (!allowlist || !isFileIo(fileIo) || !isProtectedPaths(protectedPaths)) return null;
+    if (!allowlist || !isFileIo(fileIo) || !isProtectedPathsInput(protectedPaths)) return null;
     return { allowlist, writeService: writeService ?? null, fileIo, protectedPaths };
   }
 

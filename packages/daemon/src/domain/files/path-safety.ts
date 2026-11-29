@@ -233,6 +233,46 @@ export function isProtectedPaths(value: unknown): value is ProtectedPaths {
     && Array.isArray(value.files) && Array.isArray(value.folders);
 }
 
+/**
+ * Protected paths that change while the daemon runs (workspaces-oqgv): the user's runtime logins, which a setting or a seat's own Claude
+ * home moves. `current()` builds the list for one check; when it cannot (a location it cannot place, a read that failed), it throws,
+ * and the check refuses the path instead of judging it against a partial list.
+ */
+export interface ProtectedPathsSource {
+  current(): ProtectedPaths;
+}
+
+/** What a surface is given: a fixed list, or a source asked at every check. */
+export type ProtectedPathsInput = ProtectedPaths | ProtectedPathsSource;
+
+/** Narrows a value read from an untyped request context to a protected-paths input, without a cast. */
+export function isProtectedPathsInput(value: unknown): value is ProtectedPathsInput {
+  return isProtectedPaths(value)
+    || (typeof value === "object" && value !== null && "current" in value && typeof value.current === "function");
+}
+
+/** One list from several: each file and folder of every part, once. */
+export function mergeProtectedPaths(...parts: readonly ProtectedPaths[]): ProtectedPaths {
+  return {
+    files: [...new Set(parts.flatMap((p) => p.files))],
+    folders: [...new Set(parts.flatMap((p) => p.folders))],
+  };
+}
+
+/** The list for one check; a source that cannot build it refuses the path (fail closed, workspaces-oqgv ruling 1). */
+function protectedPathsNow(input: ProtectedPathsInput, rootName: string, relativePath: string): ProtectedPaths {
+  if (isProtectedPaths(input)) return input;
+  try {
+    return input.current();
+  } catch (err) {
+    throw new FilePathSafetyError(
+      "path_protected",
+      `'${relativePath}' under root '${rootName}' is refused: this daemon could not build its list of protected files (${err instanceof Error ? err.message : String(err)}), so the file routes serve and write nothing until it can.`,
+      { rootName, relativePath },
+    );
+  }
+}
+
 /** No protected paths: for a surface that serves no instance folder (tests of the path rules alone, or a synthetic root). */
 export const NO_PROTECTED_PATHS: ProtectedPaths = { files: [], folders: [] };
 
@@ -242,7 +282,8 @@ function underOrAt(candidate: string, folder: string): boolean {
 }
 
 /** Throws path_protected when `resolved` (a real path, as the resolvers return it) is a protected file or lies in a protected folder. */
-function refuseProtected(resolution: Pick<PathResolution, "realPath">, protectedPaths: ProtectedPaths, resolved: string, rootName: string, relativePath: string): void {
+function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string): void {
+  const protectedPaths = protectedPathsNow(input, rootName, relativePath);
   const hit = protectedPaths.files.some((f) => realpathOfNearestAncestor(resolution, f) === resolved)
     || protectedPaths.folders.some((d) => underOrAt(resolved, realpathOfNearestAncestor(resolution, d)));
   if (hit) {
@@ -263,11 +304,11 @@ export class PathSafety {
     readonly allowlist: AllowlistRoot[],
     private readonly resolution: PathResolution,
     /** workspaces-lxf5 R5: refused under every root. Required, so no surface leaves the instance's credential files out by omission. */
-    private readonly protectedPaths: ProtectedPaths,
+    private readonly protectedPaths: ProtectedPathsInput,
   ) {}
 
   /** The canonical roots from a raw `name:/abs/path,...` string, resolved against `resolution` once. */
-  static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPaths): PathSafety {
+  static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPathsInput): PathSafety {
     return new PathSafety(decodeAllowlist(raw, resolution), resolution, protectedPaths);
   }
 
