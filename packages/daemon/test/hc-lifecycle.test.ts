@@ -115,16 +115,15 @@ describe("HcLifecycle.respawnPane", () => {
 
   it.each([false, true])("checks the carried tab before kill and keeps it only when present: %s", async (present) => {
     const client = fresh(term({ labels: { [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/team" } }));
-    const placementNames = Object.assign(async () => [], { hasTab: async (id: string) => {
+    const placementNames = Object.assign(() => Promise.resolve<string[]>([]), { hasTab: (id: string) => {
       expect(id).toBe("rig:eztrack/team");
       expect(methods(client)).not.toContain("terminal.kill");
-      return present;
+      return Promise.resolve(present);
     } });
     await expect(new HcLifecycle(client, { daemonEnv, placementNames }).respawnPane("qa@rig", "claude")).resolves.toEqual({ ok: true });
-    const labels = client.calls.find(([method]) => method === "terminal.run")?.[1]?.labels;
+    const labels = client.calls.find(([method]) => method === "terminal.run")?.[1]?.labels as Record<string, string> | undefined;
     expect(labels).toMatchObject({ [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack" });
-    if (present) expect(labels).toMatchObject({ "herdr.tab": "rig:eztrack/team" });
-    else expect(labels).not.toEqual(expect.objectContaining({ "herdr.tab": expect.anything() }));
+    expect(labels?.["herdr.tab"]).toBe(present ? "rig:eztrack/team" : undefined);
   });
 
   it("kills the live program, then runs again under the same name, following the label", async () => {

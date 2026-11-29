@@ -102,9 +102,9 @@ describe.skipIf(!HC)("HcHost launch against a private hc core", () => {
     await client.call("terminal.kill", { terminal: hcTerminalName(seat) });
     await expect.poll(() => host.probeSession(seat)).toEqual({ state: "absent" });
     const app: AppPort = {
-      async layout() { return { spaces: [{ id: "rig:rig", name: "rig:rig", tabs: [{ id: "rig:rig/team", name: "team", terminals: [] }] }] }; },
+      layout() { return Promise.resolve({ spaces: [{ id: "rig:rig", name: "rig:rig", tabs: [{ id: "rig:rig/team", name: "team", terminals: [] }] }] }); },
       async renameSpace() {}, async renameTab() {}, async selectTab() {}, async parkTerminal() {},
-      async openSpace() { throw new Error("not used"); }, async openTab() { throw new Error("not used"); }, async splitPane() { throw new Error("not used"); },
+      openSpace() { return Promise.reject(new Error("not used")); }, openTab() { return Promise.reject(new Error("not used")); }, splitPane() { return Promise.reject(new Error("not used")); },
     };
     const relaunched = new HcHost(client, { daemonEnv: { PATH: process.env.PATH, HOME: env.HOME, SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app) });
     await expect(relaunched.createSession(seat, root)).resolves.toEqual({ ok: true });
