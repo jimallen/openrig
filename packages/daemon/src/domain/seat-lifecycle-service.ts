@@ -1,4 +1,3 @@
-import { StartupStoreMismatchError } from "./startup-store-mismatch.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, switchedOnNames, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
@@ -438,8 +437,6 @@ export class SeatLifecycleService {
     this.startupRecords = deps.startupRecords;
     this.rigNames = deps.rigNames;
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
-    if (!deps.startupRecords.sharesConnectionWith(deps.db)) throw new StartupStoreMismatchError("SeatLifecycleService", "startupRecords");
-    if (!deps.rigNames.sharesConnectionWith(deps.db)) throw new StartupStoreMismatchError("SeatLifecycleService", "rigNames");
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
     this.db = deps.db;

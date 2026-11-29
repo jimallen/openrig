@@ -9,8 +9,6 @@ import { RigId } from "./rig-id.js";
  */
 /** Rig identity facts used to name startup advice. */
 export interface StartupRigNames {
-  /** Transitional composition guard, removed with the shared-store migration. */
-  sharesConnectionWith(connection: unknown): boolean;
   nameOf(rigId: RigId): string | undefined;
   refs: RigRefLookup;
 }
