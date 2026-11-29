@@ -124,6 +124,9 @@ export const SLACK_SECRETS_POLICY: CredentialFilePolicy = { label: "the Slack se
 export const PI_AUTH_POLICY: CredentialFilePolicy = { label: "the Pi auth file", kind: "secret", maxBytes: 1024 * 1024 };
 export const PI_MODELS_POLICY: CredentialFilePolicy = { label: "the Pi models file", kind: "secret", maxBytes: 1024 * 1024 };
 export const CODEX_AUTH_POLICY: CredentialFilePolicy = { label: "the Codex auth profile", kind: "secret", maxBytes: 1024 * 1024 };
+/** The folder in a Codex home where `rig auth` keeps the saved Codex logins, one `<name>.json` each, which a switch copies byte for byte
+ *  into auth.json (cli codex-auth.ts): the same secret as auth.json, so the file routes refuse the folder whole (user-login-paths.ts). */
+export const CODEX_SAVED_LOGINS_FOLDER = "auth-profiles";
 /** hosts.yaml names remote daemons and the bearer files sent to them: nobody else may change it. A link at the file is refused like
  *  any other (o9o.151 decision 4: verify-ops' census found no live host with a linked hosts.yaml; sparky and stu, mbp unverified). */
 export const HOSTS_REGISTRY_POLICY: CredentialFilePolicy = { label: "the hosts registry", kind: "registry", maxBytes: 1024 * 1024 };

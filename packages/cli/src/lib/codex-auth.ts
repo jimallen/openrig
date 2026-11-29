@@ -12,7 +12,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
-import { CODEX_AUTH_POLICY, CODEX_SEAT_REGISTRY_POLICY, inspectCredentialFile, judgeOpenedCredentialFile, readCredentialFile, readOwnFile, rewriteGuardedFile } from "@openrig/daemon/credential-file";
+import { CODEX_AUTH_POLICY, CODEX_SAVED_LOGINS_FOLDER, CODEX_SEAT_REGISTRY_POLICY, inspectCredentialFile, judgeOpenedCredentialFile, readCredentialFile, readOwnFile, rewriteGuardedFile } from "@openrig/daemon/credential-file";
 
 /** Strict profile-name whitelist: alnum-led, then [A-Za-z0-9._-], 1..64 chars. Excludes /, \, ~,
  *  leading dot, whitespace, control, and shell metacharacters. Fail closed. */
@@ -41,7 +41,7 @@ export function resolveCodexHome(env: NodeJS.ProcessEnv = process.env): CodexAut
       : path.join(env.HOME ?? "", ".codex");
   return {
     codexHome,
-    profileDir: path.join(codexHome, "auth-profiles"),
+    profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),
     activeAuth: path.join(codexHome, "auth.json"),
     registryPath: path.join(codexHome, "auth-seat-registry.tsv"),
   };

@@ -15,23 +15,35 @@ import { SEAT_CREDENTIAL_LINKS } from "../src/domain/credential-file.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const at: UserLoginLocations = {
-  codexHome: "/u/.codex",
+  userHome: "/u",
+  codexHomes: ["/u/.codex"],
   claudeHomes: ["/u/.claude", "/seats/impl"],
-  pdaTokenFile: "/u/.pi-durable/token",
-  piOperatorLoginDir: "/u/.pi/agent",
+  pdaTokenFiles: ["/u/.pi-durable/token"],
+  piOperatorLoginDir: "/op/pi-agent",
 };
 
 describe("workspaces-oqgv: userLoginPaths", () => {
-  it("lists each runtime's login files at the locations given, once each, and no folder", () => {
+  it("lists each runtime's login files at the locations given, Claude's config in HOME and Pi's default folder, once each, and the saved Codex logins folder", () => {
     expect(userLoginPaths({ ...at, claudeHomes: [...at.claudeHomes, "/u/.claude/"] })).toEqual({
       files: [
         "/u/.codex/auth.json", "/u/.codex/config.toml",
-        "/u/.claude/.credentials.json", "/seats/impl/.credentials.json",
+        "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/seats/impl/.credentials.json", "/seats/impl/.claude.json",
+        "/u/.claude.json",
         "/u/.pi-durable/token",
-        "/u/.pi/agent/auth.json", "/u/.pi/agent/models.json",
+        "/op/pi-agent/auth.json", "/op/pi-agent/models.json", "/u/.pi/agent/auth.json", "/u/.pi/agent/models.json",
       ],
-      folders: [],
+      folders: ["/u/.codex/auth-profiles"],
     });
+  });
+
+  it("lists every Codex home, Claude home and PDA token file it is given, each Codex home's saved logins folder included", () => {
+    const paths = userLoginPaths({ ...at, codexHomes: ["/elsewhere/codex", "/u/.codex"], claudeHomes: ["/elsewhere/claude", "/u/.claude"], pdaTokenFiles: ["/pda/t", "/u/.pi-durable/token"] });
+    expect(paths.files).toEqual(expect.arrayContaining([
+      "/elsewhere/codex/auth.json", "/elsewhere/codex/config.toml", "/u/.codex/auth.json", "/u/.codex/config.toml",
+      "/elsewhere/claude/.credentials.json", "/elsewhere/claude/.claude.json", "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/u/.claude.json",
+      "/pda/t", "/u/.pi-durable/token",
+    ]));
+    expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles"]);
   });
 
   it("names every shared file the seat credential links point at, and only those", () => {
@@ -39,15 +51,19 @@ describe("workspaces-oqgv: userLoginPaths", () => {
     expect([...CODEX_LOGIN_FILES.map((f) => `codex:<CODEX_HOME>/${f}`), ...PI_OPERATOR_LOGIN_FILES.map((f) => `pi:<pi.operator_login_dir>/${f}`)].sort()).toEqual(shared);
   });
 
-  it("names no operator Pi login when the host declares none", () => {
-    expect(userLoginPaths({ ...at, piOperatorLoginDir: null }).files.filter((f) => f.startsWith("/u/.pi/"))).toEqual([]);
+  it("names no operator Pi login when the host declares none, and still the default Pi login", () => {
+    const files = userLoginPaths({ ...at, piOperatorLoginDir: null }).files;
+    expect(files.filter((f) => f.startsWith("/op/"))).toEqual([]);
+    expect(files).toEqual(expect.arrayContaining(["/u/.pi/agent/auth.json", "/u/.pi/agent/models.json"]));
   });
 
   it.each([
-    ["codexHome", { codexHome: ".codex" }],
+    ["userHome", { userHome: "u" }],
+    ["userHome", { userHome: "" }],
+    ["codexHomes", { codexHomes: ["/u/.codex", ".codex"] }],
     ["claudeHomes", { claudeHomes: ["/u/.claude", "rel"] }],
     ["claudeHomes", { claudeHomes: [""] }],
-    ["pdaTokenFile", { pdaTokenFile: "token" }],
+    ["pdaTokenFiles", { pdaTokenFiles: ["token"] }],
     ["piOperatorLoginDir", { piOperatorLoginDir: "agent" }],
   ] as const)("a relative or empty %s throws, naming the location", (location, change) => {
     let thrown: unknown;

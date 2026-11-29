@@ -460,7 +460,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   if (configuredCodexHome && !nodePath.isAbsolute(configuredCodexHome)) {
     throw new Error(`CODEX_HOME must be an absolute path for managed seats: ${configuredCodexHome}`);
   }
-  const codexHome = configuredCodexHome || nodePath.join(daemonHome, ".codex");
+  const defaultCodexHome = nodePath.join(daemonHome, ".codex");
+  const codexHome = configuredCodexHome || defaultCodexHome;
   // Only the explicit selection overrides a pane rc or the legacy PID-home
   // reader. The resolved default remains the writer/network-reader/session root.
   const dbPath = opts?.dbPath ?? ":memory:";
@@ -470,7 +471,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   migrate(db, ALL_MIGRATIONS);
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
-  const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), ".claude");
+  const defaultClaudeHome = nodePath.join(daemonHome, ".claude");
+  const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? defaultClaudeHome;
   const seatClaudeHomes = seatClaudeHomeReaders(db, daemonClaudeHome);
 
   // 51-09 increment 1 — establish the daemon's durable self-host identity at
@@ -1900,11 +1902,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     fileIo,
     // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
     // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
+    // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
     protectedPaths: { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({
-      codexHome,
-      claudeHomes: [daemonClaudeHome, ...seatClaudeHomes.seatHomes()],
+      userHome: daemonHome,
+      codexHomes: [codexHome, defaultCodexHome],
+      claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
       // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
-      pdaTokenFile: nodePath.resolve(resolvePdaTokenFile(process.env, daemonHome)),
+      pdaTokenFiles: [nodePath.resolve(resolvePdaTokenFile(process.env, daemonHome)), resolvePdaTokenFile({}, daemonHome)],
       piOperatorLoginDir: piOperatorLoginDirOrThrow(),
     })) },
     authStatusCommand,

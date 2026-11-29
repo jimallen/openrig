@@ -16,8 +16,17 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
   });
 
   const logins = {
-    defaults: [".codex/auth.json", ".codex/config.toml", ".claude/.credentials.json", ".pi-durable/token"],
-    configured: ["codex-home/auth.json", "codex-home/config.toml", "claude-home/.credentials.json", "pda/token.file", "pi-agent/auth.json", "pi-agent/models.json"],
+    defaults: [
+      ".codex/auth.json", ".codex/config.toml", ".codex/auth-profiles/work.json",
+      ".claude/.credentials.json", ".claude.json",
+      ".pi-durable/token",
+      ".pi/agent/auth.json", ".pi/agent/models.json",
+    ],
+    configured: [
+      "codex-home/auth.json", "codex-home/config.toml", "codex-home/auth-profiles/work.json",
+      "claude-home/.credentials.json", "claude-home/.claude.json",
+      "pda/token.file", "pi-agent/auth.json", "pi-agent/models.json",
+    ],
   };
 
   async function bootOver(userHome: string, configured: boolean, env: Record<string, string> = {}) {
@@ -56,9 +65,11 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     return run(userHome);
   }
 
+  // With a location configured, the default one keeps its login (a ~/.codex/auth.json left from before CODEX_HOME is still a login), so
+  // the configured row also reads every default.
   it.each([
     ["the default locations", false, logins.defaults],
-    ["the configured locations (CODEX_HOME, CLAUDE_CONFIG_DIR, OPENRIG_PDA_TOKEN_FILE, pi.operator_login_dir)", true, logins.configured],
+    ["the configured locations (CODEX_HOME, CLAUDE_CONFIG_DIR, OPENRIG_PDA_TOKEN_FILE, pi.operator_login_dir), and the defaults beside them", true, [...logins.defaults, ...logins.configured]],
   ])("%s answer 403 path_protected; an ordinary file beside them reads", async (_label, configured, files) => {
     const userHome = mkdtempSync(join(tmpdir(), "oqgv-startup-userhome-"));
     scratch.push(userHome);
@@ -73,6 +84,18 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
       vi.resetModules();
     }
   });
+
+  // The saved Codex logins (rig auth: <CODEX_HOME>/auth-profiles/<name>.json) are refused as a folder: a list of it, not only each file.
+  it("a list of the saved Codex logins folder answers 403 path_protected; a list of the Codex home beside it does not", () => withUserHome(async (userHome) => {
+    const { app, db } = await bootOver(userHome, false);
+    try {
+      expect((await app.request("/api/files/list?root=user&path=.codex%2Fauth-profiles")).status).toBe(403);
+      expect((await app.request("/api/files/list?root=user&path=.codex")).status).toBe(200);
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  }));
 
   // Ruling 3: the list is matched by real path, so a login reached through a link is refused whichever path reaches it.
   it("a link to a login, a Codex seat's linked auth.json and a login under a linked Codex home answer 403 path_protected", () => withUserHome(async (userHome) => {
