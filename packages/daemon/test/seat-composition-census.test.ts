@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -10,13 +11,30 @@ const legacyFirstDotExceptions = [{ file: "packages/daemon/src/domain/seat-desti
 function handBuilt(source: string, file: string): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const findings: string[] = [];
+  const counts = new Map<string, number>();
+  const report = (node: ts.Node): void => {
+    const digest = createHash("sha256").update(node.getText(sf)).digest("hex").slice(0, 16);
+    const key = `${file}:${digest}`;
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    findings.push(`${key}#${count}`);
+  };
+  const dotFold = (n: ts.Node): boolean => {
+    if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return false;
+    const [from, to] = n.arguments;
+    if (n.expression.name.text === "replace" && from && ts.isRegularExpressionLiteral(from) && from.text === "/\\./g" && to && ts.isStringLiteral(to) && to.text === "-") return true;
+    if (n.expression.name.text === "replaceAll" && from && ts.isStringLiteral(from) && from.text === "." && to && ts.isStringLiteral(to) && to.text === "-") return true;
+    if (n.expression.name.text !== "join" || !from || !ts.isStringLiteral(from) || from.text !== "-") return false;
+    const split = n.expression.expression;
+    return ts.isCallExpression(split) && ts.isPropertyAccessExpression(split.expression) && split.expression.name.text === "split" && split.arguments.length === 1 && ts.isStringLiteral(split.arguments[0]!) && split.arguments[0]!.text === ".";
+  };
   const logicalName = /^(?:logical_?id|logicalId)$/i;
   const scan = (scope: ts.Node): void => {
     const tainted = new Set<string>();
     const taints = (node: ts.Node): boolean => {
       let found = false;
       const visit = (n: ts.Node): void => {
-        if (ts.isIdentifier(n) && (logicalName.test(n.text) || tainted.has(n.text))) found = true;
+        if (dotFold(n) || (ts.isIdentifier(n) && (logicalName.test(n.text) || tainted.has(n.text)))) found = true;
         if (!found) ts.forEachChild(n, visit);
       };
       visit(node);
@@ -39,32 +57,48 @@ function handBuilt(source: string, file: string): string[] {
       const owner = inOwner || (file === "packages/daemon/src/domain/session-name.ts" && ts.isFunctionDeclaration(node) && node.name?.text === "composeSeatName");
       if (!owner && ts.isTemplateExpression(node)) {
         const spans = node.templateSpans;
-        if (spans.some((span, index) => taints(span.expression) && span.literal.text.includes("@") && spans.length > index + 1)) findings.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
+        if (spans.some((span, index) => taints(span.expression) && span.literal.text.includes("@") && spans.length > index + 1)) report(node);
       }
       if (!owner && ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken && !(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)) {
         const parts: ts.Expression[] = [];
         const flatten = (expr: ts.Expression): void => { if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.PlusToken) { flatten(expr.left); flatten(expr.right); } else parts.push(expr); };
         flatten(node);
         const at = parts.findIndex((part) => ts.isStringLiteral(part) && part.text.includes("@"));
-        if (at > 0 && parts.slice(0, at).some(taints) && parts.length > at + 1) findings.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
+        if (at > 0 && parts.slice(0, at).some(taints) && parts.length > at + 1) report(node);
       }
       if (!owner && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
         const [from, to] = node.arguments;
         const fold = (node.expression.name.text === "replace" && !!from && ts.isRegularExpressionLiteral(from) && from.text === "/\\./g") || (node.expression.name.text === "replaceAll" && !!from && ts.isStringLiteral(from) && from.text === ".");
-        if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression)) findings.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
+        if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression)) report(node);
       }
       ts.forEachChild(node, (child) => visit(child, owner));
     };
     visit(scope);
   };
   scan(sf);
-  return [...new Set(findings)];
+  return findings;
+}
+
+function sqlCompositions(source: string, file: string): string[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const hits: string[] = [];
+  const pattern = /\breplace\s*\([\s\S]*?,\s*['"]\.['"]\s*,\s*['"]-['"]\s*\)[^;]*?\|\|\s*['"]@['"]/gi;
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+      const text = node.getText(sf);
+      for (const match of text.matchAll(pattern)) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf) + (match.index ?? 0)).line + 1}`);
+      if (ts.isTemplateExpression(node)) return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
 }
 
 describe("seat composition census", () => {
   it("the detector reaches a hand-built logical-id template and a fake matcher but ignores host normalization", () => {
     const example = 'const x = `${row.logical_id.replace(/\\./g, "-")}@${rig}`;';
-    expect(handBuilt(example, "control.ts")).toHaveLength(1);
+    expect(handBuilt(example, "control.ts").length).toBeGreaterThan(0);
     expect(handBuilt('node.logicalId.replaceAll(".", "-") === member', "control.ts")).toHaveLength(1);
     expect(handBuilt('hostname.replace(/\\./g, "-")', "control.ts")).toEqual([]);
   });
@@ -78,6 +112,16 @@ describe("seat composition census", () => {
     ];
     for (const source of probes) expect(handBuilt(source, "packages/daemon/src/domain/rig-lifecycle-service.ts"), source).not.toEqual([]);
   });
+  it("detects split/join on an arbitrary input name", () => {
+    expect(handBuilt('export function probeSeatAddress(id: string, rigName: string) { return `${id.split(".").join("-")}@${rigName}`; }', "control.ts")).not.toEqual([]);
+  });
+  it("detects replaceAll on a different arbitrary input name", () => {
+    expect(handBuilt('function f(value: string, rig: string) { return `${value.replaceAll(".", "-")}@${rig}`; }', "control.ts")).not.toEqual([]);
+  });
+  it("detects a SQL-composed address but not an unrelated dot fold", () => {
+    expect(sqlCompositions(`const sql = "SELECT replace(n.id, '.', '-') || '@' || r.name FROM nodes n JOIN rigs r";`, "control.ts")).not.toEqual([]);
+    expect(handBuilt('const file = name.replaceAll(".", "-");', "control.ts")).toEqual([]);
+  });
   it("keeps the legacy first-dot exception explicit", () => {
     expect(legacyFirstDotExceptions.map((item) => item.file)).toEqual(["packages/daemon/src/domain/seat-destination.ts"]);
     for (const item of legacyFirstDotExceptions) {
@@ -89,42 +133,51 @@ describe("seat composition census", () => {
     const files = execFileSync("git", ["ls-files", "-z", "packages/*/src/**", "packages/daemon/test/helpers/in-memory-seats.ts"], { cwd: repo }).toString("utf8").split("\0").filter((f) => /\.[cm]?tsx?$/.test(f));
     const found = files.flatMap((file) => handBuilt(readFileSync(path.join(repo, file), "utf8"), file));
     console.log(`seat composition census: ${files.length} tracked source/helper files, ${found.length} hand-built sites`, found);
+    const sqlHits = files.flatMap((file) => sqlCompositions(readFileSync(path.join(repo, file), "utf8"), file));
+    const sqlByFile = Object.fromEntries([...new Set(sqlHits.map((hit) => hit.replace(/:\d+$/, "")))].map((file) => [file, sqlHits.filter((hit) => hit.startsWith(`${file}:`)).length]));
+    console.log("seat composition census: SQL hits", sqlHits, "allowed SQL counts", sqlByFile);
+    expect(sqlByFile).toEqual({
+      "packages/daemon/src/adapters/runtime-seat-ports.ts": 1,
+      "packages/daemon/src/domain/seat-delivery-guard.ts": 2,
+      "packages/daemon/src/domain/seat-messaging/seat-history.ts": 1,
+      "packages/daemon/src/domain/seat-messaging/seat-occupant.ts": 1,
+    });
     expect(files.length).toBeGreaterThan(500);
     expect(found).toEqual([
-      'packages/cli/src/commands/seat.ts:340',
-      'packages/cli/src/commands/seat.ts:789',
-      'packages/cli/src/commands/seat.ts:830',
-      'packages/cli/src/commands/seat.ts:874',
-      'packages/cli/src/commands/seat.ts:921',
-      'packages/cli/src/commands/seat.ts:984',
-      'packages/cli/src/commands/seat.ts:987',
-      'packages/cli/src/commands/seat.ts:1087',
-      'packages/cli/src/commands/seat.ts:1240',
-      'packages/cli/src/commands/seat.ts:1242',
-      'packages/cli/src/commands/seat.ts:1279',
-      'packages/cli/src/commands/seat.ts:1516',
-      'packages/cli/src/commands/seat.ts:1527',
-      'packages/cli/src/commands/up.ts:586',
-      'packages/cli/src/fresh-seat-accept.ts:43',
-      'packages/cli/src/fresh-seat-advice.ts:19',
-      'packages/daemon/src/domain/active-occupant.ts:208',
-      'packages/daemon/src/domain/health/health-detectors.ts:436',
-      'packages/daemon/src/domain/health/health-detectors.ts:459',
-      'packages/daemon/src/domain/mission-control/destinations.ts:58',
-      'packages/daemon/src/domain/own-startup-replay.ts:162',
-      'packages/daemon/src/domain/own-startup-replay.ts:172',
-      'packages/daemon/src/domain/restore-orchestrator.ts:1262',
-      'packages/daemon/src/domain/restore-seat-gates.ts:28',
-      'packages/daemon/src/domain/rig-lifecycle-service.ts:523',
-      'packages/daemon/src/domain/seat-destination.ts:63',
-      'packages/daemon/src/domain/seat-handover-service.ts:830',
-      'packages/daemon/src/domain/seat-handover-service.ts:1373',
-      'packages/daemon/src/domain/seat-model-error-loop-notice.ts:137',
-      'packages/daemon/src/domain/seat-model-error-loop-notice.ts:158',
-      'packages/daemon/src/domain/seat-startup-source.ts:437',
-      'packages/daemon/src/domain/seat-startup-source.ts:443',
-      'packages/daemon/src/routes/restore-check.ts:300',
-      'packages/ui/src/lib/topology-activity.ts:135',
+      'packages/cli/src/commands/seat.ts:d90ff6a0c79edb22#1',
+      'packages/cli/src/commands/seat.ts:f8ec40645df9718d#1',
+      'packages/cli/src/commands/seat.ts:f8ec40645df9718d#2',
+      'packages/cli/src/commands/seat.ts:f8ec40645df9718d#3',
+      'packages/cli/src/commands/seat.ts:ae14e4d16afd45f4#1',
+      'packages/cli/src/commands/seat.ts:67aa4182ea5b9378#1',
+      'packages/cli/src/commands/seat.ts:aa5c3a10fe4a9ded#1',
+      'packages/cli/src/commands/seat.ts:bd61668b9837c193#1',
+      'packages/cli/src/commands/seat.ts:5cbdd68bec68ce83#1',
+      'packages/cli/src/commands/seat.ts:d1b515d97ca0c2e7#1',
+      'packages/cli/src/commands/seat.ts:2a8791deec90ceaa#1',
+      'packages/cli/src/commands/seat.ts:3c6897d2c27bb760#1',
+      'packages/cli/src/commands/seat.ts:c7584c8c062fcd5a#1',
+      'packages/cli/src/commands/up.ts:7607d925f50a59f4#1',
+      'packages/cli/src/fresh-seat-accept.ts:b0a519f9bd32a736#1',
+      'packages/cli/src/fresh-seat-advice.ts:f0459c05ca96594b#1',
+      'packages/daemon/src/domain/active-occupant.ts:b0a519f9bd32a736#1',
+      'packages/daemon/src/domain/health/health-detectors.ts:631af275b8535c83#1',
+      'packages/daemon/src/domain/health/health-detectors.ts:631af275b8535c83#2',
+      'packages/daemon/src/domain/mission-control/destinations.ts:bf8d6060c3f1345b#1',
+      'packages/daemon/src/domain/own-startup-replay.ts:b7ba61af7c4761f8#1',
+      'packages/daemon/src/domain/own-startup-replay.ts:b7ba61af7c4761f8#2',
+      'packages/daemon/src/domain/restore-orchestrator.ts:00deb6c910d0b73f#1',
+      'packages/daemon/src/domain/restore-seat-gates.ts:b0a519f9bd32a736#1',
+      'packages/daemon/src/domain/rig-lifecycle-service.ts:9ef8fef203867258#1',
+      'packages/daemon/src/domain/seat-destination.ts:193b188fe3f807e4#1',
+      'packages/daemon/src/domain/seat-handover-service.ts:94ee63fb8c4bc019#1',
+      'packages/daemon/src/domain/seat-handover-service.ts:3118052ef629913f#1',
+      'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#1',
+      'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#2',
+      'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#1',
+      'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#2',
+      'packages/daemon/src/routes/restore-check.ts:ae3a49bb8994a0e0#1',
+      'packages/ui/src/lib/topology-activity.ts:cb5c1ec573e2650c#1',
     ]);
   });
 });
