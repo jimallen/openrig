@@ -273,9 +273,7 @@ function world(options: WorldOptions = {}) {
   const real = options.realCodex
     ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} }, prepareTeamWorkspace: () => [] })
     : null;
-  const service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-    db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
-    runtimeAdapters: { codex: (real ? Object.assign(codex, {
+  const runtimeCodex = (real ? Object.assign(codex, {
       buildResumeCommand: async (binding: NodeBinding, opts: { name: ReturnType<typeof mintSessionName>; resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) => {
         builds.push({ running: opts.running });
         const built = await real.buildResumeCommand(binding, opts);
@@ -283,7 +281,10 @@ function world(options: WorldOptions = {}) {
         return built;
       },
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
-    }) : codex) as never },
+    }) : codex) as never;
+  const service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
+    runtimeAdapters: { codex: runtimeCodex },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));
       if (replacementReadsLeft > 0 && --replacementReadsLeft === 0) relaunch();
@@ -297,7 +298,7 @@ function world(options: WorldOptions = {}) {
   const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
   const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), db, sessionRecords: new SqliteSessionRecords(db),
-    seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: codex as never });
+    seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: runtimeCodex });
   return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
     setRows: (next: NativeProcessRow[]) => { rows = next; },
     failTable: () => { tableUnavailable = true; },
