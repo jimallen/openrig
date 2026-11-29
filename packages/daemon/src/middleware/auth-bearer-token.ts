@@ -60,7 +60,7 @@ export function constantTimeEqual(a: string, b: string): boolean {
  * Which token a guarded route checks (workspaces-o9o.85): the operator token (Mission Control, hosts, rig mode, spec
  * source) or the terminal token (every route that acts on a seat or its terminal). The 401 names that token only.
  */
-export type BearerCredential = "operator" | "terminal" | "write";
+export type BearerCredential = "operator" | "terminal" | "write" | "read";
 
 const UNAUTHORIZED_COPY: Record<BearerCredential, { prefix: string; why: string; todo: string }> = {
   operator: {
@@ -68,9 +68,14 @@ const UNAUTHORIZED_COPY: Record<BearerCredential, { prefix: string; why: string;
     why: "Mission Control write verbs require a bearer token because the daemon may be bound on a non-loopback interface (tailnet) where unauthenticated mutation would be unsafe.",
     todo: "Set the auth.bearerToken field in daemon config (or OPENRIG_AUTH_BEARER_TOKEN env), have the operator restart the daemon, and resend the request with `Authorization: Bearer <token>`.",
   },
+  read: {
+    prefix: "Read refused",
+    why: "Reads carried by a listener need a token held by this daemon, including on loopback.",
+    todo: "Resend with `Authorization: Bearer <token>` using this daemon's terminal or operator token. On its own host the terminal token is in <OPENRIG_HOME>/terminal-token; another host can use a bearer_file in hosts.yaml.",
+  },
   write: {
     prefix: "Write refused",
-    why: "Every write to this daemon needs a token it holds, from loopback as from the tailnet: its terminal token, or its operator token when one is configured. Reads are open.",
+    why: "Every write to this daemon needs a token it holds, from loopback as from the tailnet: its terminal token, or its operator token when one is configured. Reads also require a held token.",
     todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host. From another host, point the hosts.yaml entry for this daemon at a copy of that file with `bearer_file: <path>`. The rig CLI and the TUI on the daemon's own host send it already.",
   },
   terminal: {
