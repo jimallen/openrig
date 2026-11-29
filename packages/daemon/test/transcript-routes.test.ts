@@ -129,7 +129,7 @@ describe("transcript routes", () => {
     expect(await refused.json()).toMatchObject({ error: "path_protected" });
     const transcript = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=10");
     expect(transcript.status).toBe(200);
-    expect(await transcript.json()).toMatchObject({ content: expect.stringContaining("dedicated route remains available") });
+    expect(await transcript.text()).toContain("dedicated route remains available");
   });
 
   it("GET /tail reports live transcript ingest metadata for a fresh capture", async () => {

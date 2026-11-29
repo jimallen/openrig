@@ -50,7 +50,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${realpathSync(userHome)}`);
     const { createDaemon } = await import("../src/startup.js");
-    return createDaemon({ dbPath: join(instance, "openrig.sqlite"), tmuxExec: async () => "" });
+    return createDaemon({ dbPath: join(instance, "openrig.sqlite"), tmuxExec: () => Promise.resolve("") });
   }
 
   /** The answer to a read, as "<status> served" when the body carries a secret, else "<status> <error code>". */
