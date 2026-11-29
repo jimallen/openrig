@@ -16,6 +16,14 @@ function digestOf(credential: SeatCredential): string {
 export class SqliteSeatCredentialStore implements SeatCredentialStore {
   constructor(private readonly db: Database.Database) {}
 
+  /** Drop expired audit records only when doing so cannot expose an older live credential. */
+  pruneExpiredRevocations(): number {
+    return this.db.prepare(`DELETE FROM seat_credentials AS expired
+      WHERE expired.revoked_at IS NOT NULL AND julianday(expired.revoked_at) < julianday('now', '-30 days')
+        AND NOT EXISTS (SELECT 1 FROM seat_credentials AS older WHERE older.node_id = expired.node_id
+          AND older.generation = expired.generation AND older.id < expired.id AND older.revoked_at IS NULL)`).run().changes;
+  }
+
   record(entry: { seat: NodeId; generation: string; kind: SeatLaunchKind; credential: SeatCredential }): number {
     const info = this.db
       .prepare("INSERT INTO seat_credentials (node_id, generation, digest, launch_kind) VALUES (?, ?, ?, ?)")
