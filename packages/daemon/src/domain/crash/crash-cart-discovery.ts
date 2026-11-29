@@ -18,6 +18,7 @@ import { formatDaemonHostForUrl } from "../daemon-url.js";
 import { registerStoredInstantMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 import type { RigId } from "../rig-id.js";
+import { DEFAULT_DB_FILE } from "../instance-privacy.js";
 
 /** Refusal: a live daemon holds the DB, so the direct read is unsafe (route to the live read API). */
 export class DaemonLiveError extends Error {
@@ -36,7 +37,7 @@ export class CrashCartReadError extends Error {
 }
 
 /** The daemon's default DB basename (`$OPENRIG_HOME/openrig.sqlite`) — NOT `main.db`. */
-export const DAEMON_DB_BASENAME = "openrig.sqlite";
+export const DAEMON_DB_BASENAME = DEFAULT_DB_FILE;
 
 /** The daemon state file shape (`$OPENRIG_HOME/daemon.json`) — the authoritative DB-path + liveness record. */
 export interface DaemonJson {

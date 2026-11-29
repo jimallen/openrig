@@ -1,5 +1,6 @@
 import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { DEFAULT_DB_FILE } from "./domain/instance-privacy.js";
 
 /** Resolve existing path components, including a dangling final symlink, while
  * preserving a not-yet-created tail. SQLite paths commonly do not exist yet at
@@ -55,7 +56,7 @@ export function resolveDaemonDbPath(explicitDb: string | undefined | null, openr
   if (explicitDb && explicitDb.length > 0) {
     return explicitDb;
   }
-  const dbPath = join(openrigHome, "openrig.sqlite");
+  const dbPath = join(openrigHome, DEFAULT_DB_FILE);
   const resolvedHome = resolveForContainment(openrigHome);
   const resolvedDb = resolveForContainment(dbPath);
   if (!isWithin(resolvedHome, resolvedDb)) {

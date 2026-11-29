@@ -14,7 +14,7 @@
 import * as path from "node:path";
 import { ACTIVITY_ENDPOINT_FILE, ACTIVITY_HOOK_TOKEN_FILE } from "./activity-endpoint.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
-import { DB_SIDECARS } from "./instance-privacy.js";
+import { DB_SIDECARS, DEFAULT_DB_FILE } from "./instance-privacy.js";
 import { TERMINAL_TOKEN_FILE } from "./terminal-token-policy.js";
 
 /** The folder under the home that holds each paired host's token (host-<id>.token). */
@@ -26,9 +26,6 @@ export const CODEX_SEATS_FOLDER = "codex-seats";
 /** Under the home: the Pi and OMP seats' state roots (startup.ts; the layout is pi-runner-protocol.ts piSeatPaths). */
 export const PI_STATE_FOLDER = path.join("state", "pi");
 export const OMP_STATE_FOLDER = path.join("state", "omp");
-
-/** The database file a home holds when none is configured (the same name daemon-db-path.ts resolveDaemonDbPath uses). */
-export const DEFAULT_DB_FILE = "openrig.sqlite";
 
 /** A database file and every sidecar SQLite keeps beside it. */
 function databaseFiles(dbPath: string): string[] {

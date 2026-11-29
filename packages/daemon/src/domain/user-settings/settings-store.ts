@@ -18,6 +18,7 @@
 import * as path from "node:path";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
+import { DEFAULT_DB_FILE } from "../instance-privacy.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
@@ -588,7 +589,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
   switch (key) {
     case "daemon.port": return 7433;
     case "daemon.host": return "127.0.0.1";
-    case "db.path": return path.join(home, "openrig.sqlite");
+    case "db.path": return path.join(home, DEFAULT_DB_FILE);
     case "transcripts.enabled": return true;
     case "transcripts.path": return path.join(home, "transcripts");
     // V1 pre-release CLI/daemon Item 1 — capture-pane rotation defaults.
