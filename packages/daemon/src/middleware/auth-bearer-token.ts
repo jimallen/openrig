@@ -231,7 +231,7 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
       return;
     }
     const reason = verdict.reason === "no_token_held"
-      ? "this daemon holds no token, so writes are refused"
+      ? `this daemon holds no token, so ${action === "read" ? "reads" : "writes"} are refused`
       : verdict.reason === "missing_bearer" ? "missing Authorization header" : "bearer token does not match a token this daemon holds";
     return c.json(unauthorizedBody(reason, action === "read" ? "read" : "write"), 401);
   };

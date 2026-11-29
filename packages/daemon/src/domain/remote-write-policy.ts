@@ -5,9 +5,7 @@
 // list of POST routes that only read (domain/read-only-post-routes.ts) names paths, because the CoS ruled it one daemon-owned list in
 // the domain that the gate and the CLI both import (workspaces-annq review F2, 2026-11-26). It holds data only; the rule stays here.
 //
-// workspaces-annq review F1 (Jim, 2026-11-26: "stay on tailnet, reads open by design, tokens gate writes"; "Always hold the token"):
-// on any listener that is not loopback, every write requires a token this daemon holds; with no token held, writes are refused (fail
-// closed). Reads stay open.
+// workspaces-uxth (Jim, 2026-11-28): listener reads and writes require a token held by this daemon. This replaces the earlier open-read rule.
 // workspaces-annq review F2: a POST that only reads is a read here (domain/read-only-post-routes.ts), except one that can return a
 // credential, which is gated like a write.
 // workspaces-lxf5 (option C, 2026-11-28; it reverses annq's loopback exemption): a loopback peer is NOT trusted. Another OS user on the
@@ -29,7 +27,7 @@ export type PresentedBearer = "absent" | "matches" | "mismatch";
 
 /** What the request does, as the adapter classified it. */
 export type RequestAction =
-  /** It reads only (reads are open by design). */
+  /** It reads only and requires a held token on a listener. */
   | "read"
   /** It reads only, but what it returns is a credential (domain/read-only-post-routes.ts CREDENTIAL_READ_POST_ROUTES): from every peer,
    *  loopback included, it needs a token, as a write does (workspaces-annq review F2; workspaces-lxf5). */
@@ -57,9 +55,7 @@ export type WriteVerdict =
   | { allow: true }
   | { allow: false; reason: "no_token_held" | "missing_bearer" | "bearer_mismatch" };
 
-/** The decision for one request: a read, an in-process request, the pairing bootstrap, or a hook-checked write that did not come from
- *  beyond loopback passes; any other write, and any credential read, from loopback or beyond, needs a token this daemon holds, and none
- *  held refuses it (fail closed). */
+/** In-process requests, the pairing bootstrap and loopback hook-checked writes pass. All other listener requests require a held token. */
 export function writeVerdict(request: WriteRequest): WriteVerdict {
   if (request.action === "pairing-poll" || request.action === "pairing-request") return { allow: true };
   if (request.peer === "in-process") return { allow: true };
