@@ -178,6 +178,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const pump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held,
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queue), () => "local", queue), clock: () => now, log: () => undefined,
         ports: { gateFor: () => gate, hopFor: () => hop } });
+      db.exec("CREATE TRIGGER reject_adopted_wake_note BEFORE INSERT ON queue_transitions WHEN NEW.transition_note LIKE 'Wake target replaced:%' BEGIN SELECT RAISE(ABORT, 'transition unavailable'); END");
+      await pump.tick();
+      expect(row(db, `wake-intent-${item.qitemId}`)).toMatchObject({ delivery_state: "pending", message_state: "accepted" });
+      db.exec("DROP TRIGGER reject_adopted_wake_note");
       await pump.tick();
       expect(row(db, `wake-intent-${item.qitemId}`)).toMatchObject({ delivery_state: "failed", ack_evidence: "target_replaced" });
       expect(hop.calls).toEqual([]);
