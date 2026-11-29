@@ -3,7 +3,7 @@
 // home and a database configured outside it (OPENRIG_DB / db.path), then reads through GET /api/files/read: the terminal token, the
 // home's database, the configured database with its live WAL sidecars and a login in each seat runtime home (codex-seats, state/pi,
 // state/omp) answer 403 path_protected; an ordinary file under each root still reads.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +33,12 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     const dbPath = join(data, "custom.sqlite");
     vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `home:${realpathSync(home)},data:${realpathSync(data)}`);
 
+    // index.ts claims the database before createDaemon; take the same real claim, so the lock file is the one a daemon holds.
+    const { claimDatabaseOwnership } = await import("../src/daemon-database-claim.js");
+    const ownership = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+    expect(ownership.kind).toBe("owned");
+    const lockJournal = `${dbPath}.owner-journal`;
+    if (!existsSync(lockJournal)) writeFileSync(lockJournal, "secret-lock-journal");
     const { createDaemon } = await import("../src/startup.js");
     const { app, db } = await createDaemon({ dbPath });
     try {
@@ -47,6 +53,10 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
         // The daemon opened its database in WAL mode, so these two exist on disk while it runs.
         ["data", "custom.sqlite-wal"],
         ["data", "custom.sqlite-shm"],
+        // The ownership lock the daemon holds on its database, and its journal (workspaces-s4jl). Opening the lock file inside the
+        // daemon and closing it would drop the daemon's POSIX lock (verify-sec2), so a read must be refused before any open.
+        ["data", "custom.sqlite.owner"],
+        ["data", "custom.sqlite.owner-journal"],
       ];
       for (const [root, path] of refused) {
         const res = await read(root, path);
@@ -60,6 +70,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       expect((await read("data", "notes/plain.md")).status).toBe(200);
     } finally {
       db.close();
+      if (ownership.kind === "owned") ownership.release();
     }
   });
 });

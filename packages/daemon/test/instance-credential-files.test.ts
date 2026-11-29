@@ -22,8 +22,10 @@ import { pluginsRoutes } from "../src/routes/plugins.js";
 import { skillsRoutes } from "../src/routes/skills.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
-/** The home's default database and every sidecar SQLite keeps beside it. */
-const DATABASE_FILES = ["openrig.sqlite", "openrig.sqlite-wal", "openrig.sqlite-shm", "openrig.sqlite-journal"] as const;
+/** The home's default database, every sidecar SQLite keeps beside it, and the ownership lock with its journal (workspaces-s4jl). */
+const DATABASE_FILES = [
+  "openrig.sqlite", "openrig.sqlite-wal", "openrig.sqlite-shm", "openrig.sqlite-journal", "openrig.sqlite.owner", "openrig.sqlite.owner-journal",
+] as const;
 
 /** Each credential the census found, as a path relative to the instance home. */
 /** A file in each seat runtime home: a Codex seat's CODEX_HOME, and a Pi and an OMP seat's own login. */
@@ -97,7 +99,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     // OPENRIG_DB / db.path may put the database anywhere; a root that holds it (here one over the whole test folder) must not serve it.
     const data = join(dir, "data");
     mkdirSync(data);
-    const names = ["custom.sqlite", "custom.sqlite-wal", "custom.sqlite-shm", "custom.sqlite-journal"];
+    const names = ["custom.sqlite", "custom.sqlite-wal", "custom.sqlite-shm", "custom.sqlite-journal", "custom.sqlite.owner", "custom.sqlite.owner-journal"];
     for (const name of names) writeFileSync(join(data, name), `secret-${name}`);
     const all: AllowlistRoot[] = [{ name: "all", canonicalPath: realpathSync(dir) }];
     const configured = new PathSafety(all, io().reader, instanceCredentialPaths(home, join(data, "custom.sqlite")));
