@@ -319,14 +319,14 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
     ["has no where label", null],
     ["has a where label with no separator", "just-a-folder"],
     ["has a where label with an empty tab name", "rig:cel-identity / "],
-  ])("a previous terminal that %s: the app is not asked anything", async (_why, where) => {
+  ])("a previous terminal that %s: the layout is read but no name is restored", async (_why, where) => {
     const core = new FakeCore();
     await hostOn(core).createSession(SEAT, "/w", seatEnv);
     placedWithNames(core, SEAT, where);
     await new HcLifecycle(core).killSession(SEAT);
     const app = new AppAfterRelaunch(core);
     await expect(hostWith(core, createPlacementNameRestorer(app)).createSession(SEAT, "/w", seatEnv)).resolves.toEqual({ ok: true });
-    expect(app.calls).toEqual([]);
+    expect(app.calls).toEqual([["ls", null]]);
   });
 
   it("a seat that never had a terminal, and one with names but no placement labels, ask the app nothing", async () => {
@@ -382,13 +382,13 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
       const created = await hostWith(core, boom).createSession(SEAT, "/w", seatEnv);
       expect(created).toEqual({ ok: true, warnings: [`${SEAT}: its Herdr space and tab names were not restored (boom)`] });
     });
-    it("a launch the core refuses never reaches the app", async () => {
+    it("a launch the core refuses reads the layout but never renames", async () => {
       const core = new FakeCore();
       await hostOn(core).createSession(SEAT, "/w", seatEnv);
       placedWithNames(core);
       const app = new AppAfterRelaunch(core);
       await expect(hostWith(core, createPlacementNameRestorer(app)).createSession(SEAT, "/w", seatEnv)).resolves.toMatchObject({ ok: false, code: "duplicate_session" });
-      expect(app.calls).toEqual([]);
+      expect(app.calls).toEqual([["ls", null]]);
     });
   });
 
@@ -437,7 +437,8 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
     expect(lifecycle.match(/call(?:<[^>]*>)?\(\s*["']terminal\.run["']/g)).toHaveLength(2); // respawn (carries before.labels) and createProbeSession (a probe, never a seat)
     // OF-281: it carries the old terminal's labels except the app's own (herdr.seen, herdr.pinned, where...), which are the app's to write.
     // The launch-env labels (openrig.env.*, openrig.envset.*) are written again from the respawn's own env, never carried.
-    expect(lifecycle).toContain("...withoutAppOwnedLabels(withoutLaunchEnvLabels(before.labels)), ...sessionEnvLabels(seatEnv)");
+    expect(lifecycle).toContain("reconcileCarriedTab(withoutAppOwnedLabels(withoutLaunchEnvLabels(before.labels))");
+    expect(lifecycle).toContain("...placement.labels, ...sessionEnvLabels(seatEnv)");
     expect(lifecycle).not.toContain("...before.labels");
   });
 
