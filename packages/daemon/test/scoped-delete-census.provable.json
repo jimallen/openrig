@@ -136,6 +136,7 @@
     "cli/test/specs.test.ts": 2,
     "cli/test/startup-proof.test.ts": 2,
     "cli/test/sweep-c-config-boot-key-notice.test.ts": 1,
+    "cli/test/t90u-destroy-other-live-db.test.ts": 5,
     "cli/test/team-permission-parser.test.ts": 1,
     "cli/test/transcript-read-token.test.ts": 1,
     "cli/test/transcript-startup-config.test.ts": 1,

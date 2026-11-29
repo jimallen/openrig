@@ -110,7 +110,7 @@ export interface DestroyDeps {
   claimDatabase: (dbPath: string) => DatabaseOwnership;
   /** workspaces-s4jl: the processes holding these files open (lsof). A second check, for a daemon from before the lock: a holder it names
    *  leaves the database in place, but an empty or unavailable answer never permits on its own. */
-  findOpenFileHolders: (paths: string[]) => OpenFileHolders;
+  findOpenFileHolders: (paths: string[], scope?: "files" | "tree") => OpenFileHolders;
 }
 
 /** A path as it lies on disk: its real path when it exists, else the absolute path. */
@@ -350,6 +350,9 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
   // its database's ownership lock for its life; destroy takes it without waiting and holds it until the state is recreated, so a daemon
   // that starts meanwhile waits for it instead of opening a database that is about to move. A lock held elsewhere, or one that cannot be
   // checked, leaves everything in place. lsof is a second check, for a daemon from before the lock.
+  // Scan before taking our own lock, so the scan does not report the lock file this destroy holds itself. Evaluate it after the
+  // configured database check to preserve the more specific ownership refusal. Like s4jl's lsof check, this is a point-in-time scan.
+  const stateHolders = deps.exists(plan.stateRoot) ? deps.findOpenFileHolders([resolve(plan.stateRoot)], "tree") : null;
   let ownership: Extract<DatabaseOwnership, { kind: "owned" }> | null = null;
   if (deps.exists(plan.dbPath)) {
     const claimed = deps.claimDatabase(plan.dbPath);
@@ -372,6 +375,15 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       warnings.push(`Could not list the processes holding ${plan.dbPath} open (${holders.reason}); its ownership lock was the only check.`);
     }
     ownership = claimed;
+  }
+
+  if (stateHolders?.kind === "found" && stateHolders.pids.length > 0) {
+    ownership?.release();
+    return databaseLeftInPlace(plan, warnings, daemonStopped, portCleared,
+      `The state root ${plan.stateRoot} was left in place because a file in it is open in process ${stateHolders.pids.join(", ")}. Nothing was moved or removed. Stop that process, then repeat.`);
+  }
+  if (stateHolders?.kind === "unavailable") {
+    warnings.push(`Could not list the processes holding files in ${plan.stateRoot} open (${stateHolders.reason}); other open files may not be protected.`);
   }
 
   try {
@@ -493,14 +505,18 @@ function databaseLeftInPlace(plan: DestroyPlan, warnings: string[], daemonStoppe
   };
 }
 
-/** workspaces-s4jl: the processes holding any of these files open, read with lsof. lsof exits 1 when some file is held by nobody, so its
- *  pids are read whatever the status; a missing lsof, a timeout or a signal is `unavailable`, never "nobody". */
-export function findOpenFileHoldersWithLsof(paths: string[]): OpenFileHolders {
+/** workspaces-s4jl: processes holding files open, read with lsof. Exit 1 can mean nobody holds a file. A tree scan reports any holder
+ *  found even if it later fails; otherwise an error, timeout or signal is `unavailable`, never "nobody". */
+export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "tree" = "files"): OpenFileHolders {
   if (paths.length === 0) return { kind: "found", pids: [] };
-  const run = spawnSync("lsof", ["-t", "-w", "--", ...paths], { encoding: "utf-8", timeout: 10_000 });
+  // Tree scans keep warnings: an incomplete traversal is not an empty scan. If it did find a holder, refuse even if it later failed.
+  const args = scope === "tree" ? ["-t", "-x", "f", "+D", ...paths] : ["-t", "-w", "--", ...paths];
+  const run = spawnSync("lsof", args, { encoding: "utf-8", timeout: 10_000 });
+  const pids = [...new Set((run.stdout ?? "").split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
+  if (scope === "tree" && pids.length > 0) return { kind: "found", pids };
   if (run.error) return { kind: "unavailable", reason: run.error.message };
   if (run.signal !== null || (run.status !== 0 && run.status !== 1)) return { kind: "unavailable", reason: `lsof ended with ${run.signal ?? `status ${run.status}`}` };
-  const pids = [...new Set(run.stdout.split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
+  if (scope === "tree" && run.stderr.trim()) return { kind: "unavailable", reason: run.stderr.trim() };
   return { kind: "found", pids };
 }
 
