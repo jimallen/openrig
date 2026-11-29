@@ -139,8 +139,9 @@ function listeningHosts(stdout: string): string[] {
 
 describe("B. a test daemon binds loopback only, on a host that looks like it has a tailnet", () => {
   it("the production-entrypoint helper: every listener the daemon reports, and its bind plan, are loopback", async () => {
+    const home = tempDir();
     const daemon = await spawnDaemonEntrypoint({
-      home: tempDir(),
+      home,
       nodeArgs: ["--import", pathToFileURL(PRELOAD).href],
       readyTimeoutMs: (CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
     });
@@ -148,7 +149,8 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     const hosts = listeningHosts(daemon.stdout());
     expect(hosts.length, `no listener line in: ${daemon.stdout()}`).toBeGreaterThan(0);
     expect(hosts.filter((h) => !LOOPBACK(h)), `non-loopback listener(s): ${hosts.join(", ")}`).toEqual([]);
-    const health = (await (await fetch(`http://${TEST_DAEMON_BIND_HOST}:${daemon.port}/healthz`)).json()) as { bind?: { mode: string; hosts: string[] } };
+    const token = fs.readFileSync(path.join(home, "terminal-token"), "utf8").trim();
+    const health = (await (await fetch(`http://${TEST_DAEMON_BIND_HOST}:${daemon.port}/healthz`, { headers: { authorization: `Bearer ${token}` } })).json()) as { bind?: { mode: string; hosts: string[] } };
     expect(health.bind?.mode).toBe("explicit");
     expect(health.bind?.hosts.filter((h) => !LOOPBACK(h))).toEqual([]);
     expect(daemon.stderr()).not.toContain(FAKE_TAILNET_ADDRESS);
@@ -212,7 +214,8 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
         NODE_OPTIONS: `--import ${pathToFileURL(PRELOAD).href}`,
       });
       daemon = await spawnScenarioDaemon(scaffold, { rigBin });
-      const health = (await (await fetch(`${daemon.baseUrl}/healthz`)).json()) as { bind?: { mode: string; hosts: string[] } };
+      const token = fs.readFileSync(path.join(scaffold.openrigHome, "terminal-token"), "utf8").trim();
+      const health = (await (await fetch(`${daemon.baseUrl}/healthz`, { headers: { authorization: `Bearer ${token}` } })).json()) as { bind?: { mode: string; hosts: string[] } };
       expect(health.bind?.mode).toBe("explicit");
       expect(health.bind?.hosts.filter((h) => !LOOPBACK(h))).toEqual([]);
     }, CEILING_MS);

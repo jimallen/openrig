@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 it("a directly launched TUI authenticates its reads to the owned daemon", async () => {
   const root = mkdtempSync(join(tmpdir(), "uxth-tui-"));
@@ -22,8 +23,11 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
   });
   child.stdout.resume(); child.stderr.resume();
   try {
-    const deadline = Date.now() + 15000;
-    while (authenticatedReads === 0 && child.exitCode === null && Date.now() < deadline) await new Promise((done) => setTimeout(done, 50));
+    const bound = waitBound(15000);
+    while (authenticatedReads === 0 && child.exitCode === null) {
+      if (bound.expired()) throw waitTimedOut("TUI did not issue an authenticated read", bound);
+      await new Promise((done) => setTimeout(done, 50));
+    }
     expect(authenticatedReads).toBeGreaterThan(0);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
@@ -39,4 +43,4 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
     await new Promise<void>((done) => server.close(() => done()));
     rmSync(root, { recursive: true, force: true });
   }
-}, 25000);
+}, 90000);
