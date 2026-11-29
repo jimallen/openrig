@@ -173,11 +173,11 @@ export class MessagePump {
       for (;;) {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
         if (!head) return;
-        if (await this.visit(head, asked, async () => {
+        if (await this.visit(head, asked, () => {
           const urgent = passed || this.stopped ? null : this.urgentPast(head);
           if (!urgent) return;
           passed = true;
-          await this.visit(urgent, asked);
+          return this.visit(urgent, asked);
         }) !== "stop") continue;
         // workspaces-xzle: once a pass, an urgent row behind the head that stopped the pass gets its own visit.
         const urgent = passed || this.stopped ? null : this.urgentPast(head);
@@ -205,7 +205,7 @@ export class MessagePump {
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
 
-  private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<void>): Promise<Visit> {
+  private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined): Promise<Visit> {
     const gate = this.deps.ports.gateFor(message.seat);
     if (!gate) {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
@@ -274,8 +274,11 @@ export class MessagePump {
     }
     // Give an eligible urgent row its serialized visit before a due routine retry can block in input.
     if (beforeAttempt) {
-      await beforeAttempt();
-      if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
+      const urgentVisit = beforeAttempt();
+      if (urgentVisit) {
+        await urgentVisit;
+        if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
+      }
     }
     return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined);
   }

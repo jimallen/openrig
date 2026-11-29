@@ -125,12 +125,12 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(typedIds()).toEqual(["u1", "r1"]);
   });
 
-  it("F1 control: a routine head received during the urgent visit is not retried", async () => {
+  it("F1 control: a routine head displaced during the urgent visit is not retried", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
     let lookups = 0;
     await pump((hop) => hop, () => {
       lookups += 1;
-      if (lookups === 2) db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'r1'").run();
+      if (lookups === 2) store.accept({ id: messageId("s1"), seat: SEAT, sender: "exec-cos@ez", body: "startup", lane: 0, messageClass: "lifecycle" });
     }).ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
   });
