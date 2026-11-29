@@ -1,8 +1,5 @@
 import type Database from "better-sqlite3";
-import { SqliteSeatStartupRecords } from "../../src/adapters/sqlite-seat-startup-records.js";
-import { SqliteStartupRigNames } from "../../src/adapters/sqlite-startup-rig-names.js";
+import { sqliteStartupReadPorts } from "../../src/adapters/sqlite-startup-read-ports.js";
 
-/** Build the startup read ports on the same in-memory connection as a test's other services. */
-export function testSeatStartupPorts(db: Database.Database) {
-  return { startupRecords: new SqliteSeatStartupRecords(db), rigNames: new SqliteStartupRigNames(db) };
-}
+/** Build both readers on the test instance's database. */
+export function testSeatStartupPorts(db: Database.Database) { return sqliteStartupReadPorts(db); }

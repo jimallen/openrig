@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-260. A seat whose occupant of record has ENDED (its `rig seat launch --fresh` successor was stopped, or a deliberate stop came
 // after its last live row) is a seat with no live occupant, not an ambiguity over its rows. The capture (OF-255) records it that
 // way. This file holds the other readers of the current state to the same rule: the plan preview that forecasts a restore when
@@ -52,7 +53,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
 
   const planOf = (rigId: string) => {
     const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
+    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
   };
 
   // Shapes whose occupant of record ended: no live occupant, history holds a token.
@@ -82,20 +83,20 @@ describe("seats whose occupant of record has ended: every reader of the current 
 
     it("the eligibility gate does not refuse the rig for that seat (it has no startup context and no live token, and needs neither)", () => {
       const { rig } = seed("elig", rows, fresh);
-      expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!)).toEqual({ ok: true, blockers: [] });
+      expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
     });
   });
 
   it("control: a seat with no token anywhere in its history IS still refused by the eligibility gate (the decision is derived, not constant)", () => {
     const { rig, node } = seed("notoken", ["exited*"], null);
     db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE node_id = ?").run(node.id);
-    expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!).blockers).toEqual(["node seat has runtime claude-code but no startup context or resume token"]);
+    expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node seat has runtime claude-code but no startup context or resume token"]);
   });
 
   it("control: a seat whose last live row is detached keeps its occupant in the plan, and is not waived by the eligibility gate's new rule", () => {
     const { rig, made } = seed("detached", ["superseded", "detached"], 1);
     expect(planOf(rig.id).occupantSessionId).toBe(made[1]!.id);
-    expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!)).toEqual({ ok: true, blockers: [] });
+    expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
   });
 
   it("a fresh record naming a row the seat does not hold is still loud: the capture is ambiguous with no candidates, and the plan says so (the rule is not over-widened)", () => {

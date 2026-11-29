@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -107,18 +108,20 @@ describe("Restore check routes", () => {
   let openRigHome: string;
   let originalOpenRigHome: string | undefined;
 
-  it("restore parity rejects missing or split startup read ports", () => {
-    const other = createFullTestDb();
-    try {
-      const local = testSeatStartupPorts(db);
-      const remote = testSeatStartupPorts(other);
-      const compose = (ports: { startupRecords?: typeof local.startupRecords; rigNames?: typeof local.rigNames }) =>
-        createRestoreCheckService(rigRepo, inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, { runtimeAdapters: {}, ...ports });
-      expect(() => compose({})).toThrow("required for restore parity");
-      expect(() => compose({ startupRecords: remote.startupRecords, rigNames: local.rigNames })).toThrow("startup records must share the rig db handle");
-      expect(() => compose({ startupRecords: local.startupRecords, rigNames: remote.rigNames })).toThrow("rig names must share the rig db handle");
-      expect(() => compose(local)).not.toThrow();
-    } finally { other.close(); }
+  it("restore parity requires its startup ports and app composition reads its own store", async () => {
+    const ports = testSeatStartupPorts(db);
+    const compose = (given: { startupRecords?: typeof ports.startupRecords; rigNames?: typeof ports.rigNames }) =>
+      createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, { runtimeAdapters: {}, ...given });
+    expect(() => compose({})).toThrow("required for restore parity");
+    expect(() => compose(ports)).not.toThrow();
+    const rig = rigRepo.createRig("startup-composition");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
+    const setup = createTestApp(db, { wireRuntimeAdapters: true });
+    const read = vi.spyOn(setup.restoreOrchestrator.startupRecords, "ownSnapshot");
+    const response = await setup.app.request(`/api/rigs/${rig.id}/launch-plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ freshLogicalIds: ["seat"] }) });
+    expect(response.status).toBe(200);
+    expect(read).toHaveReturnedWith({ projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" });
   });
 
   beforeEach(() => {
@@ -198,7 +201,7 @@ describe("Restore check routes", () => {
       return original(id);
     });
     try {
-      const result = createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db)).check({ noQueue: true, noHooks: true });
+      const result = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db)).check({ noQueue: true, noHooks: true });
       expect(result.rigs.find((r) => r.rigId === broken.id)?.status).toBe("unknown");
       expect(result.checks.find((c) => c.check === "rig.good-read.restore-preconditions")?.status).toBe("green");
       expect(result.recovery.unknown[0]?.reason).toContain("fixture snapshot read failure");

@@ -17,7 +17,7 @@ import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { freshOccupantRelations, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
-import { collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { collectPreviewSessionRows, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
 
@@ -82,13 +82,14 @@ describe("session reads: the port and the registry's copy answer alike, and both
   it("preview sessions preserve every selected row in base query order while excluding other seats", () => {
     w.db.prepare(`UPDATE sessions SET restore_policy = 'fresh', resume_type = 'native', resume_token = 'token-a',
       resume_provenance = 'hook', resume_last_verified = '2024-01-02', resume_last_probe_status = 'resumable',
-      startup_status = 'completed', startup_completed_at = '2024-01-03', fresh_start = 1 WHERE id = 'a1'`).run();
+      startup_status = 'completed', startup_completed_at = 'damaged-time', fresh_start = 1 WHERE id = 'a1'`).run();
     const rig = new RigRepository(w.db).getRig(w.rigA)!;
     const selected = [w.seat("s1"), w.seat("s3")];
     const selectedRig = { ...rig, nodes: rig.nodes.filter((node) => selected.includes(node.id)) };
     const legacy = collectPreviewSessionRows(w.db, selectedRig, null);
     expect(legacy.map((row) => row.id).sort()).toEqual(["a1", "a2", "c1", "c2"]);
-    expect(w.records.previewSessionsOfNodes(selected)).toEqual(legacy);
+    expect(w.records.previewSessionsOfNodes(selected).find((row) => row.id === "a1")?.startupCompletedAt).toEqual({ at: null, text: "damaged-time" });
+    expect(previewSessionRows(w.records, selectedRig, null)).toEqual(legacy);
     expect(w.records.previewSessionsOfNodes([])).toEqual([]);
   });
 
@@ -124,7 +125,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     event.run(w.rigA, w.seat("s3"), launch(w.seat("s3"), "c-current-generation", "c2"));
     event.run(w.rigA, w.seat("s2"), "{damaged");
     const events = new SqliteRigEventLog(w.db);
-    const legacy = readFreshOccupantRelations(w.db, events, w.rigA);
+    const legacy = readFreshOccupantRelations(w.records, events, w.rigA);
     expect(legacy).toEqual({ [w.seat("s1")]: "a1", [w.seat("s3")]: null, [w.seat("s2")]: null });
     expect(freshOccupantRelations(w.records.currentGenerationsOfRig(w.rigA), events, w.rigA)).toEqual(legacy);
   });

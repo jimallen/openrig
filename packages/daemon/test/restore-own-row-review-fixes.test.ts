@@ -32,7 +32,7 @@ const breakCopies = () => {
 };
 
 async function runCheck(listed: boolean, startupFrom?: StartupFrom) {
-  const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+  const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
   const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}), ...(startupFrom ? { startupFrom } : {}) } as never);
   const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
   return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };

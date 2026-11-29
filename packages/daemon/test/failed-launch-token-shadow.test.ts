@@ -74,7 +74,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   function livePlan(rigId: string) {
     const rig = rigRepo.getRig(mintRigId(rigId))!;
     // The call shape every production caller uses (rigs.ts, up.ts, startup.ts): the recorded fresh-occupant relation rides along.
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), mintRigId(rigId))).nodes[0]!;
+    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes[0]!;
   }
 
   it.each(["detached", "running"] as const)("live plan resumes the predecessor's token behind a %s failed launch", (status) => {
@@ -99,7 +99,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     expect(resolved).toMatchObject({ kind: "resolved", session: { id: failed.id, resumeType: "codex_id", resumeToken: CODEX_ID } });
     const current = rigRepo.getRig(rig.id)!;
     expect(buildRestorePlanPreview(current, snapshot, collectPreviewSessionRows(db, current, snapshot)).nodes[0]!.intendedAction).toBe("resume-original");
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot)).toBe(true);
+    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("walks past several stacked failed launches to the newest usable token", () => {
@@ -159,13 +159,13 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { role: "worker", runtime: "codex" });
     ranOccupant(other.id, CODEX_ID);
     failedLaunch(node.id);
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(rig.id)!, null, collectPreviewSessionRows(db, rigRepo.getRig(rig.id)!, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.id))
+    const forecast = buildRestorePlanPreview(rigRepo.getRig(rig.id)!, null, collectPreviewSessionRows(db, rigRepo.getRig(rig.id)!, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id))
       .nodes.find((n) => n.logicalId === "impl")!;
     expect(forecast.intendedAction).toBe("awaiting-decision");
     // The snapshot/current comparison reads every row of the rig at once; it must not borrow across seats either.
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(resolveActiveSnapshotSession(snapshot.data, node.id)).toMatchObject({ kind: "resolved", session: { resumeToken: null } });
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot)).toBe(true);
+    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("rig set-resume-token and the eligibility rule agree: the operator's token on the failed row wins over the predecessor's", () => {
@@ -261,7 +261,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     it("the snapshot-versus-current comparison applies the same bound: a fresh start in the history keeps the two in step", () => {
       const { rig } = freshFailedThenOrdinaryFailure("launch-fresh");
       const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot)).toBe(true);
+      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
     });
 
     it.each(["launch-fresh", "restore-fresh"] as const)("a failed %s that is itself the occupant does not inherit the earlier token", (writer) => {

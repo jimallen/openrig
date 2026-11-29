@@ -269,7 +269,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     retarget("bbbbbbb");
     return { seat, snapshotId };
   }
-  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, inventoryOver(rigRepo.db), new SqliteSnapshotRepository(db), new SqliteRigEventLog(db), tmux, { ...testSeatStartupPorts(rigRepo.db), runtimeAdapters: { "claude-code": adapter }, specReader: inst })
+  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), new SqliteSnapshotRepository(db), new SqliteRigEventLog(db), tmux, { ...testSeatStartupPorts(rigRepo.db), runtimeAdapters: { "claude-code": adapter }, specReader: inst })
     .checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed.length ? { freshLogicalIds: listed.map((id) => mintLogicalId(id)) } : {}) });
 
   /** The refusal restore reports for the seat: the text between "Fresh start refused: " and "No session was started." */
@@ -304,7 +304,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const before = onDisk();
 
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id), refusals);
     expect(onDisk()).toEqual(before);
 
     const outcome = await restoreFrom(snapshotId, true);
@@ -340,7 +340,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
 
     const pre = (await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id), refusals);
     const outcome = await restoreFrom(snapshotId, true);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
 

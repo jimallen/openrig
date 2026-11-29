@@ -64,7 +64,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-    const from = snapshotMatchesCurrentOccupants(h.db, new SqliteRigEventLog(h.db), rig, downSnap) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
+    const from = snapshotMatchesCurrentOccupants(h.db, new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
     const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
     return { down, up, afterDown, node: up.result?.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT) };
   }

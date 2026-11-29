@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -126,7 +127,7 @@ describe("restore-check current-state eligibility correction", () => {
     if (failure === "eligibility-read") vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
-    const result = createRestoreCheckService(setup.rigRepo, inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db)).check({ noQueue: true, noHooks: true });
+    const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.rigRepo.db), inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db)).check({ noQueue: true, noHooks: true });
     expect(result.rigs[0].status).toBe("unknown");
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);

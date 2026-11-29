@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-255. The laptop's eztrack rig: two seats were relaunched with `rig seat launch --fresh`, the host shut down,
 // and `rig up eztrack --existing` then refused ("restore snapshots name an older occupant", then "Active-occupant
 // ambiguity: 0 candidate session rows") for exactly those two seats. This file replays that sequence end to end through
@@ -307,9 +308,9 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const current = rigRepo.getRig(rig.id)!;
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       // match: current state (the stop wins over the older detached row) holds no occupant either, so the snapshot matches.
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot)).toBe(true);
+      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
       // preview of the no-snapshot restore: the would-capture derivation, over the live rows.
-      const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.id));
+      const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
       expect(preview.nodes[0]!.intendedAction).not.toBe("resume-original");
     });
 
@@ -325,7 +326,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   // accepted. `S` is the seat's fresh successor, stopped; the snapshot below was captured while it was stopped.
   describe("snapshotMatchesCurrentOccupants refuses every stale snapshot the new rules could admit", () => {
     const match = (rigId: string, snapshot: Parameters<typeof snapshotMatchesCurrentOccupants>[3]) =>
-      snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot);
+      snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot, new SqliteSessionRecords(db));
     const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: Array<{ id: string; status: string }>) => unknown[]) =>
       ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions as Array<{ id: string; status: string }>) } }) as typeof snapshot;
 

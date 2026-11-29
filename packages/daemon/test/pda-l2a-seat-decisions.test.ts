@@ -158,7 +158,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       h = createRestoreHarness();
       const seat = await h.launchRig();
       const snapshotId = await h.down(seat.rigId);
-      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+      const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: ["dev.impl"] } as never);
       const pre = check.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
       const launchesBefore = (h.tmux.createSession as unknown as ReturnType<typeof vi.fn>).mock.calls.length;

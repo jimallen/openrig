@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { checkCultureFile, nodeGuardedReadOps, persistedCulturePath } from "../src/adapters/node-guarded-file-reader.js";
@@ -494,8 +495,9 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
 
   it("LOADER: SeatLifecycleService.readStartupContext keeps guardedRead, so a relaunch refuses a swapped oversize file", async () => {
     const { f, real, nodeId } = await added();
-    const svc = Object.create(SeatLifecycleService.prototype) as unknown as { db: unknown; readStartupContext: (id: string, cwd: string) => { ok: boolean; context: { resolvedStartupFiles: ResolvedStartupFile[] } } };
+    const svc = Object.create(SeatLifecycleService.prototype) as unknown as { db: unknown; startupRecords: ReturnType<typeof testSeatStartupPorts>["startupRecords"]; readStartupContext: (id: string, cwd: string) => { ok: boolean; context: { resolvedStartupFiles: ResolvedStartupFile[] } } };
     svc.db = f.db;
+    svc.startupRecords = testSeatStartupPorts(f.db).startupRecords;
     const loaded = svc.readStartupContext(nodeId, f.addCwd);
     expect(loaded.ok).toBe(true);
     const culture = loaded.context.resolvedStartupFiles.find((e) => e.path === real || e.absolutePath === real)!;

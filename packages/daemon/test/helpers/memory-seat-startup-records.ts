@@ -8,7 +8,6 @@ export class MemorySeatStartupRecords implements SeatStartupRecords {
   launch: SavedLaunchContext = { kind: "missing" };
   snapshots: StartupSnapshotRecord[] = [];
   named: NamedStartupSnapshot = { kind: "missing" };
-  sharesConnectionWith(): boolean { return true; }
   ownSnapshot(): NodeStartupSnapshot | null { return this.own; }
   launchContext(): SavedLaunchContext { return this.launch; }
   hasContext(): boolean { return this.launch.kind !== "missing"; }
@@ -17,7 +16,6 @@ export class MemorySeatStartupRecords implements SeatStartupRecords {
 }
 
 export const memoryStartupRigNames: StartupRigNames = {
-  sharesConnectionWith: () => true,
   nameOf: () => undefined,
   refs: { findRigById: () => null, findUnarchivedRigsByName: () => [] },
 };

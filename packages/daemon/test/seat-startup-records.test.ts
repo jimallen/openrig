@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -42,18 +43,19 @@ describe("seat startup records", () => {
       insert.run("old", "rig-one", payload("old-node"), "2026-01-01");
       insert.run("tie-first", "rig-one", payload("first-node"), "2026-01-02");
       insert.run("tie-second", "rig-one", payload("second-node"), "2026-01-02");
-      insert.run("damaged", "rig-one", "{bad", "2026-01-03");
+      insert.run("damaged", "rig-one", "{bad", "zz-invalid-time");
       insert.run("excluded", "rig-two", payload("foreign-node"), "2026-01-04");
       const rows = db.prepare(`SELECT id, kind, created_at, NOT json_valid(data) AS damaged,
         CASE WHEN json_valid(data) THEN json_extract(data, '$.nodes') END AS nodes,
         CASE WHEN json_valid(data) THEN json_extract(data, '$.nodeStartupContext') END AS ctx
         FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC`).all("rig-one") as Array<{ id: string; kind: string; created_at: string; damaged: number; nodes: string | null; ctx: string | null }>;
-      const expected = rows.map((row) => ({ id: row.id, kind: row.kind, createdAt: row.created_at, damaged: !!row.damaged,
+      const expected = rows.map((row) => ({ id: row.id, kind: row.kind, createdAt: storedTimeOf(row.created_at), damaged: !!row.damaged,
         nodes: row.nodes ? JSON.parse(row.nodes) : null, contexts: row.ctx ? JSON.parse(row.ctx) : null }));
       const records = new SqliteSeatStartupRecords(db);
       const actual = [...records.snapshotCopies(rigId("rig-one"))];
       expect(actual.map((row) => row.id)).toEqual(["damaged", "tie-second", "tie-first", "old"]);
       expect(actual).toEqual(expected);
+      expect(actual[0]?.createdAt).toEqual({ at: null, text: "zz-invalid-time" });
       expect(records.namedSnapshot("damaged")).toEqual({ kind: "unreadable", rigId: "rig-one" });
       expect(records.namedSnapshot("excluded")).toMatchObject({ kind: "readable", rigId: "rig-two" });
       expect(records.namedSnapshot("absent")).toEqual({ kind: "missing" });
