@@ -17,7 +17,9 @@ describe("the credential-file surface", () => {
       "ACTIVITY_ENDPOINT_POLICY", "ACTIVITY_HOOK_TOKEN_POLICY", "BEARER_FILE_POLICY",
       // workspaces-o9o.182: Claude's files, the Codex profile and seat registry, and host-bindings.json.
       "CLAUDE_MCP_POLICY", "CLAUDE_SETTINGS_POLICY", "CLAUDE_STATE_POLICY",
-      "CODEX_AUTH_POLICY", "CODEX_CONFIG_POLICY", "CODEX_PROFILE_POLICY", "CODEX_SEAT_REGISTRY_POLICY",
+      "CODEX_AUTH_POLICY", "CODEX_CONFIG_POLICY", "CODEX_PROFILE_POLICY",
+      // workspaces-oqgv: the saved Codex logins folder's one name, which the CLI's rig auth writes under.
+      "CODEX_SAVED_LOGINS_FOLDER", "CODEX_SEAT_REGISTRY_POLICY",
       "DAEMON_STATE_POLICY", "HOSTS_REGISTRY_POLICY", "HOST_BINDINGS_POLICY", "OPENRIG_CONFIG_POLICY", "PI_AUTH_POLICY", "PI_MODELS_POLICY", "SEAT_CREDENTIAL_LINKS",
       "SLACK_CONNECTOR_POLICY", "SLACK_SECRETS_POLICY", "TERMINAL_TOKEN_POLICY", "credentialFileRefusal", "inspectCredentialFile",
       "judgeOpenedCredentialFile", "nodeCredentialFileReader", "readCredentialFile", "readOwnFile",

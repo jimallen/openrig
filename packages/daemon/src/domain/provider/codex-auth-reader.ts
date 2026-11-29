@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { CODEX_SAVED_LOGINS_FOLDER } from "../credential-file.js";
 
 export interface CodexSeatRow {
   seat: string;
@@ -44,7 +45,7 @@ function resolveCodexHome(env: NodeJS.ProcessEnv): { profileDir: string; registr
       ? env.CODEX_HOME
       : path.join(env.HOME ?? "", ".codex");
   return {
-    profileDir: path.join(codexHome, "auth-profiles"),
+    profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),
     registryPath: path.join(codexHome, "auth-seat-registry.tsv"),
   };
 }

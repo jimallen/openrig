@@ -1,7 +1,9 @@
 // user-login-paths.ts — the user's runtime logins outside the instance home, as the file routes refuse them (workspaces-oqgv). An
 // allowlist root may cover the user's HOME, and the instance list (instance-credential-paths.ts) names only the home's own files, so the
 // user's runtime logins are listed here, at every location the daemon resolves and at each runtime's default beside it (a login left at
-// ~/.codex after CODEX_HOME moved is still a login):
+// ~/.codex after CODEX_HOME moved is still a login). The composition root (startup.ts) passes each Codex home, Claude home and PDA token
+// file with its default, since it resolves those defaults already; this module adds the two no other code places, ~/.claude.json and
+// Pi's default folder, from the user's home:
 // - each Codex home (startup.ts codexHome: CODEX_HOME, and ~/.codex): auth.json is the login every Codex seat links to (codex-seat-home.ts),
 //   config.toml can carry MCP servers' environment and keys, and the saved logins folder (CODEX_SAVED_LOGINS_FOLDER) holds what rig auth
 //   copies into auth.json;
