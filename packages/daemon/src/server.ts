@@ -137,6 +137,7 @@ import { steeringRoutes } from "./routes/steering.js";
 import { healthSummaryRoutes } from "./routes/health-summary.js";
 import { attentionRoutes } from "./routes/attention.js";
 import { healthRoutes } from "./routes/health.js";
+import { dbPruneRoutes } from "./routes/db-prune.js";
 import { gatewayRoutes } from "./routes/gateway.js";
 import type { StreamStore } from "./domain/stream-store.js";
 import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
@@ -167,6 +168,8 @@ import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/brows
 import type { SessionName } from "./domain/session-name.js";
 
 export interface AppDeps {
+  /** Storage retention dry-run count use case (workspaces-vxhz Phase 1; read-only). */
+  retentionDryRun?: () => import("./domain/retention/storage-retention-port.js").RetentionDryRunReport;
   /** The host the daemon runs on (routes that probe it read it here). */
   hostEnvironment: import("./domain/host-environment.js").HostEnvironment;
   /** The process-table lister the routes' readers use (nativeProcessListerOf(the host's table)); the routes read it from the app context, never from a module. */
@@ -1055,6 +1058,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/doctor/host", hostReadinessRoutes());
   // S10 — gateway subsystem admin (slack enable/disable with the seeding rule preserved).
   app.route("/api/gateway", gatewayRoutes());
+  app.route("/api/db", dbPruneRoutes(deps));
   app.route("/api/rigs/:rigId/env", envRoutes());
   app.route("/api/restore-check", restoreCheckRoutes);
   // Slice 09 (OPR.0.3.2.9) — rig-policy bindings (operator context mode).

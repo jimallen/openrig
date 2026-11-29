@@ -1,6 +1,10 @@
-import { RETENTION_DEFAULTS, countArchivableTransitions } from "../queue-retention.js";
+import { RETENTION_DEFAULTS } from "../queue-retention.js";
+import { RetentionPolicy, planRetentionCutoffs } from "../retention/retention-policy.js";
+import type { LanePrunableCount, StorageRetentionPort } from "../retention/storage-retention-port.js";
 import { RSI_RETENTION_DISABLED_GROWTH } from "./detector-ids.js";
 import { RsiFindingSource, partitionText, type FindingSpec, type RsiFindingSourceDeps, type SourceContext, type SourceResult } from "./finding-builder.js";
+
+export type StorageRetentionOf = (db: SourceContext["db"]) => StorageRetentionPort;
 
 /**
  * D15 (OF-81): the retention sweep is OFF (`retention.enabled=false`, decided once at boot) and a
@@ -44,9 +48,9 @@ export interface RetentionGrowthDeps extends RsiFindingSourceDeps {
   watchdog: () => { days: number; keepPerJob: number };
   /** Test seam: the firing threshold. */
   thresholdRows?: number;
+  /** Outbound storage retention port over the read-only handle (handed in by composition root). */
+  storageRetentionOf: StorageRetentionOf;
 }
-
-interface StaleRow { total: number; stale: number | null; first_id: number | null; last_id: number | null; first_seen: string | null; last_seen: string | null }
 
 const nonNegative = (name: string, value: number): number => {
   if (!Number.isFinite(value) || value < 0) throw new Error(`${name} must be a non-negative number, got ${value}`);
@@ -64,47 +68,46 @@ export class RetentionDisabledGrowthSource extends RsiFindingSource {
   protected query({ db, now, limit }: SourceContext): SourceResult {
     if (this.growthDeps.retentionEnabled !== false) return { findings: [], total: 0, unit: "tables", order: "table name", note: RETENTION_ENABLED_NOTE };
     const threshold = this.growthDeps.thresholdRows ?? RETENTION_DISABLED_GROWTH_ROWS;
-    const cutoff = (days: number): string => new Date(now.getTime() - nonNegative("retention days", days) * 24 * 3_600_000).toISOString();
-    const usageDays = this.growthDeps.usageSamplesDays();
+    const usageDays = nonNegative("retention usage samples days", this.growthDeps.usageSamplesDays());
     const transitionsDays = nonNegative("retention transitions days", this.growthDeps.transitionsDays());
     const watchdog = this.growthDeps.watchdog();
+    const watchdogDays = nonNegative("retention watchdog days", watchdog.days);
     const keep = nonNegative("watchdog keep per job", watchdog.keepPerJob);
 
-    // Same predicates as pruneUsageSamples / pruneWatchdogHistory (queue-retention.ts), as counts.
-    const usage = db.prepare(`SELECT count(*) AS total, sum(CASE WHEN captured_at < @cutoff THEN 1 ELSE 0 END) AS stale,
-        min(CASE WHEN captured_at < @cutoff THEN id END) AS first_id, max(CASE WHEN captured_at < @cutoff THEN id END) AS last_id,
-        min(CASE WHEN captured_at < @cutoff THEN captured_at END) AS first_seen, max(CASE WHEN captured_at < @cutoff THEN captured_at END) AS last_seen
-      FROM usage_samples`).get({ cutoff: cutoff(usageDays) }) as StaleRow;
-    // "Rows strictly newer in the same job" (the sweep's `>`) is rank() - 1 over the job, newest
-    // first: ties share a rank, so a tie at the keep boundary is kept, as the sweep keeps it. One
-    // pass over the table. The sweep's own correlated count is quadratic per job, and this runs
-    // synchronously on every health read in exactly the regime where the table is unbounded.
-    const wd = db.prepare(`SELECT (SELECT count(*) FROM watchdog_history) AS total, count(*) AS stale,
-        min(rid) AS first_id, max(rid) AS last_id, min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
-      FROM (SELECT rowid AS rid, evaluated_at,
-              rank() OVER (PARTITION BY job_id ORDER BY evaluated_at DESC) - 1 AS newer
-            FROM watchdog_history)
-      WHERE evaluated_at < @cutoff AND newer >= @keep`)
-      .get({ cutoff: cutoff(watchdog.days), keep }) as StaleRow;
-
-    // The sweep archives a terminal qitem's whole trail once its newest transition is past the window.
-    const archivable = countArchivableTransitions(db, { nowIso: now.toISOString(), transitionsRetentionDays: transitionsDays });
-    const transitions: StaleRow = { total: archivable.total, stale: archivable.stale, first_id: archivable.firstId, last_id: archivable.lastId, first_seen: archivable.firstSeen, last_seen: archivable.lastSeen };
+    const policy = RetentionPolicy.create({
+      transitionsRetentionDays: transitionsDays > 0 ? transitionsDays : RETENTION_DEFAULTS.transitionsRetentionDays,
+      watchdogRetentionDays: watchdogDays > 0 ? watchdogDays : RETENTION_DEFAULTS.watchdogRetentionDays,
+      watchdogKeepPerJob: keep,
+      usageSamplesRetentionDays: Math.max(usageDays, 8),
+      usageKeepLatestPerLane: false,
+      eventsLaneEnabled: false,
+      watchdogQuietSkipLaneEnabled: false,
+    });
+    const basePlan = planRetentionCutoffs(policy, now.toISOString());
+    // Honor exact operator-supplied day windows (including test seams such as 0d) when counting stale rows.
+    const cutoff = (days: number): string => new Date(now.getTime() - days * 24 * 3_600_000).toISOString();
+    const plan = {
+      ...basePlan,
+      transitionsCutoffIso: cutoff(transitionsDays) as typeof basePlan.transitionsCutoffIso,
+      watchdogGeneralCutoffIso: cutoff(watchdogDays) as typeof basePlan.watchdogGeneralCutoffIso,
+      usageSamplesCutoffIso: cutoff(usageDays) as typeof basePlan.usageSamplesCutoffIso,
+    };
+    const counts = this.growthDeps.storageRetentionOf(db).countPrunable(plan);
 
     const defaults = RETENTION_DEFAULTS;
     const specs: FindingSpec[] = [];
     for (const [table, row, windowText] of [
-      ["usage_samples", usage, `${usageDays} d`],
-      ["watchdog_history", wd, `${watchdog.days} d, keeping the newest ${keep} per job`],
-      ["queue_transitions", transitions, `${transitionsDays} d, terminal qitems not on a live workflow frontier`],
-    ] as const) {
-      const stale = row.stale ?? 0;
+      ["usage_samples", counts.usageSamples, `${usageDays} d`],
+      ["watchdog_history", counts.watchdogHistory, `${watchdogDays} d, keeping the newest ${keep} per job`],
+      ["queue_transitions", counts.queueTransitions, `${transitionsDays} d, terminal qitems not on a live workflow frontier`],
+    ] as ReadonlyArray<readonly [string, LanePrunableCount, string]>) {
+      const stale = row.prunable;
       if (stale < threshold) continue;
       specs.push({
         detectorId: RSI_RETENTION_DISABLED_GROWTH, className: "retained-table-unbounded", subjectKey: `table:${table}`,
         scope: { type: "instance", instanceId: this.deps.instanceId },
         count: stale, controlTotal: row.total - stale, population: row.total,
-        firstSeq: row.first_id!, lastSeq: row.last_id!, firstSeen: row.first_seen!, lastSeen: row.last_seen!,
+        firstSeq: row.firstId!, lastSeq: row.lastId!, firstSeen: row.firstSeen!, lastSeen: row.lastSeen!,
         summary: `${table} holds ${stale} rows past its retention window and nothing is ${table === "queue_transitions" ? "archiving" : "deleting"} them: retention.enabled is false.`,
         threshold: `retention.enabled is false AND at least ${threshold} ${table} rows are past the retention window (${windowText})`,
         explanation: `${stale} of ${row.total} ${table} rows are rows the retention sweep would ${table === "queue_transitions" ? "archive" : "delete"} now: ${partitionText([["past retention", stale], ["within retention", row.total - stale]])}. The sweep is off, so the table grows without bound (defaults: usage_samples ${defaults.usageSamplesRetentionDays} d, watchdog_history ${defaults.watchdogRetentionDays} d, queue_transitions ${defaults.transitionsRetentionDays} d).`,

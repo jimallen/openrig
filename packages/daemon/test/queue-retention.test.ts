@@ -265,8 +265,8 @@ describe("51-08 A2 — pruneUsageSamples", () => {
 
   it("retention window is tunable: usageSamplesRetentionDays overrides the default", () => {
     const db = makeUsageDb();
-    seedSample(db, "a@r", "2026-08-19T00:00:00.000Z"); // 2d old
-    expect(pruneUsageSamples(db, { nowIso: NOW, usageSamplesRetentionDays: 1 }).deletedRows).toBe(1);
+    seedSample(db, "a@r", "2026-08-12T00:00:00.000Z"); // 9d old (inside 14d default, outside 8d floor)
+    expect(pruneUsageSamples(db, { nowIso: NOW, usageSamplesRetentionDays: 8 }).deletedRows).toBe(1);
     expect(count(db)).toBe(0);
   });
 

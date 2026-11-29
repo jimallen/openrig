@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { TERMINAL_QUEUE_STATES } from "./queue-repository.js";
+import { TERMINAL_QUEUE_STATES } from "./queue-states.js";
 import type { QitemId } from "./qitem-id.js";
 import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
 import { storedDayCeiling } from "./sqlite-time.js";

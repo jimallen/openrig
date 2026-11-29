@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Storage retention Phase 1: hexagonal port, dry-run inspection, and narrowed `retention.usage_samples_days` minimum (workspaces-vxhz)
+
+- **Narrowed setting:** `retention.usage_samples_days` now requires an integer `>= 8` (previously `>= 1`; default remains `14`), protecting RSI D6's 7-day context high-water lookback.
+- Added `domain/retention` (`RetentionWindow`, `RetentionPolicy`, `planRetentionCutoffs`, `RetentionSweepService`, `StorageRetentionPort`) and `adapters/sqlite-storage-retention.ts` with index-backed per-node/per-lane query plans; wired `startQueueRetentionScheduler` and RSI D15 behind the single port. New `events` (48h, keep 200 `agent.activity`/node) and 24h quiet-skip `watchdog_history` lanes remain switched off in Phase 1.
+- Added `GET /api/db/prune/dry-run` and `rig db prune --dry-run [--json]` to inspect prunable row counts per lane without deleting rows.
+
 ### Daemon reads require a token on every listener (workspaces-uxth)
 
 - **Breaking for tokenless API readers.** Reads from loopback and remote listeners require a terminal or operator bearer held by the daemon, including POST routes classified as read-only. The pairing poll remains available before a host receives a token. A tokenless `/healthz` returns only `{ "status": "ok" }`; a held bearer receives the detailed response.

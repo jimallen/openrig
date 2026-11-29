@@ -1,3 +1,4 @@
+import { SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
 import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -30,8 +31,8 @@ const EXPECTED = [
 describe("the A2b registry", () => {
   it("builds one source per detector, D10 included whether or not the retention sweep is armed", () => {
     const f = fixture();
-    const armed = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true });
-    const unarmed = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: false });
+    const armed = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: true });
+    const unarmed = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: false });
 
     expect(armed.map((s) => [s.name, ...(s.detectors ?? [])])).toEqual(EXPECTED.map(([name, id]) => [name, id]));
     // integ21c review N2: D10 always registers, so every RSI id keeps a source (it reads as a complete zero when unarmed).
@@ -41,7 +42,7 @@ describe("the A2b registry", () => {
   it("composes the default Pi compaction class", () => {
     const f = fixture();
     for (let i = 0; i < 9; i++) f.activity({ seat: "verify-sec@eztrack", rawEvent: "active", rawSubtype: "compaction", runtime: "pi", hoursAgo: 2 });
-    const sources = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
+    const sources = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
     const source = sources.find((s) => s.name === "rsi-compaction-storm");
     expect(source).toBeDefined();
     const records = new HealthProjectionService([source!]).records();
@@ -52,12 +53,12 @@ describe("the A2b registry", () => {
   it("rejects facts on another connection before opening the snapshot", () => {
     const f = fixture();
     const other = f.deps().connection;
-    expect(() => createA2bSources({ eventFactsOf: () => new SqliteRsiEventFacts(other), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true })).toThrow("RSI event facts must share the source snapshot");
+    expect(() => createA2bSources({ eventFactsOf: () => new SqliteRsiEventFacts(other), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: true })).toThrow("RSI event facts must share the source snapshot");
   });
 
   it("registers exactly the ids RSI_A2B_DETECTORS lists, each once", () => {
     const f = fixture();
-    const ids = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true }).flatMap((s) => [...(s.detectors ?? [])]);
+    const ids = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: true }).flatMap((s) => [...(s.detectors ?? [])]);
 
     expect([...ids].sort()).toEqual([...RSI_A2B_DETECTORS].sort());
     expect(new Set(ids).size).toBe(ids.length);
@@ -71,7 +72,7 @@ describe("the A2b registry", () => {
     for (const [, id] of EXPECTED) {
       expect(validateHealthPolicy({ ...DEFAULT_HEALTH_POLICY, disabledDetectors: [id] }).disabledDetectors).toEqual([id]);
     }
-    const sources = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
+    const sources = createA2bSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, instanceId: "i", retentionEnabled: true, now: () => NOW });
     const policy = (disabled: string[]) => () => ({ version: "t", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors: disabled }, contextPressure: { warningPercent: 95, criticalPercent: 99 } });
 
     const all = new HealthProjectionService(sources, policy([]));
@@ -125,12 +126,12 @@ describe("daemon wiring: the live retention setting moves D10's line", () => {
     try {
       // One sample captured 5 days before the wall clock the daemon reads. Default retention (14 d): inside it.
       daemon.db.prepare("INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 's@r', ?, 10)")
-        .run(new Date(Date.now() - 5 * 86_400_000).toISOString());
+        .run(new Date(Date.now() - 10 * 86_400_000).toISOString());
       const lag = () => daemon.deps.healthProjection!.list().records.filter((r) => r.detector === "rsi.retention-lag");
       delete process.env[variable];
       expect(lag()).toEqual([]);
 
-      process.env[variable] = "3"; // line = 3 d + 25 h = 4 d 1 h: the 5-day-old sample is past it
+      process.env[variable] = "8"; // line = 8 d + 25 h = 9 d 1 h: the 10-day-old sample is past it
       expect(lag()).toHaveLength(1);
 
       process.env[variable] = "30";

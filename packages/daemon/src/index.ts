@@ -23,7 +23,10 @@ import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
 import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, type BindPlan } from "./domain/bind-plan.js";
-import { runQueueRetentionSweep, RETENTION_DEFAULTS, RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
+import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
+import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
+import { RetentionSweepService } from "./domain/retention/retention-sweep-service.js";
+import { SqliteStorageRetentionAdapter } from "./adapters/sqlite-storage-retention.js";
 import {
   createStuckSweepStatus,
   resolveStuckSweepIntervalSeconds,
@@ -144,19 +147,14 @@ export function startQueueRetentionScheduler(deps: {
   const enabled = store ? store.resolveOne("retention.enabled").value === true : true;
   if (!enabled) return null;
   const db = deps.rigRepo.db;
-  const num = (key: string, fallback: number): number => {
+  const sweepService = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+  const num = (key: DaemonRetentionNumericKey, fallback: number): number => {
     const v = store ? store.resolveOne(key).value : fallback;
     return typeof v === "number" ? v : fallback;
   };
   const runOnce = (): void => {
-    void runQueueRetentionSweep(db, {
-      nowIso: new Date().toISOString(),
-      transitionsRetentionDays: num("retention.transitions_days", RETENTION_DEFAULTS.transitionsRetentionDays),
-      watchdogRetentionDays: num("retention.watchdog_days", RETENTION_DEFAULTS.watchdogRetentionDays),
-      watchdogKeepPerJob: num("retention.watchdog_keep_per_job", RETENTION_DEFAULTS.watchdogKeepPerJob),
-      usageSamplesRetentionDays: num("retention.usage_samples_days", RETENTION_DEFAULTS.usageSamplesRetentionDays),
-      batchSize: num("retention.batch_size", RETENTION_DEFAULTS.batchSize),
-    }).catch((err: unknown) => {
+    const policy = buildDaemonRetentionPolicy(num);
+    void sweepService.runSweep(policy, new Date().toISOString()).catch((err: unknown) => {
       console.error(`[queue-retention] sweep error: ${err instanceof Error ? err.message : String(err)}`);
     });
   };

@@ -1,0 +1,307 @@
+import { ACTIVITY_SCAN_ROWS } from "../agent-activity-store.js";
+import { TERMINAL_QUEUE_STATES } from "../queue-states.js";
+import { RSI_AUDITED_SKIP_REASONS } from "../rsi/health-finding-wake.js";
+import { CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS } from "../rsi/usage-sources.js";
+import { instantOf, type Instant } from "../time-values.js";
+
+/**
+ * Bounded context: Storage Retention (workspaces-vxhz).
+ * Pure domain core: zero database, filesystem, or HTTP imports.
+ */
+
+/** Explicit allowlist of high-churn ephemeral telemetry event types eligible for retention pruning.
+ * Every other event type (durable lifecycle/audit records) is fail-safe retained forever. */
+export const EPHEMERAL_EVENT_TYPES = [
+  "agent.activity",
+  "seat.activity_changed",
+  "watchdog.evaluation_skipped",
+  "snapshot.created",
+  "view.changed",
+] as const;
+
+export type EphemeralEventType = (typeof EPHEMERAL_EVENT_TYPES)[number];
+
+export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
+  "seat.activity_changed",
+  "watchdog.evaluation_skipped",
+  "snapshot.created",
+  "view.changed",
+] as const;
+
+/** Minimum allowed `retention.usage_samples_days` (workspaces-vxhz U1): strictly above D6's 7-day
+ * high-water lookback (168h + 24h slack = 8d) and D7's 24h weekly freshness window. */
+export const MIN_USAGE_SAMPLES_RETENTION_DAYS = Math.ceil(
+  (Math.max(CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS) + 24) / 24,
+);
+
+export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
+export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;
+export const DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS = 24;
+
+export const STORAGE_RETENTION_DEFAULTS = {
+  transitionsRetentionDays: 30,
+  watchdogRetentionDays: 14,
+  watchdogKeepPerJob: 50,
+  watchdogQuietSkipHours: DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS,
+  usageSamplesRetentionDays: 14,
+  ephemeralEventsHours: DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS,
+  agentActivityKeepPerNode: DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE,
+  batchSize: 500,
+  maxBatchesPerTable: 10_000,
+} as const;
+
+/** Value object representing a strictly positive retention duration in hours. */
+export class RetentionWindow {
+  readonly hours: number;
+  readonly ms: number;
+
+  private constructor(hours: number) {
+    this.hours = hours;
+    this.ms = hours * 3_600_000;
+  }
+
+  static hours(hours: number, label = "retention window"): RetentionWindow {
+    if (!Number.isFinite(hours) || hours <= 0) {
+      throw new Error(`Invalid ${label}: must be a positive finite number of hours, got ${String(hours)}`);
+    }
+    return new RetentionWindow(hours);
+  }
+
+  static days(days: number, label = "retention window"): RetentionWindow {
+    if (!Number.isFinite(days) || days <= 0) {
+      throw new Error(`Invalid ${label}: must be a positive finite number of days, got ${String(days)}`);
+    }
+    return new RetentionWindow(days * 24);
+  }
+}
+
+export interface RetentionPolicyInput {
+  terminalStates?: readonly string[];
+  transitionsRetentionDays?: number;
+  watchdogRetentionDays?: number;
+  watchdogKeepPerJob?: number;
+  watchdogQuietSkipHours?: number;
+  watchdogAuditedSkipReasons?: readonly string[];
+  usageSamplesRetentionDays?: number;
+  /** Keep the newest row per lane (provider_window: (seat_session, window, source); context: seat_session).
+   * Defaults false for Phase 1 byte-identical scheduler parity; enabled explicitly for Phase 2 / dry-run inspection. */
+  usageKeepLatestPerLane?: boolean;
+  ephemeralEventsHours?: number;
+  agentActivityKeepPerNode?: number;
+  batchSize?: number;
+  maxBatchesPerTable?: number;
+  /** Phase 1 default: false — scheduler does NOT prune events until Phase 2 go. */
+  eventsLaneEnabled?: boolean;
+  /** Phase 1 default: false — scheduler does NOT run 24h quiet-skip watchdog pruning until Phase 2 go. */
+  watchdogQuietSkipLaneEnabled?: boolean;
+}
+
+/** Immutable retention policy aggregate carrying domain invariants by name. */
+export class RetentionPolicy {
+  readonly terminalStates: readonly string[];
+  readonly transitionsRetention: RetentionWindow;
+  readonly watchdogGeneralRetention: RetentionWindow;
+  readonly watchdogKeepPerJob: number;
+  readonly watchdogQuietSkipRetention: RetentionWindow;
+  readonly watchdogAuditedSkipReasons: readonly string[];
+  readonly usageSamplesRetention: RetentionWindow;
+  readonly usageKeepLatestPerLane: boolean;
+  readonly ephemeralEventsRetention: RetentionWindow;
+  readonly ephemeralEventTypes: readonly EphemeralEventType[];
+  readonly agentActivityKeepPerNode: number;
+  readonly batchSize: number;
+  readonly maxBatchesPerTable: number;
+  readonly eventsLaneEnabled: boolean;
+  readonly watchdogQuietSkipLaneEnabled: boolean;
+
+  private constructor(fields: {
+    terminalStates: readonly string[];
+    transitionsRetention: RetentionWindow;
+    watchdogGeneralRetention: RetentionWindow;
+    watchdogKeepPerJob: number;
+    watchdogQuietSkipRetention: RetentionWindow;
+    watchdogAuditedSkipReasons: readonly string[];
+    usageSamplesRetention: RetentionWindow;
+    usageKeepLatestPerLane: boolean;
+    ephemeralEventsRetention: RetentionWindow;
+    ephemeralEventTypes: readonly EphemeralEventType[];
+    agentActivityKeepPerNode: number;
+    batchSize: number;
+    maxBatchesPerTable: number;
+    eventsLaneEnabled: boolean;
+    watchdogQuietSkipLaneEnabled: boolean;
+  }) {
+    this.terminalStates = fields.terminalStates;
+    this.transitionsRetention = fields.transitionsRetention;
+    this.watchdogGeneralRetention = fields.watchdogGeneralRetention;
+    this.watchdogKeepPerJob = fields.watchdogKeepPerJob;
+    this.watchdogQuietSkipRetention = fields.watchdogQuietSkipRetention;
+    this.watchdogAuditedSkipReasons = fields.watchdogAuditedSkipReasons;
+    this.usageSamplesRetention = fields.usageSamplesRetention;
+    this.usageKeepLatestPerLane = fields.usageKeepLatestPerLane;
+    this.ephemeralEventsRetention = fields.ephemeralEventsRetention;
+    this.ephemeralEventTypes = fields.ephemeralEventTypes;
+    this.agentActivityKeepPerNode = fields.agentActivityKeepPerNode;
+    this.batchSize = fields.batchSize;
+    this.maxBatchesPerTable = fields.maxBatchesPerTable;
+    this.eventsLaneEnabled = fields.eventsLaneEnabled;
+    this.watchdogQuietSkipLaneEnabled = fields.watchdogQuietSkipLaneEnabled;
+  }
+
+  static create(input: RetentionPolicyInput = {}): RetentionPolicy {
+    const terminalStates = input.terminalStates ?? TERMINAL_QUEUE_STATES;
+    if (terminalStates.length === 0) {
+      throw new Error("RetentionPolicy: terminalStates must be non-empty");
+    }
+
+    const transitionsRetention = RetentionWindow.days(
+      input.transitionsRetentionDays ?? STORAGE_RETENTION_DEFAULTS.transitionsRetentionDays,
+      "transitionsRetentionDays",
+    );
+    const watchdogGeneralRetention = RetentionWindow.days(
+      input.watchdogRetentionDays ?? STORAGE_RETENTION_DEFAULTS.watchdogRetentionDays,
+      "watchdogRetentionDays",
+    );
+    const watchdogKeepPerJob = input.watchdogKeepPerJob ?? STORAGE_RETENTION_DEFAULTS.watchdogKeepPerJob;
+    if (!Number.isInteger(watchdogKeepPerJob) || watchdogKeepPerJob < 0) {
+      throw new Error(`RetentionPolicy: watchdogKeepPerJob must be an integer >= 0, got ${String(watchdogKeepPerJob)}`);
+    }
+
+    const watchdogQuietSkipRetention = RetentionWindow.hours(
+      input.watchdogQuietSkipHours ?? STORAGE_RETENTION_DEFAULTS.watchdogQuietSkipHours,
+      "watchdogQuietSkipHours",
+    );
+    if (watchdogQuietSkipRetention.hours > watchdogGeneralRetention.hours) {
+      throw new Error(
+        `RetentionPolicy: watchdogQuietSkipHours (${watchdogQuietSkipRetention.hours}h) must not exceed watchdogGeneralRetention (${watchdogGeneralRetention.hours}h)`,
+      );
+    }
+
+    const usageDays = input.usageSamplesRetentionDays ?? STORAGE_RETENTION_DEFAULTS.usageSamplesRetentionDays;
+    if (!Number.isFinite(usageDays) || usageDays < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
+      throw new Error(
+        `RetentionPolicy: usageSamplesRetentionDays must be >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS} (D6 context high-water lookback is ${CONTEXT_HIGH_WATER_WINDOW_HOURS / 24} days), got ${String(usageDays)}`,
+      );
+    }
+    const usageSamplesRetention = RetentionWindow.days(usageDays, "usageSamplesRetentionDays");
+
+    const ephemeralEventsRetention = RetentionWindow.hours(
+      input.ephemeralEventsHours ?? STORAGE_RETENTION_DEFAULTS.ephemeralEventsHours,
+      "ephemeralEventsHours",
+    );
+    const agentActivityKeepPerNode =
+      input.agentActivityKeepPerNode ?? STORAGE_RETENTION_DEFAULTS.agentActivityKeepPerNode;
+    if (!Number.isInteger(agentActivityKeepPerNode) || agentActivityKeepPerNode < ACTIVITY_SCAN_ROWS) {
+      throw new Error(
+        `RetentionPolicy: agentActivityKeepPerNode must be an integer >= ACTIVITY_SCAN_ROWS (${ACTIVITY_SCAN_ROWS}), got ${String(agentActivityKeepPerNode)}`,
+      );
+    }
+
+    const batchSize = input.batchSize ?? STORAGE_RETENTION_DEFAULTS.batchSize;
+    if (!Number.isInteger(batchSize) || batchSize < 1) {
+      throw new Error(`RetentionPolicy: batchSize must be an integer >= 1, got ${String(batchSize)}`);
+    }
+    const maxBatchesPerTable = input.maxBatchesPerTable ?? STORAGE_RETENTION_DEFAULTS.maxBatchesPerTable;
+    if (!Number.isInteger(maxBatchesPerTable) || maxBatchesPerTable < 1) {
+      throw new Error(`RetentionPolicy: maxBatchesPerTable must be an integer >= 1, got ${String(maxBatchesPerTable)}`);
+    }
+
+    const watchdogAuditedSkipReasons = [...(input.watchdogAuditedSkipReasons ?? RSI_AUDITED_SKIP_REASONS)];
+    for (const required of RSI_AUDITED_SKIP_REASONS) {
+      if (!watchdogAuditedSkipReasons.includes(required)) {
+        throw new Error(
+          `RetentionPolicy: watchdogAuditedSkipReasons must retain every RSI_AUDITED_SKIP_REASONS member (missing "${required}")`,
+        );
+      }
+    }
+
+    return new RetentionPolicy({
+      terminalStates: [...terminalStates],
+      transitionsRetention,
+      watchdogGeneralRetention,
+      watchdogKeepPerJob,
+      watchdogQuietSkipRetention,
+      watchdogAuditedSkipReasons,
+      usageSamplesRetention,
+      usageKeepLatestPerLane: input.usageKeepLatestPerLane ?? false,
+      ephemeralEventsRetention,
+      ephemeralEventTypes: [...EPHEMERAL_EVENT_TYPES],
+      agentActivityKeepPerNode,
+      batchSize,
+      maxBatchesPerTable,
+      eventsLaneEnabled: input.eventsLaneEnabled ?? false,
+      watchdogQuietSkipLaneEnabled: input.watchdogQuietSkipLaneEnabled ?? false,
+    });
+  }
+}
+
+/** Format an Instant as SQLite's `datetime('now')` UTC text (`YYYY-MM-DD HH:MM:SS`).
+ * Pure: avoids the ISO `'T'` vs SQLite `' '` text-comparison over-delete hazard on `events.created_at`. */
+export function toSqliteUtcDatetime(iso: Instant): string {
+  const d = new Date(iso);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+}
+
+export interface RetentionCutoffPlan {
+  readonly policy: RetentionPolicy;
+  readonly nowIso: Instant;
+  readonly transitionsCutoffIso: Instant;
+  readonly watchdogGeneralCutoffIso: Instant;
+  readonly watchdogQuietSkipCutoffIso: Instant;
+  readonly usageSamplesCutoffIso: Instant;
+  readonly ephemeralEventsCutoffIso: Instant;
+  /** SQLite UTC datetime text (`YYYY-MM-DD HH:MM:SS`) for comparing against `events.created_at`. */
+  readonly ephemeralEventsCutoffSqlite: string;
+}
+
+export type DaemonRetentionNumericKey =
+  | "retention.transitions_days"
+  | "retention.watchdog_days"
+  | "retention.watchdog_keep_per_job"
+  | "retention.usage_samples_days"
+  | "retention.batch_size";
+
+/**
+ * Single policy factory shared by both `startQueueRetentionScheduler` (index.ts)
+ * and `GET /api/db/prune/dry-run` (startup.ts), guaranteeing dry-run counts match
+ * the scheduler's actual deletions identically (workspaces-vxhz F1).
+ */
+export function buildDaemonRetentionPolicy(
+  readNumber: (key: DaemonRetentionNumericKey, fallback: number) => number,
+): RetentionPolicy {
+  return RetentionPolicy.create({
+    transitionsRetentionDays: readNumber("retention.transitions_days", STORAGE_RETENTION_DEFAULTS.transitionsRetentionDays),
+    watchdogRetentionDays: readNumber("retention.watchdog_days", STORAGE_RETENTION_DEFAULTS.watchdogRetentionDays),
+    watchdogKeepPerJob: readNumber("retention.watchdog_keep_per_job", STORAGE_RETENTION_DEFAULTS.watchdogKeepPerJob),
+    usageSamplesRetentionDays: readNumber("retention.usage_samples_days", STORAGE_RETENTION_DEFAULTS.usageSamplesRetentionDays),
+    batchSize: readNumber("retention.batch_size", STORAGE_RETENTION_DEFAULTS.batchSize),
+    // Phase 1 (workspaces-vxhz): new lanes remain switched off until Phase 2 go;
+    // usageKeepLatestPerLane stays false so Phase 1 matches existing scheduler behaviour byte-for-byte.
+    eventsLaneEnabled: false,
+    watchdogQuietSkipLaneEnabled: false,
+    usageKeepLatestPerLane: false,
+  });
+}
+
+/** Pure planner: computes deterministic cutoff timestamps from the policy and injected clock. */
+export function planRetentionCutoffs(policy: RetentionPolicy, nowIso: string): RetentionCutoffPlan {
+  const nowDate = new Date(nowIso);
+  if (Number.isNaN(nowDate.getTime())) {
+    throw new Error(`retention: invalid nowIso ${JSON.stringify(nowIso)}`);
+  }
+  const nowMs = nowDate.getTime();
+  const atOffset = (window: RetentionWindow): Instant => instantOf(new Date(nowMs - window.ms));
+  const ephemeralEventsCutoffIso = atOffset(policy.ephemeralEventsRetention);
+  return {
+    policy,
+    nowIso: instantOf(nowDate),
+    transitionsCutoffIso: atOffset(policy.transitionsRetention),
+    watchdogGeneralCutoffIso: atOffset(policy.watchdogGeneralRetention),
+    watchdogQuietSkipCutoffIso: atOffset(policy.watchdogQuietSkipRetention),
+    usageSamplesCutoffIso: atOffset(policy.usageSamplesRetention),
+    ephemeralEventsCutoffIso,
+    ephemeralEventsCutoffSqlite: toSqliteUtcDatetime(ephemeralEventsCutoffIso),
+  };
+}

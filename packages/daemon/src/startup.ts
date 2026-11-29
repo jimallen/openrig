@@ -1559,7 +1559,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // sweep's own retention resolution (index.ts).
   const { createRsiSources } = await import("./domain/rsi/registry.js");
   const { RETENTION_DEFAULTS } = await import("./domain/queue-retention.js");
-  const rsiTelemetrySources = createRsiSources({ dbPath, eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(dbPath), openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db),
+  const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
+  const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
+  const { SqliteStorageRetentionAdapter } = await import("./adapters/sqlite-storage-retention.js");
+  const rsiTelemetrySources = createRsiSources({ dbPath, eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(dbPath), openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db), storageRetentionOf: (connDb) => new SqliteStorageRetentionAdapter(connDb),
     slowOpRecorderAliveAt: slowOpRecorder?.lastAliveAt ? () => slowOpRecorder.lastAliveAt!() : undefined,
     retentionEnabled: healthSettingsStore.resolveOne("retention.enabled").value === true,
     retentionDays: () => { const v = healthSettingsStore.resolveOne("retention.usage_samples_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.usageSamplesRetentionDays; },
@@ -1568,6 +1571,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const num = (key: "retention.watchdog_days" | "retention.watchdog_keep_per_job", fallback: number): number => { const v = healthSettingsStore.resolveOne(key).value; return typeof v === "number" ? v : fallback; };
       return { days: num("retention.watchdog_days", RETENTION_DEFAULTS.watchdogRetentionDays), keepPerJob: num("retention.watchdog_keep_per_job", RETENTION_DEFAULTS.watchdogKeepPerJob) };
     } });
+  const retentionSweepService = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+  const retentionDryRun = () => {
+    const policy = buildDaemonRetentionPolicy((key, fallback) => {
+      const v = healthSettingsStore.resolveOne(key).value;
+      return typeof v === "number" ? v : fallback;
+    });
+    return retentionSweepService.dryRun(policy, new Date().toISOString());
+  };
   // Coverage-only, read-only: says so in `rig health` when an item addressed to human@kernel has waited over 24 h.
   const humanInboxWaiting = await import("./domain/rsi/human-inbox-waiting-health.js");
   const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
@@ -3421,6 +3432,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // `ui.enabled` (default off): the web UI pages and its terminal WebSocket. Read once at start.
   deps.webUiEnabled = opts?.webUiEnabled ?? openSettingsStore().resolveOne("ui.enabled").value === true;
+  deps.retentionDryRun = retentionDryRun;
   // /api browser boundary: this machine's exact Tailscale MagicDNS name, looked up on demand.
   deps.selfNameDiscovery = () => discoverTailscaleSelfNames({ timeoutMs: 1500 });
   deps.farDaemons = farDaemons;

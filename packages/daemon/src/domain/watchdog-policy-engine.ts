@@ -172,7 +172,7 @@ function phaseCBuiltinPolicies(sources: WatchdogPolicySources): ReadonlyArray<Po
  * events for parity with POC SSE behavior; agents never see scheduler
  * polls just because the pool was empty or the wake throttle was active.
  */
-const QUIET_SKIP_REASONS = new Set<string>([
+export const QUIET_SKIP_REASONS = new Set<string>([
   "not_due",
   "queue_wait_already_presented",
   "queue_wait_owner_working",

@@ -1,0 +1,104 @@
+import { Command } from "commander";
+import { DaemonClient } from "../client.js";
+import { getDaemonStatus, getDaemonUrl, statusGuardMessage } from "../daemon-lifecycle.js";
+import { realDeps } from "./daemon.js";
+
+export interface DbCommandDeps {
+  client?: Pick<DaemonClient, "get">;
+  getStatus?: typeof getDaemonStatus;
+  getUrl?: typeof getDaemonUrl;
+  write?: (line: string) => void;
+  writeErr?: (line: string) => void;
+}
+
+interface LaneCount {
+  total: number;
+  prunable: number;
+}
+
+interface DryRunResponse {
+  ok: boolean;
+  dryRun: true;
+  evaluatedAt: string;
+  lanesEnabled: Record<string, boolean>;
+  cutoffs: Record<string, string>;
+  counts: {
+    queueTransitions: LaneCount;
+    watchdogHistory: LaneCount;
+    watchdogQuietSkips: LaneCount;
+    usageSamples: LaneCount;
+    eventsAgentActivity: LaneCount;
+    eventsOtherEphemeral: LaneCount;
+  };
+}
+
+/**
+ * `rig db prune --dry-run [--json]` (workspaces-vxhz Phase 1).
+ * Calls the daemon's read-only dry-run endpoint so single-writer discipline and
+ * predicate parity hold; refuses live deletion without --dry-run in Phase 1.
+ */
+export function dbCommand(deps?: DbCommandDeps): Command {
+  const cmd = new Command("db").description("Database maintenance and retention inspection");
+
+  cmd
+    .command("prune")
+    .description("Inspect rows eligible for retention pruning (Phase 1: --dry-run only)")
+    .option("--dry-run", "Count prunable rows per retention lane without deleting anything")
+    .option("--json", "Output JSON")
+    .action(async (opts: { dryRun?: boolean; json?: boolean }) => {
+      const write = deps?.write ?? ((line: string) => console.log(line));
+      const writeErr = deps?.writeErr ?? ((line: string) => console.error(line));
+
+      if (!opts.dryRun) {
+        const message = "rig db prune currently supports --dry-run only (Phase 2 live deletion requires approval).";
+        if (opts.json) write(JSON.stringify({ ok: false, error: "dry_run_required", message }));
+        else writeErr(message);
+        process.exitCode = 1;
+        return;
+      }
+
+      let client = deps?.client;
+      if (!client) {
+        const status = await (deps?.getStatus ?? getDaemonStatus)(realDeps());
+        if (status.state !== "running") {
+          const guard = statusGuardMessage(status);
+          const message = `${guard.fact} ${guard.consequence} ${guard.action}`.trim();
+          if (opts.json) write(JSON.stringify({ ok: false, error: "daemon_not_running", message }));
+          else writeErr(message);
+          process.exitCode = 1;
+          return;
+        }
+        client = new DaemonClient((deps?.getUrl ?? getDaemonUrl)(status));
+      }
+
+      const res = await client.get<DryRunResponse>("/api/db/prune/dry-run");
+      if (res.status < 200 || res.status >= 300 || !res.data?.ok) {
+        const message = `Failed to read retention dry-run counts (HTTP ${res.status})`;
+        if (opts.json) write(JSON.stringify({ ok: false, status: res.status, error: message }));
+        else writeErr(message);
+        process.exitCode = 1;
+        return;
+      }
+
+      if (opts.json) {
+        write(JSON.stringify(res.data, null, 2));
+        return;
+      }
+
+      const { counts, lanesEnabled, evaluatedAt } = res.data;
+      write(`Storage retention dry-run at ${evaluatedAt} (no rows deleted):`);
+      const rows: Array<[string, LaneCount, boolean]> = [
+        ["queue_transitions (archive)", counts.queueTransitions, lanesEnabled["queueTransitions"] === true],
+        ["watchdog_history (general)", counts.watchdogHistory, lanesEnabled["watchdogHistory"] === true],
+        ["watchdog_history (quiet skips 24h)", counts.watchdogQuietSkips, lanesEnabled["watchdogQuietSkips"] === true],
+        ["usage_samples", counts.usageSamples, lanesEnabled["usageSamples"] === true],
+        ["events (agent.activity)", counts.eventsAgentActivity, lanesEnabled["events"] === true],
+        ["events (other ephemeral)", counts.eventsOtherEphemeral, lanesEnabled["events"] === true],
+      ];
+      for (const [label, c, active] of rows) {
+        write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "phase-1 off"}]`);
+      }
+    });
+
+  return cmd;
+}

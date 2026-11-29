@@ -3,6 +3,7 @@ import type { RsiEventFacts } from "./event-facts.js";
 import type { RsiReadOnlyConnection } from "./finding-builder.js";
 import type { RsiA2aFacts } from "./a2a-facts.js";
 import type { HealthObservationSource } from "../health/health-detectors.js";
+import type { StorageRetentionOf } from "./retention-growth-source.js";
 import { createA2bSources } from "./a2b-sources.js";
 import type { OutboxQuestionsOf } from "./outbox-source.js";
 import { BOOTSTRAP_FAILURE_DETECTOR, EventClassHealthSource, STARTUP_FAILURE_DETECTOR } from "./event-class-source.js";
@@ -39,6 +40,8 @@ export interface RsiSourceContext {
   now?: () => Date;
   /** D8's outbox questions over its read-only connection: handed in by the composition root. */
   outboxQuestionsOf: OutboxQuestionsOf;
+  /** D15's storage retention port over its read-only connection: handed in by the composition root. */
+  storageRetentionOf: StorageRetentionOf;
 }
 
 /**
@@ -60,7 +63,7 @@ export function createRsiSources(ctx: RsiSourceContext): HealthObservationSource
     new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new OrphanedParkedOwnerJobSource({ facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new SlowOpFileSource({ logPath: ctx.slowOpLogPath ?? join(ctx.openrigHome, "logs", "slow-operations.jsonl"), instanceId, now, lastAliveAt: ctx.slowOpRecorderAliveAt }),
-    ...createA2bSources({ dbPath: ctx.dbPath, eventFactsOf: (connection) => ctx.eventFactsOf(connection), instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
+    ...createA2bSources({ dbPath: ctx.dbPath, eventFactsOf: (connection) => ctx.eventFactsOf(connection), instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf, storageRetentionOf: ctx.storageRetentionOf }),
   ];
   return sources.map((source) => new BudgetedRsiSource(source, { ...ctx.budget, now }));
 }

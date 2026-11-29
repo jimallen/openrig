@@ -1,3 +1,4 @@
+import { SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
 import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
 import { SqliteRsiA2aFacts } from "../src/adapters/sqlite-rsi-a2a-facts.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -643,7 +644,7 @@ describe("registration", () => {
     expect(knownFixesPath("/h")).toBe("/h/rsi/known-fixes.json");
     writeFileSync(join(f.dir, "rsi", "known-fixes.json"), "{ broken");
 
-    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(f.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: f.dbPath, openrigHome: f.dir });
+    const sources = createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(f.dbPath), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: f.dbPath, openrigHome: f.dir });
     const service = new HealthProjectionService(sources);
     service.records();
 
@@ -658,7 +659,7 @@ describe("registration", () => {
       expect(bySource.get(name)).toMatchObject({ status: "unavailable" });
     }
     expect(bySource.get("rsi-telemetry")).not.toMatchObject({ status: "unavailable" });
-    expect(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(":memory:"), outboxQuestionsOf: testOutboxQuestionsOf, dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
+    expect(createRsiSources({ eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(":memory:"), outboxQuestionsOf: testOutboxQuestionsOf, storageRetentionOf: (db) => new SqliteStorageRetentionAdapter(db), dbPath: ":memory:", openrigHome: f.dir })).toEqual([]);
   });
 
   it("gives every new source its own read-only handle", () => {

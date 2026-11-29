@@ -1,0 +1,120 @@
+import { planRetentionCutoffs, type RetentionPolicy } from "./retention-policy.js";
+import type {
+  RetentionDryRunReport,
+  StorageRetentionPort,
+  StorageRetentionSweepSummary,
+} from "./storage-retention-port.js";
+
+function yieldToLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/**
+ * Inbound domain use case for storage retention (workspaces-vxhz).
+ * Pure domain orchestration over StorageRetentionPort: dry-run counts and bounded,
+ * cooperative-yield batch sweeps. Phase 1 keeps the new events and 24h watchdog
+ * quiet-skip lanes gated behind explicit policy flags (default false).
+ */
+export class RetentionSweepService {
+  constructor(private readonly port: StorageRetentionPort) {}
+
+  dryRun(policy: RetentionPolicy, nowIso: string): RetentionDryRunReport {
+    const plan = planRetentionCutoffs(policy, nowIso);
+    const counts = this.port.countPrunable(plan);
+    return {
+      dryRun: true,
+      evaluatedAt: plan.nowIso,
+      lanesEnabled: {
+        queueTransitions: true,
+        watchdogHistory: true,
+        usageSamples: true,
+        events: policy.eventsLaneEnabled,
+        watchdogQuietSkips: policy.watchdogQuietSkipLaneEnabled,
+      },
+      cutoffs: {
+        queueTransitionsIso: plan.transitionsCutoffIso,
+        watchdogHistoryIso: plan.watchdogGeneralCutoffIso,
+        watchdogQuietSkipsIso: plan.watchdogQuietSkipCutoffIso,
+        usageSamplesIso: plan.usageSamplesCutoffIso,
+        eventsIso: plan.ephemeralEventsCutoffIso,
+        eventsSqlite: plan.ephemeralEventsCutoffSqlite,
+      },
+      counts,
+    };
+  }
+
+  async runSweep(policy: RetentionPolicy, nowIso: string): Promise<StorageRetentionSweepSummary> {
+    const plan = planRetentionCutoffs(policy, nowIso);
+    const maxBatches = policy.maxBatchesPerTable;
+    const summary: StorageRetentionSweepSummary = {
+      archivedQitems: 0,
+      archivedRows: 0,
+      watchdogDeleted: 0,
+      watchdogQuietSkipsDeleted: 0,
+      usageSamplesDeleted: 0,
+      eventsAgentActivityDeleted: 0,
+      eventsOtherEphemeralDeleted: 0,
+      transitionBatches: 0,
+      watchdogBatches: 0,
+      watchdogQuietSkipsBatches: 0,
+      usageSamplesBatches: 0,
+      eventsAgentActivityBatches: 0,
+      eventsOtherEphemeralBatches: 0,
+    };
+
+    for (let i = 0; i < maxBatches; i++) {
+      const batch = this.port.archiveTerminalTransitionsBatch(plan);
+      if (batch.archivedQitems === 0) break;
+      summary.archivedQitems += batch.archivedQitems;
+      summary.archivedRows += batch.archivedRows;
+      summary.transitionBatches += 1;
+      await yieldToLoop();
+    }
+
+    for (let i = 0; i < maxBatches; i++) {
+      const batch = this.port.pruneWatchdogHistoryBatch(plan);
+      if (batch.deletedRows === 0) break;
+      summary.watchdogDeleted += batch.deletedRows;
+      summary.watchdogBatches += 1;
+      await yieldToLoop();
+    }
+
+    if (policy.watchdogQuietSkipLaneEnabled) {
+      for (let i = 0; i < maxBatches; i++) {
+        const batch = this.port.pruneWatchdogQuietSkipsBatch(plan);
+        if (batch.deletedRows === 0) break;
+        summary.watchdogQuietSkipsDeleted += batch.deletedRows;
+        summary.watchdogQuietSkipsBatches += 1;
+        await yieldToLoop();
+      }
+    }
+
+    for (let i = 0; i < maxBatches; i++) {
+      const batch = this.port.pruneUsageSamplesBatch(plan);
+      if (batch.deletedRows === 0) break;
+      summary.usageSamplesDeleted += batch.deletedRows;
+      summary.usageSamplesBatches += 1;
+      await yieldToLoop();
+    }
+
+    if (policy.eventsLaneEnabled) {
+      for (let i = 0; i < maxBatches; i++) {
+        const batch = this.port.pruneAgentActivityEventsBatch(plan);
+        if (batch.deletedRows === 0) break;
+        summary.eventsAgentActivityDeleted += batch.deletedRows;
+        summary.eventsAgentActivityBatches += 1;
+        await yieldToLoop();
+      }
+
+      for (let i = 0; i < maxBatches; i++) {
+        const batch = this.port.pruneOtherEphemeralEventsBatch(plan);
+        if (batch.deletedRows === 0) break;
+        summary.eventsOtherEphemeralDeleted += batch.deletedRows;
+        summary.eventsOtherEphemeralBatches += 1;
+        await yieldToLoop();
+      }
+    }
+
+    return summary;
+  }
+}

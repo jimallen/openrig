@@ -62,6 +62,13 @@ const BLIND_EPISODE_PREFIX = "rsi.source-blind/";
 export const RSI_WAKE_BUDGET_EXHAUSTED = "rsi_wake_budget_exhausted" as const;
 /** Loud: a wake was due but the latest weekly provider window is at or above the brake. */
 export const RSI_BUDGET_BRAKE = "rsi_budget_brake" as const;
+/** Audited loud skip reasons read back by RSI wake/report (workspaces-vxhz W1): kept on the general
+ * watchdog retention window rather than the 24h quiet-skip window. */
+export const RSI_AUDITED_SKIP_REASONS = [
+  RSI_SOURCE_BLIND,
+  RSI_WAKE_BUDGET_EXHAUSTED,
+  RSI_BUDGET_BRAKE,
+] as const;
 
 /** DELIVERED wakes per UTC day: this job's own history rows with `delivery_status = 'ok'`.
  * A failed delivery (the engine records it as outcome `sent`, status `failed`) and a retained

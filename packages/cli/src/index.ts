@@ -54,6 +54,7 @@ import { usageCommand } from "./commands/usage.js";
 import { telemetryCommand } from "./commands/telemetry.js";
 import { healthCommand, type HealthDeps } from "./commands/health.js";
 import { doctorCommand } from "./commands/doctor.js";
+import { dbCommand, type DbCommandDeps } from "./commands/db.js";
 import { expandCommand } from "./commands/expand.js";
 import { addMemberCommand } from "./commands/add.js";
 import { createCommand } from "./commands/create.js";
@@ -158,6 +159,7 @@ export interface ProgramDeps {
   specSourceDeps?: StatusDeps;
   startupProofDeps?: StartupProofDeps;
   healthDeps?: HealthDeps;
+  dbDeps?: DbCommandDeps;
   startDeps?: StartDeps;
   configPath?: string;
 }
@@ -237,6 +239,7 @@ export function createProgram(depsOverride?: ProgramDeps): Command {
   program.addCommand(telemetryCommand(depsOverride?.telemetryDeps));
   program.addCommand(healthCommand(depsOverride?.healthDeps));
   program.addCommand(doctorCommand());
+  program.addCommand(dbCommand(depsOverride?.dbDeps));
   program.addCommand(expandCommand(depsOverride?.expandDeps));
   program.addCommand(addMemberCommand(depsOverride?.addDeps));
   program.addCommand(createCommand(depsOverride?.createDeps));

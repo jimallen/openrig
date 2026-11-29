@@ -2,6 +2,7 @@ import * as eventPolicy from "./event-policy.js";
 import type { RsiEventFacts } from "./event-facts.js";
 import type { HealthObservationSource } from "../health/health-detectors.js";
 import { RETENTION_DEFAULTS } from "../queue-retention.js";
+import type { StorageRetentionOf } from "./retention-growth-source.js";
 import {
   createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource,
 } from "./event-sources.js";
@@ -28,6 +29,8 @@ export interface A2bSourceOptions {
   rowLimit?: number;
   /** D8's outbox questions over its read-only connection: handed in by the composition root. */
   outboxQuestionsOf: OutboxQuestionsOf;
+  /** D15's storage retention port over its read-only connection: handed in by the composition root. */
+  storageRetentionOf: StorageRetentionOf;
 }
 
 /**
@@ -54,7 +57,8 @@ export function createA2bSources(options: A2bSourceOptions): HealthObservationSo
     new RetentionDisabledGrowthSource({ ...deps, retentionEnabled: options.retentionEnabled,
       usageSamplesDays: options.retentionDays ?? (() => RETENTION_DEFAULTS.usageSamplesRetentionDays),
       transitionsDays: options.transitionsRetention ?? (() => RETENTION_DEFAULTS.transitionsRetentionDays),
-      watchdog: options.watchdogRetention ?? (() => ({ days: RETENTION_DEFAULTS.watchdogRetentionDays, keepPerJob: RETENTION_DEFAULTS.watchdogKeepPerJob })) }),
+      watchdog: options.watchdogRetention ?? (() => ({ days: RETENTION_DEFAULTS.watchdogRetentionDays, keepPerJob: RETENTION_DEFAULTS.watchdogKeepPerJob })),
+      storageRetentionOf: options.storageRetentionOf }),
   ];
   return sources;
 }

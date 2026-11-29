@@ -19,6 +19,7 @@ import * as path from "node:path";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
+import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/retention-policy.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
@@ -886,8 +887,8 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
     }
   },
   "retention.usage_samples_days": (raw, coerced) => {
-    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 1) {
-      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= 1, got "${raw}"`);
+    if (!/^-?\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
+      throw new Error(`Invalid value for retention.usage_samples_days: must be an integer >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS} (D6 context high-water lookback is 7 days), got "${raw}"`);
     }
   },
   "retention.watchdog_keep_per_job": (raw, coerced) => {
