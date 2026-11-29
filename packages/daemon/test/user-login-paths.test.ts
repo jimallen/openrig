@@ -46,6 +46,20 @@ describe("workspaces-oqgv: userLoginPaths", () => {
     expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles", "/elsewhere/codex/sessions", "/u/.codex/sessions", "/elsewhere/claude/projects", "/u/.claude/projects"]);
   });
 
+  it("protects both Pi login files in the runtime override alongside the defaults", () => {
+    const files = userLoginPaths({ ...at, piRuntimeAgentDir: "/custom/pi" }).files;
+    expect(files).toEqual(expect.arrayContaining(["/custom/pi/auth.json", "/custom/pi/models.json", "/u/.pi/agent/auth.json", "/op/pi-agent/auth.json"]));
+  });
+
+  it.each([["~/agent-data", "/u/agent-data"], ["~", "/u"], ["file:///var/pi%20data", "/var/pi data"]])("places Pi override %s as %s", (input, expected) => {
+    const files = userLoginPaths({ ...at, piRuntimeAgentDir: input }).files;
+    expect(files).toEqual(expect.arrayContaining([`${expected}/auth.json`, `${expected}/models.json`]));
+  });
+
+  it("refuses an unplaceable Pi runtime override", () => {
+    expect(() => userLoginPaths({ ...at, piRuntimeAgentDir: "relative/pi" })).toThrow(/PI_CODING_AGENT_DIR/);
+  });
+
   it("names every shared file the seat credential links point at, and only those", () => {
     const shared = Object.values(SEAT_CREDENTIAL_LINKS).map((link) => `${link.runtime}:${link.sharedFile}`).sort();
     expect([...CODEX_LOGIN_FILES.map((f) => `codex:<CODEX_HOME>/${f}`), ...PI_OPERATOR_LOGIN_FILES.map((f) => `pi:<pi.operator_login_dir>/${f}`)].sort()).toEqual(shared);

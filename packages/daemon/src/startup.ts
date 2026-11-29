@@ -1924,6 +1924,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
         pdaTokenFiles: [nodePath.isAbsolute(pdaToken) ? pdaToken : `${process.cwd()}${nodePath.sep}${pdaToken}`, resolvePdaTokenFile({}, daemonHome)],
         piOperatorLoginDir: piOperatorLoginDirOrThrow(),
+        piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
       }));
     } },
     authStatusCommand,

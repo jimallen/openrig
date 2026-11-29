@@ -16,6 +16,7 @@
 //   into each Pi seat, and in Pi's default folder (~/.pi/agent, `pi --help`: PI_CODING_AGENT_DIR "default: ~/.pi/agent").
 // Login files, saved logins and conversation folders are listed, not the homes: skills and plugins use other folders in those homes.
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { CODEX_SAVED_LOGINS_FOLDER, SEAT_CREDENTIAL_LINKS } from "./credential-file.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
 
@@ -51,12 +52,14 @@ export interface UserLoginLocations {
   readonly pdaTokenFiles: readonly string[];
   /** The operator's Pi login folder, or null when the host declares none. */
   readonly piOperatorLoginDir: string | null;
+  /** PI_CODING_AGENT_DIR from this process; undefined or empty means Pi default. */
+  readonly piRuntimeAgentDir?: string;
 }
 
 /** A login location this list cannot place: refusing it keeps the list from protecting another file than the one the runtime reads. */
 export class RelativeUserLoginLocationError extends Error {
   constructor(readonly location: keyof UserLoginLocations, readonly value: string) {
-    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", pdaTokenFiles: "PDA token file", piOperatorLoginDir: "Pi operator login folder" }[location]} must be named by an absolute path, not "${value}"`);
+    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", pdaTokenFiles: "PDA token file", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR" }[location]} must be named by an absolute path, not "${value}"`);
     this.name = "RelativeUserLoginLocationError";
   }
 }
@@ -78,12 +81,25 @@ function bothForms(paths: string[]): string[] {
   return [...new Set(paths.flatMap((value) => [value, path.normalize(value)]))];
 }
 
+/** Resolve Pi's override syntax without guessing the working directory for a relative location. */
+function piRuntimeDirectory(value: string | undefined, userHome: string): string | null {
+  if (!value) return null;
+  try {
+    const expanded = value === "~" ? userHome : value.startsWith("~/") ? path.join(userHome, value.slice(2))
+      : value.startsWith("file://") ? fileURLToPath(value) : value;
+    if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  } catch { /* Refuse an invalid URL instead of dropping the protection. */ }
+  throw new Error(`PI_CODING_AGENT_DIR cannot be placed as an absolute path: ${JSON.stringify(value)}`);
+}
+
 /** Runtime login files, saved logins and conversation folders; relative or empty locations throw RelativeUserLoginLocationError. */
 export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
   const userHome = absolute("userHome", locations.userHome);
   const codexHomes = locations.codexHomes.map((home) => absolute("codexHomes", home));
   const claudeHomes = locations.claudeHomes.map((home) => absolute("claudeHomes", home));
+  const piRuntimeDir = piRuntimeDirectory(locations.piRuntimeAgentDir, userHome);
   const piDirs = [
+    ...(piRuntimeDir === null ? [] : [piRuntimeDir]),
     ...(locations.piOperatorLoginDir === null ? [] : [absolute("piOperatorLoginDir", locations.piOperatorLoginDir)]),
     childPath(userHome, PI_DEFAULT_AGENT_DIR),
   ];

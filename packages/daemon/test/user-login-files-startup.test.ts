@@ -66,6 +66,21 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     return run(userHome);
   }
 
+  it("protects the daemon Pi runtime override and refuses an unplaceable one", () => withUserHome(async (userHome) => {
+    const runtimeDir = join(userHome, "runtime-pi");
+    mkdirSync(runtimeDir);
+    for (const name of ["auth.json", "models.json"]) writeFileSync(join(runtimeDir, name), `secret-${name}`);
+    const { app, db } = await bootOver(userHome, false, { PI_CODING_AGENT_DIR: runtimeDir });
+    try {
+      for (const name of ["auth.json", "models.json"]) expect(await answer(app, `runtime-pi/${name}`)).toBe("403 path_protected");
+      expect(await answer(app, "plain.md")).toBe("200 ");
+      vi.stubEnv("PI_CODING_AGENT_DIR", "relative/pi");
+      const res = await app.request("/api/files/read?root=user&path=plain.md");
+      expect(res.status).toBe(403);
+      expect(await res.text()).toContain("PI_CODING_AGENT_DIR");
+    } finally { db.close(); vi.resetModules(); }
+  }));
+
   // With a location configured, the default one keeps its login (a ~/.codex/auth.json left from before CODEX_HOME is still a login), so
   // the configured row also reads every default.
   it.each([
