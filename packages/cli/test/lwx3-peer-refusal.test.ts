@@ -23,10 +23,11 @@ it("explains when peer ownership cannot be proved before a write", async () => {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
-    await expect(client.post("/send", {})).rejects.toMatchObject({
-      code: "peer_uid_unverified",
-      message: expect.stringMatching(/could not verify.*daemon/i),
-    });
+    const error: unknown = await client.post("/send", {}).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: "peer_uid_unverified" });
+    expect(error).toBeInstanceOf(Error);
+    if (!(error instanceof Error)) throw new Error("Expected a peer refusal");
+    expect(error.message).toMatch(/could not verify.*daemon/i);
     expect(seen).toEqual([]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -45,9 +46,13 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
-    await expect(guarded(`http://127.0.0.1:${address.port}/start`, {
+    const error: unknown = await guarded(`http://127.0.0.1:${address.port}/start`, {
       method: "POST", headers: { authorization: "Bearer synthetic-lwx3-token" }, body: "{}",
-    })).rejects.toMatchObject({ code: "peer_uid_unverified", message: expect.stringContaining("An earlier redirect request reached a server") });
+    }).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ code: "peer_uid_unverified" });
+    expect(error).toBeInstanceOf(Error);
+    if (!(error instanceof Error)) throw new Error("Expected a peer refusal");
+    expect(error.message).toContain("An earlier redirect request reached a server");
     expect(requests).toBe(1);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -74,8 +79,9 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     });
     expect(code).toBe(1);
     expect(requests).toBe(0);
-    const message = json ? JSON.parse(out[0]!).error.message as string : err.join(" ");
-    if (json) expect(JSON.parse(out[0]!).error.code).toBe("peer_uid_unverified");
+    const parsed = json ? JSON.parse(out[0]!) as { error: { code: string; message: string } } : null;
+    const message = parsed ? parsed.error.message : err.join(" ");
+    if (parsed) expect(parsed.error.code).toBe("peer_uid_unverified");
     expect(message).toContain(`http://127.0.0.1:${address.port}`);
     expect(message).toMatch(/could not verify.*daemon.*this user/i);
     expect(message).toContain("token and request were not sent");
