@@ -89,6 +89,12 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     for (const text of texts) expect(text).toContain("cliProbe");
   });
 
+  it("passes the daemon Claude configuration directory to the resume refresher", () => {
+    const calls = argumentTexts("ResumeMetadataRefresher");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatch(/claudeConfigDir:\s*process\.env\.CLAUDE_CONFIG_DIR/);
+  });
+
   it("the app's own deps carry the host, which the startup routes read", () => {
     expect(startup).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,/);
   });

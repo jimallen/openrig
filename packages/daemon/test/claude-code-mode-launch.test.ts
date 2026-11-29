@@ -441,7 +441,7 @@ describe("the refresher hands the probe the session's code_mode only when its co
   it.each([[true], [false]])("declared=%s", async (declared) => {
     const db = createFullTestDb();
     const probe = vi.fn(async (_n: string, _t: string, _c?: string | null, _h?: string | null, _m?: boolean) => "resumable" as const);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
       sleep: async () => {}, sessionCodeMode: () => declared });
     await refresher.refresh([session]);
     // An undeclared seat's call is exactly the four arguments it always was; a declared one adds `true`.

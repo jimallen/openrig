@@ -51,8 +51,8 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   const sidecarNaming = (id: string) => ({ readSidecar: () => ({ ok: true as const, data: { session_id: id } }) });
 
   /** The teardown path's capture: the pane's live Claude process and its PID-keyed session file naming `id`. */
-  function teardownRefresher(id: string, probe = vi.fn(() => Promise.resolve("resumable" as const))) {
-    const configDir = nodePath.join(root, ".claude");
+  function teardownRefresher(id: string, probe = vi.fn(() => Promise.resolve("resumable" as const)), configOverride?: string | null) {
+    const configDir = configOverride ?? nodePath.join(root, ".claude");
     const file = nodePath.join(configDir, "sessions", "901.json");
     fs.mkdirSync(nodePath.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ name: NAME, sessionId: id }));
@@ -64,14 +64,14 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
     const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(registry.db),
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
-      homeDir: root, claudeConfigDir: configDir, listClaudeProcesses: vi.fn(() => Promise.resolve(rows)), probeClaudeResume: probe,
+      homeDir: root, claudeConfigDir: configOverride === null ? undefined : configOverride ?? configDir, listClaudeProcesses: vi.fn(() => Promise.resolve(rows)), probeClaudeResume: probe,
     });
     return { refresher, probe };
   }
 
   it("the periodic tick: a sidecar naming the stored id leaves an unproven id unproven", async () => {
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
@@ -81,6 +81,29 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
     const { refresher } = teardownRefresher(CLAUDE_ID);
     await refresher.refresh([session()]);
+    expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+  });
+
+  it("uses the injected default Claude home even when the ambient environment names another home", async () => {
+    const previous = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = nodePath.join(root, "ambient-decoy");
+    try {
+      expect(registry.markResumeUnproven(sessionId)).toBe(true);
+      const { refresher, probe } = teardownRefresher(CLAUDE_ID, undefined, null);
+      await refresher.refresh([session()]);
+      expect(probe).not.toHaveBeenCalled();
+      expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
+    } finally {
+      if (previous === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+      else process.env.CLAUDE_CONFIG_DIR = previous;
+    }
+  });
+
+  it("reads the explicitly selected Claude home rather than the host default", async () => {
+    expect(registry.markResumeUnproven(sessionId)).toBe(true);
+    const { refresher, probe } = teardownRefresher(CLAUDE_ID, undefined, nodePath.join(root, "selected-claude"));
+    await refresher.refresh([session()]);
+    expect(probe).not.toHaveBeenCalled();
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
   });
 
@@ -96,7 +119,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   it("control: equal-value evidence still re-verifies a stale (not_resumable) id", async () => {
     new SqliteSessionRecords(registry.db).markResumeProbeResult(sessionId, "not_resumable");
     db.prepare("UPDATE sessions SET resume_last_verified = NULL WHERE id = ?").run(sessionId);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming(CLAUDE_ID) });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "resumable", neverVerified: 0 });
@@ -104,7 +127,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
 
   it("control: a sidecar naming a different id writes nothing", async () => {
     expect(registry.markResumeUnproven(sessionId)).toBe(true);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: sidecarNaming("44444444-4444-4444-8444-444444444444") });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "unproven", neverVerified: 1 });
@@ -151,7 +174,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
       records.markResumeProbeResult(sessionId, "not_resumable");
       return { ok: true as const, data: { session_id: CLAUDE_ID } };
     } };
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: records,
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records,
       tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: racing });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: ROTATED, probe: "not_resumable", neverVerified: 0 });
@@ -178,7 +201,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
       records.markResumeProbeResult(sessionId, "not_resumable");
       return { ok: true as const, data: { session_id: CLAUDE_ID } };
     } };
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: records,
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records,
       tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: racing });
     await refresher.refresh([session()], { fillNullOnly: true });
     expect(probeOf()).toEqual({ token: CLAUDE_ID, probe: "not_resumable", neverVerified: 0 });

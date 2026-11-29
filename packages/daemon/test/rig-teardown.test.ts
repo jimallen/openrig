@@ -369,7 +369,7 @@ describe("RigTeardownOrchestrator", () => {
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
     const tmux = mockTmux();
     tmux.getPanePid = vi.fn(async () => 100);
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux,
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux,
       listProcesses: async () => { throw new Error("process discovery timed out"); } });
     tmux.killSession = vi.fn(async (): Promise<TmuxResult> => {
       const captured = snapshotRepo.findLatestAutoPreDown(mintRigId(rigId));

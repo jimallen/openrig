@@ -59,8 +59,8 @@ interface ResumeMetadataRefresherDeps {
   };
   /** #421 — start time of the pane's current Claude process; a sidecar sampled earlier is not used. */
   claudeProcessStartedAt?: ResumeTokenCaptureDeps["claudeProcessStartedAt"];
-  /** Provider root used by the daemon's Claude launches; no scan of other homes. */
-  claudeConfigDir?: string;
+  /** Provider root selected by the daemon; undefined uses the injected host home. */
+  claudeConfigDir: string | undefined;
   /** A seat's own Claude config home (nodes.claude_config_dir), which wins over claudeConfigDir for that seat. */
   seatClaudeConfigDir?: (session: ResumeRefreshSession) => string | null | undefined;
   /** workspaces-o9o.123: the session's conversation runs in Code Mode (sessions.code_mode, the mode it was launched in, never the seat's
@@ -117,7 +117,7 @@ export class ResumeMetadataRefresher {
     this.homeDir = deps.homeDir ?? deps.host.homeDir();
     this.contextUsageStore = deps.contextUsageStore ?? null;
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
-    this.claudeConfigDir = deps.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(this.homeDir, ".claude");
+    this.claudeConfigDir = deps.claudeConfigDir ?? nodePath.join(this.homeDir, ".claude");
     this.listClaudeProcesses = deps.listClaudeProcesses;
     this.warn = deps.warn ?? console.warn;
   }

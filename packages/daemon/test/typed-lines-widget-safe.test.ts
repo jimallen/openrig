@@ -156,7 +156,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   });
 
   describe("resume-metadata refresher claude probe", () => {
-    const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: {} as unknown as SessionRecords, tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
     }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> })
       .defaultProbeClaudeResume("seat@rig", "tok-1", "/tmp");

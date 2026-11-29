@@ -80,7 +80,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const getPanePid = vi.fn(async () => 10);
     const sleep = vi.fn(async () => {});
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: { getPanePid } as unknown as TmuxAdapter,
       // The instance lister COUNTS too: if the tick bypassed the census and fell
@@ -580,7 +580,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const listProcesses = vi.fn(async () => ROWS);
     const sleep = vi.fn(async () => {});
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: { getPanePid: async () => 10 } as unknown as TmuxAdapter,
       listProcesses,
