@@ -154,6 +154,23 @@ describe("Restore check routes", () => {
     });
   }
 
+  it("uses the inventory entry's node id when the projections disagree", () => {
+    const rig = rigRepo.createRig("node-map-split");
+    const local = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
+    const otherRig = rigRepo.createRig("node-map-other");
+    const projected = rigRepo.addNode(otherRig.id, mintLogicalId("seat"), { runtime: "claude-code" });
+    sessionRegistry.registerSession(local.id, mintSessionName("seat@node-map-split"));
+    insertStartupContextRow(db, projected.id);
+    const inventory = inventoryOver(db);
+    const original = inventory.ofRig.bind(inventory);
+    vi.spyOn(inventory, "ofRig").mockImplementation((rigId) => original(rigId).map((entry) => ({ ...entry, nodeId: projected.id })));
+    const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventory, snapshotRepo, new SqliteRigEventLog(db));
+    const result = service.check({ rig: "node-map-split", noQueue: true, noHooks: true });
+    const startup = result.checks.find((check) => check.check.endsWith(".startup-context"));
+    expect(startup?.evidence).toContain(projected.id);
+    expect(startup?.status).toBe("green");
+  });
+
   it("uses restore's ranked snapshot and reports missing service inputs in compact output", async () => {
     const rig = rigRepo.createRig("service-rig");
     const selected = snapshotRepo.createSnapshot(rig.id, "auto-pre-down", minimalSnapshotData(rig.id, rig.name) as never);

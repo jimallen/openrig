@@ -23,9 +23,15 @@ it("the real daemon restore-check reads startup facts from its own store", async
       rig: current.rig, nodes: current.nodes, edges: current.edges, sessions, checkpoints: {},
       activeSessionIdByNode: Object.fromEntries(sessions.map((entry) => [entry.nodeId, entry.id])),
     });
+    const inventory = vi.spyOn(daemon.deps.seatInventory, "ofRig");
     const read = vi.spyOn(daemon.deps.restoreOrchestrator.startupStore.startupRecords, "launchContext");
     const res = await daemon.app.request("/api/restore-check?rig=bundle-wiring&fresh=seat&noQueue=true&noHooks=true");
     expect(res.status).toBe(200);
+    expect(inventory).toHaveBeenCalledWith(rig.id);
+    const projected = inventory.mock.results.flatMap((result) => result.type === "return" ? result.value : []);
+    const oldMap = new Map((daemon.db.prepare("SELECT id, logical_id FROM nodes WHERE rig_id = ?").all(rig.id) as Array<{ id: string; logical_id: string }>).map((row) => [row.logical_id, row.id]));
+    expect(projected.length).toBeGreaterThan(0);
+    for (const entry of projected) expect(entry.nodeId).toBe(oldMap.get(entry.logicalId) ?? null);
     expect(read).toHaveBeenCalledWith(node.id);
     expect(read).toHaveReturnedWith(expect.objectContaining({ kind: "readable", runtime: "claude-code", projectionEntries: [] }));
   } finally {

@@ -9,7 +9,7 @@ import { dirname, resolve } from "node:path";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { OPENRIG_HOME } from "../openrig-compat.js";
-import { RestoreCheckService, type RestoreCheckDeps, type RestoreParityDeps, type NodeInventoryEntry, type StartupContextProbeResult } from "../domain/restore-check-service.js";
+import { RestoreCheckService, type RestoreCheckDeps, type RestoreParityDeps, type StartupContextProbeResult } from "../domain/restore-check-service.js";
 import { listedRefusalRemedy, predictListedSeatRefusals, startupToValidateForSeat } from "../domain/fresh-seat-restore-decision.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import { liveSeatGateInputs, predictSeatStops } from "../domain/restore-seat-gates.js";
@@ -28,7 +28,7 @@ import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain
 import type { RigRepository } from "../domain/rig-repository.js";
 import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
-import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
@@ -45,13 +45,6 @@ function getDeps(c: { get(key: never): unknown }): {
 }
 
 export const restoreCheckRoutes = new Hono();
-
-function getNodeIdMap(db: Database.Database, rigId: RigId): Map<string, string> {
-  const rows = db.prepare(
-    "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: NodeId; logical_id: LogicalId }>;
-  return new Map(rows.map((row) => [row.logical_id, row.id]));
-}
 
 function parseStartupContextJsonField<T>(
   raw: string,
@@ -251,13 +244,7 @@ export function createRestoreCheckService(
       const rigs = rigRepo.listRigs();
       return rigs.map((r) => ({ rigId: r.id, name: r.name }));
     },
-    seatsOfRig: (rigId: RigId) => {
-      const nodeIdByLogicalId = getNodeIdMap(rigRepo.db, rigId);
-      return inventory.ofRig(rigId).map((entry) => ({
-        ...entry,
-        nodeId: nodeIdByLogicalId.get(entry.logicalId) ?? null,
-      })) as NodeInventoryEntry[];
-    },
+    seatsOfRig: (rigId: RigId) => inventory.ofRig(rigId),
     getStartupContext: (nodeId: NodeId) => {
       return getStartupContext(rigRepo.db, nodeId);
     },

@@ -335,6 +335,27 @@ describe("every production construction of an ownership reader hands it the sess
     }
   });
 
+  it("restore-check gets the one production inventory composed over the daemon db", () => {
+    const sites = callsOf("createRestoreCheckService");
+    expect(files.length).toBeGreaterThan(0);
+    expect(sites.map((site) => site.rel).sort()).toEqual(["routes/restore-check.ts", "routes/rigs.ts"]);
+    for (const site of sites) {
+      expect(site.node.arguments?.[2]?.getText(site.source), `${site.rel}:${site.line} inventory argument`).toBe("seatInventoryOf(c)");
+    }
+    const builds = constructionsOf("SeatInventoryService");
+    expect(builds.map((site) => site.rel)).toEqual(["startup.ts"]);
+    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("new SqliteSeatInventoryFacts(db)");
+    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("new SqliteSeatReader(db)");
+    const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
+    const server = files.find((file) => file.rel === "server.ts")!.source.getFullText();
+    const read = files.find((file) => file.rel === "routes/seat-inventory-of.ts")!.source.getFullText();
+    expect(startup).toMatch(/const rigRepo = new RigRepository\(db\)/);
+    expect(startup).toMatch(/const seatInventory = new SeatInventoryService\(/);
+    expect(startup).toMatch(/\bseatInventory,\s*\n\s*seatWriter/);
+    expect(server).toMatch(/c\.set\("seatInventory" as never, deps\.seatInventory\)/);
+    expect(read).toMatch(/c\.get\("seatInventory" as never\)/);
+  });
+
   it("startup.ts builds the adapter once, over the one db and the one registry, and the app deps carry it", () => {
     // seed.ts is the demo-database script: its own connection, one registry built for one binding write, nothing held at module level.
     const builds = constructionsOf("SqliteSessionRecords");
