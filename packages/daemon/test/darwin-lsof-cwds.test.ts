@@ -5,12 +5,13 @@
 // darwin cannot run here (Sparky is Linux). The only real darwin evidence is the 4-line `lsof -Fpcfn` record verify-ops captured on stu
 // (handoffs/o2ic3-stu-lsof-measurement.md, 2026-11-28 ~07:19Z, lsof 4.91); the real runner is driven against stub lsof and ps scripts found on
 // the runner's search path. A real lsof run on darwin is NOT RUN.
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { darwinLsofCwds, parseLsofCwds, systemCommandRunner, type CommandRun, type LsofCwdsIo } from "../src/adapters/darwin-lsof-cwds.js";
 import { hostProcessCwds } from "../src/adapters/host-process-cwds.js";
+import { classifyWorktree } from "../src/domain/worktree-sweep.js";
 import type { ProcCwdsIo } from "../src/adapters/linux-proc-cwds.js";
 
 /** Recorded on stu with `/usr/sbin/lsof -a -p <pid> -d cwd -Fpcfn` (the pid is that invocation's). */
@@ -142,6 +143,40 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir) };
     expect(await darwinLsofCwds(io)()).toEqual({ ok: true, cwds: ["/Users/jima", "/w/.rig-worktrees/a C"] });
   });
+
+  it("bounds a hung lsof and reports inspection-timeout, never an empty cwd list", async () => {
+    const pidFile = path.join(dir, "hung-pid");
+    stub("ps", "printf '41\\n'");
+    stub("lsof", `echo $$ > "${pidFile}"\nexec /bin/sleep 30`);
+    const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir) };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let watchdogFired = false;
+    try {
+      const result = await Promise.race([
+        darwinLsofCwds(io)(),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4500); }),
+      ]);
+      watchdogFired = result === null;
+      expect(result?.ok).toBe(false);
+      if (!result || result.ok) throw new Error("Expected an inspection failure");
+      expect(result.reason).toContain("inspection-timeout");
+      const row = classifyWorktree(
+        { path: "/repo/.rig-worktrees/seat", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, ownerMarker: "session=seat@rig", factError: null },
+        { commonDir: "/repo/.git", mainWorktree: "/repo" },
+        { sessions: new Set(), nodeIds: new Set() }, result,
+      );
+      expect(row.cls).toBe("UNREADABLE");
+      expect(row.why).toContain("inspection-timeout");
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (watchdogFired) {
+        try {
+          const pid = Number(readFileSync(pidFile, "utf8").trim());
+          if (Number.isSafeInteger(pid) && pid > 1) process.kill(pid, "SIGKILL");
+        } catch { /* The timed-out child has already exited. */ }
+      }
+    }
+  }, 7000);
 
   it("an exit status is read as a status, and a command missing from the search path cannot run", async () => {
     stub("lsof", "echo 'lsof: bad' >&2\nexit 2");

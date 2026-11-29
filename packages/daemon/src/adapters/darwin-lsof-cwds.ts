@@ -33,13 +33,17 @@ export interface LsofCwdsIo {
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
+/** Match the Darwin connection ownership probe: an unavailable inspection cannot block indefinitely. */
+export const COMMAND_TIMEOUT_MS = 3000;
+
 /** Runs lsof or ps by name from `searchPath`. Each command is its own literal call, so no computed program is ever started. */
 export function systemCommandRunner(searchPath: string = SYSTEM_PATH): LsofCwdsIo["run"] {
   return (command, args) =>
     new Promise((resolve) => {
-      const options = { env: { PATH: searchPath, LC_ALL: "C" }, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" as const };
+      const options = { env: { PATH: searchPath, LC_ALL: "C" }, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" as const, timeout: COMMAND_TIMEOUT_MS, killSignal: "SIGKILL" as const };
       const done = (err: Error | null, stdout: string, stderr: string): void => {
         if (!err) return resolve({ code: 0, stdout, stderr, error: null });
+        if ((err as Error & { killed?: boolean }).killed) return resolve({ code: null, stdout, stderr, error: "inspection-timeout" });
         const code = (err as Error & { code?: unknown }).code;
         if (typeof code === "number") return resolve({ code, stdout, stderr, error: null });
         resolve({ code: null, stdout, stderr, error: typeof code === "string" ? `${code}: ${err.message}` : err.message });
