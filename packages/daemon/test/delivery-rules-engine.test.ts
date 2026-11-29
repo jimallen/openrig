@@ -22,8 +22,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
-import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
+import { DEFAULT_CONFIG, saveConfig, nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
+import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import { resolveSlackHandle, validateHumanFragment } from "../src/domain/gateway/human-registry.js";
 import { WatchdogJobsRepository, PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
@@ -1058,7 +1058,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     try {
       wire.startServices?.();
       const make = (mod as { makeOperatorDeliveryEngine: (deps: unknown) => { dispatchEscalation: (row: QueueItem, reason: string) => Promise<{ decision: string; resolved: boolean }> } }).makeOperatorDeliveryEngine;
-      const port = make({ home, queueRepo: repo, dispatch: (op: string, ref: string, payload: unknown) => wire.dispatcher.dispatch(op, ref, payload), registry: { loadHumanRegistry: () => registryWith({ deliveryClass: "B", availability: "available" }) } });
+      const port = make({ home, slackFiles: nodeSlackConfigFiles, queueRepo: repo, dispatch: (op: string, ref: string, payload: unknown) => wire.dispatcher.dispatch(op, ref, payload), registry: { loadHumanRegistry: () => registryWith({ deliveryClass: "B", availability: "available" }) } });
 
       const src = await repo.create({ sourceSession: "sender@r", destinationSession: "relay@r", body: "obligation" });
       const { created } = await repo.handoff({ qitemId: src.qitemId, fromSession: "relay@r", toSession: "worker@r", nudge: false });

@@ -10,7 +10,7 @@ import { DispatchBuffer } from "./dispatch-buffer.js";
 import type { DispatchResult } from "./dispatcher.js";
 import type { LoadResult } from "./human-registry.js";
 import { loadHumanRegistry } from "./human-registry.js";
-import { loadConfig } from "./slack/config.js";
+import { loadConfig, type SlackConnectorFiles } from "./slack/config.js";
 import { OUTBOUND_OP } from "./slack/outbound-driver.js";
 import {
   decideDelivery,
@@ -56,6 +56,7 @@ function describeDecision(d: DeliveryDecision): string {
  *  with the gateway until its receipt or explicit termination. */
 export function makeOperatorDeliveryEngine(deps: {
   home: string;
+  slackFiles: SlackConnectorFiles;
   queueRepo: QueueRepository;
   dispatch: (op: string, entityBindingRef: string, payload: unknown, opts?: { decisionId?: string }) => DispatchResult;
   registry?: { loadHumanRegistry: () => LoadResult };
@@ -84,7 +85,7 @@ export function makeOperatorDeliveryEngine(deps: {
       if (!human) {
         return { decision: "undeliverable:no-registered-human", resolved: false, dispatched: false };
       }
-      const cfg = loadConfig(deps.home);
+      const cfg = loadConfig(deps.home, deps.slackFiles);
       const decision = decideDelivery({
         level: "ALERT",
         escalation: true,

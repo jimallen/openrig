@@ -1,5 +1,6 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
 import "./daemon-cwd-anchor.js";
+import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeInitializationFs } from "./adapters/node-initialization-fs.js";
 import { decideTerminalToken, listenerTokenProblem } from "./domain/terminal-token-policy.js";
@@ -221,6 +222,7 @@ export function startWakeLadderScheduler(deps: {
   const deliveryEngine = deps.gatewaySubsystem
     ? makeOperatorDeliveryEngine({
         home: OPENRIG_HOME,
+        slackFiles: nodeSlackConfigFiles,
         queueRepo,
         dispatch: (op, ref, payload, opts) => deps.gatewaySubsystem!.dispatch(op, ref, payload, opts),
       })

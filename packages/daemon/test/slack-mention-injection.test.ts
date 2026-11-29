@@ -9,7 +9,7 @@
 // RED at pre-fix bytes: the negative fails (all four forms ride into text + mrkdwn active) and
 // the positive fails (quoted forms in the body stay active beside the deliberate mention).
 import { describe, it, expect } from "vitest";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";

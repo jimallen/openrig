@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { configPathFor, loadConfig } from "../src/domain/gateway/slack/config.js";
+import { nodeSlackConfigFiles, configPathFor, loadConfig } from "../src/adapters/node-slack-config-files.js";
 import { readConnectionConfiguration } from "../src/domain/gateway/connections-projection.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 
@@ -39,7 +39,7 @@ describe("the connections view reads it under the same rule (o9o.160)", () => {
   it("shows a refused connector config as unavailable, not as its contents", () => {
     put(path.join(home, "elsewhere.json"), ENABLED, 0o644);
     fs.symlinkSync(path.join(home, "elsewhere.json"), configPathFor(home));
-    const read = readConnectionConfiguration(home, NO_CREDENTIAL_FILES, {});
+    const read = readConnectionConfiguration(home, NO_CREDENTIAL_FILES, {}, nodeSlackConfigFiles);
     expect(read.sourceState).toBe("unavailable");
     expect(read.cfg).toBeNull();
   });

@@ -28,7 +28,7 @@ vi.mock("node:fs", async (importOriginal) => {
 import * as fs from "node:fs";
 import { rewriteGuardedFile, writeReplacing } from "../src/adapters/guarded-rewrite.js";
 import { HOST_BINDINGS_POLICY } from "../src/domain/credential-file.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 
 let tmp: string;
 let victim: string;

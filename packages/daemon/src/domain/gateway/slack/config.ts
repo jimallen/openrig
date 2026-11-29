@@ -5,18 +5,19 @@
 // secrets (never secret VALUES — those live in the 0600 env file / env vars).
 // An unset/partial config yields an HONEST unconfigured state (no throw, no
 // silent nothing) so `rig slack status` can tell the operator exactly what's left.
-import fs from "node:fs";
 import path from "node:path";
 import { OWNER_NOTIFICATION_LEVELS, type OwnerNotificationLevel } from "../../queue-transition-log.js";
 import { BASELINE_REQUIRED_SCOPES } from "./capabilities.js";
 import { unsupportedChannelMapFields, validateChannelMap, type ChannelMapEntry } from "./channel-map.js";
-import { credentialFileOpsFrom, guardedFileOpsFrom, readOwnFileWith, rewriteGuardedFileWith, SLACK_CONNECTOR_POLICY } from "../../credential-file.js";
-import { randomBytes } from "node:crypto";
+import type { CredentialFileRead } from "../../credential-file.js";
 
-/** workspaces-o9o.160: slack-connector.json under the credential rule's procedure, with the node:fs this module already imports. */
-const connectorFileOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
-/** workspaces-o9o.182: and its write half, so saveConfig never writes through a link. */
-const connectorWriteOps = guardedFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1), () => randomBytes(6).toString("hex"), () => process.pid);
+/** File operations for the Slack connector configuration. The adapter preserves the credential guard. */
+export interface SlackConnectorFiles {
+  readOwnConfig(path: string): CredentialFileRead;
+  ensureConfigDirectory(path: string): void;
+  writeOwnConfig(path: string, text: string): { ok: true } | { ok: false; message: string };
+  configExists(path: string): boolean;
+}
 
 export interface SlackConnectorConfig {
   enabled: boolean;
@@ -80,12 +81,12 @@ export function configPathFor(home: string): string {
   return path.join(home, "slack-connector.json");
 }
 
-export function loadConfig(home: string): SlackConnectorConfig {
+export function loadConfig(home: string, files: SlackConnectorFiles): SlackConnectorConfig {
   const p = configPathFor(home);
   let raw: Partial<SlackConnectorConfig> & { alertTag?: unknown };
   // workspaces-o9o.160: it names the Slack secrets file, so a link or another user's file is not used (Slack stays off, as with a
   // refused secrets file); group/other write on our own file is narrowed.
-  const read = readOwnFileWith(connectorFileOps, p, SLACK_CONNECTOR_POLICY);
+  const read = files.readOwnConfig(p);
   if (!read.ok) return { ...DEFAULT_CONFIG };
   try {
     raw = JSON.parse(read.content) as Partial<SlackConnectorConfig> & { alertTag?: unknown };
@@ -98,21 +99,21 @@ export function loadConfig(home: string): SlackConnectorConfig {
   return cfg;
 }
 
-export function saveConfig(cfg: SlackConnectorConfig, home: string): string {
+export function saveConfig(cfg: SlackConnectorConfig, home: string, files: SlackConnectorFiles): string {
   validateConfig(cfg);
   const p = configPathFor(home);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
+  files.ensureConfigDirectory(p);
   // workspaces-o9o.182: judged as OpenRig's own file before it is replaced (a link or another user's file refused, ours narrowed), and
   // written as a fresh file renamed over it, so a link at the path is never written through (o9o.160's review: the target was overwritten).
   // A new file is created 0644, so nobody else may change it (o9o.160).
   const text = JSON.stringify(cfg, null, 2) + "\n";
-  const written = rewriteGuardedFileWith(connectorWriteOps, p, SLACK_CONNECTOR_POLICY, () => text, { own: true, createMode: 0o644 });
+  const written = files.writeOwnConfig(p, text);
   if (!written.ok) throw new Error(`the Slack connector config was not saved: ${written.message}`);
   return p;
 }
 
-export function configFileExists(home: string): boolean {
-  return fs.existsSync(configPathFor(home));
+export function configFileExists(home: string, files: SlackConnectorFiles): boolean {
+  return files.configExists(configPathFor(home));
 }
 
 export interface ReadinessItem {

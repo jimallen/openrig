@@ -145,13 +145,13 @@ describe("the composition roots read each ambient switch once and hand it in", (
   it("the routes hand the process environment to the Slack secret resolution, the connections projection and the settings browser", () => {
     const projection = argumentTexts("routes/gateway.ts", "connectionsProjection");
     expect(projection).toHaveLength(1);
-    expect(projection[0]).toMatch(/^nodeCredentialFileReader,\s*process\.env,/);
+    expect(projection[0]).toMatch(/^nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
     const secret = argumentTexts("routes/gateway.ts", "resolveSecret");
     expect(secret).toHaveLength(1);
     expect(secret[0]).toMatch(/env:\s*process\.env\b/);
     const browser = argumentTexts("routes/config.ts", "settingsBrowser");
     expect(browser).toHaveLength(1);
-    expect(browser[0]).toMatch(/^nodeCredentialFileReader,\s*process\.env,/);
+    expect(browser[0]).toMatch(/^nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
   });
   it("startup.ts hands the fixtures switch to the view projector", () => {
     const calls = argumentTexts("startup.ts", "ViewProjector");

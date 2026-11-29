@@ -4,7 +4,7 @@
 // loudness rule mentions ONLY escalations.
 import { describe, it, expect } from "vitest";
 import { buildOutboundMessage, attributionFromSession } from "../src/domain/gateway/slack/message.js";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";

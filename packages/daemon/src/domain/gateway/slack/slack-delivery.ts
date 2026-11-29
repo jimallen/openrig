@@ -13,7 +13,6 @@
 //   - delivered-ok additionally marks the qitemId seen (slice-11: seen ONLY after success) and
 //     releases the driver's in-flight guard.
 
-import fs from "node:fs";
 import path from "node:path";
 import { postChatMessage, getUploadURLExternal, uploadBytesExternal, completeUploadExternal, fetchRecentMessageTexts, type SlackTransport } from "./slack-api.js";
 import {
@@ -83,17 +82,13 @@ export interface SubsystemSlackDeliveryOpts {
   resolveMentionUserId?: (payload: OutboundPostPayload) => string | undefined;
   /** G — read a LOCAL file the evidenceRef points at (the founder screenshot class: a seat's
    *  file has no public URL, so it rides the EXTERNAL-UPLOAD flow into the thread). Injectable
-   *  for hermetic tests; default reads the filesystem (LOCAL_ATTACHMENT_EXT, at most
-   *  LOCAL_ATTACHMENT_MAX_BYTES). Return null = not a local attachment; { skipped } = an
+   *  at the composition root (the Node adapter caps it at LOCAL_ATTACHMENT_MAX_BYTES). Return null = not a local attachment; { skipped } = an
    *  attachment that can't be sent (logged, the text still delivers). */
-  readLocalImage?: (refPath: string) => LocalAttachment | null;
+  readLocalImage: (refPath: string) => LocalAttachment | null;
   log?: (msg: string) => void;
 }
 
 const LOCAL_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
-/** Local evidence files uploaded into the thread: images, video (Slack plays mp4/webm/mov inline)
- *  and PDF. Wider than LOCAL_IMAGE_EXT, which gates https Block Kit image blocks. */
-const LOCAL_ATTACHMENT_EXT = new Set([...LOCAL_IMAGE_EXT, ".mp4", ".webm", ".mov", ".pdf"]);
 /** Well under Slack's 1 GB per-file limit, and bounded for a daemon that holds the bytes in memory. */
 export const LOCAL_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 export type LocalAttachment = { bytes: Uint8Array; filename: string } | { skipped: string };
@@ -140,39 +135,6 @@ function pendingTransportFailureReceipt(
     return { key, failureClass: parsed[0], detail: parsed[1] };
   } catch (e) {
     return { key, error: `pending transport-failure receipt is unreadable: ${(e as Error).message}` };
-  }
-}
-
-/** Default local-attachment reader: an absolute path with an attachment extension, a regular file
- *  of at most LOCAL_ATTACHMENT_MAX_BYTES, readable — else null (not an attachment), or { skipped }
- *  when it is an attachment that can't be sent (too large, missing, unreadable), so the miss is
- *  logged rather than silent. */
-export function defaultReadLocalImage(refPath: string): LocalAttachment | null {
-  if (!path.isAbsolute(refPath)) return null;
-  if (!LOCAL_ATTACHMENT_EXT.has(path.extname(refPath).toLowerCase())) return null;
-  // The path is resolved ONCE: open it, then stat and read that same descriptor, so the file checked is the file
-  // sent. O_NONBLOCK keeps the open from waiting on a FIFO (refused below as not a regular file), and the read is
-  // bounded by the size just checked.
-  let fd: number | null = null;
-  try {
-    fd = fs.openSync(refPath, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
-    const st = fs.fstatSync(fd);
-    if (!st.isFile()) return { skipped: "not a regular file" };
-    if (st.size > LOCAL_ATTACHMENT_MAX_BYTES) {
-      return { skipped: `${st.size} bytes is over the ${LOCAL_ATTACHMENT_MAX_BYTES}-byte attachment cap` };
-    }
-    const bytes = new Uint8Array(st.size);
-    let read = 0;
-    while (read < bytes.length) {
-      const n = fs.readSync(fd, bytes, read, bytes.length - read, read);
-      if (n === 0) break;
-      read += n;
-    }
-    return { bytes: read === bytes.length ? bytes : bytes.subarray(0, read), filename: path.basename(refPath) };
-  } catch (e) {
-    return { skipped: `unreadable (${(e as NodeJS.ErrnoException).code ?? "error"})` };
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
   }
 }
 
@@ -443,7 +405,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
     // Kit image blocks above; refs that are not attachments (e.g. a PROOF.md path) are a clean
     // skip, and an attachment that can't be sent is logged.
     const local = q.evidenceRef && !/^https:\/\//.test(String(q.evidenceRef))
-      ? (opts.readLocalImage ?? defaultReadLocalImage)(String(q.evidenceRef))
+      ? opts.readLocalImage(String(q.evidenceRef))
       : null;
     if (local && "skipped" in local) {
       log(`ATTACHMENT skipped for ${q.qitemId ?? decision.decisionId}: ${path.basename(String(q.evidenceRef))} ${local.skipped} (text delivered; attachment missing)`);

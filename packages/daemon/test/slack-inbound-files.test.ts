@@ -8,7 +8,7 @@
 // individually attributable, unmapped threads ride slice 10's unrouted-signal
 // path with the file included, and loop safety (bot posts, edit subtypes) is
 // unchanged. RED at base: the row-landing pins fail at the admission layer.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
@@ -223,6 +223,41 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     expect([...h.media.keys()], "the healthy file still stored (individually attributable)").toHaveLength(1);
     expect(body).toContain([...h.media.keys()][0]!);
     expect(body).not.toMatch(/url_private|files\.slack\.com/);
+  });
+
+  it("sanitizes an untrusted filename before storing it under the media directory", async () => {
+    const url = "https://files.slack.com/files-pri/T1-FX/photo.png";
+    const { transport } = stubFetch({ [url]: PNG_BYTES });
+    const writes: string[] = [];
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: (p) => { writes.push(p); } });
+    const result = await port.transfer([{ name: "../../bad name.png", url_private: url }], "../5?0");
+    expect(result.failed).toEqual([]);
+    expect(writes).toHaveLength(1);
+    expect(path.dirname(writes[0]!)).toBe(MEDIA_DIR);
+    expect(path.basename(writes[0]!)).toMatch(/^\.\.50-.*-bad_name\.png$/);
+  });
+
+  it("refuses the write if the resolved media path escapes its directory", async () => {
+    const url = "https://files.slack.com/files-pri/T1-FX/photo.png";
+    const { transport } = stubFetch({ [url]: PNG_BYTES });
+    const writes: string[] = [];
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: (p) => { writes.push(p); } });
+    const actualResolve = path.resolve.bind(path);
+    const resolve = vi.spyOn(path, "resolve").mockImplementation((...parts) => parts[0] === MEDIA_DIR ? actualResolve(...parts) : "/outside/photo.png");
+    try {
+      const result = await port.transfer([{ name: "photo.png", url_private: url }], "500.1");
+      expect(result.failed).toEqual([{ name: "photo.png", error: "unsafe path refused" }]);
+      expect(writes).toEqual([]);
+    } finally { resolve.mockRestore(); }
+  });
+
+  it("reports the local host-guard refusal before invoking the download", async () => {
+    const evil = "https://evilslack.com/files-pri/T1-FX/steal.png";
+    const { transport, seenAuth } = stubFetch({ [evil]: PNG_BYTES });
+    const port = makeInboundFilePort({ token: "test-token", mediaDir: MEDIA_DIR, transport, mkdirp: () => {}, writeFile: () => {} });
+    const result = await port.transfer([{ name: "steal.png", url_private: evil }], "500.1");
+    expect(result.failed).toEqual([{ name: "steal.png", error: "missing or non-Slack url_private" }]);
+    expect(seenAuth).toHaveLength(0);
   });
 
   it("R1 F1: a lookalike domain is REJECTED before any request — the token never travels to evilslack.com", async () => {

@@ -1,3 +1,6 @@
+import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
+import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
+import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
 import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
 import { SqliteRsiEventFacts } from "./adapters/sqlite-rsi-event-facts.js";
 import { SqliteRsiA2aFacts } from "./adapters/sqlite-rsi-a2a-facts.js";
@@ -1636,7 +1639,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
-    humanReadiness: (address) => healthHumanReadiness(nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport),
+    humanReadiness: (address) => healthHumanReadiness(nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport, nodeSlackConfigFiles),
   });
   // OPR.0.4.3.20 FR-4 — inject contextUsageStore so refresh() can null-fill a
   // Claude token from the sidecar during periodic/manual snapshot refresh.
@@ -3381,6 +3384,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       home: OPENRIG_HOME,
       queueRepo: queueRepoInstance,
       credentialFiles: nodeCredentialFileReader,
+      slackFiles: nodeSlackConfigFiles,
+      readLocalImage: defaultReadLocalImage,
+      inboundFiles: nodeSlackInboundFiles,
       env: process.env,
       transport: slackHttpTransport,
       resolveHumanReply: makeHumanReplyResolver(queueRepoInstance, deps.missionControlWriteContract),

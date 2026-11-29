@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { healthHumanReadiness } from "../src/domain/health/health-context.js";
 import { addHumanFragment } from "../src/domain/gateway/human-registry.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { nodeSlackConfigFiles, DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { noSlackHttp } from "./helpers/no-slack-http.js";
 
@@ -30,14 +30,14 @@ const fakeToken = (kind: string): string => ["xox", "b-EXAMPLE-"].join("") + kin
 describe("healthHumanReadiness reads the token from the environment it is handed", () => {
   it("a token in the handed environment resolves; the answer moves on to the gateway state", async () => {
     const home = homeWithHuman();
-    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, { SLACK_BOT_TOKEN: fakeToken("fake") }, home, "alex@external", false, noSlackHttp);
+    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, { SLACK_BOT_TOKEN: fakeToken("fake") }, home, "alex@external", false, noSlackHttp, nodeSlackConfigFiles);
     expect(r.reason).toBe("gateway subsystem is inactive");
   });
 
   it("a token only in the process environment is not seen", async () => {
     vi.stubEnv("SLACK_BOT_TOKEN", fakeToken("process"));
     const home = homeWithHuman();
-    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, {}, home, "alex@external", false, noSlackHttp);
+    const r = await healthHumanReadiness(NO_CREDENTIAL_FILES, {}, home, "alex@external", false, noSlackHttp, nodeSlackConfigFiles);
     expect(r.reason).toBe("connector configuration is incomplete (bot token or channel missing)");
   });
 });

@@ -12,7 +12,7 @@ import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gatew
 import { InboundRouter, shouldIngest, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { seedBacklogAsHistory, type QueueItem, type OutboundQueuePort } from "../src/domain/gateway/slack/queue-access.js";
 import { SlackOutboundDriver, OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";

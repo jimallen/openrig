@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import path from "node:path";
 import type { QueueRepository } from "../domain/queue-repository.js";
-import { loadConfig, saveConfig } from "../domain/gateway/slack/config.js";
+import { loadConfig, saveConfig, nodeSlackConfigFiles } from "../adapters/node-slack-config-files.js";
 import { SeenStore } from "../domain/gateway/slack/state-store.js";
 import { makeQueuePorts, seedBacklogAsHistory } from "../domain/gateway/slack/queue-access.js";
 import { DispatchBuffer } from "../domain/gateway/dispatch-buffer.js";
@@ -44,7 +44,7 @@ export function gatewayRoutes(opts: {
     const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
     let status: Record<string, unknown> | null = null;
     try { status = subsystem?.status() ?? null; } catch { /* unavailable is preserved */ }
-    return c.json(connectionsProjection(nodeCredentialFileReader, process.env, opts.home ?? OPENRIG_HOME, status,
+    return c.json(connectionsProjection(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, opts.home ?? OPENRIG_HOME, status,
       c.get("settingsStore" as never) as SettingsStore | undefined));
   });
 

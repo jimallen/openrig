@@ -1,7 +1,7 @@
 // #300: the uploaded file's title carries the queue summary, so it must be redacted like the
 // message text. Hermetic: a fake Slack at the fetch boundary; no network, no real token.
 import { describe, it, expect } from "vitest";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 

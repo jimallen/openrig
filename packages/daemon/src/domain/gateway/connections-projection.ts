@@ -1,21 +1,15 @@
-import { credentialFileOpsFrom, readOwnFileWith, SLACK_CONNECTOR_POLICY, type CredentialFileReader } from "../credential-file.js";
-import { closeSync, constants, fchmodSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+import type { CredentialFileReader } from "../credential-file.js";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { loadConfig, configPathFor, DEFAULT_CONFIG, type SlackConnectorConfig } from "./slack/config.js";
+import { loadConfig, configPathFor, DEFAULT_CONFIG, type SlackConnectorConfig, type SlackConnectorFiles } from "./slack/config.js";
 import { resolveSecret } from "./slack/secrets.js";
 import { loadHumanRegistry } from "./human-registry.js";
 import { channelStateDigest, type ChannelOperation } from "./channel-operations.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
 
-/** Shared passive read context. Raw values and the redactor stay inside the domain. */
-const connectorFileOps = credentialFileOpsFrom(
-  { constants, openSync, fstatSync, readSync, fchmodSync, closeSync, lstatSync, realpathSync },
-  () => (typeof process.getuid === "function" ? process.getuid() : -1),
-);
-
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule. */
-export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>) {
+export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, slackFiles: SlackConnectorFiles) {
   let cfg: SlackConnectorConfig | null = null;
   const configPath = configPathFor(home);
   let configState = "unavailable";
@@ -24,7 +18,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
   try {
     let bytes: string | null = null;
     // workspaces-o9o.160: under the credential rule (as loadConfig reads it); a refusal leaves the source "unavailable".
-    const read = readOwnFileWith(connectorFileOps, configPath, SLACK_CONNECTOR_POLICY);
+    const read = slackFiles.readOwnConfig(configPath);
     if (read.ok) bytes = read.content;
     else if (read.problem !== "missing") throw new Error(read.message);
     sourceState = bytes === null ? "missing" : "malformed";
@@ -33,7 +27,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid config");
       fields = Object.keys(DEFAULT_CONFIG).filter((key) => Object.hasOwn(raw, key));
     }
-    cfg = loadConfig(home);
+    cfg = loadConfig(home, slackFiles);
     if (typeof cfg.enabled !== "boolean" || (cfg.channel !== null && typeof cfg.channel !== "string")
       || typeof cfg.inboundDestination !== "string" || !Array.isArray(cfg.outboundDestinations)
       || !cfg.outboundDestinations.every((x) => typeof x === "string")
@@ -60,8 +54,8 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 }
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
-export function connectionsProjection(credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
-  read = readConnectionConfiguration(home, credentialFiles, env)) {
+export function connectionsProjection(credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
+  read = readConnectionConfiguration(home, credentialFiles, env, slackFiles)) {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read;
   const connector = gateway?.connector as Record<string, unknown> | undefined;
   const inbound = connector?.inbound as Record<string, unknown> | undefined;

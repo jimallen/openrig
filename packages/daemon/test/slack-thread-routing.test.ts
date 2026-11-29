@@ -14,7 +14,7 @@ import { ThreadSeatMap, formatPostedStamp, parsePostedStamp } from "../src/domai
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";

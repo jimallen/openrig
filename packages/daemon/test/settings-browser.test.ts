@@ -9,7 +9,7 @@ import { SettingsStore, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { settingsBrowser } from "../src/domain/user-settings/settings-browser.js";
 import { configRoutes } from "../src/routes/config.js";
-import { DEFAULT_CONFIG, configPathFor, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { nodeSlackConfigFiles, DEFAULT_CONFIG, configPathFor, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { addHumanFragment, projectionPath } from "../src/domain/gateway/human-registry.js";
 import { DEFAULT_HEALTH_POLICY } from "../src/domain/health/health-policy.js";
 import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
@@ -17,7 +17,7 @@ import { channelStateDigest } from "../src/domain/gateway/channel-operations.js"
 let home: string, store: SettingsStore;
 const credential = "fixture-private-bot-value";
 let external: ReturnType<typeof vi.fn>;
-const read = () => settingsBrowser(nodeCredentialFileReader, process.env, store, null, home);
+const read = () => settingsBrowser(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home);
 const entry = (key: string) => read().entries.find((e) => e.key === key)!;
 function snapshot(dir: string): Record<string, string> {
   return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): Array<[string, string]> => {
@@ -185,9 +185,9 @@ describe("passive CONFIG read view", () => {
   it("separates configured enablement from matching/changed and missing running observations", () => {
     const cfg = { ...DEFAULT_CONFIG, enabled: false };
     saveConfig(cfg, home);
-    const matching = settingsBrowser(nodeCredentialFileReader, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home);
+    const matching = settingsBrowser(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home);
     expect(matching.sources.find((s) => s.id === "slack")?.detail).toContain("Disabled; applied matching");
-    const changed = settingsBrowser(nodeCredentialFileReader, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home);
+    const changed = settingsBrowser(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home);
     expect(changed.sources.find((s) => s.id === "slack")?.detail).toContain("applied changed");
     expect(read().sources.find((s) => s.id === "slack")?.detail).toContain("applied unverified");
   });

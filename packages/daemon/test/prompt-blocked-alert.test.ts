@@ -14,9 +14,9 @@ import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME,
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
-import { makeOperatorDeliveryEngine } from "../src/domain/gateway/operator-delivery-engine.js";
-import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { makeOperatorDeliveryEngine } from "./helpers/slack-gateway-files.js";
+import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
+import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import type { LoadResult } from "../src/domain/gateway/human-registry.js";
 import { GatewayDispatcher } from "../src/domain/gateway/dispatcher.js";

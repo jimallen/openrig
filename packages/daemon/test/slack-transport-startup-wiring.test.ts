@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import type { SlackWireOpts } from "../src/domain/gateway/slack/slack-subsystem.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
+import { nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
+import { defaultReadLocalImage } from "../src/adapters/node-slack-local-attachment.js";
+import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
 
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
@@ -14,6 +17,8 @@ const seen = vi.hoisted(() => ({
   sentinel: (async (url: string) => { throw new Error(`the startup-wiring sentinel transport was called for ${url}`); }),
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
+  wireFiles: [] as unknown[],
+  readinessFiles: [] as unknown[],
   diagnosisDeps: [] as unknown[],
 }));
 
@@ -25,6 +30,7 @@ vi.mock("../src/domain/health/health-context.js", async (importOriginal) => {
     ...original,
     healthHumanReadiness: async (...args: Parameters<typeof original.healthHumanReadiness>) => {
       seen.readinessTransports.push(args[5]);
+      seen.readinessFiles.push(args[6]);
       return { ready: false, reason: "startup-wiring fixture: readiness is not computed here" };
     },
   };
@@ -47,6 +53,7 @@ vi.mock("../src/domain/gateway/slack/slack-subsystem.js", async (importOriginal)
     ...original,
     buildSlackGatewayWire: (opts: SlackWireOpts) => {
       seen.wireTransports.push(opts.transport);
+      seen.wireFiles.push([opts.slackFiles, opts.readLocalImage, opts.inboundFiles]);
       return original.buildSlackGatewayWire(opts);
     },
   };
@@ -81,6 +88,12 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
     await diagnosis!.humanReadiness!("human@startup-wiring");
     expect(seen.readinessTransports).toHaveLength(1);
     expect(seen.readinessTransports[0]).toBe(seen.sentinel);
+  });
+
+  it("health and gateway receive the production Slack file ports", () => {
+    expect(seen.readinessFiles).toEqual([nodeSlackConfigFiles]);
+    expect(seen.wireFiles.length).toBeGreaterThan(0);
+    for (const ports of seen.wireFiles) expect(ports).toEqual([nodeSlackConfigFiles, defaultReadLocalImage, nodeSlackInboundFiles]);
   });
 
   it("gateway subsystem: the Slack wire is built with the adapter's transport", () => {

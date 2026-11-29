@@ -7,7 +7,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { subsystemSlackDeliver, isHttpsImageRef, evidenceAttachment, defaultReadLocalImage, LOCAL_ATTACHMENT_MAX_BYTES } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
+import { isHttpsImageRef, evidenceAttachment, LOCAL_ATTACHMENT_MAX_BYTES } from "../src/domain/gateway/slack/slack-delivery.js";
+import { defaultReadLocalImage } from "../src/adapters/node-slack-local-attachment.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
@@ -148,7 +150,9 @@ describe("local attachments: images, video and PDF from disk, size-capped, misse
   it("an attachment over the cap, missing or not a regular file comes back { skipped } with the reason", () => {
     const big = file("big.webm", 0);
     fs.truncateSync(big, LOCAL_ATTACHMENT_MAX_BYTES + 1);
-    expect(defaultReadLocalImage(big)).toEqual({ skipped: `${LOCAL_ATTACHMENT_MAX_BYTES + 1} bytes is over the ${LOCAL_ATTACHMENT_MAX_BYTES}-byte attachment cap` });
+    const overCap = defaultReadLocalImage(big);
+    expect(overCap !== null && "skipped" in overCap).toBe(true);
+    if (overCap && "skipped" in overCap) expect(overCap.skipped).toBe(`${LOCAL_ATTACHMENT_MAX_BYTES + 1} bytes is over the ${LOCAL_ATTACHMENT_MAX_BYTES}-byte attachment cap`);
     fs.truncateSync(big, LOCAL_ATTACHMENT_MAX_BYTES);
     expect(defaultReadLocalImage(big)).toMatchObject({ filename: "big.webm" });
     expect(defaultReadLocalImage(path.join(dir, "gone.mp4"))).toEqual({ skipped: "unreadable (ENOENT)" });
@@ -164,6 +168,9 @@ describe("local attachments: images, video and PDF from disk, size-capped, misse
       expect(r).toMatchObject({ filename: "once.png" });
       expect((r as { bytes: Uint8Array }).bytes.length).toBe(4096);
       expect(openSpy.mock.calls.filter((c) => c[0] === real)).toHaveLength(1);
+      const opened = openSpy.mock.calls.find((call) => call[0] === real);
+      expect(typeof opened?.[1]).toBe("number");
+      expect(Number(opened?.[1]) & fs.constants.O_NONBLOCK).not.toBe(0);
       expect(statSpy.mock.calls.filter((c) => c[0] === real)).toHaveLength(0);
       expect(readFileSpy.mock.calls.filter((c) => c[0] === real)).toHaveLength(0);
     } finally {

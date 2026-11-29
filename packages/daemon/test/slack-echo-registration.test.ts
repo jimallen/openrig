@@ -13,10 +13,10 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
+import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import type { WsLike } from "../src/domain/gateway/slack/socket-inbound.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

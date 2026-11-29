@@ -4,14 +4,13 @@
 // the CLI lazy-imports this at invocation; nothing else is exported.
 
 export {
-  loadConfig,
-  saveConfig,
   configPathFor,
   staticReadiness,
   DEFAULT_CONFIG,
   type SlackConnectorConfig,
   type ReadinessItem,
 } from "./domain/gateway/slack/config.js";
+export { loadConfig, saveConfig } from "./adapters/node-slack-config-files.js";
 export { resolveSecret, checkEnvFilePermissions } from "./domain/gateway/slack/secrets.js";
 export {
   mappedChannels,

@@ -1,3 +1,4 @@
+import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -43,6 +44,7 @@ it("retains new and still-failing events across overlapping retries while succes
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const files = makeInboundFilePort({
       token: "synthetic-fixture-token", mediaDir: join(home, "media"),
+      ...nodeSlackInboundFiles,
       transport: (_url, init) => fetch(`http://127.0.0.1:${address.port}`, init),
     });
     const router = new InboundRouter({

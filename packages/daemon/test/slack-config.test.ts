@@ -3,9 +3,29 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadConfig, saveConfig, configFileExists, staticReadiness, DEFAULT_CONFIG } from "../src/domain/gateway/slack/config.js";
+import { loadConfig, saveConfig, configFileExists, staticReadiness, DEFAULT_CONFIG } from "../src/adapters/node-slack-config-files.js";
+import { loadConfig as loadWithFiles, saveConfig as saveWithFiles, type SlackConnectorFiles } from "../src/domain/gateway/slack/config.js";
 import { parseEnvFile, resolveSecret, checkEnvFilePermissions } from "../src/domain/gateway/slack/secrets.js";
 import { credentialFileRefusal, type CredentialFileReader } from "../src/domain/credential-file.js";
+
+describe("Slack configuration through its file port", () => {
+  it("round-trips through an in-memory port and surfaces a guarded write refusal", () => {
+    let content: string | undefined;
+    let refuse = false;
+    const files: SlackConnectorFiles = {
+      readOwnConfig: () => content === undefined ? { ok: false, problem: "missing", message: "missing" } : { ok: true, content },
+      ensureConfigDirectory: () => {},
+      writeOwnConfig: (_path, text) => { if (refuse) return { ok: false, message: "refused" }; content = text; return { ok: true }; },
+      configExists: () => content !== undefined,
+    };
+    expect(loadWithFiles("/home", files).enabled).toBe(false);
+    saveWithFiles({ ...DEFAULT_CONFIG, enabled: true }, "/home", files);
+    expect(loadWithFiles("/home", files).enabled).toBe(true);
+    refuse = true;
+    expect(() => saveWithFiles({ ...DEFAULT_CONFIG }, "/home", files)).toThrow(/refused/);
+    expect(loadWithFiles("/home", files).enabled).toBe(true);
+  });
+});
 
 describe("Slice-11 config — first-class + honest unconfigured (item 5)", () => {
   let home: string;

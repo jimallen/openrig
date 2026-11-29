@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { gatewayRoutes } from "../../daemon/src/routes/gateway.js";
 import { channelStateDigest } from "../../daemon/src/domain/gateway/channel-operations.js";
-import { DEFAULT_CONFIG, saveConfig } from "../../daemon/src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig } from "../../daemon/src/adapters/node-slack-config-files.js";
 import { buildSlackAppManifest } from "../../daemon/src/domain/gateway/slack/manifest.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";

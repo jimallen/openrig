@@ -18,16 +18,15 @@ import { ChannelRecovery } from "./channel-recovery.js";
 import { channelStateDigest } from "../channel-operations.js";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import fs from "node:fs";
 import { buildInProcessWire, type GatewayWire, type SubsystemDeliverFn } from "../gateway-subsystem.js";
 import { DispatchBuffer } from "../dispatch-buffer.js";
 import { downloadPrivateFile, isSlackHost, postChatMessage } from "./slack-api.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, type SlackConnectorFiles } from "./config.js";
 import { checkEnvFilePermissions, resolveSecret } from "./secrets.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore } from "./state-store.js";
 import { makeQueuePorts } from "./queue-access.js";
 import { SlackOutboundDriver, OUTBOUND_OP, type OutboundPostPayload } from "./outbound-driver.js";
-import { abortableSleep, subsystemSlackDeliver } from "./slack-delivery.js";
+import { abortableSleep, subsystemSlackDeliver, type SubsystemSlackDeliveryOpts } from "./slack-delivery.js";
 import { InboundRouter, type SlackEvent, type SlackBlockActions, type InboundFilePort, type InboundFileResult, type StoredInboundFile, type FailedInboundFile } from "./inbound.js";
 import { makeInboundSenderResolver, type RegistrySurface } from "./inbound-admission.js";
 import { ThreadSeatMap, formatPostedStamp } from "./thread-seat-map.js";
@@ -60,6 +59,9 @@ const SECRET_APP = "SLACK_APP_TOKEN";
 
 export interface SlackWireOpts {
   home: string;
+  slackFiles: SlackConnectorFiles;
+  readLocalImage: SubsystemSlackDeliveryOpts["readLocalImage"];
+  inboundFiles: { mkdirp: (dir: string) => void; writeFile: (p: string, bytes: Uint8Array) => void };
   queueRepo: QueueRepository;
   /** workspaces-o9o.151: reads the secrets env file under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
@@ -131,14 +133,13 @@ export function makeInboundFilePort(opts: {
   token: string;
   mediaDir: string;
   transport: SlackTransport;
-  mkdirp?: (dir: string) => void;
-  writeFile?: (p: string, bytes: Uint8Array) => void;
+  mkdirp: (dir: string) => void;
+  writeFile: (p: string, bytes: Uint8Array) => void;
   log?: (msg: string) => void;
   maxBytes?: number;
 }): InboundFilePort {
   const log = opts.log ?? (() => {});
-  const mkdirp = opts.mkdirp ?? ((dir: string) => { fs.mkdirSync(dir, { recursive: true }); });
-  const writeFile = opts.writeFile ?? ((p: string, bytes: Uint8Array) => { fs.writeFileSync(p, bytes); });
+  const { mkdirp, writeFile } = opts;
   return {
     async transfer(files: unknown[], eventTs: string, eventChannel?: string): Promise<InboundFileResult> {
       const stored: StoredInboundFile[] = [];
@@ -213,7 +214,7 @@ function deadLetterBacklogFields(
  *  configuration — that is an honest inert wire, not a boot failure. */
 export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const log = opts.log ?? (() => {});
-  const cfg = loadConfig(opts.home);
+  const cfg = loadConfig(opts.home, opts.slackFiles);
   const ignored = unsupportedChannelMapFields(cfg);
   if (ignored.length) log(`slack channel map: IGNORING unsupported field(s) ${ignored.join(", ")} (written by a newer OpenRig?); \`rig slack status\` names them`);
   const envFile = cfg.secretsEnvFile ?? undefined;
@@ -406,6 +407,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         pinChannel: Boolean(cfg.channelMap?.length),
         sourceLabel: cfg.sourceLabel,
         transport: opts.transport,
+        readLocalImage: opts.readLocalImage,
         stopSignal: runCtl.signal,
         delivered,
         attempted,
@@ -743,6 +745,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
           token: bot,
           mediaDir: path.join(stateDir(opts.home), "slack-inbound-media"),
           transport: opts.transport,
+          ...opts.inboundFiles,
           log,
         }),
       } : {}),

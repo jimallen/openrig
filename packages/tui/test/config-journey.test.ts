@@ -7,7 +7,7 @@ import { configRoutes } from "../../daemon/src/routes/config.js";
 import { gatewayRoutes } from "../../daemon/src/routes/gateway.js";
 import { SettingsStore, SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../../daemon/src/adapters/node-settings-file.js";
-import { DEFAULT_CONFIG, saveConfig, configPathFor } from "../../daemon/src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig, configPathFor } from "../../daemon/src/adapters/node-slack-config-files.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState, emptySnapshot, computeExplorerRows } from "../src/state.js";

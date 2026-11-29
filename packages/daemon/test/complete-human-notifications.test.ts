@@ -13,11 +13,11 @@ import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { buildOutboundMessage, escapeSlackText, reconcileToken } from "../src/domain/gateway/slack/message.js";
-import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
+import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
-import { buildSlackGatewayWire, makeHumanReplyResolver } from "../src/domain/gateway/slack/slack-subsystem.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { buildSlackGatewayWire, makeHumanReplyResolver } from "./helpers/slack-gateway-files.js";
+import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { runDeliveryDigestFlush } from "../src/domain/policies/delivery-digest-flush.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";

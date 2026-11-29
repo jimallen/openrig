@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { gatewayRoutes } from "../../daemon/src/routes/gateway.js";
 import { addHumanFragment, projectionPath } from "../../daemon/src/domain/gateway/human-registry.js";
 import { channelStateDigest, runChannelOperation } from "../../daemon/src/domain/gateway/channel-operations.js";
-import { DEFAULT_CONFIG, saveConfig, configPathFor } from "../../daemon/src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig, configPathFor } from "../../daemon/src/adapters/node-slack-config-files.js";
 import { openSettingsStore } from "../../daemon/src/adapters/node-settings-file.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";

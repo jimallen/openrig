@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
 import { CLAUDE_SETTINGS_POLICY, CODEX_CONFIG_POLICY, HOST_BINDINGS_POLICY, guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith } from "../src/domain/credential-file.js";
 import { RegistryHostDirectory } from "../src/adapters/registry-host-directory.js";
-import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 
 let tmp: string;
 beforeEach(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "o182-write-"))); });
