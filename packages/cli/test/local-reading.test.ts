@@ -137,3 +137,19 @@ it.each([
     process.chdir(before);
   }
 });
+
+it("workspaces-70be N1: refuses legacy ~/.rigged/transcripts while the home's own transcripts folder exists", () => {
+  const instance = path.join(home, "instance-n1");
+  const userHome = path.join(home, "user-n1");
+  const legacyLog = path.join(userHome, ".rigged", "transcripts", "rig", "impl.log");
+  fs.mkdirSync(path.join(instance, "transcripts"), { recursive: true });
+  fs.mkdirSync(path.dirname(legacyLog), { recursive: true });
+  fs.writeFileSync(legacyLog, "secret-legacy-pane-output\n");
+  fs.writeFileSync(path.join(userHome, "plain.md"), "# plain\n");
+  vi.stubEnv("HOME", userHome);
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${userHome}`);
+  expect(() => localRead({ op: "read", root: "user", path: ".rigged/transcripts/rig/impl.log" })).toThrow(expect.objectContaining({ code: "path_protected" }));
+  expect(() => localRead({ op: "list", root: "user", path: ".rigged/transcripts" })).toThrow(expect.objectContaining({ code: "path_protected" }));
+  expect((localRead({ op: "read", root: "user", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
+});

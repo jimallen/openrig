@@ -148,6 +148,42 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     }
   });
 
+  // workspaces-70be N1 (folded into oqgv): startServer creates the home's own transcripts folder before createDaemon, so the compatible
+  // state path is never the legacy one on a running daemon; legacy ~/.rigged/transcripts is refused anyway, beside the home's folder.
+  it("70be N1: legacy ~/.rigged/transcripts answers 403 path_protected while the home's own transcripts folder exists", async () => {
+    const userHome = mkdtempSync(join(tmpdir(), "70be-n1-userhome-"));
+    scratch.push(userHome);
+    const legacyLog = join(userHome, ".rigged", "transcripts", "rig", "impl.log");
+    mkdirSync(dirname(legacyLog), { recursive: true });
+    writeFileSync(legacyLog, "secret-legacy-pane-output\n");
+    writeFileSync(join(userHome, "plain.md"), "# plain\n");
+    const instance = join(userHome, "instance");
+    mkdirSync(join(instance, "transcripts"), { recursive: true });
+    vi.stubEnv("OPENRIG_HOME", instance);
+    vi.resetModules();
+    vi.stubEnv("HOME", userHome);
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "");
+    vi.stubEnv("RIGGED_TRANSCRIPTS_PATH", "");
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${realpathSync(userHome)}`);
+
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db } = await createDaemon({ dbPath: join(userHome, "openrig.sqlite") });
+    try {
+      for (const target of [".rigged/transcripts/rig/impl.log", ".rigged/transcripts"]) {
+        const op = target.endsWith(".log") ? "read" : "list";
+        const res = await app.request(`/api/files/${op}?root=user&path=${encodeURIComponent(target)}`);
+        const text = await res.text();
+        expect(res.status, target).toBe(403);
+        expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+        expect(text).not.toContain("secret-");
+      }
+      expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  });
+
   // workspaces-70be review F001: a relative transcripts path and a relative database mean the daemon process's working directory. Started
   // from another folder than this test's, the daemon refuses exactly the folder its store writes to and the file it opened.
   it("70be F001: a relative transcripts path and database, from the daemon's own working directory, answer 403 path_protected", async () => {

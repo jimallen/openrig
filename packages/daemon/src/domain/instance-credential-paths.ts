@@ -12,7 +12,7 @@
 //   put it outside the home) are listed;
 // - the pane transcripts folders (workspaces-70be, lxf5 residual R6): a transcript holds a seat's full terminal output, secrets
 //   included. The home's default folder is listed, and each folder the caller names: the one the transcript store writes to
-//   (transcripts.path, else the compatible state path, which can be the legacy ~/.rigged/transcripts).
+//   (transcripts.path, else the compatible state path), and the legacy ~/.rigged/transcripts, which both callers always name (70be N1).
 // Files that only name a secret held elsewhere (hosts.yaml's bearer_file, slack-connector.json's secrets file) are not in it, nor are
 // logins outside the home (~/.codex, ~/.pi-durable): under a root that holds the home, a link to them leaves the root (path_escape).
 import * as path from "node:path";

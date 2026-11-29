@@ -6,7 +6,7 @@ import { ConfigStore } from "./config-store.js";
 import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
 import { setOff } from "@openrig/daemon/command-text";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
-import { getCompatibleOpenRigPath, getOpenRigHome } from "./openrig-compat.js";
+import { getCompatibleOpenRigPath, getLegacyRiggedHome, getOpenRigHome } from "./openrig-compat.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 
@@ -33,6 +33,8 @@ export function localRead(request: LocalRequest) {
     transcriptsRoots: [
       ...(config.transcripts.path ? [placed("transcripts.path", config.transcripts.path)] : []),
       placed("OPENRIG_HOME", getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER)),
+      // workspaces-70be N1: the legacy ~/.rigged/transcripts always, as the daemon does, whether or not the home has its own folder.
+      path.join(getLegacyRiggedHome(), TRANSCRIPTS_FOLDER),
     ],
   }));
   const roots = safety.allowlist;
