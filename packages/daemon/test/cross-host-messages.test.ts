@@ -796,7 +796,7 @@ describe("the sender's daemon", () => {
     const local = side({ gated: false, far: daemons(bridge(() => restricted)) });
     const res = await sendFar({ deliveryId: "status-only" }, local.app);
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("capability") });
+    expect(await res.json()).toMatchObject({ ok: false, reason: "far_unreachable" });
     expect(rowCount(local.db)).toBe(0);
     near.pump.stop();
   });
