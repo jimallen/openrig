@@ -40,7 +40,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   let status: string;
   let now: number;
   let holdRoutine: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
-  let holdUrgent: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
+  let holdUrgent: (() => Promise<{ ok: true }>) | undefined;
+  let unknownUrgent: (() => Promise<{ ok: false; code: string; message: string }>) | undefined;
   let gateSeen: Set<string>;
   let reads: number;
   let screenOverride: string | undefined;
@@ -52,7 +53,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);
-    holdRoutine = undefined; holdUrgent = undefined; gateSeen = new Set(); reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+    holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined; gateSeen = new Set(); reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}, hopAvailable: () => boolean = () => true): MessagePump {
@@ -63,7 +64,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
         : { text: screenOverride ?? screen(composer) }) as T);
     } };
     const hop = new CodexPasteHop(client, {
-      submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
+      submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && unknownUrgent ? unknownUrgent() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
     });
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
@@ -136,7 +137,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
 
   it("F2: no routine retry while an urgent send outcome is unknown and held", async () => {
     typedEarlier("r1", now); accept("u1", "urgent");
-    holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+    unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
     const p = pump();
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1"]);
@@ -154,7 +155,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       now = Date.now();
       typedEarlier("r1", now); accept("u1", "urgent");
       if (releasedHold) db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = 'u1'").run(new Date(now).toISOString());
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let p = pump();
       await p.ask(SEAT);
       p = pump(); // A fresh pump must retain the deadline from the row.
@@ -195,7 +196,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
       now = Date.now();
       typedEarlier("r1", now); accept("u1", "urgent");
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       const p = pump();
       await p.ask(SEAT);
       db.prepare("UPDATE outbox_entries SET message_last_refusal = ?, next_attempt_at = ? WHERE outbox_id = 'u1'").run(reason, kind === "legacy" ? new Date(now).toISOString() : null);
@@ -219,7 +220,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
       now = Date.now();
       typedEarlier("r1", now); accept("u1", "urgent");
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let noSpool = true;
       const p = pump((hop) => ({ goesWithoutSpool: () => noSpool, attempt: (m) => hop.attempt(m) }));
       await p.ask(SEAT);
@@ -242,7 +243,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
       now = Date.now();
       accept("u1", "urgent");
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let noSpool = true;
       const p = pump((hop) => ({ goesWithoutSpool: () => noSpool, attempt: (m) => hop.attempt(m) }));
       await p.ask(SEAT);
@@ -263,7 +264,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
       now = Date.now();
       typedEarlier("r1", now); accept("u1", "urgent");
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let replaced = false;
       const guarded: string[] = [];
       const p = pump((hop) => ({
@@ -292,7 +293,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
       now = Date.now();
       typedEarlier("r1", now); accept("u1", "urgent");
-      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      unknownUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       let available = true;
       const p = pump((hop) => hop, () => {}, () => available);
       await p.ask(SEAT);
@@ -328,12 +329,12 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     accept(routine ? "r1" : "u1", routine ? undefined : "urgent");
     const unknown = () => Promise.resolve({ ok: false as const, code: "delivery_outcome_unknown", message: "unknown" });
     if (routine) holdRoutine = unknown;
-    else holdUrgent = unknown;
+    else unknownUrgent = unknown;
     const p = pump((hop) => kind === "non-Codex hop"
       ? { attempt: (m) => hop.attempt(m) }
       : kind === "spooled hop" ? { goesWithoutSpool: () => false, attempt: (m) => hop.attempt(m) } : hop);
     await p.ask(SEAT);
-    holdRoutine = undefined; holdUrgent = undefined;
+    holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined;
     now += ATTEMPT_BACKOFF_MS[0]!;
     await p.ask(SEAT);
     expect(typedIds()).toEqual(routine ? ["r1", "r1"] : ["u1", "u1"]);
