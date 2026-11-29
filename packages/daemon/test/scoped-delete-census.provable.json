@@ -686,6 +686,7 @@
     "daemon/test/slack-echo-registration.test.ts": 1,
     "daemon/test/slack-images.test.ts": 1,
     "daemon/test/slack-inbound-complete-text.test.ts": 1,
+    "daemon/test/slack-index-delivery-config.test.ts": 1,
     "daemon/test/slack-long-human-ask.test.ts": 1,
     "daemon/test/slack-reconcile-pagination.test.ts": 1,
     "daemon/test/slack-recovery-status.test.ts": 1,
