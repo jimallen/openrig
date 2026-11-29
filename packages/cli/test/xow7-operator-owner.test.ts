@@ -68,3 +68,32 @@ it("refuses a caller-supplied seat credential on an opaque injected fetch", asyn
   await expect(client.get("/operator-probe", { headers: { "X-OpenRig-Seat-Credential": `orseat1_${"A".repeat(43)}` } })).rejects.toThrow();
   expect(opaque).not.toHaveBeenCalled();
 });
+
+it("refuses an unverified seat-origin POST before its body reaches the peer", async () => {
+  let requests = 0;
+  const server = http.createServer((_request, response) => { requests++; response.end("{}"); });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
+  vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", `orseat1_${"A".repeat(43)}`);
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { connectionOwnership: { ownedByCurrentUser: () => false } });
+    await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+    expect(requests).toBe(0);
+  } finally {
+    vi.unstubAllEnvs();
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("does not send a seat-origin POST through an opaque transport", async () => {
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
+  vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", `orseat1_${"A".repeat(43)}`);
+  try {
+    const opaque = vi.fn<typeof fetch>();
+    const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: opaque });
+    await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+    expect(opaque).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});

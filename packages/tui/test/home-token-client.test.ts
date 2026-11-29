@@ -56,7 +56,7 @@ it("checks the established TUI connection before sending the home token", async 
     let own = false;
     const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, (base) => homeTerminalHeaderSource(base, HOME), undefined,
       (transport) => verifiedHomeFetch(transport, { ownedByCurrentUser: () => own }));
-    await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "peer_uid_unverified" });
+    await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     own = true;
     await client.openTerminal("rig:acme");
     expect(seen).toEqual([`Bearer ${TOKEN}`]);

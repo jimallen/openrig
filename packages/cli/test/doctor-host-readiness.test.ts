@@ -111,7 +111,7 @@ describe("rig doctor's host section", () => {
   it("reports an unverified peer as one failure and keeps local checks", async () => {
     const { logs, exitCode } = await runDoctor(makeDeps({ fetchHostRows: async () => { throw new PeerUidUnverifiedError("http://127.0.0.1:7433"); } }));
     const checks = checksOf(logs);
-    expect(checks.find((c) => c.name === "host_daemon_checks")).toMatchObject({ status: "fail", message: expect.stringContaining("peer_uid_unverified") });
+    expect(checks.find((c) => c.name === "host_daemon_checks")).toMatchObject({ status: "fail", message: expect.stringContaining("ERR_CREDENTIAL_OWNER_UNVERIFIED") });
     expect(checks.some((c) => c.name === "pi_operator_login")).toBe(true);
     expect(checks.some((c) => c.name === "daemon_dist")).toBe(true);
     expect(exitCode).toBe(1);

@@ -37,8 +37,16 @@ export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, 
   };
 }
 
-function unverifiedConnection(): Error {
-  return Object.assign(new Error("Credential destination ownership could not be verified"), { code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+/** A credential-bearing request was withheld before the unverified peer received it. */
+export class PeerUidUnverifiedError extends Error {
+  readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
+  constructor(origin: string, afterRedirect = false) {
+    super(`Could not verify that the daemon at ${origin} runs as this user, so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership and the local socket inspection permissions.`);
+    this.name = "PeerUidUnverifiedError";
+  }
+}
+function unverifiedConnection(origin = "the requested destination"): PeerUidUnverifiedError {
+  return new PeerUidUnverifiedError(origin);
 }
 
 function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality): typeof fetch {
@@ -114,6 +122,12 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
       if (signal?.aborted) return abort();
       if (socket.destroyed) return reject(new TypeError("fetch failed"));
       if (!verified && locality) { socket.destroy(); reject(unverifiedConnection()); return; }
+      if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
+        socket.destroy();
+        signal?.removeEventListener("abort", abort);
+        reject(unverifiedConnection(url.origin));
+        return;
+      }
       if (!verified) { headers.delete("authorization"); headers.delete(SEAT_CREDENTIAL_HEADER); }
       const send = (connected: Socket): void => {
         if (signal?.aborted) { abort(); return; }

@@ -449,6 +449,8 @@ export class DaemonClient {
             : homeTokenAdded || seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
               : verifiedLocalFetch(this.fetchImpl, this.connectionOwnership);
         } else {
+          const method = (init.method ?? "GET").toUpperCase();
+          if ((homeTokenAdded || seatCredentialAdded) && method !== "GET" && method !== "HEAD") throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin);
           const headers = new Headers(init.headers);
           if (homeTokenAdded) headers.delete("authorization");
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);

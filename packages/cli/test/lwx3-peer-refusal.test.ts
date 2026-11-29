@@ -24,7 +24,7 @@ it("explains when peer ownership cannot be proved before a write", async () => {
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
     const error: unknown = await client.post("/send", {}).catch((failure: unknown) => failure);
-    expect(error).toMatchObject({ code: "peer_uid_unverified" });
+    expect(error).toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(error).toBeInstanceOf(Error);
     if (!(error instanceof Error)) throw new Error("Expected a peer refusal");
     expect(error.message).toMatch(/could not verify.*daemon/i);
@@ -49,10 +49,10 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     const error: unknown = await guarded(`http://127.0.0.1:${address.port}/start`, {
       method: "POST", headers: { authorization: "Bearer synthetic-lwx3-token" }, body: "{}",
     }).catch((failure: unknown) => failure);
-    expect(error).toMatchObject({ code: "peer_uid_unverified" });
+    expect(error).toMatchObject({ code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
     expect(error).toBeInstanceOf(Error);
     if (!(error instanceof Error)) throw new Error("Expected a peer refusal");
-    expect(error.message).toContain("An earlier redirect request reached a server");
+    expect(error.message).toContain("after redirect");
     expect(requests).toBe(1);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -81,8 +81,8 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     expect(requests).toBe(0);
     const parsed = json ? JSON.parse(out[0]!) as { error: { code: string; message: string } } : null;
     const message = parsed ? parsed.error.message : err.join(" ");
-    if (parsed) expect(parsed.error.code).toBe("peer_uid_unverified");
-    else expect(err.join(" ")).toContain("peer_uid_unverified");
+    if (parsed) expect(parsed.error.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
+    else expect(err.join(" ")).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     for (const fragment of ["synthetic-lwx3-token", "synthetic-lwx3", "lwx3-token"]) {
       expect(JSON.stringify({ out, err })).not.toContain(fragment);
       expect(message).not.toContain(fragment);

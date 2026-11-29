@@ -192,7 +192,7 @@ export async function runProgram(program: Command, argv: string[], io: RunProgra
       // CommanderError such as InvalidArgumentError) reaches here unprinted; say it, so a human run
       // never fails silently.
       const formatted = formatCliError(e).error;
-      err(`error: ${formatted.code === "peer_uid_unverified" ? `${formatted.code}: ` : ""}${formatted.message}`);
+      err(`error: ${formatted.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED" ? `${formatted.code}: ` : ""}${formatted.message}`);
     }
     exit(code || 1);
     return code || 1;
