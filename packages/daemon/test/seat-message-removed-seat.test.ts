@@ -34,7 +34,8 @@ import { transportRoutes } from "../src/routes/transport.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
-import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
+import { FarSeatDirectory, OriginPollsSenderReturn } from "../src/domain/seat-messaging/far-daemon.js";
+import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { guarded } from "../src/adapters/seat-hops.js";
 import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
@@ -169,6 +170,19 @@ describe("a seat removed from a live rig (OF-209)", () => {
   afterEach(() => db.close());
 
   describe("its fate", () => {
+    it("records an adopted foreign wake's return reason on its queue item", async () => {
+      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const item = await queue.create({ sourceSession: "lead@eztrack@foreign", destinationSession: SEAT, body: "work", nudge: false });
+      accept({ id: messageId(`wake-intent-${item.qitemId}`), seat: SEAT, sender: "lead@eztrack@foreign", body: "old wake", auditPointer: item.qitemId, messageClass: "nudge" });
+      removeSeat(); addSuccessor();
+      const pump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held,
+        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queue), () => "local", queue), clock: () => now, log: () => undefined,
+        ports: { gateFor: () => gate, hopFor: () => hop } });
+      await pump.tick();
+      expect(row(db, `wake-intent-${item.qitemId}`)).toMatchObject({ delivery_state: "failed", ack_evidence: "target_replaced" });
+      expect(hop.calls).toEqual([]);
+      expect(queue.listTransitions(item.qitemId).some((t) => t.transitionNote?.includes("no authenticated origin"))).toBe(true);
+    });
     it.each([
       ["earlier", "2026-01-01T11:59:59.999Z", true],
       ["same second", "2026-01-01T12:00:00.900Z", true],
