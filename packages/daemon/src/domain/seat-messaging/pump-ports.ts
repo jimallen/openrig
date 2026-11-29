@@ -102,5 +102,5 @@ export type SenderReturnResult =
 /** Gives the sender a queue item for a message that can never arrive. Repeatable: a crash after it runs repeats it on the same item.
  *  A throw means "not now"; the pump comes back. */
 export interface SenderReturn {
-  returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string }, reason: string): Promise<SenderReturnResult>;
+  returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced"): Promise<SenderReturnResult>;
 }

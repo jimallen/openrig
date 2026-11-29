@@ -396,7 +396,7 @@ export class MessagePump {
   private async end(message: StoredMessage, reason: string, clearSpool = true, evidence: "seat_gone" | "target_replaced" = "seat_gone"): Promise<Visit> {
     let returned;
     try {
-      returned = await this.deps.senders.returnToSender(message, reason);
+      returned = await this.deps.senders.returnToSender(message, reason, evidence);
     } catch (error) {
       this.log(`message ${message.id} could not go back to ${message.sender} now: ${(error as Error).message}`);
       return "stop";

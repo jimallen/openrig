@@ -2740,7 +2740,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (messagePumpEnabled) {
       const messagePump = new MessagePump({
         store: seatMessages, ports: seatMessagingPorts, directory: seatDirectory, held: heldMessages,
-        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost), obligations: messageObligations, timing: opts?.messagePumpTiming,
+        senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
       });
       // Before the first pass and before any route: from here no SessionTransport sends a message to a gated seat itself.
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);

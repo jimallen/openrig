@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { instantOf } from "../time-values.js";
 import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/hosts-registry-reader.js";
-import { SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
+import { SEAT_MESSAGE_ID_PREFIX, WAKE_INTENT_PREFIX } from "../outbox-handler.js";
 import type { CredentialFileReader } from "../credential-file.js";
 import type { GateLookup, LastHop, LastHopResult, MessageId, SeatGate, SeatMessage, SeatMessageUrgency } from "./ports.js";
 import type { SeatDirectory, SeatFate, SeatMessagingPorts, SenderReturn, SenderReturnResult } from "./pump-ports.js";
@@ -210,10 +210,18 @@ export class FarSeatDirectory implements SeatDirectory {
 /** A message from another host that can never arrive here. Its origin's daemon polls this row and tells its sender (decision 36), so this daemon
  *  posts nothing to anyone: a sender's claimed host is never a place it sends text. The row counts as returned, because its origin will know. */
 export class OriginPollsSenderReturn implements SenderReturn {
-  constructor(private readonly inner: SenderReturn, private readonly selfHost: () => string | null) {}
+  constructor(private readonly inner: SenderReturn, private readonly selfHost: () => string | null,
+    private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {}
 
-  async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string }, reason: string): Promise<SenderReturnResult> {
+  async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced"): Promise<SenderReturnResult> {
     const host = message.sender.split("@")[2];
+    if (host !== undefined && message.id.startsWith(WAKE_INTENT_PREFIX) && evidence === "target_replaced") {
+      if (message.auditPointer) {
+        if (!this.wakeReturns) throw new Error("foreign wake return recorder is unavailable");
+        this.wakeReturns.recordForeignWakeReturn(message.auditPointer, message.id, reason);
+      }
+      return { kind: "no_return_path", reason: "no authenticated origin is recorded for the host-qualified sender" };
+    }
     if (host === undefined || host === this.selfHost()) return this.inner.returnToSender(message, reason);
     return { kind: "returned", qitemId: `origin-polls:${host}` };
   }

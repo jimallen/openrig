@@ -3373,6 +3373,20 @@ export class QueueRepository {
     return this.transitionLog.currentParkContinuation(qitemId);
   }
 
+  /** A pump-adopted foreign wake has no authenticated origin to return to. Record the explanation before the pump closes it. */
+  recordForeignWakeReturn(id: string, wakeId: string, reason: string): void {
+    const qitemId = mintQitemId(id);
+    const note = `Wake target replaced: ${reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent. Wake: ${wakeId}`;
+    const event = this.db.transaction(() => {
+      const item = this.getById(qitemId);
+      if (!item || this.transitionLog.listForQitem(qitemId).some((transition) => transition.actorSession === "queue@system" && transition.transitionNote === note)) return null;
+      this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
+      return this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
+        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
+    })();
+    if (event) this.eventBus.notifySubscribers(event);
+  }
+
   listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitions["listForQitem"]>[number] & { wake?: ReturnType<QueueWakes["getForTransition"]> }> {
     return this.transitionLog.listForQitem(qitemId).map((transition) => {
       const wake = this.wakeRepo.getForTransition(transition.transitionId);
