@@ -398,6 +398,7 @@
     "daemon/test/install-engine.test.ts": 1,
     "daemon/test/install-planner.test.ts": 2,
     "daemon/test/install-verifier.test.ts": 1,
+    "daemon/test/instance-credential-files-startup.test.ts": 1,
     "daemon/test/instance-credential-files.test.ts": 1,
     "daemon/test/instance-environment.test.ts": 1,
     "daemon/test/instance-initialization.test.ts": 1,

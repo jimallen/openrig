@@ -1,11 +1,12 @@
 // workspaces-lxf5 R5: every loopback write now needs the terminal token, so a file route that served the token file to a caller would
 // hand it every write. The file, plugin and skill routes refuse the instance's credential files under every root, compared by real path,
-// for reads and writes: the terminal token, the activity hook token, the activity endpoint file (it carries the hook token) and the
-// paired host tokens folder. An ordinary file beside them still reads (the positive control).
+// for reads and writes: the terminal token, the activity hook token, the activity endpoint file (it carries the hook token), the
+// paired host tokens folder, and the daemon database with each SQLite sidecar (review F2: sessions.resume_token is a credential at
+// rest). An ordinary file beside them still reads (the positive control).
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
@@ -21,8 +22,15 @@ import { pluginsRoutes } from "../src/routes/plugins.js";
 import { skillsRoutes } from "../src/routes/skills.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
+/** The home's default database and every sidecar SQLite keeps beside it. */
+const DATABASE_FILES = ["openrig.sqlite", "openrig.sqlite-wal", "openrig.sqlite-shm", "openrig.sqlite-journal"] as const;
+
 /** Each credential the census found, as a path relative to the instance home. */
-const CREDENTIALS = ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token"] as const;
+/** A file in each seat runtime home: a Codex seat's CODEX_HOME, and a Pi and an OMP seat's own login. */
+const SEAT_HOME_FILES = ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agent/auth.json", "state/omp/sec@rig/agent/models.json"] as const;
+
+/** Each credential the census found, as a path relative to the instance home. */
+const CREDENTIALS = ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token", ...DATABASE_FILES, ...SEAT_HOME_FILES] as const;
 
 type FilesVars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
@@ -42,7 +50,10 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     workspace = join(dir, "workspace");
     mkdirSync(join(home, "secrets"), { recursive: true });
     mkdirSync(workspace, { recursive: true });
-    for (const name of CREDENTIALS) writeFileSync(join(home, name), `secret-${name}`);
+    for (const name of CREDENTIALS) {
+      mkdirSync(dirname(join(home, name)), { recursive: true });
+      writeFileSync(join(home, name), `secret-${name}`);
+    }
     writeFileSync(join(home, "ordinary.md"), "# ordinary\n");
     symlinkSync(join(home, "terminal-token"), join(workspace, "token-link"));
     writeFileSync(join(workspace, "notes.md"), "# notes\n");
@@ -50,7 +61,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const io = () => createNodeFileIo();
-  const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home));
+  const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home, null));
   const homeRoot = (): AllowlistRoot[] => [{ name: "home", canonicalPath: realpathSync(home) }];
 
   it.each(CREDENTIALS)("%s, under a root that is the instance home, is refused for a read and for a write", (name) => {
@@ -78,8 +89,24 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
   it("a protected file named through a linked alias of the home is still refused (each protected path is compared by its real path)", () => {
     const alias = join(dir, "home-alias");
     symlinkSync(home, alias);
-    const safety = new PathSafety(homeRoot(), io().reader, instanceCredentialPaths(alias));
+    const safety = new PathSafety(homeRoot(), io().reader, instanceCredentialPaths(alias, null));
     expect(codeOf(() => safety.resolveFile("home", "terminal-token"))).toBe("path_protected");
+  });
+
+  it("a database the daemon opens outside the home is refused with each sidecar; with no database named it resolves", () => {
+    // OPENRIG_DB / db.path may put the database anywhere; a root that holds it (here one over the whole test folder) must not serve it.
+    const data = join(dir, "data");
+    mkdirSync(data);
+    const names = ["custom.sqlite", "custom.sqlite-wal", "custom.sqlite-shm", "custom.sqlite-journal"];
+    for (const name of names) writeFileSync(join(data, name), `secret-${name}`);
+    const all: AllowlistRoot[] = [{ name: "all", canonicalPath: realpathSync(dir) }];
+    const configured = new PathSafety(all, io().reader, instanceCredentialPaths(home, join(data, "custom.sqlite")));
+    for (const name of names) expect(codeOf(() => configured.resolveFile("all", `data/${name}`)), name).toBe("path_protected");
+    expect(codeOf(() => configured.resolveFile("all", "openrig-home/openrig.sqlite-wal"))).toBe("path_protected");
+    for (const none of [null, ":memory:", ""]) {
+      const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, none));
+      expect(codeOf(() => unnamed.resolveFile("all", "data/custom.sqlite")), String(none)).toBe("resolved");
+    }
   });
 
   it("positive control: an ordinary file beside them, and one under another root, still resolve", () => {
@@ -110,7 +137,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
     it("GET /api/files/read and /asset refuse the terminal token with 403 path_protected; the ordinary file reads", async () => {
-      const app = filesApp(instanceCredentialPaths(home));
+      const app = filesApp(instanceCredentialPaths(home, null));
       for (const route of ["read", "asset"]) {
         const res = await app.request(`/api/files/${route}?root=home&path=terminal-token`);
         expect(res.status).toBe(403);
@@ -121,13 +148,33 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       expect((await app.request("/api/files/read?root=home&path=ordinary.md")).status).toBe(200);
     });
 
+    it.each(DATABASE_FILES)("GET /api/files/read refuses %s with 403 path_protected and serves none of it", async (name) => {
+      const res = await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/read?root=home&path=${name}`);
+      expect(res.status).toBe(403);
+      const text = await res.text();
+      expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+      expect(text).not.toContain(`secret-${name}`);
+    });
+
+    it.each(SEAT_HOME_FILES)("GET /api/files/read refuses %s with 403 path_protected and serves none of it", async (name) => {
+      const res = await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/read?root=home&path=${encodeURIComponent(name)}`);
+      expect(res.status).toBe(403);
+      const text = await res.text();
+      expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+      expect(text).not.toContain(`secret-${name}`);
+    });
+
+    it.each(["codex-seats", "state/pi", "state/omp"])("GET /api/files/list refuses the seat runtime folder %s with 403", async (folder) => {
+      expect((await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/list?root=home&path=${folder}`)).status).toBe(403);
+    });
+
     it("GET /api/files/list refuses the host tokens folder with 403", async () => {
-      const res = await filesApp(instanceCredentialPaths(home)).request("/api/files/list?root=home&path=secrets");
+      const res = await filesApp(instanceCredentialPaths(home, null)).request("/api/files/list?root=home&path=secrets");
       expect(res.status).toBe(403);
     });
 
     it("POST /api/files/write refuses the activity hook token with 403 and leaves it unchanged", async () => {
-      const app = filesApp(instanceCredentialPaths(home));
+      const app = filesApp(instanceCredentialPaths(home, null));
       const res = await app.request("/api/files/write", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -142,7 +189,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     it("through the full app (createApp wires the protected paths into every request), the token is refused and the ordinary file reads", async () => {
       const db = createFullTestDb();
       try {
-        const { app } = createTestApp(db, { protectedPaths: instanceCredentialPaths(home), appDeps: { filesAllowlist: homeRoot() } });
+        const { app } = createTestApp(db, { protectedPaths: instanceCredentialPaths(home, null), appDeps: { filesAllowlist: homeRoot() } });
         const refused = await app.request("/api/files/read?root=home&path=terminal-token");
         expect(refused.status).toBe(403);
         expect(await refused.json()).toMatchObject({ error: "path_protected" });
@@ -167,7 +214,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       app.use("*", async (c, next) => {
         c.set("skillLibraryDiscoveryService", service);
         c.set("fileIo", io());
-        c.set("protectedPaths", instanceCredentialPaths(skillDir));
+        c.set("protectedPaths", instanceCredentialPaths(skillDir, null));
         await next();
       });
       app.route("/api/skills", skillsRoutes());
@@ -190,7 +237,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       app.use("*", async (c, next) => {
         c.set("pluginDiscoveryService", service);
         c.set("fileIo", io());
-        c.set("protectedPaths", instanceCredentialPaths(pluginDir));
+        c.set("protectedPaths", instanceCredentialPaths(pluginDir, null));
         await next();
       });
       app.route("/api/plugins", pluginsRoutes());

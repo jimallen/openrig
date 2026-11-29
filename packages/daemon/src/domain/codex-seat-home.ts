@@ -7,6 +7,7 @@ import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./co
 import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "./credential-file.js";
 import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
 import type { SessionName } from "./session-name.js";
+import { CODEX_SEATS_FOLDER } from "./instance-credential-paths.js";
 
 /**
  * OPR-fork: codex seats must NOT share one ~/.codex app-server environment.
@@ -152,7 +153,7 @@ export function sanitizeSessionForPath(sessionName: string): string {
 }
 
 export function codexSeatHomePath(openrigHome: string, sessionName: string): string {
-  return path.join(openrigHome, "codex-seats", sanitizeSessionForPath(sessionName));
+  return path.join(openrigHome, CODEX_SEATS_FOLDER, sanitizeSessionForPath(sessionName));
 }
 
 /**

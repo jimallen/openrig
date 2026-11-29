@@ -46,3 +46,19 @@ it("workspaces-lxf5 R5: refuses the instance's credential files under a root tha
   expect(() => localRead({ op: "list", root: "home", path: "secrets" })).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect(read("ordinary.md").content).toContain("# ordinary");
 });
+
+it("workspaces-lxf5 F2: refuses the home's database and the configured one (OPENRIG_DB), each with its sidecars; a file beside them reads", () => {
+  const instance = path.join(home, "instance");
+  const data = path.join(home, "data");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(data, { recursive: true });
+  const databaseFiles = ["instance/openrig.sqlite", "instance/openrig.sqlite-wal", "data/custom.sqlite", "data/custom.sqlite-wal", "data/custom.sqlite-shm", "data/custom.sqlite-journal"];
+  for (const name of databaseFiles) fs.writeFileSync(path.join(home, name), `secret-${name}`);
+  fs.writeFileSync(path.join(data, "plain.md"), "# plain\n");
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_DB", path.join(data, "custom.sqlite"));
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  const read = (name: string) => localRead({ op: "read", root: "all", path: name }) as { content?: string };
+  for (const name of databaseFiles) expect(() => read(name), name).toThrow(expect.objectContaining({ code: "path_protected" }));
+  expect(read("data/plain.md").content).toContain("# plain");
+});

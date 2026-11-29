@@ -285,7 +285,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
-import { instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
@@ -908,8 +908,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.4.6.PI1 — the Pi seat-state root + the compiled runner entry (daemon
   // dist). Shared by the Pi runtime adapter, the resume adapter, and the
   // resume-token capture sidecar reader.
-  const piStateRoot = nodePath.join(OPENRIG_HOME, "state", "pi");
-  const ompStateRoot = nodePath.join(OPENRIG_HOME, "state", "omp");
+  const piStateRoot = nodePath.join(OPENRIG_HOME, PI_STATE_FOLDER);
+  const ompStateRoot = nodePath.join(OPENRIG_HOME, OMP_STATE_FOLDER);
   const piRunnerEntryPath = nodePath.resolve(import.meta.dirname, "./adapters/pi-runner.js");
   // OPR.0.7.0.2: Pi seats report cost facts from persisted entries only while usage.pi_cost_facts is on;
   // read at each launch and resume, so the switch takes effect at the next one.
@@ -1835,8 +1835,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatInventory,
     seatWriter,
     fileIo,
-    // workspaces-lxf5 R5: the instance's credential files, refused by the file, plugin and skill routes under every root.
-    protectedPaths: instanceCredentialPaths(OPENRIG_HOME),
+    // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root.
+    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, dbPath),
     authStatusCommand,
     sessionRecords,
     launchGenerations,

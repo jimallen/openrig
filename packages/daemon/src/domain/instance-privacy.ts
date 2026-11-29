@@ -146,8 +146,9 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
   return result;
 }
 
-/** The files SQLite keeps beside a database, and the ownership lock and its journal (workspaces-s4jl). */
-const DB_SIDECARS = ["-wal", "-shm", "-journal", ...DATABASE_OWNER_LOCK_SIDECARS];
+/** The files SQLite keeps beside a database, and the ownership lock and its journal (workspaces-s4jl). The file routes refuse each
+ *  of them too (instance-credential-paths.ts). */
+export const DB_SIDECARS: readonly string[] = ["-wal", "-shm", "-journal", ...DATABASE_OWNER_LOCK_SIDECARS];
 
 export interface PrivateDbResult extends InstancePrivacyResult {
   /** `secured`: the folder is OpenRig's own and is 0700. `shared`: it holds other things and was left as it is (`others` names them).

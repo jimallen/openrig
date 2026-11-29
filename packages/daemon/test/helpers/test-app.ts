@@ -511,7 +511,7 @@ export function createTestApp(
 
   const hostEnvironment = fixedHostEnvironment();
   const fileIo = createNodeFileIo();
-  const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome());
+  const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome(), null);
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   const testAppDeps = {
