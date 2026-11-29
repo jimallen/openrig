@@ -70,6 +70,7 @@ describe("finite telemetry history", () => {
         const db = fixture();
         events(db, 3);
         tenures(db, 3);
+        tenures(db, 2, "node-b");
         db.prepare("UPDATE events SET rig_id = 'rig-b', node_id = 'node-b', type = 'node.failed', created_at = '2025-02-03T04:05:06Z' WHERE seq = 2").run();
         db.prepare("UPDATE events SET rig_id = 'rig-c', type = 'node.ready', created_at = '2025-03-04T05:06:07Z' WHERE seq = 3").run();
         db.prepare("UPDATE occupant_tenures SET native_session_id_at_boot = 'native-' || generation_ordinal WHERE node_id = 'node-a'").run();
@@ -86,15 +87,39 @@ describe("finite telemetry history", () => {
     (SELECT CAST(${key} AS TEXT) FROM ${table} ${where} ORDER BY ${key} LIMIT 1) AS low,
     COALESCE((SELECT CAST(${key} AS TEXT) FROM ${table} ${where} ORDER BY ${key} DESC LIMIT 1), '0') AS high`).get(...args);
         };
-        const expectedEvents = db.prepare(oldEvents).all(0n, 3n, 3);
-        const expectedTenures = db.prepare(oldTenures).all("node-a", 4n, 3n, 3);
-        expect(expectedEvents).toHaveLength(3);
-        expect(expectedTenures).toHaveLength(3);
-        expect(facts.eventPage(0n, 3n, 3)).toEqual(expectedEvents);
-        expect(JSON.stringify(facts.eventPage(0n, 3n, 3))).toBe(JSON.stringify(expectedEvents));
-        expect(facts.tenurePage("node-a", 4n, 3n, 3, true)).toEqual(expectedTenures);
-        expect(JSON.stringify(facts.tenurePage("node-a", 4n, 3n, 3, true))).toBe(JSON.stringify(expectedTenures));
-        expect(facts.tenurePage("node-a", 0n, 3n, 3, false)).toEqual(db.prepare(oldTenures.replace("generation_ordinal < ? AND ", "")).all("node-a", 3n, 3));
+        // Each bound excludes a real seeded row in at least one case, and empty pages
+        // prove the endpoints. Compare every returned field and its serialized order.
+        for (const [after, through, limit, count] of [
+            [0n, 3n, 3, 3], [1n, 3n, 3, 2], [0n, 2n, 3, 2],
+            [0n, 3n, 2, 2], [3n, 3n, 3, 0], [4n, 3n, 3, 0],
+        ] as const) {
+            const expected = db.prepare(oldEvents).all(after, through, limit);
+            const actual = facts.eventPage(after, through, limit);
+            expect(expected).toHaveLength(count);
+            expect(actual).toEqual(expected);
+            expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
+        }
+        for (const [node, after, through, limit, count] of [
+            ["node-a", 4n, 3n, 3, 3], ["node-a", 3n, 3n, 3, 2],
+            ["node-a", 1n, 3n, 3, 0], ["node-a", 5n, 2n, 3, 2],
+            ["node-a", 4n, 3n, 2, 2], ["node-b", 4n, 3n, 3, 2],
+        ] as const) {
+            const expected = db.prepare(oldTenures).all(node, after, through, limit);
+            const actual = facts.tenurePage(node, after, through, limit, true);
+            expect(expected).toHaveLength(count);
+            expect(actual).toEqual(expected);
+            expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
+        }
+        for (const [node, through, limit, count] of [
+            ["node-a", 3n, 3, 3], ["node-a", 2n, 3, 2],
+            ["node-a", 3n, 2, 2], ["node-a", 0n, 3, 0], ["node-b", 3n, 3, 2],
+        ] as const) {
+            const expected = db.prepare(oldTenures.replace("generation_ordinal < ? AND ", "")).all(node, through, limit);
+            const actual = facts.tenurePage(node, 0n, through, limit, false);
+            expect(expected).toHaveLength(count);
+            expect(actual).toEqual(expected);
+            expect(JSON.stringify(actual)).toBe(JSON.stringify(expected));
+        }
         expect(facts.bounds("events")).toEqual(oldBounds("events", "seq"));
         expect(facts.bounds("tenures", "node-a")).toEqual(oldBounds("occupant_tenures", "generation_ordinal", "node-a"));
     });
