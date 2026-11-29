@@ -84,19 +84,18 @@ export class SeatCredentials {
   /** Mint and record a credential for the process about to start for `seat` under `generation`. Null when there is no generation (invariant 5). */
   mint(seat: NodeId, generation: string | null | undefined, kind: SeatLaunchKind): MintedSeatCredential | null {
     if (!generation) return null;
-    const credential = SeatCredential.fromRandom(this.deps.source.next());
-    let id: number;
     try {
-      id = this.deps.store.record({ seat, generation, kind, credential });
-    } catch (err) {
+      const credential = SeatCredential.fromRandom(this.deps.source.next());
+      const id = this.deps.store.record({ seat, generation, kind, credential });
+      return { credential, id };
+    } catch {
       if (!SeatCredentials.recordWarned) {
         SeatCredentials.recordWarned = true;
-        console.warn(`[seat-credentials] a seat credential could not be recorded (${err instanceof Error ? err.message : String(err)}); the launch goes on without one. ` +
-          "Ensure migration 136_seat_credentials ran. (Further failures suppressed this process.)");
+        console.warn("[seat-credentials] a seat credential could not be issued; the launch goes on without one. " +
+          "Check the random source and ensure migration 136_seat_credentials ran. (Further failures suppressed this process.)");
       }
       return null;
     }
-    return { credential, id };
   }
 
   /** Mint for a respawn: the seat's current generation, whatever it is now; null when it has none. */
