@@ -2,7 +2,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { ChildProcess } from "node:child_process";
-import { connectionErrorCode, formatDaemonHostForUrl } from "./client.js";
+import { connectionErrorCode, formatDaemonHostForUrl, homeTerminalHeaderSource, verifiedHomeFetch } from "./client.js";
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
@@ -1374,7 +1374,8 @@ export async function waitForKernelReady(
   while (Date.now() < deadline) {
     const remainingMs = Math.max(1, deadline - Date.now());
     try {
-      const res = await fetch(`${baseUrl}/api/kernel/status`, {
+      const res = await verifiedHomeFetch()(`${baseUrl}/api/kernel/status`, {
+        headers: homeTerminalHeaderSource(baseUrl)(),
         signal: AbortSignal.timeout(remainingMs),
       });
       if (res.ok) {

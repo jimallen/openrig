@@ -12,7 +12,7 @@ import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
-import { formatDaemonHostForUrl } from "../client.js";
+import { formatDaemonHostForUrl, homeTerminalHeaderSource, verifiedHomeFetch } from "../client.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -108,7 +108,7 @@ export function realDeps(): LifecycleDeps {
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
-      const res = await fetchWithTimeout(globalThis.fetch, url, {}, {
+      const res = await fetchWithTimeout(verifiedHomeFetch(), url, { headers: homeTerminalHeaderSource(url)() }, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
       });
