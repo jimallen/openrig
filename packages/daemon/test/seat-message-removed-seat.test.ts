@@ -196,7 +196,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
       db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = ?, ts_dispatched = ? WHERE outbox_id = 'legacy-time'").run(first, acceptedAt);
       await pumpWith(true).tick();
-      expect(hop.calls.flatMap((call) => call.ids).includes("legacy-time")).toBe(!shouldReturn);
+      expect(hop.calls.flatMap((call) => call.ids).includes(messageId("legacy-time"))).toBe(!shouldReturn);
       expect(returned.some((item) => item.id === "legacy-time")).toBe(shouldReturn);
       if (shouldReturn) expect(row(db, "legacy-time")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
@@ -214,7 +214,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const binding = source === "guard binding" ? JSON.stringify({ nodeId, session: SEAT, occupant: null, pane: null }) : null;
       db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = NULL, message_previous_occupant = ?, guard_binding = ?, ts_dispatched = ? WHERE outbox_id = 'legacy-resolved-time'").run(previous, binding, acceptedAt);
       await pumpWith(true).tick();
-      expect(hop.calls.flatMap((call) => call.ids).includes("legacy-resolved-time")).toBe(!shouldReturn);
+      expect(hop.calls.flatMap((call) => call.ids).includes(messageId("legacy-resolved-time"))).toBe(!shouldReturn);
       expect(returned.some((item) => item.id === "legacy-resolved-time")).toBe(shouldReturn);
     });
     it("records the node at admission and delivers after a same-node occupant change", async () => {
