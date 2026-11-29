@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
 import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
+import { setOff } from "@openrig/daemon/command-text";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 import { getCompatibleOpenRigPath, getOpenRigHome } from "./openrig-compat.js";
 
@@ -15,7 +16,7 @@ export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; pa
 function placed(key: string, value: string): string {
   if (path.isAbsolute(value)) return value;
   throw new Error(`Local reading refused: ${key} is the relative path "${value}", which names a folder under wherever the daemon was `
-    + `started, so this reader cannot tell which files to protect. Set ${key} to an absolute path (rig config set ${key} <path>).`);
+    + `started, so this reader cannot tell which files to protect. Set ${key} to an absolute path: ${setOff(`rig config set ${key} <path>`)}.`);
 }
 
 export function localRead(request: LocalRequest) {

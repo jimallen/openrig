@@ -74,12 +74,11 @@ it("workspaces-70be: refuses the configured transcripts root (OPENRIG_TRANSCRIPT
   vi.stubEnv("OPENRIG_HOME", instance);
   vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", panes);
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
-  const protectedCode = expect.objectContaining({ code: "path_protected" });
   for (const name of ["panes/rig/impl.log", "instance/transcripts/rig/qa.log"]) {
-    expect(() => localRead({ op: "read", root: "all", path: name }), name).toThrow(protectedCode);
+    expect(() => localRead({ op: "read", root: "all", path: name }), name).toThrow(expect.objectContaining({ code: "path_protected" }));
   }
   for (const folder of ["panes", "instance/transcripts"]) {
-    expect(() => localRead({ op: "list", root: "all", path: folder }), folder).toThrow(protectedCode);
+    expect(() => localRead({ op: "list", root: "all", path: folder }), folder).toThrow(expect.objectContaining({ code: "path_protected" }));
   }
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
 });

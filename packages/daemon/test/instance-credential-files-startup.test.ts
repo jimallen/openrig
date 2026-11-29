@@ -116,14 +116,18 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
   // workspaces-70be: with no configured path, the store writes to the compatible state path, which is the legacy ~/.rigged/transcripts
   // when that exists and the home's own folder does not (openrig-compat.ts getCompatibleOpenRigPath). That folder is refused too.
   it("70be: the legacy transcripts root the store falls back to answers 403 path_protected", async () => {
-    const home = process.env["OPENRIG_HOME"]!;
     const userHome = mkdtempSync(join(tmpdir(), "70be-startup-userhome-"));
     scratch.push(userHome);
     const legacyLog = join(userHome, ".rigged", "transcripts", "rig", "impl.log");
     mkdirSync(dirname(legacyLog), { recursive: true });
     writeFileSync(legacyLog, "secret-legacy-pane-output\n");
     writeFileSync(join(userHome, "plain.md"), "# plain\n");
-    rmSync(join(home, "transcripts"), { recursive: true, force: true });
+    // A fresh instance home with no transcripts folder of its own, so the compatible state path is the legacy one. OPENRIG_HOME is
+    // captured when openrig-compat is first evaluated, so this row loads its own module graph.
+    const instance = join(userHome, "instance");
+    mkdirSync(instance);
+    vi.stubEnv("OPENRIG_HOME", instance);
+    vi.resetModules();
     vi.stubEnv("HOME", userHome);
     vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "");
     vi.stubEnv("RIGGED_TRANSCRIPTS_PATH", "");
@@ -140,6 +144,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
     } finally {
       db.close();
+      vi.resetModules();
     }
   });
 
@@ -227,14 +232,18 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
   // workspaces-70be: with transcripts off, history still reads the compatible state path (startup.ts HistoryQuery), so that folder is
   // refused even when a configured path is named: here the legacy ~/.rigged/transcripts, beside a configured folder.
   it("70be: with transcripts disabled, the compatible root history reads is refused beside the configured one", async () => {
-    const home = process.env["OPENRIG_HOME"]!;
     const userHome = mkdtempSync(join(tmpdir(), "70be-startup-disabled-"));
     scratch.push(userHome);
     const legacyLog = join(userHome, ".rigged", "transcripts", "rig", "impl.log");
     mkdirSync(dirname(legacyLog), { recursive: true });
     writeFileSync(legacyLog, "secret-legacy-pane-output\n");
     writeFileSync(join(userHome, "plain.md"), "# plain\n");
-    rmSync(join(home, "transcripts"), { recursive: true, force: true });
+    // A fresh instance home with no transcripts folder of its own, so the compatible state path is the legacy one. OPENRIG_HOME is
+    // captured when openrig-compat is first evaluated, so this row loads its own module graph.
+    const instance = join(userHome, "instance");
+    mkdirSync(instance);
+    vi.stubEnv("OPENRIG_HOME", instance);
+    vi.resetModules();
     vi.stubEnv("HOME", userHome);
     vi.stubEnv("OPENRIG_TRANSCRIPTS_ENABLED", "false");
     vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", join(userHome, "panes"));
@@ -251,6 +260,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
     } finally {
       db.close();
+      vi.resetModules();
     }
   });
 });
