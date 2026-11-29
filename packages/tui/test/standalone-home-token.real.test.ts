@@ -15,8 +15,8 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
     if (request.method === "GET") authenticatedReads++;
     response.writeHead(200, { "content-type": "application/json" }).end("[]");
   });
-  const claimed = await claimTestPort();
-  await new Promise<void>((done) => server.listen(claimed, "127.0.0.1", done));
+  const claimedPort = await claimTestPort();
+  await new Promise<void>((done) => server.listen(claimedPort, "127.0.0.1", done));
   const port = (server.address() as { port: number }).port;
   const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
     cwd: root,
