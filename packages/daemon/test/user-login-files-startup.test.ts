@@ -16,8 +16,8 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
   });
 
   const logins = {
-    defaults: [".codex/auth.json", ".claude/.credentials.json", ".pi-durable/token"],
-    configured: ["codex-home/auth.json", "claude-home/.credentials.json", "pda/token.file", "pi-agent/auth.json", "pi-agent/models.json"],
+    defaults: [".codex/auth.json", ".codex/config.toml", ".claude/.credentials.json", ".pi-durable/token"],
+    configured: ["codex-home/auth.json", "codex-home/config.toml", "claude-home/.credentials.json", "pda/token.file", "pi-agent/auth.json", "pi-agent/models.json"],
   };
 
   async function bootOver(userHome: string, configured: boolean, env: Record<string, string> = {}) {
