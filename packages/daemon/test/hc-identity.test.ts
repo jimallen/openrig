@@ -274,17 +274,19 @@ describe("HcIdentity options held as labels", () => {
 
 describe("the session environment, held as labels", () => {
   const TOKEN = "tok-3f9a-needle";
-  const env = { OPENRIG_NODE_ID: "node-1", OPENRIG_SESSION_NAME: "qa@rig", OPENRIG_RUNTIME: "claude-code", CODEX_HOME: "/h/.codex", OPENRIG_URL: "http://127.0.0.1:7433", OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_OCCUPANT_GENERATION: "  " };
+  const env = { OPENRIG_NODE_ID: "node-1", OPENRIG_SESSION_NAME: "qa@rig", OPENRIG_RUNTIME: "claude-code", CODEX_HOME: "/h/.codex", OPENRIG_URL: "http://127.0.0.1:7433", OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SEAT_CREDENTIAL: "orseat1_" + "x".repeat(43), OPENRIG_OCCUPANT_GENERATION: "  " };
   it("labels the identity values and only marks the presence of the rest", () => {
     const labels = sessionEnvLabels(env);
     expect(labels[`${SESSION_ENV_LABEL_PREFIX}OPENRIG_NODE_ID`]).toBe("node-1");
     expect(labels[`${SESSION_ENV_LABEL_PREFIX}CODEX_HOME`]).toBe("/h/.codex");
     expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_URL`]).toBe("1");
     expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_ACTIVITY_HOOK_TOKEN`]).toBe("1");
+    expect(labels[`${SESSION_ENV_PRESENT_PREFIX}OPENRIG_SEAT_CREDENTIAL`]).toBe("1");
   });
   it("never puts a credential, or a blank value, in a label", () => {
     const labels = sessionEnvLabels(env);
     expect(JSON.stringify(labels)).not.toContain(TOKEN);
+    expect(JSON.stringify(labels)).not.toContain(env.OPENRIG_SEAT_CREDENTIAL);
     expect(Object.keys(labels)).not.toContain(`${SESSION_ENV_LABEL_PREFIX}OPENRIG_ACTIVITY_HOOK_TOKEN`);
     expect(Object.keys(labels).filter((k) => k.includes("OPENRIG_OCCUPANT_GENERATION"))).toEqual([]);
   });

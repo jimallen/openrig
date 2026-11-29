@@ -138,7 +138,7 @@ describe("rig ps --nodes — nodeId", () => {
     const [row] = JSON.parse((await run("--json")).join(""));
     const keys = Object.keys(row).filter((k) => k !== "nodeId");
     expect(keys).toEqual([
-      "rigId", "rigName", "logicalId", "canonicalSessionName", "hostSelfId", "runtime", "model",
+      "rigId", "rigName", "logicalId", "seatCredentialReady", "canonicalSessionName", "hostSelfId", "runtime", "model",
       "sessionStatus", "startupStatus", "oriented", "lifecycleState", "agentActivity",
       "hasAssignedWork", "assignedWorkCount", "pendingWorkCount", "resumeType", "resumeTokenPresent",
       "lastActivity",
@@ -177,10 +177,22 @@ describe("rig ps --nodes — nodeId", () => {
     servedNodes = NODES;
     const compact = (await run()).join("\n");
     expect(compact).not.toContain(NODE_ID_EM);
-    expect(compact.split("\n")[0]!.trim().split(/\s+/)).toEqual(["RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "REASON"]);
+    expect(compact.split("\n")[0]!.trim().split(/\s+/)).toEqual(["RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "CREDENTIAL", "REASON"]);
     const full = (await run("--full")).join("\n");
     expect(full).not.toContain(NODE_ID_EM);
     expect(full.split("\n")[0]!.trim().split(/\s+/)).toEqual(
-      ["RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "ERROR"]);
+      ["RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "CREDENTIAL", "ERROR"]);
+  });
+
+  it("shows credential readiness in compact JSON and both human tables", async () => {
+    servedNodes = [{ ...NODES[0], seatCredentialReady: true }, { ...NODES[1], seatCredentialReady: false }];
+    const rows = JSON.parse((await run("--json")).join(""));
+    expect(rows.map((row: { seatCredentialReady: boolean | null }) => row.seatCredentialReady)).toEqual([true, false]);
+    for (const args of [[], ["--full"]]) {
+      const text = (await run(...args)).join("\n");
+      expect(text).toMatch(/CREDENTIAL/);
+      expect(text).toMatch(/\byes\b/);
+      expect(text).toMatch(/\bno\b/);
+    }
   });
 });

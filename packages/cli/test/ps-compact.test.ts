@@ -46,6 +46,12 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs
   });
 }
 
+/** Measure only the added readiness field so the original compact-size budget still covers the other fields. */
+function readinessBytes(output: string): number {
+  const rows = JSON.parse(output) as Array<Record<string, unknown>>;
+  return rows.reduce((total, row) => total + JSON.stringify(row).length - JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => key !== "seatCredentialReady"))).length, 0);
+}
+
 function runningDeps(port: number): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps({
@@ -251,7 +257,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     // without it reads as authoritative), which moves the ratio without any
     // heavy field returning. The real regression guard — heavy fields stay
     // omitted from compact — is asserted directly in AC-7.
-    expect(defaultOutput.length).toBeLessThan(fullOutput.length / 2.8);
+    expect(defaultOutput.length - readinessBytes(defaultOutput)).toBeLessThan(fullOutput.length / 2.8);
     // Sanity: full output exists and is nontrivial
     expect(fullOutput.length).toBeGreaterThan(1000);
   });
@@ -465,7 +471,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     expect(compact.length).toBe(full.length);
 
     // Compact is much smaller (re-based /3 → /2.8 with AC-1 — see its comment)
-    expect(compactLogs.join("").length).toBeLessThan(fullLogs.join("").length / 2.8);
+    expect(compactLogs.join("").length - readinessBytes(compactLogs.join(""))).toBeLessThan(fullLogs.join("").length / 2.8);
 
     // Full preserves all fields; compact omits heavy ones
     expect(full[0].contextUsage).toBeDefined();

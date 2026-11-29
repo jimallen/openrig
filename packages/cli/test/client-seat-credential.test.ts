@@ -40,7 +40,8 @@ describe("workspaces-8en0: the seat credential goes to this home's daemon only",
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", CRED);
     const { seen, fetchImpl } = recording();
     await remoteDaemonClient((url) => new DaemonClient(url, { fetchImpl }), "http://100.64.9.9:7433", "self-host").post("/api/queue/create", {});
-    expect(seen).toEqual([null]);
+    await remoteDaemonClient((url) => new DaemonClient(url, { fetchImpl, homeAddresses: HOME_TAILNET }), "http://100.64.7.8:7433", "self-host").post("/api/queue/create", {});
+    expect(seen).toEqual([null, null]);
   });
 
   it("control: outside a seat (no credential in the environment) nothing is sent", async () => {

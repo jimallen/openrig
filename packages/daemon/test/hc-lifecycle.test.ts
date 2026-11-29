@@ -103,6 +103,16 @@ describe("HcLifecycle.respawnPane", () => {
     expect(restored).toBe(0);
   });
 
+  it("restores the predecessor credential when the kill confirms it is still live", async () => {
+    const client = new FakeClient(() => term());
+    const launches = new SeatLaunchRecords();
+    let restored = 0;
+    launches.issueCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => { restored++; } }) });
+    const result = await new HcLifecycle(client, { daemonEnv, launches }).respawnPane("qa@rig", "claude", { env: { OPENRIG_NODE_ID: "n1" } });
+    expect(result).toMatchObject({ ok: false, code: "kill_incomplete" });
+    expect(restored).toBe(1);
+  });
+
   it("kills the live program, then runs again under the same name, following the label", async () => {
     const client = fresh(term({ labels: { [SEAT_LABEL]: "qa@rig", "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/team" } }));
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", "claude --resume abc", { env: { API_KEY: "k-needle" } })).resolves.toEqual({ ok: true });
