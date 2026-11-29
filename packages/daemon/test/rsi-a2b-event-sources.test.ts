@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource,
+  createCompactionStormSource, createPermissionStallSource, createWatchdogDeliveryFailureSource, type RsiEventSourceDeps,
 } from "../src/domain/rsi/event-sources.js";
 import { RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE } from "../src/domain/rsi/detector-ids.js";
-import type { RsiFindingSource, RsiFindingSourceDeps } from "../src/domain/rsi/finding-builder.js";
+import type { RsiFindingSource } from "../src/domain/rsi/finding-builder.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { INSTANCE, NOW, cleanupFixtures, fixture, span, stamp } from "./rsi-a2b-fixture.js";
 
@@ -19,7 +19,7 @@ type F = ReturnType<typeof fixture>;
 interface Case {
   label: string;
   detectorId: string;
-  create: (deps: RsiFindingSourceDeps) => RsiFindingSource;
+  create: (deps: RsiEventSourceDeps) => RsiFindingSource;
   threshold: number;
   windowHours: number;
   /** A supporting event for subject `key`. */
