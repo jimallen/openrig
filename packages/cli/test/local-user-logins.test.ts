@@ -17,6 +17,14 @@ afterEach(() => { vi.unstubAllEnvs(); });
 const write = (name: string) => { const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "private fixture"); };
 const read = (name: string) => localRead({ op: "read", root: "all", path: name });
 
+function expectUserLoginRefused(name: string): void {
+  let caught: unknown;
+  try { read(name); } catch (error) { caught = error; }
+  expect(caught).toBeInstanceOf(Error);
+  expect(caught).toMatchObject({ code: "path_protected" });
+  expect(caught instanceof Error ? caught.message : "").toMatch(/user login.*not served/i);
+}
+
 it.each([
   ["Codex defaults", [".codex/auth.json", ".codex/config.toml", ".codex/auth-profiles/saved.json"], "CODEX_HOME", "other-codex", ["other-codex/auth.json", "other-codex/config.toml", "other-codex/auth-profiles/saved.json"]],
   ["Claude defaults", [".claude/.credentials.json", ".claude/.claude.json", ".claude.json"], "CLAUDE_CONFIG_DIR", "other-claude", ["other-claude/.credentials.json", "other-claude/.claude.json"]],
@@ -49,7 +57,7 @@ it.each(["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_P
 
 it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses mixed-case %s on read and listing anywhere", (name) => {
   write(`unknown-seat/${name}`);
-  expect(() => read(`unknown-seat/${name}`)).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+  expectUserLoginRefused(`unknown-seat/${name}`);
 });
 
 it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses a listing alias to mixed-case %s", (name) => {
@@ -63,12 +71,12 @@ it.each([
   ".codex/AUTH.JSON", ".codex/CONFIG.TOML", ".pi/agent/AUTH.JSON", ".pi/agent/MODELS.JSON", ".pi-durable/TOKEN",
 ])("refuses case variants of protected configured locations: %s", (name) => {
   write(name);
-  expect(() => read(name)).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+  expectUserLoginRefused(name);
 });
 
 it("describes an exact-path user login refusal without calling it daemon credentials", () => {
   write(".codex/auth.json");
-  expect(() => read(".codex/auth.json")).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+  expectUserLoginRefused(".codex/auth.json");
 });
 
 it("refuses a mixed-case Codex login in a directory listing", () => {
