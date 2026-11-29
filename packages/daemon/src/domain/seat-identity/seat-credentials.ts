@@ -89,7 +89,7 @@ export class SeatCredentials {
       if (!SeatCredentials.recordWarned) {
         SeatCredentials.recordWarned = true;
         console.warn("[seat-credentials] a seat credential could not be issued; the launch goes on without one. " +
-          "Check the random source and ensure migration 136_seat_credentials ran. (Further failures suppressed this process.)");
+          "Check the random source and ensure migration 137_seat_credentials ran. (Further failures suppressed this process.)");
       }
       return null;
     }

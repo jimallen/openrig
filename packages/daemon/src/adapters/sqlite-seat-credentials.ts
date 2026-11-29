@@ -1,5 +1,5 @@
 // workspaces-8en0: the SQLite store for per-seat launch credentials (domain/seat-identity/seat-credentials.ts, SeatCredentialStore), over the
-// seat_credentials table (migration 136). It keeps the sha256 digest of each value, never the value, and finds a presented credential by its
+// seat_credentials table (migration 137). It keeps the sha256 digest of each value, never the value, and finds a presented credential by its
 // digest: a 256-bit random value hashed to 256 bits is found by equality on a unique index, and no value is ever compared byte by byte.
 import { createHash, randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";

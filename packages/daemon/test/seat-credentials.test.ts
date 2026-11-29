@@ -1,4 +1,4 @@
-// workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 136) and the real
+// workspaces-8en0: the seat-credential rules (domain/seat-identity/seat-credentials.ts) over the real SQLite store (migration 137) and the real
 // session records, so a credential's tenure is the one registerSession wrote. One row per invariant in the domain file's header.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -17,6 +17,18 @@ import type { NodeId } from "../src/domain/node-id.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
+
+it("upgrades a database with the far-binding migration to seat credentials without replaying either", () => {
+  const db = createDb(); open.push(db);
+  migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "137_seat_credentials.sql"));
+  expect(db.prepare("SELECT name FROM schema_migrations WHERE name = ?").get("136_outbox_far_binding.sql")).toBeDefined();
+  migrate(db, ALL_MIGRATIONS);
+  migrate(db, ALL_MIGRATIONS);
+  expect(db.prepare("SELECT name FROM schema_migrations WHERE name IN (?, ?) ORDER BY name").all("136_outbox_far_binding.sql", "137_seat_credentials.sql"))
+    .toEqual([{ name: "136_outbox_far_binding.sql" }, { name: "137_seat_credentials.sql" }]);
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'seat_credentials'").get()).toEqual({ name: "seat_credentials" });
+  expect((db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name)).toContain("far_binding_mode");
+});
 
 /** A counting source: each value is distinct, well formed and predictable. */
 function countingSource(): SeatCredentialSource {

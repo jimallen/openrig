@@ -71,7 +71,7 @@ import { sessionClaudeConfigDirSchema } from "../../src/db/migrations/130_sessio
 import { nodeAskInModalSchema } from "../../src/db/migrations/131_node_ask_in_modal.js";
 import { pluginCopyClaimsSchema } from "../../src/db/migrations/132_plugin_copy_claims.js";
 import { nodeCodeModeSchema } from "../../src/db/migrations/133_node_code_mode.js";
-import { seatCredentialsSchema } from "../../src/db/migrations/136_seat_credentials.js";
+import { seatCredentialsSchema } from "../../src/db/migrations/137_seat_credentials.js";
 import { projectionManifestSchema } from "../../src/db/migrations/064_projection_manifest.js";
 import { watchdogTargetGenerationSchema } from "../../src/db/migrations/066_watchdog_target_generation.js";
 import { appliedLaunchObservationsSchema } from "../../src/db/migrations/069_applied_launch_observations.js";

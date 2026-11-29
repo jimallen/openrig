@@ -4,9 +4,9 @@ import type { Migration } from "../migrate.js";
 // credential: the seat (node) and the occupant generation it was minted for, the sha256 digest of its value (never the value), the kind of
 // process start that minted it, and its revocation. `id` orders the records: within one generation the newest acts, so a respawn's
 // credential supersedes the one it replaced. Rows go with their node (ON DELETE CASCADE): removing a seat revokes its credentials.
-// 136, not 135: 135 is held by workspaces-qat8 (135_outbox_target_node), not yet merged.
+// 137 follows 136_outbox_far_binding, which was assigned to pd8o.
 export const seatCredentialsSchema: Migration = {
-  name: "136_seat_credentials.sql",
+  name: "137_seat_credentials.sql",
   sql: `
     CREATE TABLE seat_credentials (
       id             INTEGER PRIMARY KEY AUTOINCREMENT,
