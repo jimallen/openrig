@@ -214,7 +214,7 @@ export class MessagePump {
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
 
-  /** Only the Codex no-spool path can use the bounded composer check. Other unknown writes stay held for gate proof. */
+  /** Only an urgent Codex no-spool write enters the bounded path; other unknown writes keep their existing retry behavior. */
   private canBoundUnknown(message: StoredMessage): boolean {
     return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
