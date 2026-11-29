@@ -36,6 +36,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   let composer: string;
   let status: string;
   let now: number;
+  let holdRoutine: (() => Promise<{ ok: true }>) | undefined;
+  let holdUrgent: (() => Promise<{ ok: true }>) | undefined;
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -44,7 +46,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);
-    typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+    holdRoutine = undefined; holdUrgent = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}): MessagePump {
@@ -52,7 +54,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       ? { state: "live", cols: 80, status: { state: status } }
       : { text: screen(composer) }) as T) };
     const hop = new CodexPasteHop(client, {
-      submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return Promise.resolve({ ok: true as const }); },
+      submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
     });
     const gate: SeatGate = { version: 1, lookup: () => { onLookup(); return Promise.resolve({ kind: "not_seen" }); } };
@@ -78,12 +80,12 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     expect(openIds()).toEqual(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "u1"]);   // nothing dropped; u1 waits for its gate record
   });
 
-  it("P2: a due routine head is retried first, and the urgent row still goes", async () => {
+  it("P2: an eligible urgent row goes before a due routine head retry", async () => {
     typedEarlier("r1", now);
     for (const id of ["r2", "r3"]) accept(id);
     accept("u1", "urgent");
     await pump().ask(SEAT);
-    expect(typedIds()).toEqual(["r1", "u1"]);
+    expect(typedIds()).toEqual(["u1", "r1"]);
     expect(keys).toEqual([]);
   });
 
@@ -94,6 +96,43 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     await pump().ask(SEAT);
     expect(typed).toEqual([]);
     expect(keys).toEqual([]);
+  });
+
+  it("F1: an eligible urgent message is attempted before a pending routine retry", async () => {
+    typedEarlier("r1", now); accept("u1", "urgent");
+    let release!: () => void; let entered!: () => void;
+    const blocked = new Promise<{ ok: true }>((resolve) => { release = () => resolve({ ok: true }); });
+    const inSend = new Promise<void>((resolve) => { entered = resolve; });
+    holdRoutine = () => { entered(); return blocked; };
+    const run = pump().ask(SEAT);
+    await Promise.race([inSend, run]);
+    const beforeRelease = typedIds();
+    release(); await run;
+    expect(beforeRelease).toEqual(["u1", "r1"]);
+  });
+
+  it("F1 control: a routine retry never overlaps a pending urgent input", async () => {
+    typedEarlier("r1", now); accept("u1", "urgent");
+    let release!: () => void; let entered!: () => void;
+    const blocked = new Promise<{ ok: true }>((resolve) => { release = () => resolve({ ok: true }); });
+    const inSend = new Promise<void>((resolve) => { entered = resolve; });
+    holdUrgent = () => { entered(); return blocked; };
+    const run = pump().ask(SEAT);
+    await inSend;
+    const beforeRelease = typedIds();
+    release(); await run;
+    expect(beforeRelease).toEqual(["u1"]);
+    expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it("F1 control: a routine head received during the urgent visit is not retried", async () => {
+    typedEarlier("r1", now); accept("u1", "urgent");
+    let lookups = 0;
+    await pump((hop) => hop, () => {
+      lookups += 1;
+      if (lookups === 2) db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = 'r1'").run();
+    }).ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
   });
 
   it("P4 (control): routine rows only, seat working: only the head is retried, and the order is unchanged", async () => {
@@ -109,11 +148,11 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     accept("r2"); accept("u1", "urgent");
     const p = pump();
     await p.ask(SEAT);
-    expect(typedIds()).toEqual(["r1", "u1"]);
+    expect(typedIds()).toEqual(["u1", "r1"]);
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id IN ('r1', 'u1')").run();
     status = "idle"; now += 120_000;
     await p.ask(SEAT);
-    expect(typedIds()).toEqual(["r1", "u1", "r2"]);
+    expect(typedIds()).toEqual(["u1", "r1", "r2"]);
   });
 
   it("P6: a routine head staged with its Enter lost holds the urgent row (draft), and the head itself gets Enter alone when due", async () => {

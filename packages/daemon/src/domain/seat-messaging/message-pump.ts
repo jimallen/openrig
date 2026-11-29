@@ -173,7 +173,12 @@ export class MessagePump {
       for (;;) {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
         if (!head) return;
-        if (await this.visit(head, asked) !== "stop") continue;
+        if (await this.visit(head, asked, async () => {
+          const urgent = passed || this.stopped ? null : this.urgentPast(head);
+          if (!urgent) return;
+          passed = true;
+          await this.visit(urgent, asked);
+        }) !== "stop") continue;
         // workspaces-xzle: once a pass, an urgent row behind the head that stopped the pass gets its own visit.
         const urgent = passed || this.stopped ? null : this.urgentPast(head);
         passed = true;
@@ -184,10 +189,10 @@ export class MessagePump {
     }
   }
 
-  /** The urgent row that may go after `stopped` held the pass, or null. Only while `stopped` is still the head, and is a routine row already
+  /** The urgent row that may pass `stopped`, or null. Only while `stopped` is still the head, and is a routine row already
    *  attempted (waiting for its record or its backoff), with no text in the seat's spool (a long row's parts are marked before its spool is
    *  written), and the hop says the urgent text puts none there. The head is never passed over for its own Enter: it stays the head, and goes
-   *  when due (invariant 5). A head that changed in the stopped visit ends the pass; the next pass starts from the new head. */
+   *  when due (invariant 5). A head that changed during a visit ends the pass; the next pass starts from the new head. */
   private urgentPast(stopped: StoredMessage): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
     if (!head || head.id !== stopped.id) return null;
@@ -200,7 +205,7 @@ export class MessagePump {
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
 
-  private async visit(message: StoredMessage, asked: boolean): Promise<Visit> {
+  private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<void>): Promise<Visit> {
     const gate = this.deps.ports.gateFor(message.seat);
     if (!gate) {
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
@@ -266,6 +271,11 @@ export class MessagePump {
       // A blocked repeat of the part that just arrived would read as a draft to the next one.
       if (message.attempts > 1) await this.tidyAfterReceived([message], lookup.nextPart - 1);
       return this.deps.store.recordPartsDone(message, lookup.nextPart - 1) ? "next" : "stop";
+    }
+    // Give an eligible urgent row its serialized visit before a due routine retry can block in input.
+    if (beforeAttempt) {
+      await beforeAttempt();
+      if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
     }
     return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined);
   }
