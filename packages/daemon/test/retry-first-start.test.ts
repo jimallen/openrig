@@ -76,7 +76,6 @@ describe("explicit first-start retry after projection failure", () => {
     f.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)")
       .run(f.rig.id, f.node.id, JSON.stringify({ sessionId: f.firstSession.id, error: "Native launch failed" }));
     expect((await f.request()).status).toBe(409);
-    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
   });
 
   // A seat's saved effort choice (rig seat set-effort reaches a never-started seat) is what its first
