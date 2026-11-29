@@ -13,8 +13,11 @@ export class SqliteSeatStartupRecords implements SeatStartupRecords {
 
   ownSnapshot(nodeId: NodeId): NodeStartupSnapshot | null {
     const row = this.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(nodeId) as ContextRow | undefined;
-    return row ? { projectionEntries: JSON.parse(row.projection_entries_json), resolvedStartupFiles: JSON.parse(row.resolved_files_json),
-      startupActions: JSON.parse(row.startup_actions_json), runtime: row.runtime } as NodeStartupSnapshot : null;
+    if (!row) return null;
+    const projectionEntries: unknown = JSON.parse(row.projection_entries_json);
+    const resolvedStartupFiles: unknown = JSON.parse(row.resolved_files_json);
+    const startupActions: unknown = JSON.parse(row.startup_actions_json);
+    return { projectionEntries, resolvedStartupFiles, startupActions, runtime: row.runtime } as NodeStartupSnapshot;
   }
 
   launchContext(nodeId: NodeId): SavedLaunchContext {
