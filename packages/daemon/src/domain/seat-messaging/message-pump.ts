@@ -43,7 +43,7 @@ export function nextAttemptDelayMs(attemptsMade: number, backoffMs: readonly num
   return backoffMs[Math.min(attemptsMade, backoffMs.length) - 1]!;
 }
 
-type Visit = "next" | "stop";
+type Visit = "next" | "stop" | "uncertain";
 
 export class MessagePump {
   private readonly timing: MessagePumpTiming;
@@ -173,16 +173,18 @@ export class MessagePump {
       for (;;) {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
         if (!head) return;
-        if (await this.visit(head, asked, () => {
-          const urgent = passed || this.stopped ? null : this.urgentPast(head);
+        const visited = await this.visit(head, asked, () => {
+          const urgent = passed || this.stopped ? null : this.urgentPast(head, true);
           if (!urgent) return;
           passed = true;
           return this.visit(urgent, asked);
-        }) !== "stop") continue;
+        });
+        if (visited === "next") continue;
+        if (visited === "uncertain") return;
         // workspaces-xzle: once a pass, an urgent row behind the head that stopped the pass gets its own visit.
         const urgent = passed || this.stopped ? null : this.urgentPast(head);
         passed = true;
-        if (!urgent || await this.visit(urgent, asked) === "stop") return;
+        if (!urgent || await this.visit(urgent, asked) !== "next") return;
       }
     } catch (error) {
       this.log(`seat ${seat}: ${(error as Error).message}`);
@@ -193,14 +195,14 @@ export class MessagePump {
    *  attempted (waiting for its record or its backoff), with no text in the seat's spool (a long row's parts are marked before its spool is
    *  written), and the hop says the urgent text puts none there. The head is never passed over for its own Enter: it stays the head, and goes
    *  when due (invariant 5). A head that changed during a visit ends the pass; the next pass starts from the new head. */
-  private urgentPast(stopped: StoredMessage): StoredMessage | null {
+  private urgentPast(stopped: StoredMessage, includeUncertain = false): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
     if (!head || head.id !== stopped.id) return null;
-    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null) return null;
+    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null || head.lastRefusal === "delivery_outcome_unknown" || head.pauseReason === "guard_held") return null;
     // The oldest open urgent row, attempted or not: one already attempted (typed or refused) may have its text on the screen, so it is not
     // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).
     const urgent = this.deps.store.urgentBehind(head);
-    if (!urgent || urgent.attempts !== 0) return null;
+    if (!urgent || (urgent.attempts !== 0 && !(includeUncertain && (urgent.lastRefusal === "delivery_outcome_unknown" || urgent.pauseReason === "guard_held")))) return null;
     const hop = this.deps.ports.hopFor(urgent.seat);
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
@@ -266,6 +268,8 @@ export class MessagePump {
       this.deps.store.recordLaneHeld(message.id);
       return "stop";
     }
+    // An unconfirmed write may still be held by the transport. Only a gate record above clears it.
+    if (message.lastRefusal === "delivery_outcome_unknown") return "uncertain";
     // A part arrived: the next one is due now, on a fresh backoff, not at the end of the last one's.
     if (lookup.nextPart !== undefined && lookup.nextPart - 1 > message.partsDone) {
       // A blocked repeat of the part that just arrived would read as a draft to the next one.
@@ -276,7 +280,7 @@ export class MessagePump {
     if (beforeAttempt) {
       const urgentVisit = beforeAttempt();
       if (urgentVisit) {
-        await urgentVisit;
+        if (await urgentVisit === "uncertain") return "uncertain";
         if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
       }
     }
@@ -353,7 +357,7 @@ export class MessagePump {
     const hop = this.deps.ports.hopFor(message.seat);
     if (!hop) return "stop";
     const now = this.clock();
-    if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return "stop";
+    if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return message.pauseReason === "guard_held" ? "uncertain" : "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
     if (!this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs))) return "stop";
@@ -376,7 +380,7 @@ export class MessagePump {
         if (result.socketRefusal !== undefined) this.deps.store.recordRefusal(id, result.socketRefusal);
       }
     }
-    return "stop";
+    return (result.kind === "refused" && result.reason === "delivery_outcome_unknown") || (result.kind === "paused" && result.reason === "guard_held") ? "uncertain" : "stop";
   }
 
   /** One text however many rows: the group's is every body in staging order, as a drain wrote it. */

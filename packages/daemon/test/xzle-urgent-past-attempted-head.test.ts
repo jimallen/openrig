@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { messageId, type SeatMessageUrgency } from "../src/domain/seat-messaging/ports.js";
+import { gateRecordAt } from "./helpers/gate-record.js";
 
 const SEAT = "build-ux@ez";
 const FOOTER = "  GPT-6-Sol low · /work/ez · Run the watch\n  ? for shortcuts";
@@ -36,8 +37,9 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   let composer: string;
   let status: string;
   let now: number;
-  let holdRoutine: (() => Promise<{ ok: true }>) | undefined;
-  let holdUrgent: (() => Promise<{ ok: true }>) | undefined;
+  let holdRoutine: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
+  let holdUrgent: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
+  let gateSeen: Set<string>;
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -46,7 +48,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);
-    holdRoutine = undefined; holdUrgent = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+    holdRoutine = undefined; holdUrgent = undefined; gateSeen = new Set(); typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}): MessagePump {
@@ -57,7 +59,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
     });
-    const gate: SeatGate = { version: 1, lookup: () => { onLookup(); return Promise.resolve({ kind: "not_seen" }); } };
+    const gate: SeatGate = { version: 1, lookup: (_seat, id) => { onLookup(); return Promise.resolve(gateSeen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2031-03-04T10:00:00.000Z") } : { kind: "not_seen" }); } };
     return new MessagePump({
       store, ports: { gateFor: () => gate, hopFor: () => wrap(hop) }, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), clock: () => now,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, log: () => {},
@@ -122,6 +124,46 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const beforeRelease = typedIds();
     release(); await run;
     expect(beforeRelease).toEqual(["u1"]);
+    expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it("F2: no routine retry while an urgent send outcome is unknown and held", async () => {
+    typedEarlier("r1", now); accept("u1", "urgent");
+    holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+    const p = pump();
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1"]);
+    gateSeen.add("u1");
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it("F2 control: an unknown routine send holds a later urgent message until the gate records it", async () => {
+    accept("r1");
+    holdRoutine = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+    const p = pump();
+    await p.ask(SEAT);
+    accept("u1", "urgent");
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["r1"]);
+    gateSeen.add("r1");
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual(["r1", "u1"]);
+  });
+
+  it("F2 control: a held input guard prevents a routine retry until the guard clears", async () => {
+    typedEarlier("r1", now); accept("u1", "urgent");
+    let held = true;
+    const p = pump((hop) => ({
+      goesWithoutSpool: () => true,
+      attempt: (m) => held && m.urgency === "urgent" ? Promise.resolve({ kind: "paused", reason: "guard_held" }) : hop.attempt(m),
+    }));
+    await p.ask(SEAT);
+    expect(typedIds()).toEqual([]);
+    held = false;
+    await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1", "r1"]);
   });
 
