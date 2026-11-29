@@ -82,6 +82,15 @@ describe("queue routes", () => {
 
   afterEach(() => db.close());
 
+  it("shows a foreign wake return explanation even after later transitions", async () => {
+    const item = await queueRepo.create({ sourceSession: "lead@rig@foreign", destinationSession: "reviewer@rig", body: "work", nudge: false });
+    queueRepo.transitionLog.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "Wake target replaced: old node; no authenticated origin is recorded for the host-qualified sender, so no return was sent." });
+    queueRepo.transitionLog.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "later activity" });
+    const response = await app.request(`/api/queue/${item.qitemId}`);
+    expect(response.status).toBe(200);
+    expect((await response.json()).wakeReturnNotice).toContain("no authenticated origin");
+  });
+
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
