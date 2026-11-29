@@ -141,4 +141,34 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       db.close();
     }
   });
+
+  // workspaces-70be: with transcripts off, history still reads the compatible state path (startup.ts HistoryQuery), so that folder is
+  // refused even when a configured path is named: here the legacy ~/.rigged/transcripts, beside a configured folder.
+  it("70be: with transcripts disabled, the compatible root history reads is refused beside the configured one", async () => {
+    const home = process.env["OPENRIG_HOME"]!;
+    const userHome = mkdtempSync(join(tmpdir(), "70be-startup-disabled-"));
+    scratch.push(userHome);
+    const legacyLog = join(userHome, ".rigged", "transcripts", "rig", "impl.log");
+    mkdirSync(dirname(legacyLog), { recursive: true });
+    writeFileSync(legacyLog, "secret-legacy-pane-output\n");
+    writeFileSync(join(userHome, "plain.md"), "# plain\n");
+    rmSync(join(home, "transcripts"), { recursive: true, force: true });
+    vi.stubEnv("HOME", userHome);
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_ENABLED", "false");
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", join(userHome, "panes"));
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${realpathSync(userHome)}`);
+
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db } = await createDaemon({ dbPath: join(userHome, "openrig.sqlite") });
+    try {
+      const res = await app.request(`/api/files/read?root=user&path=${encodeURIComponent(".rigged/transcripts/rig/impl.log")}`);
+      const text = await res.text();
+      expect(res.status).toBe(403);
+      expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+      expect(text).not.toContain("secret-");
+      expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
 });

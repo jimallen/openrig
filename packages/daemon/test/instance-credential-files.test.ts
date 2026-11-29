@@ -136,6 +136,10 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [""] }));
     expect(codeOf(() => unnamed.resolveFile("all", "openrig-home/transcripts/rig/qa.log"))).toBe("path_protected");
     expect(codeOf(() => unnamed.resolveFile("all", "panes/rig/impl.log"))).toBe("resolved");
+    // An empty name is no folder: it must not become the working directory (path.resolve("") is the cwd).
+    const cwdRoot: AllowlistRoot[] = [{ name: "cwd", canonicalPath: realpathSync(process.cwd()) }];
+    const emptyNamed = new PathSafety(cwdRoot, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [""] }));
+    expect(codeOf(() => emptyNamed.resolveFile("cwd", "package.json"))).toBe("resolved");
   });
 
   it("positive control: an ordinary file beside them, and one under another root, still resolve", () => {

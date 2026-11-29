@@ -83,3 +83,18 @@ it("workspaces-70be: refuses the configured transcripts root (OPENRIG_TRANSCRIPT
   }
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
 });
+
+it("workspaces-70be: refuses the legacy transcripts root the compatible state path falls back to (~/.rigged/transcripts)", () => {
+  const instance = path.join(home, "instance");
+  const userHome = path.join(home, "user");
+  const legacyLog = path.join(userHome, ".rigged", "transcripts", "rig", "impl.log");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(path.dirname(legacyLog), { recursive: true });
+  fs.writeFileSync(legacyLog, "secret-legacy-pane-output\n");
+  fs.writeFileSync(path.join(userHome, "plain.md"), "# plain\n");
+  vi.stubEnv("HOME", userHome);
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${userHome}`);
+  expect(() => localRead({ op: "read", root: "user", path: ".rigged/transcripts/rig/impl.log" })).toThrow(expect.objectContaining({ code: "path_protected" }));
+  expect((localRead({ op: "read", root: "user", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
+});
