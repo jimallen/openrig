@@ -496,12 +496,14 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const base = homeDaemonBase(); // workspaces-o9o.181: as above
           if (base === null) return null;
           try {
-            const rigsRes = await fetch(`${base}/api/rigs`);
+            const protectedFetch = verifiedHomeFetch();
+            const headers = homeTerminalHeaderSource(base)();
+            const rigsRes = await protectedFetch(`${base}/api/rigs`, { headers });
             if (!rigsRes.ok) return null;
             const rigs = (await rigsRes.json()) as Array<{ id?: string; name?: string }>;
             const rig = rigs.find((r) => r.name === rigName);
             if (!rig?.id) return null;
-            const nodesRes = await fetch(`${base}/api/rigs/${rig.id}/nodes`);
+            const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`, { headers });
             if (!nodesRes.ok) return null;
             const nodes = (await nodesRes.json()) as Array<{ logicalId?: string | null }>;
             return nodes.map((n) => n.logicalId ?? "");

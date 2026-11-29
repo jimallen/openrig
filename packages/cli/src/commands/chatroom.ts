@@ -1,5 +1,5 @@
 import { Command, Option } from "commander";
-import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, homeTerminalHeaderSource, verifiedHomeFetch, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -266,8 +266,8 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       // Direct SSE watch
       const url = `${client.baseUrl}/api/rigs/${encodeURIComponent(rigId)}/chat/watch`;
       try {
-        const res = await fetch(url, {
-          headers: { Accept: "text/event-stream" },
+        const res = await verifiedHomeFetch()(url, {
+          headers: { Accept: "text/event-stream", ...homeTerminalHeaderSource(client.baseUrl)() },
         });
 
         if (!res.ok || !res.body) {
