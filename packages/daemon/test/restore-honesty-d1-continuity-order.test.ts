@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.5.7.1 — D1 ORDERING HOLE (R2 bought blocker, baton 0efd154d):
 // restoreNodeWithCompensation consults continuity_state BEFORE the D1
 // active-occupant resolution. A pod node with continuity_state=restoring
@@ -122,7 +123,7 @@ describe("OPR.0.5.7.1 — D1 ambiguity precedes the continuity_state=restoring s
     const tmux = mockTmux();
     const claude = mockClaudeResume();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const orch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const orch = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: claude, codexResume: mockCodexResume(),

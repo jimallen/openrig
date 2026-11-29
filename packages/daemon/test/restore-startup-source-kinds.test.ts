@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // N-C1 (review-of32s3-fc2d5b96-9f): two source kinds the restore path reports had no daemon pin:
 // `snapshot / no_saved_context` (a seat with no saved startup context replays the snapshot's copy) and
 // `stored / not_in_spec` (a seat listed with --fresh whose member the spec no longer declares keeps its saved setup).
@@ -178,13 +179,13 @@ describe("N-C1: restore startup source kinds no_saved_context and not_in_spec", 
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
     } as never);
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
     } as never);
-    restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    restore = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,

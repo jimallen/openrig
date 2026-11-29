@@ -1,6 +1,7 @@
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 // OF-168 (a3): the json_valid( census (31 code sites + 1 comment at base e38e10c3; table in the PR body) against the unreadable rule:
 // a listing marks a damaged row, a decision read refuses, a sweep or drain names the row and skips it, and an unreadable row is
 // never read as absent and then acted on. Each row below damages ONE input of ONE site.
@@ -178,7 +179,7 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
   const snapshot = (id: string, createdAt: string, data: string) =>
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, 'r-1', 'auto-pre-down', 'active', ?, ?)").run(id, data, createdAt);
   const usable = () => JSON.stringify({ nodes: [{ id: "n-old", logicalId: "dev.impl" }], nodeStartupContext: { "n-old": COPY } });
-  const restoreChoice = () => seatStartupForRestore(db, { rigId: mintRigId("r-1"), nodeId: mintNodeId("n-new"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code" }, BROKEN_SELECTED);
+  const restoreChoice = () => seatStartupForRestore(new SqliteSeatStartupRecords(db), { rigId: mintRigId("r-1"), nodeId: mintNodeId("n-new"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code" }, BROKEN_SELECTED);
 
   it("names the newer unreadable snapshots in the fallback warning and on the copy, newest first, and still replays the older usable copy", () => {
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
@@ -232,14 +233,14 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
     snapshot("snap-bad-old", "2025-12-01 00:00:00", NOT_JSON);
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
 
-    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, mintRigId("r-1"), mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
+    expect("skippedUnreadable" in (newestUsableSnapshotCopy(new SqliteSeatStartupRecords(db), mintRigId("r-1"), mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
   });
 
   it("a snapshot that is valid JSON without this seat is not 'unreadable': it is passed over silently, as before", () => {
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
     snapshot("snap-other-seat", "2026-02-01 00:00:00", JSON.stringify({ nodes: [{ id: "n-x", logicalId: "someone.else" }], nodeStartupContext: { "n-x": COPY } }));
 
-    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, mintRigId("r-1"), mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
+    expect("skippedUnreadable" in (newestUsableSnapshotCopy(new SqliteSeatStartupRecords(db), mintRigId("r-1"), mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
   });
 });
 

@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-99: a seat whose agent_ref is a path through a symlink keeps its startup files recorded under the path AS TYPED,
 // so a fresh launch, a restore and a compaction restore replay whatever the link points to NOW, not the release that was
 // current when the pod was added. (The kernel rig `path:~/.agents-release/current/agents/rsi-engineer` pinned d4f6a482.)
@@ -215,13 +216,13 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
     } as never);
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
     } as never);
-    restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    restore = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,

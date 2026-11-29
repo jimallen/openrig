@@ -1,3 +1,5 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
+import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 // OF-32 stage 3: a seat that comes up fresh through `rig up --existing` (or any restore) re-reads the rig's spec as it
 // is now, exactly as `rig seat launch --fresh` does, with the same `stored` escape. An exact resume keeps its saved
 // context. The snapshot hazard: a restore from a snapshot older than a re-read fresh launch used to write the
@@ -185,13 +187,13 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
     } as never);
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
       seatStartupSource: inst,
     } as never);
-    restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    restore = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never,
       codexResume: { canResume: () => false, resume: vi.fn() } as never,
@@ -541,7 +543,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     if (how === "shape") db.prepare("UPDATE node_startup_context SET projection_entries_json = ? WHERE node_id = ?").run(JSON.stringify([{ category: "memory" }]), nodeId);
     else db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{not json", nodeId);
   };
-  const storedReads = (nodeId: string) => { const r = readStoredStartupContext(db, mintNodeId(nodeId), "."); return r.ok ? "ok" : r.refusal.code; };
+  const storedReads = (nodeId: string) => { const r = readStoredStartupContext(new SqliteSeatStartupRecords(db), mintNodeId(nodeId), "."); return r.ok ? "ok" : r.refusal.code; };
   const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.impl"), { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
 
   // N-C2, review of f55023a1: the advice depends on what the refusal knows. Restated here independently of the source.

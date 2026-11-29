@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.3.3.19 - rig archive affordance.
 //
 // THE load-bearing test is AC-8: archive is non-destructive (retains the rigs
@@ -78,7 +79,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
   function createOrchestrator() {
     const tmux = mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    return new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: mockResume(),

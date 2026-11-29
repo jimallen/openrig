@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // S5 (OPR.0.5.4.5) — seat-lifecycle verb surface: set-model / stop / clean.
 // RED-first pins for the three KI-5.3-9 gaps. The gap-3 defect (a dead managed
 // seat is permanently `already_bound`) is demonstrated inside the P5 pin against
@@ -105,7 +106,7 @@ describe("SeatLifecycleService", () => {
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmux = fakeTmux();
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db),
       rigRepo,
       eventBus,
@@ -629,7 +630,7 @@ describe("SeatLifecycleService", () => {
       const realTmux = new TmuxAdapter(async () => {
         throw new Error("no server running on /private/tmp/tmux-501/default");
       });
-      const svc = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: realTmux });
+      const svc = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: realTmux });
       const seat = seatFixture("s5-rig", "dev.impl");
       return { realTmux, svc, seat };
     }
@@ -664,7 +665,7 @@ describe("SeatLifecycleService", () => {
       // non-terminal rows, so its safety probe must cover every row it will
       // touch — probing only the newest fabricates safety for the others.
       const tmuxLocal = fakeTmux();
-      const svcLocal = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: tmuxLocal.adapter });
+      const svcLocal = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: tmuxLocal.adapter });
       // The fixture session is the OLDER row and stays LIVE in tmux.
       // (seatFixture marks liveness on the OUTER fake; mirror it on this test's own.)
       const seat = seatFixture("s5-rig", "dev.impl");

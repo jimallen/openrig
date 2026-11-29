@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-71 / OF-69: a kernel-shaped rig (a builtin:terminal seat) re-reads its spec on `rig up --existing --fresh` and
 // `rig seat launch --fresh`. The live failure (Sparky, 2026-10-21): the re-read resolved every member's agent_ref, and
 // builtin:terminal has no agent to resolve, so the fresh start was refused with "Cannot resolve agent_ref" although the
@@ -117,7 +118,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],

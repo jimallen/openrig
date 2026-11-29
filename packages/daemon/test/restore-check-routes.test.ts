@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -105,6 +106,20 @@ describe("Restore check routes", () => {
   let snapshotRepo: SnapshotRepository;
   let openRigHome: string;
   let originalOpenRigHome: string | undefined;
+
+  it("restore parity rejects missing or split startup read ports", () => {
+    const other = createFullTestDb();
+    try {
+      const local = testSeatStartupPorts(db);
+      const remote = testSeatStartupPorts(other);
+      const compose = (ports: { startupRecords?: typeof local.startupRecords; rigNames?: typeof local.rigNames }) =>
+        createRestoreCheckService(rigRepo, inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, { runtimeAdapters: {}, ...ports });
+      expect(() => compose({})).toThrow("required for restore parity");
+      expect(() => compose({ startupRecords: remote.startupRecords, rigNames: local.rigNames })).toThrow("startup records must share the rig db handle");
+      expect(() => compose({ startupRecords: local.startupRecords, rigNames: remote.rigNames })).toThrow("rig names must share the rig db handle");
+      expect(() => compose(local)).not.toThrow();
+    } finally { other.close(); }
+  });
 
   beforeEach(() => {
     originalOpenRigHome = process.env["OPENRIG_HOME"];

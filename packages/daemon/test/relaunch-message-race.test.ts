@@ -1,5 +1,6 @@
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-o9o.7: a message that reaches a seat's OLD occupant in the seconds around `rig seat launch --fresh --stop` must reach the fresh
 // occupant. Reported three times on 2026-11-15/16 (build-impl@eztrack, CoS message 6045 recorded 23:06:08Z, two seconds after the operator's
 // pre-relaunch check): the old session took it, the launch stopped that session, and the fresh occupant never saw it.
@@ -126,7 +127,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
       launchHarness: async () => ({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
       listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude --session-id fresh-native-uuid", startedAt: "Sat Jan  1 12:00:00 2000" }],
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),

@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-94 (reviewer-flagged, uncertain): the OF-92 holder check reads OTHER seats' tokens from the live sessions table,
 // while a restore resumes the RESTORING seat from its SNAPSHOT's token. If they differ, could a holder be missed?
 //
@@ -102,7 +103,7 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
   /** The restore orchestrator the daemon builds, with the legacy pda resume door wired to the real adapter. */
   const restoreOnce = async (snapshotId: string, adapter: PdaRuntimeAdapter) => {
     const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
+    const restore = new RestoreOrchestrator({ ...testSeatStartupPorts(h.db), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, snapshotRepo: h.snapshotRepo,
       snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db),
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux }),

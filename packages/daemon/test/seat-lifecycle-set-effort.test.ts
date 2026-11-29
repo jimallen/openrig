@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.7.0.7 — rig seat set-effort: save one seat's effort for its next managed continuation.
 // Requested, saved, emitted at launch and observed natively stay four separate values; this
 // verb only knows the first two, and never reports a change that didn't happen.
@@ -53,7 +54,7 @@ describe("SeatLifecycleService.setEffort", () => {
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmux = fakeTmux();
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux.adapter });
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux.adapter });
   });
 
   afterEach(() => db.close());

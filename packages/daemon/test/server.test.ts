@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect } from "vitest";
@@ -277,7 +278,7 @@ describe("Hono server (production app)", () => {
     const cap2 = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
     const tmux2 = mockTmuxAdapter();
     const nl2 = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, tmuxAdapter: tmux2 });
-    const otherOrch = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const otherOrch = new RestoreOrchestrator({ ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: r2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,

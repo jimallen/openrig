@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-62 (review-integ-20261021a N1): a seat whose saved node row is damaged (nodes.session_source_json or
 // nodes.package_refs not what was written, OF-45) makes restore refuse: its pre-restore snapshot is a capture of the
 // live rig, and that capture refuses on the damage. Production consequence measured before this change: `rig
@@ -37,7 +38,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   ] as const;
 
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return { result, damage: result.checks.find((c) => c.check === "rig.team.saved-rows") };
   }

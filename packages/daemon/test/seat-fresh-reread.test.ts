@@ -1,3 +1,5 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
+import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 // OF-32 stage 2: `rig seat launch --fresh` re-reads the rig's spec as it is now. The live failure: a rig launched
 // from a spec library link (library -> current -> release <sha>) kept delivering the first release's role and
 // culture to every fresh seat, because fresh launch replayed the absolute paths stored at first launch.
@@ -179,7 +181,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const agentFsOps = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
     agentFs = agentFsOps;
-    storedRead = (nodeId, cwd) => readStoredStartupContext(db, nodeId, cwd);
+    storedRead = (nodeId, cwd) => readStoredStartupContext(new SqliteSeatStartupRecords(db), nodeId, cwd);
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
       db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
@@ -194,7 +196,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       skillReconciler: reconciler,
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],
@@ -1086,11 +1088,11 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     it.each([
       ["missing", (nodeId: NodeId, cwd: string): StoredStartupRead => {
         db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(nodeId);
-        return readStoredStartupContext(db, nodeId, cwd);
+        return readStoredStartupContext(new SqliteSeatStartupRecords(db), nodeId, cwd);
       }, "Persisted startup context is missing"],
       ["saved for another runtime", (nodeId: NodeId, cwd: string): StoredStartupRead => {
         db.prepare("UPDATE node_startup_context SET runtime = 'pi' WHERE node_id = ?").run(nodeId);
-        return readStoredStartupContext(db, nodeId, cwd);
+        return readStoredStartupContext(new SqliteSeatStartupRecords(db), nodeId, cwd);
       }, "its runtime 'pi' is not the seat's 'claude-code'"],
     ] as const)("the cutover note of a re-added seat whose saved context is %s says the stored route is refused too", async (_label, read, reason) => {
       const seat = await launchRig();

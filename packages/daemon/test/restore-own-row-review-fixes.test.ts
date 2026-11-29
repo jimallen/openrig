@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // Review of 4728c079 (rev-of36-9j, PASS-WITH-NITS): F1-F4 and the tie-break pin (probe A2). Each row measured red at
 // 4728c079 except the tie-break pin, which is green there and is killed by the reviewer's mutant R2.
 //
@@ -31,7 +32,7 @@ const breakCopies = () => {
 };
 
 async function runCheck(listed: boolean, startupFrom?: StartupFrom) {
-  const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+  const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
   const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}), ...(startupFrom ? { startupFrom } : {}) } as never);
   const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
   return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };

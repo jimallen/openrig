@@ -1,3 +1,5 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
+import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 // OF-168 (a3): every place that offers or replays a snapshot copy of a seat's startup files passes over a snapshot whose saved data is
 // not JSON (newestUsableSnapshotCopy). Restore's fallback warning names those snapshots (own-startup-replay.ts); the other callers
 // offer "start it from snapshot <id>" and must not read as if that were the newest snapshot of the rig. Each row damages ONE input
@@ -41,7 +43,7 @@ describe("a named snapshot that cannot be used: the refusal offers the newest us
     const s0 = capture(seat.rigId);
     damagedNewer(seat.rigId);
 
-    const refused = readSnapshotStartupCopy(h.db, { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
+    const refused = readSnapshotStartupCopy(new SqliteSeatStartupRecords(h.db), { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
 
     expect(refused.ok).toBe(false);
     if (refused.ok) return;
@@ -54,7 +56,7 @@ describe("a named snapshot that cannot be used: the refusal offers the newest us
     const seat = await h.launchRig({ record: false });
     capture(seat.rigId);
 
-    const refused = readSnapshotStartupCopy(h.db, { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
+    const refused = readSnapshotStartupCopy(new SqliteSeatStartupRecords(h.db), { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir }, "no-such-snapshot");
 
     expect(!refused.ok && refused.guidance).not.toContain("could not be read");
   });
@@ -69,7 +71,7 @@ describe("listed remedy: listedRefusalRemedy (restore-check)", () => {
     if (withDamaged) damagedNewer(seat.rigId);
     const snapshot = h.snapshotRepo.getSnapshot(s0)!.data;
     return { s0, remedy: listedRefusalRemedy(
-      { db: h.db, rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
+      { db: h.db, ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "stored", exists },
     ) };
   }
@@ -97,7 +99,7 @@ describe("malformed stored context: resolveFreshSeatStartup guidance", () => {
     setCol(seat.nodeId, "resolved_files_json", "{}");
     if (withDamaged) damagedNewer(seat.rigId);
     const result = await resolveFreshSeatStartup(
-      { db: h.db, rigRepo: h.rigRepo, specReader: null, runtimeAdapters: { "claude-code": h.adapter } },
+      { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: null, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), nodeId: mintNodeId(seat.nodeId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir, sessionName: seat.sessionName, startupFrom: "stored", refusalGuidance: "" },
     );
     return { s0, result };

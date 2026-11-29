@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.7.0.5 — in-place restart of one Codex seat: every gate and every outcome, driven through the
 // public SeatLifecycleService surface against a fake tmux, process table, Codex launcher and OS reads.
 import { defaultTmuxFileOps, isStagedSendScriptPath } from "../src/adapters/tmux.js";
@@ -272,7 +273,7 @@ function world(options: WorldOptions = {}) {
   const real = options.realCodex
     ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} }, prepareTeamWorkspace: () => [] })
     : null;
-  const service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+  const service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: (real ? Object.assign(codex, {
       buildResumeCommand: async (binding: NodeBinding, opts: { name: ReturnType<typeof mintSessionName>; resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) => {

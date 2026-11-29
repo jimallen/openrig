@@ -1,5 +1,6 @@
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-ulss: a fresh launch re-delivered 75 messages, four days of them, because the seat's HANDOVER.md had been written early in
 // an occupant's tenure (reported by exec-cos@eztrack, stu, 2026-11-21: "taken since 2026-11-17T21:45:38Z, when
 // .workspaces/build-ux2/HANDOVER.md was last written"; the launch failed and 61 were still queued ahead of current work). A tenure lasts
@@ -127,7 +128,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
       leases: () => [],
       folderFiles: (dir: string) => fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })),
     };
-    service = new SeatLifecycleService({ seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
       listProcesses: () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }]),
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),

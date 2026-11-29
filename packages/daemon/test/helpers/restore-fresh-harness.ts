@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./seat-startup-ports.js";
 // Shared fixture for tests that run the REAL restore orchestrator and the restore-check over the same seat states
 // (restore-check-predicts-refusals.test.ts). Same world as restore-fresh-reread.test.ts: a spec library link, three
 // releases, a Claude adapter that records what it delivers, an in-memory tmux.
@@ -182,7 +183,7 @@ export function createRestoreHarness(): RestoreHarness {
     tmuxAdapter: tmux,
     onboardingEnabledResolver: () => false,
   } as never);
-  const restore = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const restore = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
     claudeResume: { canResume: () => false, resume: vi.fn() } as never,
     codexResume: { canResume: () => false, resume: vi.fn() } as never,

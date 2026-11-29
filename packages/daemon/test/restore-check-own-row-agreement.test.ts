@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-39 and OF-41: restore-check must never disagree with restore about a seat's OWN saved startup row.
 //  - OF-39: the own row names a runtime that is not the seat's. Filed as: check green, restore leaves the seat awaiting attention.
 //  - OF-41: a listed seat, a rig that records no spec source, and an own row that is valid JSON of the wrong shape
@@ -38,7 +39,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
 
   async function runCheck(listed: boolean) {
-    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence };
@@ -281,7 +282,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
 
     const { listedRefusalRemedy } = await import("../src/domain/fresh-seat-restore-decision.js");
     const remedy = listedRefusalRemedy(
-      { db: h.db, rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
+      { db: h.db, ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec", exists },
     );
 

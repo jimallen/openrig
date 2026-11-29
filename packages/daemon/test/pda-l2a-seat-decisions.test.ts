@@ -1,3 +1,5 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
+import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 // pda runtime L2a: the seat decisions a runtime without a fresh start, and that withholds startup content, changes.
 //   - D4 (census row 14): the startup orchestrator sends no identity prompt, preload, action or proof challenge.
 //   - A4 (census row 25): `--fresh` is refused at the ONE shared fresh decision, so restore, restore-check, the plan
@@ -126,7 +128,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
   it("resolveFreshSeatStartup refuses before any source is read; a supporting adapter goes on to read one (T29 control)", async () => {
     const specReader = { readSeatStartupFromSpec: vi.fn(async () => ({ kind: "unrecorded" as const })) };
     const fullDb = createFullTestDb(); // in memory; the stored-context read of the control row needs real tables
-    const deps = (adapter: RuntimeAdapter) => ({ db: fullDb, rigRepo: { getRigSpecSource: () => "/spec" }, specReader: specReader as never, runtimeAdapters: { pda: adapter } });
+    const deps = (adapter: RuntimeAdapter) => ({ ...testSeatStartupPorts(fullDb), rigRepo: { getRigSpecSource: () => "/spec" }, specReader: specReader as never, runtimeAdapters: { pda: adapter } });
     const input = { rigId: mintRigId("r"), nodeId: mintNodeId("n"), logicalId: mintLogicalId("dev.research"), runtime: "pda", cwd: ".", sessionName: "s", startupFrom: "spec" as const, refusalGuidance: "g" };
     const refused = await resolveFreshSeatStartup(deps(withholding()), input);
     expect(refused).toMatchObject({ ok: false, code: "fresh_start_unsupported" });
@@ -138,7 +140,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
 
   it("T21b: restore's decision and every prediction's give the same refusal text for the seat", async () => {
     const rig = { rig: { name: "team" }, nodes: [{ id: mintNodeId("n1"), logicalId: mintLogicalId("dev.research"), podId: "p", runtime: "pda", cwd: "." }] };
-    const deps = { db: {} as never, rigRepo: { getRig: () => rig, getRigSpecSource: () => "/spec" }, specReader: null, runtimeAdapters: { pda: withholding() } };
+    const deps = { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames, rigRepo: { getRig: () => rig, getRigSpecSource: () => "/spec" }, specReader: null, runtimeAdapters: { pda: withholding() } };
     const restoreSays = await decideListedFreshSeat(deps, {
       rigId: mintRigId("r"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("dev.research"), rigName: "team", runtime: "pda", cwd: ".", sessionName: "dev-research@team",
       startupFrom: "spec", snapshotCopy: null, exists: () => true,
@@ -156,7 +158,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
       h = createRestoreHarness();
       const seat = await h.launchRig();
       const snapshotId = await h.down(seat.rigId);
-      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+      const service = createRestoreCheckService(h.rigRepo, inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: ["dev.impl"] } as never);
       const pre = check.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
       const launchesBefore = (h.tmux.createSession as unknown as ReturnType<typeof vi.fn>).mock.calls.length;

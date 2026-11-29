@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
 import { senderAlias } from "./sender-alias.js";
 import type { ProtectedPaths } from "../../src/domain/files/path-safety.js";
@@ -395,7 +396,7 @@ export function createTestApp(
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
-  const restoreOrchestrator = new RestoreOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+  const restoreOrchestrator = new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
     db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,

@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-283: `rig seat apply-spec`. A Pi seat's retained spec fields (env_passthrough, model_overrides, pi.link_operator_models)
 // are written to its node only when the node is created; each launch reads them from the database. So a spec change (the live
 // case: jims-team c84c5ba3 added env_passthrough: [OPENAI_API_KEY] to verify.ops) never reaches verify-ops@eztrack. These rows pin
@@ -75,7 +76,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } });
     rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));

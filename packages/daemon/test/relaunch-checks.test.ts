@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-o9o.8: `rig seat launch --fresh --stop` checks, before it stops anything, what operators checked by hand (openrig-23, Jim's go
 // 2026-11-16): (a) a lease a seat's own work holds (a UI test host, say), (b) processes the seat's agent is still running, other than MCP
 // servers, language servers and caffeinate, and (c) the seat's handover file, whose time is when the old occupant last wrote down what it
@@ -114,6 +115,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       folderFiles: (dir: string) => { if (folderError) throw folderError; return fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })); },
     };
     deps = {
+      ...testSeatStartupPorts(db),
       host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
       listProcesses: async () => processes,
@@ -392,7 +394,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n${relaunch}`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
-    const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
+    const seatService = new SeatLifecycleService({ ...testSeatStartupPorts(deps.db), ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
     return { service: seatService, specPath, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }
 
@@ -417,7 +419,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n        relaunch_checks:\n          ignore_children: [sccache]\n`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
-    const seatService = new SeatLifecycleService({ ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } });
+    const seatService = new SeatLifecycleService({ ...testSeatStartupPorts(deps.db), ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } });
     return { service: seatService, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }
 
@@ -461,7 +463,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
 
   it("o9o.93: judgeReplacement of a seat it cannot find says so, and a daemon with no checks wired judges nothing", async () => {
     expect(await service.judgeReplacement({ seatRef: "nobody@nowhere", despite: [] })).toMatchObject({ checks: null, warnings: [expect.stringContaining("not run")] });
-    const unwired = new SeatLifecycleService({ ...deps, relaunchChecks: undefined });
+    const unwired = new SeatLifecycleService({ ...testSeatStartupPorts(deps.db), ...deps, relaunchChecks: undefined });
     expect(await unwired.judgeReplacement({ seatRef: SEAT, despite: [] })).toBeNull();
   });
 
