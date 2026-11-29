@@ -281,10 +281,19 @@ function underOrAt(candidate: string, folder: string): boolean {
   return candidate.startsWith(folder.endsWith(path.sep) ? folder : `${folder}${path.sep}`);
 }
 
+/**
+ * One spelling per path for the protected-path comparison (workspaces-97wz): Unicode NFC, then lower case. On a case-insensitive volume
+ * (APFS, a casefold ext4 folder) `.CLAUDE.json` opens the real `.claude.json`, and the JS realpath the adapter uses keeps the case the
+ * caller typed, so a byte-exact comparison let such a request through. Folding is applied on every surface and on both sides. The accepted
+ * cost: on a case-sensitive volume, a distinct file whose path differs from a protected one only in case or normalization is refused too.
+ */
+function fold(p: string): string {
+  return p.normalize("NFC").toLowerCase();
+}
+
 /** Throws path_protected when `resolved` (a real path, as the resolvers return it) is a protected file or lies in a protected folder. */
 function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string, options: ProtectedPathOptions): void {
   const protectedPaths = protectedPathsNow(input, rootName, relativePath);
-  const fold = (p: string) => options.caseFold ? p.toLowerCase() : p;
   const hit = protectedPaths.files.some((f) => fold(realpathOfNearestAncestor(resolution, f)) === fold(resolved))
     || protectedPaths.folders.some((d) => underOrAt(fold(resolved), fold(realpathOfNearestAncestor(resolution, d))));
   if (hit) {
@@ -300,9 +309,8 @@ function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: Pr
  * The allowlist and the resolution it is judged against, built once in the composition root (workspaces-egy6.1 S2a). Callers take this one
  * value instead of an allowlist plus a file-system dependency; the rules above are unchanged.
  */
-/** Optional stricter matching and surface-specific wording; default behavior remains unchanged. */
+/** A surface's own refusal wording; without it the refusal names this daemon's credential files. */
 export interface ProtectedPathOptions {
-  readonly caseFold?: boolean;
   readonly refusalMessage?: string;
 }
 

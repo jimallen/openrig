@@ -55,7 +55,7 @@ export function localRead(request: LocalRequest) {
     piOperatorLoginDir: piDir,
   });
   const userSafety = PathSafety.fromRaw(config.files.allowlist, io.reader, userPaths, {
-    caseFold: true, refusalMessage: "The path is a protected user login file and is not served.",
+    refusalMessage: "The path is a protected user login file and is not served.",
   });
   const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, mergeProtectedPaths(userPaths, instanceCredentialPaths(home, {
     dbPath: !db.ok || db.path === ":memory:" ? null : placed("db.path", db.path),

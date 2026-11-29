@@ -93,15 +93,16 @@ describe.each([["node adapter", realHarness], ["in-memory fake", fakeHarness]] a
     expect(gone.kind === "unreadable" && gone.message.length > 0).toBe(true);
   });
 
-  it("case-folded protected matching is opt-in and survives an allowlist change", () => {
+  it("protected matching folds case on every surface and survives an allowlist change", () => {
     h.seed("AUTH.JSON", "private");
     h.seed("ordinary.txt", "public");
     const roots = [{ name: "ws", canonicalPath: h.dir }];
     const protectedPaths = { files: [`${h.dir}/auth.json`], folders: [] };
     const ordinary = new PathSafety(roots, h.io.reader, protectedPaths);
     expect(ordinary.resolveFile("ws", "ordinary.txt")).toBe(`${h.dir}/ordinary.txt`);
-    const folded = new PathSafety(roots, h.io.reader, protectedPaths, { caseFold: true, refusalMessage: "user login not served" });
-    expect(() => folded.withAllowlist(roots).resolveFile("ws", "AUTH.JSON")).toThrow(expect.objectContaining({ code: "path_protected", message: "user login not served" }));
+    expect(() => ordinary.withAllowlist(roots).resolveFile("ws", "AUTH.JSON")).toThrow(expect.objectContaining({ code: "path_protected" }));
+    const worded = new PathSafety(roots, h.io.reader, protectedPaths, { refusalMessage: "user login not served" });
+    expect(() => worded.withAllowlist(roots).resolveFile("ws", "AUTH.JSON")).toThrow(expect.objectContaining({ code: "path_protected", message: "user login not served" }));
   });
 
   it("every unreadable answer for a missing path says so: `absent` and the platform's reason code, for facts, readDirectory and readBytes", () => {

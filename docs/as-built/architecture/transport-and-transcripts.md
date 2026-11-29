@@ -210,6 +210,13 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   - **The file routes never serve the credential files** (workspaces-lxf5 R5). The file, plugin and skill routes refuse, under every
     root and by real path, the terminal token, the activity hook token, the activity endpoint file and the paired host tokens folder
     (`domain/instance-credential-paths.ts`, PathSafety `path_protected`, 403), for reads and writes alike.
+  - **Protected paths match with case folded** (workspaces-97wz). `refuseProtected` (`domain/files/path-safety.ts`) compares a request's
+    real path with each protected file and folder after Unicode NFC normalisation and lower-casing, on both sides and on every surface,
+    with no option to turn it off. On a case-insensitive volume `.CLAUDE.json` opens the real `.claude.json`, and the adapter's realpath
+    (`fs.realpathSync`, the JS one) keeps the typed case, so an exact comparison let it through. The accepted cost: on a case-sensitive
+    volume a distinct file differing from a protected path only in case or normalisation (a real `~/.CLAUDE.json` beside
+    `~/.claude.json`) is refused too. Not covered: Unicode case folds `toLowerCase` does not make (the dotless i, `ß` against `SS`),
+    which matter only in a non-ASCII ancestor folder, since the protected names are ASCII.
   - **The web UI's writes answer 401 for now** (follow-up workspaces-nrr0): its page carries the token only for the terminal routes.
   - **Never the operator token** (review F3, CoS decision (c)). `OPENRIG_AUTH_BEARER_TOKEN` gates the operator (mission-control) routes and
     never stands in for the terminal token, on any bind: a public or LAN bind takes the token file like the tailnet does. The CLI, the

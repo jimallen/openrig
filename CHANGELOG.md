@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Protected paths are matched with case folded, on every surface (workspaces-97wz)
+
+- On a case-insensitive volume (macOS APFS, a casefold ext4 folder), a request for `.CLAUDE.json` or `SECRETS/host.token` opens the
+  protected file, and the file, plugin and skill routes served it, because the comparison was byte-exact. Every protected-path check
+  now compares both paths after Unicode NFC normalisation and lower-casing, for files and folders, and answers `403 path_protected`.
+- The cost, accepted: on a case-sensitive volume (most Linux), a distinct file whose path differs from a protected one only in case,
+  such as a real `~/.CLAUDE.json` beside `~/.claude.json`, is refused too.
+- `PathSafety`'s `caseFold` option is gone; the TUI's local reader, its only user, gets the same rule as the daemon.
+
 ### Every daemon holds a token, and every write presents it, from loopback too (workspaces-lxf5)
 
 - **Breaking for tokenless local callers.** Another OS user on the same host reaches `127.0.0.1:<port>` like any local process, so a
