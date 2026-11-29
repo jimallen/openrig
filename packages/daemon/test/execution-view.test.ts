@@ -434,6 +434,17 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect((await read()).planned_owners).toHaveLength(1);
   });
 
+  it("orders slice work rows by stored instant", async () => {
+    db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = 'qitem-lane-31'").run("2026-11-24T11:00:00.000Z");
+    db.prepare(`INSERT INTO queue_items(qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tags, body)
+      SELECT 'qitem-later', ts_created, ?, source_session, destination_session, state, priority, tags, body FROM queue_items WHERE qitem_id='qitem-lane-31'`).run("2026-11-24 12:00:00");
+    const slice = ((await show()).q2_sequencing as Record<string, unknown>[]).find((row) => row.slice_id === "OPR.9.9.31")!;
+    const ids = (slice.work_rows as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    expect(ids).toContain("qitem-later");
+    expect(ids).toContain("qitem-lane-31");
+    expect(ids.indexOf("qitem-later")).toBeLessThan(ids.indexOf("qitem-lane-31"));
+  });
+
   it("EC-3: the worktree_path field is Q1's join key; a legacy baton falls back marked fragile", async () => {
     const doc = await show();
     const lanes = doc.q1_lanes as Record<string, unknown>[];

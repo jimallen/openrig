@@ -702,6 +702,20 @@ describe("Session routes", () => {
   });
 
   // NS-T09: node detail route
+  it("node detail orders current work by stored instant", async () => {
+    const { app, rigRepo, sessionRegistry } = createTestApp(db);
+    const rig = rigRepo.createRig("test-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
+    const insert = db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, 'sender@test-rig', 'dev-impl@test-rig', 'in-progress', 'work')");
+    insert.run("q-earlier", "2026-11-24T11:00:00.000Z", "2026-11-24T11:00:00.000Z");
+    insert.run("q-later", "2026-11-24 12:00:00", "2026-11-24 12:00:00");
+    const response = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as { currentQitems: Array<{ qitemId: string }> };
+    expect(body.currentQitems.map((row) => row.qitemId)).toEqual(["q-later", "q-earlier"]);
+  });
+
   it("GET /api/rigs/:rigId/nodes/:logicalId -> node detail", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");

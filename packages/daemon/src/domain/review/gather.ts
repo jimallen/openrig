@@ -42,6 +42,7 @@ import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
 import type { QitemId } from "../qitem-id.js";
 import { instantOf, storedInstantMs } from "../time-values.js";
+import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
 /** Whether stored time `a` is later than stored time `b`, by Instant (workspaces-hxz2 F001). A time the mint cannot read is never
  *  the later one; a readable time is later than an unreadable one. Text order is not time order: SQLite's "YYYY-MM-DD HH:MM:SS"
@@ -52,7 +53,6 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
   const bt = storedInstantMs(b);
   return bt === null || at > bt;
 }
-import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
 export interface ReviewGathererDeps {
   db: Database.Database;

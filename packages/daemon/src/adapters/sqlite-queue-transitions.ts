@@ -232,7 +232,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
            OR closure_reason IN ('denied', 'canceled', 'escalation')
       ), latest AS (
         SELECT * FROM qualifying
-        ORDER BY ts DESC, transition_id DESC
+        ORDER BY stored_instant_ms(ts) DESC NULLS LAST, transition_id DESC
         LIMIT ?
       )
       SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session,
@@ -240,7 +240,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
              q.destination_session, q.source_session
       FROM latest t
       JOIN queue_items q ON q.qitem_id = t.qitem_id
-      ORDER BY t.ts DESC, t.transition_id DESC
+      ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC
     `).all(...scopeParams, limit) as RecentQueueTransitionRow[];
 
     return projectRecentTransitions(rows.map((row) => this.recentFact(row)), knownRigs);
@@ -303,7 +303,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const rows = this.db.prepare(
       `SELECT qitem_id, ts, state, transition_note, actor_session, closure_reason
          FROM queue_transitions WHERE qitem_id IN (${qitemIds.map(() => "?").join(",")})
-         ORDER BY ts, transition_id`,
+         ORDER BY stored_instant_ms(ts) ASC NULLS LAST, transition_id`,
     ).all(...qitemIds) as Array<{ qitem_id: QitemId; ts: string; state: string; transition_note: string | null; actor_session: string; closure_reason: string | null }>;
     return rows.map((r) => ({ qitemId: r.qitem_id, ts: r.ts, state: r.state, transitionNote: r.transition_note, actorSession: r.actor_session, closureReason: r.closure_reason }));
   }

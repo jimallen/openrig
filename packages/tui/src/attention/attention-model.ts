@@ -1,3 +1,4 @@
+import { compareStoredInstants } from "@openrig/daemon/stored-time";
 import type { AttentionRead, AttentionItem } from "@openrig/daemon/attention";
 import type { FleetSnapshot, ViewState } from "../types.js";
 import { damagedColumns, damagedPhrase } from "../damaged.js";
@@ -37,7 +38,7 @@ export function composeHumanUpdates(attention: AttentionRead | null, updates: De
         files: q.evidenceRef?.startsWith("/") ? [{ label: "Update evidence", path: q.evidenceRef }] : [] };
     }
   }
-  read.items.sort((a, b) => a.kind.localeCompare(b.kind) || (b.at ?? "").localeCompare(a.at ?? "") || a.id.localeCompare(b.id));
+  read.items.sort((a, b) => a.kind.localeCompare(b.kind) || compareStoredInstants(a.at, b.at, "desc") || a.id.localeCompare(b.id));
   if (wanted?.startsWith("human-update:") && read.detail?.item.id !== wanted) {
     read.detail = null;
     read.detailError = "Selected delivered update is unavailable or outside the retained window. Return to Feed and refresh.";

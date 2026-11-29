@@ -127,6 +127,12 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
     expect(list.map((q) => q.qitemId)).toEqual(["q-new", "q-mid", "q-old"]);
   });
 
+  it("orders current work by instant across stored spellings", () => {
+    insertQitem(db, { qitemId: "q-earlier", source: "s@r", destination: "alpha@r", state: "in-progress", body: "earlier", tsUpdated: "2026-05-04T11:00:00.000Z" });
+    insertQitem(db, { qitemId: "q-later", source: "s@r", destination: "alpha@r", state: "in-progress", body: "later", tsUpdated: "2026-05-04 12:00:00" });
+    expect(loadCurrentQitemsForSessions(db, ["alpha@r"]).get("alpha@r")?.map((row) => row.qitemId)).toEqual(["q-later", "q-earlier"]);
+  });
+
   it("carries tier through verbatim (string or null)", () => {
     insertQitem(db, { qitemId: "q-mode2", source: "s@r", destination: "alpha@r", state: "in-progress", body: "x", tier: "mode2" });
     insertQitem(db, { qitemId: "q-no-tier", source: "s@r", destination: "alpha@r", state: "in-progress", body: "y", tier: null, tsUpdated: "2026-05-04T01:00:00.000Z" });

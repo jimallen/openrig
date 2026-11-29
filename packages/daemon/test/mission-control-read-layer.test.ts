@@ -215,6 +215,17 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     expect(result.rows[2]?.confidenceFreshness).toBe("routine");
   });
 
+  it.each(["active-work", "recent-ships"] as const)("%s orders queue timestamps by instant", async (view) => {
+    const earlier = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "earlier" });
+    const later = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "later" });
+    const state = view === "recent-ships" ? "done" : "pending";
+    const set = db.prepare("UPDATE queue_items SET state = ?, ts_updated = ? WHERE qitem_id = ?");
+    set.run(state, "2026-11-24T11:00:00.000Z", earlier.qitemId);
+    set.run(state, "2026-11-24 12:00:00", later.qitemId);
+    const rows = (await readLayer.readView(view)).rows;
+    expect(rows.map((row) => row.qitemId)).toEqual(view === "active-work" ? [earlier.qitemId, later.qitemId] : [later.qitemId, earlier.qitemId]);
+  });
+
   it("recent-observations reads from stream_items (PL-004 Phase A daemon-backed source)", async () => {
     streamStore.emit({
       streamItemId: "stream-1",

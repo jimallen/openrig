@@ -105,6 +105,14 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
 
 let db: Database.Database;
 afterEach(() => db.close());
+it("orders stopped work by milliseconds rather than the identifier within a second", () => {
+  db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  const insert = db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, 's@r', 'd@r', 'in-progress', 'work')");
+  insert.run("z-earlier", "2026-11-24T12:00:00.100Z", "2026-11-24T12:00:00.100Z");
+  insert.run("a-later", "2026-11-24T12:00:00.900Z", "2026-11-24T12:00:00.900Z");
+  expect(new SqliteCrashCartFacts(db).whereWorkStopped().map((row) => row.qitemId)).toEqual(["a-later", "z-earlier"]);
+});
 it("crash-cart facts equal the complete original rows and order", () => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);

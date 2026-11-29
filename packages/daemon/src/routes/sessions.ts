@@ -225,7 +225,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
       `SELECT qitem_id, body, tier
          FROM queue_items
          WHERE state = 'in-progress' AND destination_session = ?
-         ORDER BY ts_updated DESC
+         ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
          LIMIT 3`
     ).all(detail.canonicalSessionName) as Array<{ qitem_id: QitemId; body: string; tier: string | null }>;
     Object.assign(detail, {

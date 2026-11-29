@@ -1,4 +1,5 @@
 import { belongsToProject } from "../workspace/project-catalog.js";
+import { compareStoredInstants } from "../time-values.js";
 // Slice Story View v0 — slice indexer.
 //
 // Reads slice folders from a configured filesystem root. The default
@@ -777,10 +778,7 @@ export class SliceIndexer {
       const tsByQitemId = new Map<string, string>();
       for (const r of tsRows) if (r.ts_created) tsByQitemId.set(r.qitem_id, r.ts_created);
       idsArr.sort((a, b) => {
-        const tsA = tsByQitemId.get(a) ?? a;
-        const tsB = tsByQitemId.get(b) ?? b;
-        if (tsA === tsB) return 0;
-        return tsA < tsB ? 1 : -1; // DESC
+        return compareStoredInstants(tsByQitemId.get(a), tsByQitemId.get(b), "desc") || (a < b ? 1 : a > b ? -1 : 0);
       });
     } catch {
       // Sort failure (e.g. ts_created column absent): fall back to
@@ -1066,12 +1064,9 @@ export class SliceIndexer {
       try {
         const placeholders = qitemIds.map(() => "?").join(",");
         const row = this.db.prepare(
-          `SELECT MAX(ts_updated) AS mx FROM queue_items WHERE qitem_id IN (${placeholders})`
-        ).get(...qitemIds) as { mx: string | null } | undefined;
-        if (row?.mx) {
-          const ms = Date.parse(row.mx);
-          if (!Number.isNaN(ms)) maxMs = Math.max(maxMs, ms);
-        }
+          `SELECT MAX(stored_instant_ms(ts_updated)) AS mx FROM queue_items WHERE qitem_id IN (${placeholders})`
+        ).get(...qitemIds) as { mx: number | null } | undefined;
+        if (row?.mx !== null && row?.mx !== undefined) maxMs = Math.max(maxMs, row.mx);
       } catch {
         // ignore (queue_items absent)
       }

@@ -87,6 +87,21 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     ]);
   });
 
+  it.each(["recently-active", "founder", "escalations", "held", "activity", "pickup"] as const)(
+    "%s chooses the right row when stored instants use different spellings", (view) => {
+      db.prepare("UPDATE queue_items SET ts_updated = '2000-01-01T00:00:00.000Z'").run();
+      db.prepare("UPDATE queue_transitions SET ts = '2000-01-01T00:00:00.000Z'").run();
+      const insert = db.prepare(`INSERT INTO queue_items
+        (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, body, closure_reason, claimed_at)
+        VALUES (?, ?, ?, 'alice@product-lab', 'planning@product-lab', 'blocked', 'critical', 'fast', 'ordering', 'escalation', ?)`);
+      for (const [id, time] of [["qi-earlier", "2026-11-24T11:00:00.000Z"], ["qi-later", "2026-11-24 12:00:00"]]) {
+        insert.run(id, time, time, time);
+        db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, 'blocked', 'planning@product-lab')").run(id, time);
+      }
+      expect(projector.show(view, { limit: 1 }).rows[0]?.qitem_id).toBe(view === "pickup" ? "qi-earlier" : "qi-later");
+    },
+  );
+
   it("show recently-active returns active-state qitems by ts_updated DESC, fixtures excluded", () => {
     const result = projector.show("recently-active");
     expect(result.viewName).toBe("recently-active");

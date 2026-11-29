@@ -1,3 +1,4 @@
+import { compareStoredInstants } from "@openrig/daemon/stored-time";
 import { isHumanSeatSessionRef } from "@openrig/daemon/attention";
 // PULSE view data model (5.2 Wave B). A reusable, view-local model so the pulse
 // row/section renderers (pulse/render-pulse.ts) can be shared — crash-cart rides
@@ -343,7 +344,7 @@ function nowRows(seatActivity: SeatActivitySummary[], inProgress: QueueRead[], s
  * inherently a WINDOW, not a total). Time = the transition's tsUpdated (HH:MM). */
 function finishedRows(recent: QueueRead[], cap: number, snap: FleetSnapshot): PulseLaneRow[] {
   return [...recent]
-    .sort((a, b) => Date.parse(b.tsUpdated) - Date.parse(a.tsUpdated))
+    .sort((a, b) => compareStoredInstants(a.tsUpdated, b.tsUpdated, "desc") || b.qitemId.localeCompare(a.qitemId))
     .slice(0, cap)
     .map((q) => {
       const label = `${damagePrefix(q)}${q.summary ?? bodyHead(q.body)}`;

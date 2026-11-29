@@ -107,6 +107,7 @@
       "types": "./dist/runtime-surface.d.ts",
       "import": "./dist/runtime-surface.js"
     },
+    "./stored-time": { "types": "./dist/domain/time-values.d.ts", "import": "./dist/domain/time-values.js" },
     "./queue-states": {
       "types": "./dist/queue-states-surface.d.ts",
       "import": "./dist/queue-states-surface.js"

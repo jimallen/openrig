@@ -1,3 +1,4 @@
+import { compareStoredInstants } from "./time-values.js";
 import { resolveNodeFile } from "./scope/node-file.js";
 import { belongsToProject } from "./workspace/project-catalog.js";
 import { inspectGraph } from "./workflow-reconciliation.js";
@@ -1049,7 +1050,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       planned_owners: arranged?.plannedOwners ?? [],
       work_rows: rows.filter(r => (sliceOfRow(r) === s.id || sliceOfRow(r) === s.dir)
         && ["pending", "in-progress", "blocked"].includes(r.state))
-        .sort((a, b) => b.ts_updated.localeCompare(a.ts_updated))
+        .sort((a, b) => compareStoredInstants(a.ts_updated, b.ts_updated, "desc") || b.qitem_id.localeCompare(a.qitem_id))
         .map(r => ({ qitem_id: r.qitem_id, seat: r.destination_session, state: r.state,
           summary: r.summary ?? null, blocked_on: r.blocked_on, claimed_at: r.claimed_at })),
       depends_on: dependsOn,

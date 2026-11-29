@@ -65,6 +65,23 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   return { root, db, queue, read, row, judge, health, service, write, unavailable: () => { healthAvailable = false; } };
 }
 
+it.each(["attention", "dependent summaries"])("orders queue %s by stored instant", async (aspect) => {
+  const f = fixture();
+  try {
+    f.row("earlier"); f.row("later");
+    f.row("dep-earlier", "agent@fixture", "blocked", "earlier");
+    f.row("dep-later", "agent@fixture", "blocked", "earlier");
+    const set = f.db.prepare("UPDATE queue_items SET ts_created = ?, ts_updated = ? WHERE qitem_id = ?");
+    set.run("2026-11-24T11:00:00.000Z", "2026-11-24T11:00:00.000Z", "earlier");
+    set.run("2026-11-24 12:00:00", "2026-11-24 12:00:00", "later");
+    set.run("2026-11-24T11:00:00.000Z", "2026-11-24T11:00:00.000Z", "dep-earlier");
+    set.run("2026-11-24 12:00:00", "2026-11-24 12:00:00", "dep-later");
+    const read = await f.read();
+    if (aspect === "attention") expect(read.items.filter((row) => row.id === "queue:earlier" || row.id === "queue:later").map((row) => row.id)).toEqual(["queue:later", "queue:earlier"]);
+    else expect(read.items.find((row) => row.id === "queue:earlier")?.unblocks).toBe("Choose dep-later; Choose dep-earlier");
+  } finally { f.db.close(); }
+});
+
 it("uses real human obligations, source summaries and dependents; excludes agent-only and terminal queue rows", async () => {
   const f = fixture();
   try {

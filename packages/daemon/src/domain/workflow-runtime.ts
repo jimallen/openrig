@@ -81,7 +81,7 @@ import type {
 import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import { instantOf, storedInstantMs } from "./time-values.js";
+import { compareStoredInstants, instantOf, storedInstantMs } from "./time-values.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -315,7 +315,7 @@ export class WorkflowRuntime {
       entries.push({ tsCreated: damaged.tsCreated, qitemId: damaged.qitemId, entry: { qitemId: damaged.qitemId, unreadable: ["tags"], inspectCommand: inspectCommand(damaged.qitemId) } });
     }
     return entries
-      .sort((a, b) => (a.tsCreated < b.tsCreated ? -1 : a.tsCreated > b.tsCreated ? 1 : a.qitemId < b.qitemId ? -1 : a.qitemId > b.qitemId ? 1 : 0))
+      .sort((a, b) => (compareStoredInstants(a.tsCreated, b.tsCreated, "asc") || a.qitemId.localeCompare(b.qitemId)))
       .map(({ entry }) => entry);
   }
 

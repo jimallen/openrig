@@ -92,7 +92,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
               state, claimed_at AS claimedAt, summary, ts_updated AS tsUpdated
        FROM queue_items
        WHERE state = 'in-progress'
-       ORDER BY datetime(ts_updated) DESC, qitem_id DESC`,
+       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`,
     )
     .all() as Array<{
     qitemId: QitemId;

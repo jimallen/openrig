@@ -109,6 +109,13 @@ describe("OF-159: workflow runtime exception items", () => {
   const item = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "ops@r", destinationSession: "owner@r", body: id, nudge: false, tags });
 
   describe("exceptionObligations (workflow show)", () => {
+    it("orders exception creation by instant across stored spellings", async () => {
+      await item("ex-earlier", exceptionTags("i1", "p1"));
+      await item("ex-later", exceptionTags("i1", "p2"));
+      db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-01-01T11:00:00.000Z", "ex-earlier");
+      db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run("2026-01-01 12:00:00", "ex-later");
+      expect(runtime.exceptionObligations("i1").map((row) => row.qitemId)).toEqual(["ex-earlier", "ex-later"]);
+    });
     it("control: readable items are listed in creation order with their owner and state, unmarked", async () => {
       await item("ex-b", exceptionTags("i1", "p2"));
       await item("ex-a", exceptionTags("i1", "p1"));

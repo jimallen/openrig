@@ -21,6 +21,7 @@
 // are the primary read path. Filesystem/CLI fallbacks are for graceful
 // degradation only.
 
+import { compareStoredInstants } from "../time-values.js";
 import { noHumanRegistry, type LoadResult } from "../gateway/human-registry.js";
 import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
@@ -225,7 +226,7 @@ export class MissionControlReadLayer {
       const ar = PRIORITY_RANK[a.priority] ?? 99;
       const br = PRIORITY_RANK[b.priority] ?? 99;
       if (ar !== br) return ar - br;
-      return a.tsUpdated.localeCompare(b.tsUpdated);
+      return compareStoredInstants(a.tsUpdated, b.tsUpdated, "asc") || a.qitemId.localeCompare(b.qitemId);
     });
     return {
       viewName: "active-work",
@@ -239,7 +240,7 @@ export class MissionControlReadLayer {
       state: [...TERMINAL_QUEUE_STATES], // the queue owns the terminal set (workspaces-pocg.4, D3)
       limit: RECENT_SHIPS_LIMIT * 4,
     });
-    done.sort((a, b) => b.tsUpdated.localeCompare(a.tsUpdated));
+    done.sort((a, b) => compareStoredInstants(a.tsUpdated, b.tsUpdated, "desc") || b.qitemId.localeCompare(a.qitemId));
     const top = done.slice(0, RECENT_SHIPS_LIMIT);
     return {
       viewName: "recent-ships",

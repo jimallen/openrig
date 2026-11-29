@@ -413,6 +413,48 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     expect(log.listForStory([])).toEqual([]);
   });
 
+  it("orders story transitions by instant across SQLite and ISO spellings", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const later = log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
+    const earlier = log.append({ qitemId: Q2, state: "pending", actorSession: "b@rig-a" });
+    const setTime = db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = ?");
+    setTime.run("2026-11-24 12:00:00", later.transitionId);
+    setTime.run("2026-11-24T11:00:00.000Z", earlier.transitionId);
+    expect(log.listForStory([Q, Q2]).map((row) => row.qitemId)).toEqual([Q2, Q]);
+  });
+
+  it("selects the latest transition by instant before applying the recent feed limit", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const insert = db.prepare(`INSERT INTO queue_items
+      (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'in-progress', 'ordering')`);
+    for (const [id, time] of [[Q, "2026-11-24T11:00:00.000Z"], [Q2, "2026-11-24 12:00:00"]] as const) {
+      insert.run(id, time, time);
+      log.append({ qitemId: id, state: "pending", actorSession: "sender@rig-a" });
+      const claim = log.append({ qitemId: id, state: "in-progress", actorSession: "owner@rig-a" });
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = ?").run(time, claim.transitionId);
+    }
+    expect(log.listRecent({ kind: "rig", rig: "rig-a" }, 1).map((row) => row.qitemId)).toEqual([Q2]);
+    expect(log.listRecent({ kind: "rig", rig: "rig-a" }, 2).map((row) => row.qitemId)).toEqual([Q, Q2]);
+  });
+
+  it.each(["whoami", "delivered"] as const)("orders %s queue rows by stored instant before the limit", (view) => {
+    const db = database();
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const insert = db.prepare(`INSERT INTO queue_items
+      (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, human_intent)
+      VALUES (?, ?, ?, 'sender@rig-a', 'human@kernel', 'pending', 'ordering', 'update')`);
+    for (const [id, time] of [[Q, "2026-11-24T11:00:00.000Z"], [Q2, "2026-11-24 12:00:00"]] as const) {
+      insert.run(id, time, time);
+      const receipt = repo.transitionLog.append({ qitemId: id, state: "pending", actorSession: "sender@rig-a", transitionNote: "slack-owner-notification-posted receipt" });
+      db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = ?").run(time, receipt.transitionId);
+    }
+    const rows = view === "whoami" ? repo.whoami("human@kernel", { recentLimit: 1 }).asDestination.recent : repo.listDeliveredHumanUpdates({ limit: 1 });
+    expect(rows.map((row) => row.qitemId)).toEqual([Q2]);
+  });
+
   it("a store without the transition table answers empty, whether the table went before the port was built or after", () => {
     const db = database();
     const early = new SqliteQueueTransitions(db);

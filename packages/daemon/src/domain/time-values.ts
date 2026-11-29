@@ -98,6 +98,15 @@ export function storedInstantMs(text: string | null | undefined): number | null 
   return at === null ? null : Date.parse(at);
 }
 
+/** Compare stored times by instant; unreadable times remain visible after readable ones. */
+export function compareStoredInstants(a: string | null | undefined, b: string | null | undefined, direction: "asc" | "desc"): number {
+  const left = storedInstantMs(a);
+  const right = storedInstantMs(b);
+  if (left === null) return right === null ? 0 : 1;
+  if (right === null) return -1;
+  return direction === "asc" ? left - right : right - left;
+}
+
 /** The StoredTime of a stored text: the adapter's row mapping. `at` is storedInstantOf; never throws (a text no reading parses has a null `at`). */
 export function storedTimeOf(text: string): StoredTime {
   return { at: storedInstantOf(text), text };

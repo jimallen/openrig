@@ -2500,7 +2500,7 @@ export class QueueRepository {
         `SELECT * FROM queue_items
           WHERE destination_session = ?
             AND state IN ('pending','in-progress','blocked')
-          ORDER BY ts_updated DESC
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?`
       )
       .all(session, limit) as QueueItemRow[];
@@ -3731,7 +3731,7 @@ export class QueueRepository {
       FROM queue_items q JOIN (${receipts}) r ON r.qitem_id = q.qitem_id
       WHERE q.human_intent = 'update' AND is_human_seat_session(q.destination_session) = 1
         AND r.transition_note LIKE 'slack-owner-notification-posted %'
-      ORDER BY r.ts DESC, q.qitem_id DESC LIMIT ?
+      ORDER BY stored_instant_ms(r.ts) DESC NULLS LAST, q.qitem_id DESC LIMIT ?
     `).all(limit) as Array<QueueItemRow & { delivered_at: string; delivery_receipt: string }>;
     return rows.map((row) => ({ ...this.rowToItem(row, true, "mark"), deliveredAt: row.delivered_at, deliveryReceipt: row.delivery_receipt }));
   }

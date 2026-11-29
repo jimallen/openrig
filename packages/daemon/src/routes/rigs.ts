@@ -79,7 +79,7 @@ export function loadCurrentQitemsForSessions(
     `SELECT qitem_id, destination_session, body, tier
        FROM queue_items
        WHERE state = 'in-progress' AND destination_session IN (${placeholders})
-       ORDER BY ts_updated DESC`
+       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`
   ).all(...sessionNames) as Array<{ qitem_id: QitemId; destination_session: string; body: string; tier: string | null }>;
   for (const row of rows) {
     const list = out.get(row.destination_session) ?? [];

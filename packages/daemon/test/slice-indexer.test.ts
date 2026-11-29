@@ -477,6 +477,16 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       expect(slice.qitemIds).toEqual(["q-newest", "q-middle", "q-oldest"]);
     });
 
+    it.each(["members", "last activity"])("orders slice %s by stored instant across timestamp spellings", (aspect) => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-earlier", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2099-01-01T11:00:00.000Z", tsUpdated: "2099-01-01T11:00:00.000Z" });
+      insertQitem(db, { qitemId: "q-later", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2099-01-01 12:00:00", tsUpdated: "2099-01-01 12:00:00" });
+      const slice = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db }).get("fwx-slice")!;
+      if (aspect === "members") expect(slice.qitemIds).toEqual(["q-later", "q-earlier"]);
+      else expect(slice.lastActivityAt).toBe("2099-01-01T12:00:00.000Z");
+    });
+
     it("returns empty qitem set when queue_items table is absent", () => {
       // Re-create db without queue_items to simulate the test-harness gap.
       const bareDb = createDb();

@@ -203,7 +203,7 @@ export class ViewProjector {
               AND state IN ('in-progress', 'blocked')
               AND ${fixtureClause}
               ${rigClause}
-            ORDER BY claimed_at ASC
+            ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC
             LIMIT ?`,
         )
         .all(...rigParams, limit) as Record<string, unknown>[];
@@ -251,7 +251,7 @@ export class ViewProjector {
           WHERE state IN ('pending', 'in-progress', 'blocked')
             AND ${fixtureClause}
             ${rigClause}
-          ORDER BY ts_updated DESC
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];
@@ -265,7 +265,7 @@ export class ViewProjector {
             AND state IN ('pending', 'in-progress', 'blocked')
             AND ${fixtureClause}
             ${rigClause}
-          ORDER BY ts_updated DESC
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];
@@ -303,7 +303,7 @@ export class ViewProjector {
                  OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%'))
             AND ${fixtureClause}
             ${rigClause}
-          ORDER BY ts_updated DESC
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];
@@ -316,7 +316,7 @@ export class ViewProjector {
           WHERE (state = 'blocked' OR blocked_on IS NOT NULL)
             AND ${fixtureClause}
             ${rigClause}
-          ORDER BY ts_updated DESC
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];
@@ -342,7 +342,7 @@ export class ViewProjector {
           JOIN queue_items q ON t.qitem_id = q.qitem_id
           WHERE ${fixtureClauseQI}
             ${rigClauseQI}
-          ORDER BY t.ts DESC
+          ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];

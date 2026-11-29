@@ -2,11 +2,19 @@ import { expect, it } from "vitest";
 import { createViewState, computeExplorerRows, emptySnapshot } from "../src/state.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
-import { attentionLines } from "../src/attention/attention-model.js";
+import { attentionLines, composeHumanUpdates } from "../src/attention/attention-model.js";
 import { renderScreen } from "../src/render.js";
 import { parseCommand } from "../src/grammar.js";
 import { pageReadKey } from "../src/page-read.js";
 import { createLiveRefresh } from "../src/live.js";
+
+it("orders delivered updates by instant across stored timestamp spellings", () => {
+  const item = (qitemId: string, deliveredAt: string) => ({ qitemId, deliveredAt, summary: qitemId, body: qitemId,
+    humanDetail: null, destinationSession: "human@rig", sourceSession: "agent@rig", tags: null,
+    evidenceRef: null, deliveryReceipt: "confirmed" });
+  const result = composeHumanUpdates(null, { items: [item("earlier", "2026-11-24T11:00:00.000Z"), item("later", "2026-11-24 12:00:00")], limit: 20, truncated: false });
+  expect(result?.items.map((row) => row.id)).toEqual(["human-update:later", "human-update:earlier"]);
+});
 
 it("groups the existing views under six entries and preserves direct aliases and Back", () => {
   const view = createViewState({ instanceId: "s03" });

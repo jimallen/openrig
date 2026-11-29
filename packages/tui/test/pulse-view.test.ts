@@ -4,7 +4,7 @@ import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { resolveKeyAction } from "../src/input.js";
 import { demoSnapshot } from "../src/demo-data.js";
-import { demoPulseModel } from "../src/pulse/pulse-model.js";
+import { buildPulseModel, demoPulseModel } from "../src/pulse/pulse-model.js";
 import { renderPulseView, renderLanes } from "../src/pulse/render-pulse.js";
 import { stylizeLines } from "../src/stylize.js";
 import { createStyle } from "../src/theme.js";
@@ -15,6 +15,23 @@ const withSnap = { getSnapshot: () => snap };
 // Fixed reader clock so the PARKED idle-duration (derived from the demo seat's
 // lastActivityAt) renders deterministically — the demo guard last output 47m before.
 const DEMO_NOW = Date.parse("2026-08-06T12:00:00.000Z");
+
+it("orders finished queue rows in UTC even when the host is in another timezone", () => {
+  const previous = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    const snapshot = demoSnapshot();
+    const template = snapshot.recentlyFinished[0]!;
+    snapshot.recentlyFinished = [
+      { ...template, summary: "later", tsUpdated: "2026-11-24T13:00:00.000Z" },
+      { ...template, summary: "earlier", tsUpdated: "2026-11-24 12:00:00" },
+    ];
+    expect(buildPulseModel(snapshot).lanes[1].rows.map((row) => row.label)).toEqual(["later", "earlier"]);
+  } finally {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  }
+});
 
 describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the approved mock)", () => {
   it("registers `pulse` as a reachable viewTab (tab pulse + dispatch)", () => {
