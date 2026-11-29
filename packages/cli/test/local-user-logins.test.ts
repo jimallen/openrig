@@ -35,6 +35,8 @@ it.each([".credentials.json", ".claude.json"])("refuses %s in any unknown seat h
   fs.symlinkSync(path.join(home, "unknown-seat", name), path.join(home, "alias.txt"));
   expect(() => read(`unknown-seat/${name}`)).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect(() => read("alias.txt")).toThrow(expect.objectContaining({ code: "path_protected" }));
+  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: Array<{ label: string; error?: string }> };
+  expect(listing.entries.find((entry) => entry.label === "alias.txt")?.error).toContain("protected");
 });
 
 it.each(["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_PI_OPERATOR_LOGIN_DIR"])("refuses a relative or empty %s instead of dropping it", (key) => {
