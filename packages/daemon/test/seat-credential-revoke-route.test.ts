@@ -12,7 +12,9 @@ describe("operator credential revocation", () => {
   it("requires the terminal bearer and records revocation without revealing the value", async () => {
     const records = new SqliteSessionRecords(db);
     const credentials = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
-    const { app, rigRepo } = createTestApp(db, { seatCredentials: credentials, terminalBearerToken: "test-terminal-bearer" });
+    const { app, rigRepo, eventBus } = createTestApp(db, { seatCredentials: credentials, terminalBearerToken: "test-terminal-bearer" });
+    const notified: string[] = [];
+    eventBus.subscribe((event) => { if (event.type === "seat.credential_revoked") notified.push(event.type); });
     const rig = rigRepo.createRig("revocation-rig");
     const seat = rigRepo.addNode(rig.id, logicalId("dev.impl"));
     records.registerSession(seat.id, sessionName("dev-impl@revocation-rig"), { reservedGeneration: "g" });
@@ -24,11 +26,13 @@ describe("operator credential revocation", () => {
     db.exec("CREATE TRIGGER reject_credential_audit BEFORE INSERT ON events WHEN NEW.type = 'seat.credential_revoked' BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END");
     expect((await app.request(path, { method: "POST", headers: { Authorization: "Bearer test-terminal-bearer" } })).status).toBe(500);
     expect(credentials.resolve(credential.credential.reveal())).toMatchObject({ kind: "seat" });
+    expect(notified).toEqual([]);
     db.exec("DROP TRIGGER reject_credential_audit");
     const accepted = await app.request(path, { method: "POST", headers: { Authorization: "Bearer test-terminal-bearer" } });
     expect(accepted.status).toBe(200);
     expect(await accepted.text()).not.toContain(credential.credential.reveal());
     expect(credentials.resolve(credential.credential.reveal())).toEqual({ kind: "revoked" });
     expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'seat.credential_revoked'").get()).toEqual({ n: 1 });
+    expect(notified).toEqual(["seat.credential_revoked"]);
   });
 });
