@@ -205,9 +205,12 @@ export class HcLifecycle {
     if (before.state === "live") {
       try {
         const killed = await this.kill(seat, before, check);
-        if (!killed.ok) { fresh.giveBack(); return killed; }
+        if (!killed.ok) {
+          // Only a confirmed still-live predecessor can safely regain its credential.
+          if (killed.code === "kill_incomplete") fresh.giveBack();
+          return killed;
+        }
       } catch (err) {
-        fresh.giveBack();
         return failure(err, seat);
       }
     }
