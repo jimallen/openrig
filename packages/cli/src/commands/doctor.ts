@@ -1,3 +1,4 @@
+import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";
 import { CODEX_CONFIG_POLICY, readCredentialFile, type CredentialFileRead } from "@openrig/daemon/credential-file";
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
@@ -125,8 +126,13 @@ export async function runHostReadinessChecks(deps: DoctorDeps, options: { seatSh
     gitTemplateCheck(facts),
     remoteHostsCheck(facts),
   ];
-  const response = deps.fetchHostRows ? await deps.fetchHostRows({ seatShell: options.seatShell, runtimes }) : null;
-  return [...daemonHostRows(response, options.seatShell), ...local];
+  try {
+    const response = deps.fetchHostRows ? await deps.fetchHostRows({ seatShell: options.seatShell, runtimes }) : null;
+    return [...daemonHostRows(response, options.seatShell), ...local];
+  } catch (error) {
+    if (!(error instanceof PeerUidUnverifiedError)) throw error;
+    return [{ name: "host_daemon_checks", status: "fail", message: `${error.code}: ${error.message}` }, ...local];
+  }
 }
 
 

@@ -3,6 +3,7 @@
 // pi.operator_login_dir was unset, and a spec folder was writable by group. These rows must say so, and change nothing.
 import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
+import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import {
   daemonHostRows,
@@ -105,6 +106,15 @@ describe("rig doctor's host section", () => {
     const { logs } = await runDoctor(makeDeps({ fetchHostRows }), ["--no-seat-shell"]);
     expect(fetchHostRows).toHaveBeenCalledWith({ seatShell: false, runtimes: null });
     expect(logs.join("\n")).not.toContain(SEAT_SHELL_NOTE);
+  });
+
+  it("reports an unverified peer as one failure and keeps local checks", async () => {
+    const { logs, exitCode } = await runDoctor(makeDeps({ fetchHostRows: async () => { throw new PeerUidUnverifiedError("http://127.0.0.1:7433"); } }));
+    const checks = checksOf(logs);
+    expect(checks.find((c) => c.name === "host_daemon_checks")).toMatchObject({ status: "fail", message: expect.stringContaining("peer_uid_unverified") });
+    expect(checks.some((c) => c.name === "pi_operator_login")).toBe(true);
+    expect(checks.some((c) => c.name === "daemon_dist")).toBe(true);
+    expect(exitCode).toBe(1);
   });
 
   it("a daemon that cannot be asked skips its rows instead of passing them", async () => {

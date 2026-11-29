@@ -191,7 +191,8 @@ export async function runProgram(program: Command, argv: string[], io: RunProgra
       // did not write (a plain Error from an option parser, or any error an action throws, even a
       // CommanderError such as InvalidArgumentError) reaches here unprinted; say it, so a human run
       // never fails silently.
-      err(`error: ${formatCliError(e).error.message}`);
+      const formatted = formatCliError(e).error;
+      err(`error: ${formatted.code === "peer_uid_unverified" ? `${formatted.code}: ` : ""}${formatted.message}`);
     }
     exit(code || 1);
     return code || 1;

@@ -82,6 +82,11 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     const parsed = json ? JSON.parse(out[0]!) as { error: { code: string; message: string } } : null;
     const message = parsed ? parsed.error.message : err.join(" ");
     if (parsed) expect(parsed.error.code).toBe("peer_uid_unverified");
+    else expect(err.join(" ")).toContain("peer_uid_unverified");
+    for (const fragment of ["synthetic-lwx3-token", "synthetic-lwx3", "lwx3-token"]) {
+      expect(JSON.stringify({ out, err })).not.toContain(fragment);
+      expect(message).not.toContain(fragment);
+    }
     expect(message).toContain(`http://127.0.0.1:${address.port}`);
     expect(message).toMatch(/could not verify.*daemon.*this user/i);
     expect(message).toContain("token and request were not sent");
