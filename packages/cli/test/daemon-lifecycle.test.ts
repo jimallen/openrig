@@ -396,6 +396,14 @@ describe("Daemon Lifecycle", () => {
     expect(state.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
+  it("start uses the owned-child health probe for every reported listener before publishing state", async () => {
+    const fetchOwnedStartup = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ pid: 12345, bind: { mode: "default", hosts: ["127.0.0.1", "100.64.1.2"], tailscaleDetected: true } }) }));
+    const deps = startableDeps({ fetch: vi.fn(async () => { throw new Error("not yet running"); }), fetchOwnedStartup });
+    const result = await startDaemon({ port: 8000, db: "test.sqlite" }, deps);
+    expect(result.pid).toBe(12345);
+    expect(fetchOwnedStartup.mock.calls.map(([url]) => url)).toEqual(["http://127.0.0.1:8000/healthz", "http://127.0.0.1:8000/healthz", "http://100.64.1.2:8000/healthz"]);
+  });
+
   // Test 4: start already running -> error
   it("start: already running -> throws error", async () => {
     const deps = mockDeps({
