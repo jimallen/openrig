@@ -8,8 +8,9 @@ import { activityRoutes } from "../src/routes/activity.js";
 
 describe("writeVerdict (the pure rule)", () => {
   const base = { action: "write" as const, peer: "remote" as const, heldTokens: 1, bearer: "matches" as const };
-  it("a read passes on every listener; an in-process write passes; a loopback or remote write needs a held token's bearer (workspaces-lxf5)", () => {
-    expect(writeVerdict({ ...base, action: "read", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
+  it("listener reads and writes require a held bearer; in-process writes pass", () => {
+    expect(writeVerdict({ ...base, action: "read", bearer: "absent", heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
+    expect(writeVerdict({ ...base, action: "read" })).toEqual({ allow: true });
     expect(writeVerdict(base)).toEqual({ allow: true });
     expect(writeVerdict({ ...base, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
     expect(writeVerdict({ ...base, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
@@ -59,7 +60,7 @@ describe("requestAction (the adapter's translation)", () => {
     expect(requestAction("PUT", "/api/hosts/pair-request")).toBe("write");
     expect(requestAction("POST", "/api/hosts/pair")).toBe("write");
     expect(requestAction("POST", "/api/hosts/pair-request/x")).toBe("write");
-    expect(requestAction("GET", "/api/hosts/pair-request/x")).toBe("read");
+    expect(requestAction("GET", "/api/hosts/pair-request/x")).toBe("pairing-poll");
   });
   it("a POST to a read-only route is a read, or a credential read; another method on it writes (workspaces-annq review F2)", () => {
     expect(requestAction("POST", "/api/agents/validate")).toBe("read");

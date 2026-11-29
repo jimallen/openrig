@@ -59,9 +59,10 @@ describe("the tailnet write gate (createApp)", () => {
     expect((await write(a, "/api/queue/create", "127.0.0.1")).status).toBe(401);
   });
 
-  it("reads stay open from the tailnet with no token", async () => {
+  it("reads require a bearer from the tailnet", async () => {
     const a = app({ terminalBearerToken: TERMINAL, missionControlBearerToken: null });
-    expect((await a.request("/api/rigs", {}, peer(TAILNET_PEER))).status).toBe(200);
+    expect((await a.request("/api/rigs", {}, peer(TAILNET_PEER))).status).toBe(401);
+    expect((await a.request("/api/rigs", { headers: { authorization: `Bearer ${TERMINAL}` } }, peer(TAILNET_PEER))).status).toBe(200);
   });
 
   it("an operator write from the tailnet with no operator token configured is refused, even with the terminal token", async () => {

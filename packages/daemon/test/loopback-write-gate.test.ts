@@ -54,11 +54,12 @@ describe("workspaces-lxf5: the write gate trusts no loopback peer", () => {
     expect((await post(a, "/api/wake-resolve", "127.0.0.1", bearer(TERMINAL))).status).not.toBe(401);
   });
 
-  it("an open-read POST, a GET and the pairing request stay open from loopback with no bearer", async () => {
+  it("read-only POST and GET require a bearer; the pairing request stays open", async () => {
     const a = app({ terminalBearerToken: TERMINAL });
     const validate = await a.request("/api/agents/validate", { method: "POST", headers: { "content-type": "text/plain" }, body: "name: x" }, peer("127.0.0.1"));
-    expect(validate.status).not.toBe(401);
-    expect((await a.request("/api/rigs", {}, peer("127.0.0.1"))).status).toBe(200);
+    expect(validate.status).toBe(401);
+    expect((await a.request("/api/rigs", {}, peer("127.0.0.1"))).status).toBe(401);
+    expect((await a.request("/api/rigs", { headers: bearer(TERMINAL) }, peer("127.0.0.1"))).status).toBe(200);
     const pair = await post(a, "/api/hosts/pair-request", "127.0.0.1");
     expect(await pair.clone().text()).not.toContain("missing Authorization header");
   });
