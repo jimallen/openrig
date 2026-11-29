@@ -247,12 +247,12 @@ export function projectsRoutes(): Hono {
     c.json({ error: "attempt_ledger_unavailable", message: "classification attempt ledger is not wired in this daemon" }, 503);
 
   app.post("/attempts/begin", async (c) => {
-    const ledger = getAttempts(c);
-    if (!ledger) return attemptsUnavailable(c);
-    // The ledger validates remaining consumed fields after sender resolution.
+    // Resolve the acting seat before looking up the ledger.
     const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as never));
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
+    const ledger = getAttempts(c);
+    if (!ledger) return attemptsUnavailable(c);
     try {
       return c.json(ledger.begin({
         streamItemId: body.streamItemId as string,
