@@ -39,7 +39,8 @@ import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.j
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { guarded } from "../src/adapters/seat-hops.js";
 import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
-import { rigHadSeat } from "../src/domain/seat-messaging/seat-history.js";
+import { liveRigsNamedBy, rigHadSeat } from "../src/domain/seat-messaging/seat-history.js";
+import { SqliteSeatHistoryFacts } from "../src/adapters/sqlite-seat-history-facts.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type MessageId, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import type { HeldMessages, SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
@@ -168,6 +169,34 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
   });
   afterEach(() => db.close());
+
+  describe("seat history facts preserve the original statements", () => {
+    it("matches whole live-rig rows and history answers across live and archived names", () => {
+      const facts = new SqliteSeatHistoryFacts(db);
+      recordHistory(liveRigId, nodeId, "dev.multi.part", "alias@eztrack");
+      const archived = (db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL ORDER BY id").all() as Array<{ id: string }>).map((row) => mintRigId(row.id));
+      expect(archived.length).toBe(2);
+      const cases = ["alias@eztrack", "dev-multi-part@eztrack", "dev-ghost@eztrack", "missing@eztrack", "no-at", "x@nowhere"];
+      for (const seat of cases) {
+        expect(facts.liveRigsNamedBy(seat)).toEqual(liveRigsNamedBy(db, seat));
+        for (const rig of [mintRigId(liveRigId), ...archived, ...liveRigsNamedBy(db, seat).map((row) => row.id)]) {
+          expect(facts.rigHadSeat(rig, seat)).toBe(rigHadSeat(db, rig, seat));
+        }
+      }
+      expect(facts.rigHadSeat(mintRigId(liveRigId), "alias@eztrack")).toBe(true);
+      expect(facts.rigHadSeat(mintRigId(liveRigId), "dev-multi-part@eztrack")).toBe(true);
+      expect(facts.rigHadSeat(mintRigId(liveRigId), "dev-ghost@eztrack")).toBe(false);
+    });
+    it("preserves the missing-table fallback and propagates malformed JSON errors", () => {
+      const bare = createDb();
+      try { expect(new SqliteSeatHistoryFacts(bare).rigHadSeat(mintRigId("r1"), "dev@r")).toBe(rigHadSeat(bare, mintRigId("r1"), "dev@r")); } finally { bare.close(); }
+      const insert = db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)");
+      insert.run(liveRigId, "bad-node", "node.added", "{");
+      insert.run(liveRigId, "bad-node", "node.removed", "{}");
+      expect(() => rigHadSeat(db, mintRigId(liveRigId), "bad@eztrack")).toThrow();
+      expect(() => new SqliteSeatHistoryFacts(db).rigHadSeat(mintRigId(liveRigId), "bad@eztrack")).toThrow();
+    });
+  });
 
   describe("its fate", () => {
     it("records an adopted foreign wake's return reason on its queue item", async () => {

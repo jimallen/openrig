@@ -141,7 +141,21 @@ describe("seat composition census", () => {
     const found = files.flatMap((file) => handBuilt(readFileSync(path.join(repo, file), "utf8"), file));
     console.log(`seat composition census: ${files.length} tracked source/helper files, ${found.length} hand-built sites`, found);
     const sqlHits = files.flatMap((file) => sqlCompositions(readFileSync(path.join(repo, file), "utf8"), file));
-    const sqlByFile = Object.fromEntries([...new Set(sqlHits.map((hit) => hit.replace(/:\d+$/, "")))].map((file) => [file, sqlHits.filter((hit) => hit.startsWith(`${file}:`)).length]));
+    const ownerFile = "packages/daemon/src/domain/session-name.ts";
+    const ownerSource = readFileSync(path.join(repo, ownerFile), "utf8");
+    const ownerTree = ts.createSourceFile(ownerFile, ownerSource, ts.ScriptTarget.Latest, true);
+    const owner = ownerTree.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === "composeSeatNameSql");
+    expect(owner).toBeDefined();
+    const firstLine = ownerTree.getLineAndCharacterOfPosition(owner!.getStart(ownerTree)).line + 1;
+    const lastLine = ownerTree.getLineAndCharacterOfPosition(owner!.getEnd()).line + 1;
+    const canonicalHits = sqlHits.filter((hit) => {
+      if (!hit.startsWith(`${ownerFile}:`)) return false;
+      const line = Number(hit.slice(ownerFile.length + 1));
+      return line >= firstLine && line <= lastLine;
+    });
+    expect(canonicalHits).toHaveLength(1);
+    const legacySqlHits = sqlHits.filter((hit) => !canonicalHits.includes(hit));
+    const sqlByFile = Object.fromEntries([...new Set(legacySqlHits.map((hit) => hit.replace(/:\d+$/, "")))].map((file) => [file, legacySqlHits.filter((hit) => hit.startsWith(`${file}:`)).length]));
     console.log("seat composition census: SQL hits", sqlHits, "allowed SQL counts", sqlByFile);
     console.log("seat composition census: allowed rule", "packages/daemon/src/domain/session-name.ts#composeSeatName");
     expect(sqlByFile).toEqual({

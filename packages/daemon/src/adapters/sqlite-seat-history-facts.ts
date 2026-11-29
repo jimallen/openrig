@@ -1,0 +1,31 @@
+import type Database from "better-sqlite3";
+import type { RigId } from "../domain/rig-id.js";
+import { composeSeatNameSql } from "../domain/session-name.js";
+
+/** Facts about a seat's prior presence in a particular rig. */
+export class SqliteSeatHistoryFacts {
+  constructor(private readonly db: Database.Database) {}
+
+  rigHadSeat(rigId: RigId, seat: string): boolean {
+    try {
+      return this.db.prepare(`
+        SELECT 1 FROM events removed
+         WHERE removed.rig_id = ? AND removed.type = 'node.removed'
+           AND EXISTS (
+             SELECT 1 FROM events named
+              WHERE named.rig_id = removed.rig_id AND named.node_id = removed.node_id
+                AND named.type IN ('node.added', 'node.launched', 'session.detached')
+                AND (json_extract(named.payload, '$.sessionName') = ?
+                     OR ${composeSeatNameSql("json_extract(named.payload, '$.logicalId')", "(SELECT name FROM rigs WHERE id = removed.rig_id)")} = ?))
+         LIMIT 1`).get(rigId, seat, seat) !== undefined;
+    } catch (error) {
+      if ((error as Error).message.includes("no such table")) return false;
+      throw error;
+    }
+  }
+
+  liveRigsNamedBy(seat: string): Array<{ id: RigId; name: string }> {
+    if (!seat.includes("@")) return [];
+    return this.db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: RigId; name: string }>;
+  }
+}

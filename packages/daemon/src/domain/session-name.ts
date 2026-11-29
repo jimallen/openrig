@@ -19,6 +19,11 @@ export function composeSeatName(logicalId: string, rigName: string): SessionName
   return sessionName(`${logicalId.replace(/\./g, "-")}@${rigName}`);
 }
 
+/** SQL equivalent of composeSeatName; arguments are trusted SQL expressions authored by the adapter. */
+export function composeSeatNameSql(logicalIdExpression: string, rigNameExpression: string): string {
+  return `replace(${logicalIdExpression}, '.', '-') || '@' || ${rigNameExpression}`;
+}
+
 // Session naming: canonical pod-aware format + legacy flat-node format.
 // Canonical: {pod}-{member}@{rig} — human-authored, system-validated.
 // Legacy: r{NN}-{suffix} — for flat rigs without pods.
