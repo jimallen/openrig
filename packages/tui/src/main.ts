@@ -75,14 +75,18 @@ async function run(): Promise<void> {
   // workspaces-glpc: the home terminal token goes only to an address this home's daemon serves; a --url or OPENRIG_URL naming another
   // daemon gets none. The CLI's rule decides, for the client's own base URL. A CLI without it: no token (fail closed).
   let headerSourceFor: (baseUrl: string) => () => Record<string, string> = () => () => ({});
+  let protectFetch: ((fetchImpl: typeof fetch) => typeof fetch) | undefined;
   if (cliEntry) {
     try {
-      const cli = (await import(pathToFileURL(join(dirname(cliEntry), "client.js")).href)) as { homeTerminalHeaderSource?: unknown };
+      const cli = (await import(pathToFileURL(join(dirname(cliEntry), "client.js")).href)) as { homeTerminalHeaderSource?: unknown; verifiedHomeFetch?: unknown };
       const source = cli.homeTerminalHeaderSource;
-      if (typeof source === "function") headerSourceFor = (baseUrl) => (source as (url: string) => () => Record<string, string>)(baseUrl);
+      if (typeof source === "function" && typeof cli.verifiedHomeFetch === "function") {
+        headerSourceFor = (baseUrl) => (source as (url: string) => () => Record<string, string>)(baseUrl);
+        protectFetch = cli.verifiedHomeFetch as (fetchImpl: typeof fetch) => typeof fetch;
+      }
     } catch { /* the startup read will expose an unavailable/unauthorized prerequisite */ }
   }
-  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), headerSourceFor);
+  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), headerSourceFor, undefined, protectFetch);
   let startup: StartupController | null = null;
   let nativeAttached = false;
   let launching = false;

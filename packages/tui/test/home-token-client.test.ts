@@ -32,9 +32,43 @@ describe("workspaces-glpc: the TUI's client sends the home token only to an addr
     if (envUrl) vi.stubEnv("OPENRIG_URL", envUrl);
     const resolved: string[] = [];
     const r = recording();
-    const client = homeTokenDaemonClient(url, (base) => { resolved.push(base); return homeTerminalHeaderSource(base, HOME); }, r.fetchImpl);
+    const client = homeTokenDaemonClient(url, (base) => { resolved.push(base); return homeTerminalHeaderSource(base, HOME); }, r.fetchImpl, (fake) => fake);
     await client.openTerminal("rig:acme");
     expect(resolved).toEqual([url ?? envUrl]);
     expect(r.seen.map((s) => s.auth)).toEqual([expected]);
   });
+});
+
+it("checks the established TUI connection before sending the home token", async () => {
+  const { createServer } = await import("node:http");
+  const { verifiedHomeFetch } = await import("../../cli/src/verified-home-fetch.js");
+  const seen: Array<string | undefined> = [];
+  const server = createServer((request, response) => {
+    seen.push(request.headers.authorization);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }));
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    let own = false;
+    const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, (base) => homeTerminalHeaderSource(base, HOME), undefined,
+      (transport) => verifiedHomeFetch(transport, { ownedByCurrentUser: () => own }));
+    await client.openTerminal("rig:acme");
+    own = true;
+    await client.openTerminal("rig:acme");
+    expect(seen).toEqual([undefined, `Bearer ${TOKEN}`]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("withholds the token if the protected transport is unavailable", async () => {
+  const r = recording();
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+  const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
+  await client.openTerminal("rig:acme");
+  expect(r.seen.map((request) => request.auth)).toEqual([null]);
 });

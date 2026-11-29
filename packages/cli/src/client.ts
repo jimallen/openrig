@@ -6,7 +6,11 @@ import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
-import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
+import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
+import { verifiedHomeFetch } from "./verified-home-fetch.js";
+import { localConnectionOwnership } from "./adapters/connection-ownership.js";
+import type { ConnectionOwnership } from "./connection-ownership.js";
+export { verifiedHomeFetch } from "./verified-home-fetch.js";
 import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 
 export function terminalAuthHeaders(): Record<string, string> {
@@ -199,6 +203,7 @@ interface DaemonClientOptions {
   /** The addresses this home's daemon serves beyond loopback (a test passes them; production reads this host's interfaces and this
    *  home's daemon.json: homeDaemonAddresses). */
   homeAddresses?: HomeDaemonAddresses;
+  connectionOwnership?: ConnectionOwnership;
 }
 
 /** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
@@ -271,6 +276,7 @@ export class DaemonClient {
   private originUnknown = false;
   private homeAddresses?: HomeDaemonAddresses;
   private homeTokenAllowed?: boolean;
+  private connectionOwnership: ConnectionOwnership = localConnectionOwnership;
 
   /** workspaces-annq (CoS ruling 2026-11-27): whether this client's address is one this home's daemon serves, so the home's terminal
    *  token may go there (homeTokenMaySendTo). Decided once per client. */
@@ -325,6 +331,7 @@ export class DaemonClient {
     this.fetchImpl = options?.fetchImpl ?? fetch;
     this.timeoutMs = options?.timeoutMs ?? 5_000;
     this.homeAddresses = options?.homeAddresses;
+    this.connectionOwnership = options?.connectionOwnership ?? localConnectionOwnership;
   }
 
   async get<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
@@ -395,8 +402,10 @@ export class DaemonClient {
     // request that names no Authorization of its own, whatever the method or route, so no call site has to know which routes the
     // daemon guards (workspaces-1tob, CoS ruling 2026-11-27: one site forgetting was workspaces-omm9). Only to an address this home's
     // daemon serves (CoS ruling 2026-11-27): a direct OPENRIG_URL or an explicit address naming another host gets no token.
+    let homeTokenAdded = false;
     if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...terminalAuthHeaders() } };
+      homeTokenAdded = hasAuthorizationHeader(init.headers);
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.
@@ -406,7 +415,8 @@ export class DaemonClient {
     let responseStatus: number | undefined;
     try {
       const response = await fetchWithTimeout(
-        this.fetchImpl,
+        homeTokenAdded && this.fetchImpl === globalThis.fetch && isLoopbackAddress(new URL(this.baseUrl).hostname)
+          ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership) : this.fetchImpl,
         `${this.baseUrl}${path}`,
         init,
         {

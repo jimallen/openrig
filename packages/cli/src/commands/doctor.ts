@@ -6,8 +6,9 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { formatDaemonHostForUrl, homeTerminalHeaderSource, localDaemonUrl } from "../client.js";
+import { formatDaemonHostForUrl, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
 import { ConfigStore } from "../config-store.js";
+import type { ConnectionOwnership } from "../connection-ownership.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
@@ -448,6 +449,11 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   };
 }
 
+/** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
+export function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
+  return fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, homeTerminalHeaderSource(base)(), input);
+}
+
 export function doctorCommand(depsOverride?: DoctorDeps): Command {
   const cmd = new Command("doctor")
     .description("Check installation, provider authentication, writable paths, port/daemon, the hc core, and this host before a first launch")
@@ -478,7 +484,7 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const base = homeDaemonBase(); // workspaces-o9o.181: the one resolver; no daemon for this home: unknown, never the default
           if (base === null) return null;
           // workspaces-glpc: the home token only if `base` is an address this home's daemon serves (an OPENRIG_URL may name another).
-          return fetchDaemonHostRows(fetch, base, homeTerminalHeaderSource(base)(), input);
+          return fetchProtectedDoctorHostRows(base, input);
         },
         fetchLiveLogicalIds: async (rigName: string): Promise<string[] | null> => {
           const base = homeDaemonBase(); // workspaces-o9o.181: as above

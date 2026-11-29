@@ -472,9 +472,16 @@ export function homeTokenDaemonClient(
   baseUrl: string | undefined,
   headerSourceFor: (resolvedBaseUrl: string) => () => Record<string, string>,
   fetchImpl?: typeof fetch,
+  protect?: (fetchImpl: typeof fetch) => typeof fetch,
 ): DaemonClient {
   let source: () => Record<string, string> = () => ({});
-  const client = new DaemonClient({ baseUrl, headers: () => source(), ...(fetchImpl ? { fetchImpl } : {}) });
+  const transport = fetchImpl ?? fetch;
+  const safeTransport: typeof fetch = protect ? protect(transport) : (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete("authorization");
+    return transport(input, { ...init, headers });
+  };
+  const client = new DaemonClient({ baseUrl, headers: () => source(), fetchImpl: safeTransport });
   source = headerSourceFor(client.baseUrl);
   return client;
 }
