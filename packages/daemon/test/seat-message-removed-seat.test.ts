@@ -173,7 +173,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       ["earlier", "2026-01-01T11:59:59.999Z", true],
       ["same second", "2026-01-01T12:00:00.900Z", true],
       ["later", "2026-01-01T12:00:01.000Z", false],
-    ])("legacy row with a resolvable generation: %s dispatch is judged against node creation", async (_label, acceptedAt, shouldReturn) => {
+    ] as const)("legacy row with a resolvable generation: %s dispatch is judged against node creation", async (_label, acceptedAt, shouldReturn) => {
       send("legacy-time");
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
       db.prepare("UPDATE outbox_entries SET target_node_id = NULL, target_node_recorded = 0, occupant_generation = ?, ts_dispatched = ? WHERE outbox_id = 'legacy-time'").run(first, acceptedAt);
@@ -189,7 +189,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       ["guard binding", "2026-01-01T11:59:59.999Z", true],
       ["guard binding", "2026-01-01T12:00:00.900Z", true],
       ["guard binding", "2026-01-01T12:00:01.000Z", false],
-    ])("legacy row resolved by %s at %s obeys the timestamp rule", async (source, acceptedAt, shouldReturn) => {
+    ] as const)("legacy row resolved by %s at %s obeys the timestamp rule", async (source, acceptedAt, shouldReturn) => {
       send("legacy-resolved-time");
       db.prepare("UPDATE nodes SET created_at = '2026-01-01 12:00:00' WHERE id = ?").run(nodeId);
       const previous = source === "previous occupant" ? first : null;
