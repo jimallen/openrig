@@ -803,6 +803,7 @@ export class QueueRepository {
   private readonly hasTargetRepoColumn: boolean;
   private readonly hasSummaryColumn: boolean;
   private readonly hasHumanIntentColumn: boolean;
+  private readonly hasCreatedIndex: boolean;
   private readonly hasReplyToColumn: boolean;
   private readonly hasHumanQuestionsColumn: boolean;
   private readonly hasEvidenceRefColumn: boolean;
@@ -880,6 +881,7 @@ export class QueueRepository {
     this.hasTargetRepoColumn = detectQueueColumn(db, "target_repo");
     this.hasSummaryColumn = detectQueueColumn(db, "summary");
     this.hasHumanIntentColumn = detectQueueColumn(db, "human_intent");
+    this.hasCreatedIndex = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
     this.hasReplyToColumn = detectQueueColumn(db, "reply_to");
     this.hasHumanQuestionsColumn = detectQueueColumn(db, "human_questions");
     this.hasEvidenceRefColumn = detectQueueColumn(db, "evidence_ref");
@@ -3628,6 +3630,43 @@ export class QueueRepository {
     return choice?.kind === "fallback" ? describeReplyToFallback(choice) : null;
   }
 
+  /** Read a text-indexed UTC-day superset, then sort by instant. Unreadable times
+   * can fill the text window and hide readable rows, requiring the full ordering. */
+  private createdRows(conditions: string[], params: unknown[], columns: string, limit: number, activeFirst: boolean): QueueItemRow[] {
+    const active = "state IN ('pending', 'in-progress', 'blocked')";
+    const order = "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
+    const full = (clauses: string[], n: number, first = false): QueueItemRow[] => {
+      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+      const prefix = first ? `CASE WHEN ${active} THEN 0 ELSE 1 END, ` : "";
+      return this.db.prepare(`SELECT ${columns} FROM queue_items ${where} ORDER BY ${prefix}${order} LIMIT ?`).all(...params, n) as QueueItemRow[];
+    };
+    if (!this.hasCreatedIndex || !Number.isSafeInteger(limit) || limit <= 0) return full(conditions, limit, activeFirst);
+    if (conditions.includes("state IN ()")) return [];
+    const bounded = (clauses: string[], n: number): QueueItemRow[] => {
+      const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+      const candidateWhere = clauses.length ? `${where} AND` : "WHERE";
+      const rows = this.db.prepare(`WITH text_window AS (
+          SELECT ts_created FROM queue_items INDEXED BY idx_queue_items_ts_created ${where} ORDER BY ts_created DESC LIMIT ?
+        ), floor AS (SELECT substr(min(ts_created), 1, 10) AS day, count(*) AS text_rows FROM text_window),
+        candidates AS (
+          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created >= (SELECT day FROM floor)
+          UNION ALL
+          SELECT ${columns} FROM queue_items INDEXED BY idx_queue_items_ts_created ${candidateWhere} ts_created < '0' AND ts_created < (SELECT day FROM floor)
+        )
+        SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
+        ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as Array<QueueItemRow & { __created_text_rows: number }>;
+      const missable = rows.length > 0 && rows[0]!.__created_text_rows === n
+        && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
+      return missable ? full(clauses, n) : rows;
+    };
+    return this.db.transaction(() => {
+      if (!activeFirst) return bounded(conditions, limit);
+      const first = bounded([...conditions, active], limit);
+      const remaining = limit - first.length;
+      return remaining > 0 ? [...first, ...bounded([...conditions, `NOT (${active})`], remaining)] : first;
+    })();
+  }
+
   list(opts: QueueListOptions & { compact: true }): CompactQueueItem[];
   list(opts?: QueueListOptions & { compact?: false }): QueueItem[];
   list(opts?: QueueListOptions): Array<QueueItem | CompactQueueItem>;
@@ -3679,19 +3718,9 @@ export class QueueRepository {
       params.push(opts.targetRepo);
     }
 
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const columns = opts?.compact ? this.compactColumns() : "*";
     const useActiveFirst = !!(opts?.rig || opts?.asSession || opts?.activeOnly);
-    const orderBy = useActiveFirst
-      ? "CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC"
-      : "stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC";
-    params.push(limit);
-
-    const rows = this.db
-      .prepare(
-        `SELECT ${columns} FROM queue_items ${where} ORDER BY ${orderBy} LIMIT ?`
-      )
-      .all(...params) as QueueItemRow[];
+    const rows = this.createdRows(conditions, params, columns, limit, useActiveFirst);
     const items = rows.map((r) => {
       const item = this.rowToItem(r, !opts?.compact, "mark");
       const ledger = this.deliveryOutcomeFor(item.qitemId);
@@ -3800,15 +3829,7 @@ export class QueueRepository {
       conditions.push("target_repo = ?");
       params.push(opts.targetRepo);
     }
-    params.push(limit);
-
-    const sql = `
-      SELECT * FROM queue_items
-      WHERE ${conditions.join(" AND ")}
-      ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
-      LIMIT ?
-    `;
-    const rows = this.db.prepare(sql).all(...params) as QueueItemRow[];
+    const rows = this.createdRows(conditions, params, "*", limit, false);
     return rows.map((r) => this.rowToItem(r, true, "mark"));
   }
 
