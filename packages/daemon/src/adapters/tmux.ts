@@ -1040,9 +1040,12 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           return classifyWriteError(err);
         }
       }
-      const result = await this.respawnPaneUnchecked(pane, command, fresh?.value ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts);
-      if (!result.ok) fresh?.giveBack();
-      if (!result.ok && removeOldCredential) await this.restoreSessionEnv(exact, [SEAT_CREDENTIAL_ENV], before);
+      let attempted = false;
+      const result = await this.respawnPaneUnchecked(pane, command, fresh?.value ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts, () => { attempted = true; });
+      // tmux explicitly refuses a still-active pane; any other failure after dispatch may have started the successor.
+      const predecessorKept = !result.ok && (!attempted || result.message.includes("still active"));
+      if (predecessorKept) fresh?.giveBack();
+      if (predecessorKept && removeOldCredential) await this.restoreSessionEnv(exact, [SEAT_CREDENTIAL_ENV], before);
       if (result.ok && removeOldCredential) return { ok: true, warnings: [...(result.warnings ?? []), "The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled."] };
       return result;
     });
@@ -1057,7 +1060,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     return seat ? this.respawnCredentials.issue(mintNodeId(seat)) : { ok: false, code: "seat_credential_revoke_failed", message: "The seat could not be identified for credential revocation; the respawn was refused." };
   }
 
-  private async respawnPaneUnchecked(paneTarget: string, command?: string, opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] }): Promise<TmuxResult> {
+  private async respawnPaneUnchecked(paneTarget: string, command?: string, opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] }, onAttempt?: () => void): Promise<TmuxResult> {
     const exact = exactTarget(paneTarget, "pane");
     const argv = ["tmux", "respawn-pane", "-t", exact];
     if (opts?.cwd != null) argv.push("-c", opts.cwd);
@@ -1107,6 +1110,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       }
     }
     try {
+      onAttempt?.();
       await this.run(argv, legacyRespawn.join(" "));
       return warnings ? { ok: true, warnings } : { ok: true };
     } catch (err) {
