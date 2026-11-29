@@ -88,7 +88,8 @@ describe("queue routes", () => {
     queueRepo.transitionLog.append({ qitemId: item.qitemId, state: item.state, actorSession: "queue@system", transitionNote: "later activity" });
     const response = await app.request(`/api/queue/${item.qitemId}`);
     expect(response.status).toBe(200);
-    expect((await response.json()).wakeReturnNotice).toContain("no authenticated origin");
+    const result: unknown = await response.json();
+    expect(result).toMatchObject({ wakeReturnNotice: expect.stringContaining("no authenticated origin") });
   });
 
   it("does not duplicate a foreign wake notice when the pump retries after recording it", async () => {
