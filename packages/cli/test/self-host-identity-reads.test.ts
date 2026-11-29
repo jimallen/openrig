@@ -25,9 +25,10 @@ describe("the CLI's self-host identity read (workspaces-c09x)", () => {
     const cli = sources(join(PACKAGES, "cli", "src"));
     expect(cli.length).toBeGreaterThan(50); // positive control: the census saw the CLI tree
     expect(cli.filter((f) => SQL_ON_TABLE.test(readFileSync(f, "utf8"))).map(name)).toEqual([]);
-    // positive control for the pattern: the daemon's adapter is where that SQL lives
+    // Crash-cart reads the header separately: unlike SelfHostIdentityRecords.current(),
+    // a failed read must throw rather than turn into an honest-null header.
     expect(allSrc.filter((f) => SQL_ON_TABLE.test(readFileSync(f, "utf8"))).map(name).filter((f) => f.startsWith("daemon/src/adapters/")))
-      .toEqual(["daemon/src/adapters/sqlite-self-host-identity-records.ts"]);
+      .toEqual(["daemon/src/adapters/sqlite-crash-cart-facts.ts", "daemon/src/adapters/sqlite-self-host-identity-records.ts"]);
   });
 
   it("the export's importers are exactly the CLI's origin read", () => {
