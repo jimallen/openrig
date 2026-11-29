@@ -109,6 +109,9 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   // The credential channel: source-file, and the cleanup when it cannot be delivered.
   await a.createSession(SESSION, "/w x", { ANTHROPIC_API_KEY: "it's" });
   await a.respawnPane("%1", "codex", { env: { ANTHROPIC_API_KEY: "it's" } });
+  const withoutCredential = recordingAdapter(calls);
+  withoutCredential.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
+  await withoutCredential.respawnPane("%1", "codex", { env: { OPENRIG_NODE_ID: "n1" } });
   await recordingAdapter(calls, { failing: ["source-file"] }).createSession(SESSION, undefined, { ANTHROPIC_API_KEY: "it's" });
   // A respawn that does not happen puts the session environment back (OF-113): the old value through the file, the
   // other key unset.

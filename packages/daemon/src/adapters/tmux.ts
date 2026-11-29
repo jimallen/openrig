@@ -1,6 +1,6 @@
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { access as fsAccess, writeFile as fsWriteFile, unlink as fsUnlink } from "node:fs/promises";
-import type { RespawnCredentialIssuer } from "../domain/seat-identity/seat-credentials.js";
+import type { RespawnCredentialIssuer } from "../domain/seat-identity/respawn-credential-issuer.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";

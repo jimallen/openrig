@@ -68,13 +68,14 @@ describe("the hc surface pulls in nothing heavy", () => {
     return { files: [...seen].map((f) => relative(SRC, f)).sort(), external: [...external].sort() };
   }
 
-  it("reaches eleven small files and only Node built-ins (the core watch is not among them)", () => {
+  it("reaches fourteen small files and only Node built-ins (the core watch is not among them)", () => {
     const { files, external } = closure(join(SRC, "hc-surface.ts"));
     // workspaces-pocg.3: the hc wire facts (domain/hc-protocol), the terminal-name recipe (domain/hc-terminal-name), the version rule
     // (domain/hc-version) and the Herdr app port (domain/terminal/herdr-app-port) moved from adapters into the domain; the adapter files re-export them.
     expect(files).toEqual([
       "adapters/hc-client.ts", "adapters/hc-placement.ts", "adapters/hc-remote-control-env.ts", "adapters/hc-seat.ts", "adapters/hc-version.ts",
-      "domain/hc-protocol.ts", "domain/hc-terminal-name.ts", "domain/hc-version.ts", "domain/parent-session-env.ts", "domain/terminal/herdr-app-port.ts",
+      "domain/hc-protocol.ts", "domain/hc-terminal-name.ts", "domain/hc-version.ts", "domain/node-id.ts", "domain/parent-session-env.ts",
+      "domain/seat-identity/respawn-credential-issuer.ts", "domain/seat-identity/seat-credential.ts", "domain/terminal/herdr-app-port.ts",
       "hc-surface.ts",
     ]);
     // node:fs since workspaces-o9o.165: readThisInstanceCore reads this instance's core.json (rig doctor and the core watch).

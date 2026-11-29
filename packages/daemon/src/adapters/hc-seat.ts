@@ -1,6 +1,6 @@
 import { PARENT_SESSION_ENV_KEYS, removeParentSessionEnv } from "../domain/parent-session-env.js";
 import { REMOTE_CONTROL_ENV_NAMES, remoteControlClearedWarnings, remoteControlEnvWarnings, type SeatLaunchHints } from "./hc-remote-control-env.js";
-import type { RespawnCredentialIssuer } from "../domain/seat-identity/seat-credentials.js";
+import type { RespawnCredentialIssuer } from "../domain/seat-identity/respawn-credential-issuer.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { nodeId } from "../domain/node-id.js";
 

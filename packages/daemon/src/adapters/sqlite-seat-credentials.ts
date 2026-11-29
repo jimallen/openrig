@@ -4,6 +4,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
+import type { RigId } from "../domain/rig-id.js";
+import type { PersistedEvent } from "../domain/types.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import type { SeatCredential } from "../domain/seat-identity/seat-credential.js";
 import type {
   SeatCredentialRevokeReason, SeatCredentialSource, SeatCredentialStore, SeatLaunchKind, StoredSeatCredential,
@@ -53,6 +56,13 @@ export class SqliteSeatCredentialStore implements SeatCredentialStore {
     return this.db
       .prepare("UPDATE seat_credentials SET revoked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), revoke_reason = ? WHERE node_id = ? AND (revoked_at IS NULL OR (? <> 'respawn' AND revoke_reason = 'respawn'))")
       .run(reason, seat, reason).changes;
+  }
+
+  revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent } {
+    return this.db.transaction(() => {
+      const count = this.revokeSeat(seat, "operator");
+      return { count, event: appendEventInTransaction(this.db, { type: "seat.credential_revoked", rigId, nodeId: seat, actor, count }) };
+    })();
   }
 
   liveIds(seat: NodeId): number[] {

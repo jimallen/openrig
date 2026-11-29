@@ -127,7 +127,9 @@ describe("config routes (User Settings v0)", () => {
     // + 1 simulators.claim_dirs (OF-222; default empty).
     // + 1 pi.operator_login_dir (OF-279; default "" = no seat's Pi login is linked).
     // + 2 idle_alert.minutes / idle_alert.seats (workspaces-ja6y; default 0 and "" = the idle-seat alert is off).
-    expect(Object.keys(body.settings).length).toBe(88);
+    // + 1 identity.seat_credential.enforce (workspaces-8en0; default label-only).
+    expect(Object.keys(body.settings).length).toBe(89);
+    expect(body.settings["identity.seat_credential.enforce"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["pi.operator_login_dir"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["idle_alert.minutes"]).toMatchObject({ value: 0, source: "default" });
     expect(body.settings["idle_alert.seats"]).toMatchObject({ value: "", source: "default" });

@@ -15,6 +15,9 @@
 import type { NodeId } from "../node-id.js";
 import type { SessionRecords } from "../session-records.js";
 import { SeatCredential } from "./seat-credential.js";
+import type { RespawnCredentialIssuer } from "./respawn-credential-issuer.js";
+import type { RigId } from "../rig-id.js";
+import type { PersistedEvent } from "../types.js";
 
 /** Which kind of process start minted a credential, kept for the audit row. */
 export type SeatLaunchKind = "launch" | "handover" | "respawn";
@@ -40,6 +43,7 @@ export interface SeatCredentialStore {
   newestId(seat: NodeId, generation: string): number | null;
   /** Revoke every live record of this seat; returns how many were revoked. */
   revokeSeat(seat: NodeId, reason: SeatCredentialRevokeReason): number;
+  revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent };
   liveIds(seat: NodeId): number[];
   restoreRespawnRevocations(ids: readonly number[]): void;
   /** Whether this seat's current tenure has a live (unrevoked) credential: the readiness question, asked without a value. */
@@ -58,13 +62,6 @@ export type SeatCredentialAnswer =
   | { kind: "revoked" }
   | { kind: "unknown" }
   | { kind: "absent" };
-
-/** What a terminal adapter asks when it respawns a seat's program without being handed a credential (an in-place restart, OF-200's respawn, a
- *  respawn after a daemon restart): a fresh credential for the seat's current generation, and how to give it back when the respawn does not
- *  happen. Null when the seat has no current generation. The adapters hold this, not SeatCredentials, so they import only this shape. */
-export interface RespawnCredentialIssuer {
-  issue(seat: NodeId): { ok: true; value: string | null; giveBack(): void } | { ok: false; code: "seat_credential_revoke_failed"; message: string };
-}
 
 /** A credential minted for one launch, and how to give it back if the launch does not happen. */
 export interface MintedSeatCredential {
@@ -157,6 +154,11 @@ export class SeatCredentials {
   /** Revoke a seat's live credentials (archive, operator). It then acts as nobody until its next launch. */
   revoke(seat: NodeId, reason: SeatCredentialRevokeReason): number {
     return this.deps.store.revokeSeat(seat, reason);
+  }
+
+  /** Revoke and record the operator audit event in one store transaction. */
+  revokeByOperator(seat: NodeId, rigId: RigId, actor: string): { count: number; event: PersistedEvent } {
+    return this.deps.store.revokeByOperator(seat, rigId, actor);
   }
 
   /** Readiness: whether the seat's current launch holds a live credential. False with no tenure. */
