@@ -3,16 +3,17 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { localRead } from "../src/local-reading.js";
+import { mkTemp } from "./helpers/temp-roots.js";
 
 let home: string;
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(tmpdir(), "local-login-"));
+  home = mkTemp(path.join(tmpdir(), "local-login-"));
   vi.stubEnv("HOME", home);
   vi.stubEnv("OPENRIG_HOME", path.join(home, "instance"));
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
   for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_PI_OPERATOR_LOGIN_DIR"]) vi.stubEnv(key, undefined);
 });
-afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
+afterEach(() => { vi.unstubAllEnvs(); });
 const write = (name: string) => { const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "private fixture"); };
 const read = (name: string) => localRead({ op: "read", root: "all", path: name });
 
