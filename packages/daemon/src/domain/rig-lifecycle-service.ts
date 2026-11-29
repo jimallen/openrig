@@ -18,7 +18,7 @@ import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
-import type { SessionName } from "./session-name.js";
+import { composeSeatName, type SessionName } from "./session-name.js";
 
 type ClaimedSessionRow = {
   session_id: string;
@@ -370,7 +370,7 @@ export class RigLifecycleService {
       // OF-211: read what is still open for the rig's seats before the record goes (the same seat names `removeNode` reads, OF-209).
       const seatNames = [...new Set(rows.flatMap((row) => [
         ...(row.session_name ? [row.session_name] : []),
-        `${row.logical_id.replace(/\./g, "-")}@${rig.rig.name}`,
+        composeSeatName(row.logical_id, rig.rig.name),
       ]))];
       pendingMessageIds = openMessageIdsFor(this.db, seatNames);
       heldMessageIds = heldMessageIdsFor(this.db, seatNames);
@@ -451,7 +451,7 @@ export class RigLifecycleService {
     // OF-209: the seat messages still open for this seat. Removal leaves them as they are; the pump holds them for a successor (SeatFate `vacant`).
     const seatNames = [...new Set([
       ...(node.latest_session_name ? [node.latest_session_name] : []),
-      `${node.logical_id.replace(/\./g, "-")}@${rig.rig.name}`,
+      composeSeatName(node.logical_id, rig.rig.name),
     ])];
     const pendingMessageIds = openMessageIdsFor(this.db, seatNames);
     const heldMessageIds = heldMessageIdsFor(this.db, seatNames);

@@ -3,7 +3,7 @@
 // rows against it and against the real SQLite adapters, so the fake cannot drift from them unseen.
 import type { RigId } from "../../src/domain/rig-id.js";
 import type { SessionName } from "../../src/domain/session-name.js";
-import { validateSessionName } from "../../src/domain/session-name.js";
+import { composeSeatName, validateSessionName } from "../../src/domain/session-name.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
 import type { SessionStatus } from "../../src/domain/session-status.js";
 import {
@@ -91,8 +91,8 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     const answering = newest ? [newest.h] : [];
     const at = name.lastIndexOf("@");
     if (at > 0) {
-      const rigName = name.slice(at + 1); const member = name.slice(0, at);
-      answering.push(...held.filter((h) => this.rigs.get(h.seat.id.rig)?.name === rigName && h.seat.id.logicalId.replaceAll(".", "-") === member));
+      const rigName = name.slice(at + 1);
+      answering.push(...held.filter((h) => this.rigs.get(h.seat.id.rig)?.name === rigName && composeSeatName(h.seat.id.logicalId, rigName) === name));
     }
     return answeringAttachment(answering.map((h) => ({ archived: archived(h), paneBound: h.binding?.tmuxSession != null })));
   }

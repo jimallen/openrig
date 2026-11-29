@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   deriveSessionName,
+  composeSeatName,
   deriveCanonicalSessionName,
   validateSessionName,
   validateSessionNameChars,
@@ -9,6 +10,15 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("session-name", () => {
+  it.each([
+    ["flat", "team", "flat@team"],
+    ["crew.lead", "team", "crew-lead@team"],
+    ["crew.lead.child", "team.with.dots", "crew-lead-child@team.with.dots"],
+    [".a..", "r", "-a--@r"],
+  ])("composes all-dot seat name %s in %s", (logical, rig, expected) => {
+    expect(composeSeatName(logical, rig)).toBe(expected);
+  });
+
   it.each([
     ["dev@alias", "impl", "pod name"],
     ["dev", "impl@alias", "member name"],

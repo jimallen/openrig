@@ -8,7 +8,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
-import { sessionName } from "../src/domain/session-name.js";
+import { composeSeatName, sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
 import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
@@ -176,6 +176,16 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       h.seed(seatOf(seatId(LIVE_TEAM, logicalId("dev.qa")), [other(2)]));
       expect(h.reader.attachmentAnswering("dev-qa@team")).toEqual({ kind: "answered", paneBound: false });
       expect(h.reader.attachmentAnswering("dev-qa@nobody")).toEqual({ kind: "unanswered" });
+    });
+
+    it("the composed multi-dot name agrees across the fake and SQLite matching", () => {
+      const rig = rigId("RIG-MULTI");
+      h.rig(rig, { name: "team", archived: false });
+      h.seed(seatOf(seatId(rig, logicalId("crew.lead.child")), [], PANE));
+      const composed = composeSeatName("crew.lead.child", "team");
+      expect(composed).toBe("crew-lead-child@team");
+      expect(h.reader.attachmentAnswering(composed)).toEqual({ kind: "answered", paneBound: true });
+      expect(h.reader.attachmentAnswering("crew-lead.child@team")).toEqual({ kind: "unanswered" });
     });
 
     it("SEAT-INV-1: the current occupant is the one live row; with none live, the most recent; a seat that never ran has none", () => {

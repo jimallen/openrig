@@ -14,6 +14,11 @@ export function sessionName(name: string): SessionName {
   return name as SessionName;
 }
 
+/** The all-dot canonical seat name used by topology matching and lifecycle message lookup. */
+export function composeSeatName(logicalId: string, rigName: string): SessionName {
+  return sessionName(`${logicalId.replace(/\./g, "-")}@${rigName}`);
+}
+
 // Session naming: canonical pod-aware format + legacy flat-node format.
 // Canonical: {pod}-{member}@{rig} — human-authored, system-validated.
 // Legacy: r{NN}-{suffix} — for flat rigs without pods.
