@@ -191,6 +191,9 @@ nodesRoutes.get("/:logicalId", async (c) => {
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
+  const items = deps.queueRepo?.itemReads;
+  if (!items) return c.json({ error: "queue_store_unavailable" }, 503);
+  try { items.assertStoreQueryable(); } catch { return c.json({ error: "queue_store_unavailable" }, 503); }
   const contextUsageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   const detail = contextUsageStore
     ? seatInventoryOf(c).detailWithContext(rigId, logicalId, contextUsageStore)
@@ -228,8 +231,6 @@ nodesRoutes.get("/:logicalId", async (c) => {
   // PL-019 item 5: surface in-progress qitems on node-detail when the
   // node has a session name (matches /graph payload's enrichment shape).
   if (detail.canonicalSessionName) {
-    const items = deps.queueRepo?.itemReads;
-    if (!items) return c.json({ error: "queue_store_unavailable" }, 503);
     const rows = items.currentInProgressForSessions([detail.canonicalSessionName], 3);
     Object.assign(detail, {
       currentQitems: rows.map((r) => ({

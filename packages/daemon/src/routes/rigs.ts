@@ -437,6 +437,9 @@ rigsRoutes.get("/:id/graph", async (c) => {
   if (!rig) {
     return c.json({ error: "rig not found" }, 404);
   }
+  const queueItems = getQueueRepo(c)?.itemReads;
+  if (!queueItems) return c.json({ error: "queue_store_unavailable" }, 503);
+  try { queueItems.assertStoreQueryable(); } catch { return c.json({ error: "queue_store_unavailable" }, 503); }
   const rigId = mintRigId(c.req.param("id"));
   const sessions = (c.get("sessionRecords" as never) as SessionRecords).sessionsOfRig(rigId);
   // Overlay inventory data for enriched graph fields.
@@ -477,8 +480,6 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // virtue of the existing idx_queue_items_destination_state index. The
   // helper is exported so it can be unit-tested without spinning up the
   // full route stack.
-  const queueItems = getQueueRepo(c)?.itemReads;
-  if (!queueItems) return c.json({ error: "queue_store_unavailable" }, 503);
   const currentQitemsBySession = loadCurrentQitemsForSessions(
     queueItems,
     inventoryWithActivity

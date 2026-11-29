@@ -36,6 +36,31 @@ describe("queue route reads require the queue aggregate", () => {
     expect(await response.json()).toMatchObject({ error: "queue_store_unavailable" });
   });
 
+  it.each(["detail", "graph"])("%s reports an unavailable queue table before reading inventory", async (surface) => {
+    const setup = createTestApp(db);
+    const rig = setup.rigRepo.createRig("queue-missing-table");
+    const node = setup.rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "claude-code" });
+    setup.sessionRegistry.registerSession(node.id, sessionName("dev-impl@queue-missing-table"));
+    const suffix = surface === "detail" ? "nodes/dev.impl" : "graph";
+    const url = `/api/rigs/${rig.id}/${suffix}`;
+    expect((await setup.app.request(url)).status).toBe(200);
+    db.exec("DROP TABLE queue_items");
+    const response = await setup.app.request(url);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "queue_store_unavailable" });
+  });
+
+  it("an empty graph still reports an unavailable queue table", async () => {
+    const setup = createTestApp(db);
+    const rig = setup.rigRepo.createRig("queue-empty-missing-table");
+    const url = `/api/rigs/${rig.id}/graph`;
+    expect((await setup.app.request(url)).status).toBe(200);
+    db.exec("DROP TABLE queue_items");
+    const response = await setup.app.request(url);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "queue_store_unavailable" });
+  });
+
   it.each(["detail", "graph"])("%s takes current work from the queue port", async (surface) => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("queue-reader");
