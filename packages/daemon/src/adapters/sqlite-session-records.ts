@@ -671,6 +671,12 @@ export class SqliteSessionRecords implements SessionRecords {
   // U12c-4a: the resume-token, resume-proof and launch-arming SQL, moved VERBATIM from SessionRegistry (which keeps its copies until U12c-6).
 
   /** workspaces-fcw: the resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
+  recapResumeTokenOf(seat: NodeId, sessionName: string): string | null {
+    const row = this.db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1")
+      .get(seat, sessionName) as { resume_token: string | null } | undefined;
+    return row?.resume_token ?? null;
+  }
+
   resumeTokenOf(sessionId: string): string | null {
     const row = this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sessionId) as { resume_token: string | null } | undefined;
     return row?.resume_token ?? null;

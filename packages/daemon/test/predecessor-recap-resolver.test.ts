@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makePredecessorRecapResolver } from "../src/domain/predecessor-recap-resolver.js";
+import * as recapResolver from "../src/domain/predecessor-recap-resolver.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -12,6 +15,29 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // and parse the last N exchanges. Pure + injected deps → unit-testable without a live daemon.
 
 describe("makePredecessorRecapResolver", () => {
+  it("the handover route asks the session port for the predecessor token", async () => {
+    const db = createFullTestDb();
+    try {
+      const setup = createTestApp(db);
+      const seat = mintNodeId("recap-seat");
+      const name = mintSessionName("dev@rig");
+      const read = vi.spyOn(SqliteSessionRecords.prototype, "recapResumeTokenOf").mockReturnValue("port-token");
+      let observed: string | null | undefined;
+      vi.spyOn(recapResolver, "makePredecessorRecapResolver").mockImplementation((deps) => {
+        observed = deps.lookupResumeToken(seat, name);
+        return () => ({ unavailableReason: "test resolver" });
+      });
+      await setup.app.request("/api/seat/handover/dev%40rig", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      expect(observed).toBe("port-token");
+      expect(read).toHaveBeenCalledWith(seat, name);
+    } finally {
+      vi.restoreAllMocks();
+      db.close();
+    }
+  });
+
   it("reads native Codex input/output blocks through the real on-disk recap parser", () => {
     const dir = mkdtempSync(join(tmpdir(), "codex-recap-"));
     try {

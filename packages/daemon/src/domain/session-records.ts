@@ -169,6 +169,7 @@ export interface SessionRecords {
   currentGenerationOfSessionName(sessionName: string): string | null;
   /** The resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
   resumeTokenOf(session: string): string | null;
+  recapResumeTokenOf(seat: NodeId, sessionName: string): string | null;
   /** Empty the row's resume slot, its provenance and its verification-freshness columns. */
   clearResumeToken(session: string): void;
   /** Whether the row holds exactly this id of this type (a blank type or token never matches). The stored credential is not returned. */
@@ -266,6 +267,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   mintTenure: () => { throw new SessionRecordsUnavailableError("mintTenure"); },
   currentGenerationOfSessionName: () => { throw new SessionRecordsUnavailableError("currentGenerationOfSessionName"); },
   resumeTokenOf: () => { throw new SessionRecordsUnavailableError("resumeTokenOf"); },
+  recapResumeTokenOf: () => { throw new SessionRecordsUnavailableError("recapResumeTokenOf"); },
   clearResumeToken: () => { throw new SessionRecordsUnavailableError("clearResumeToken"); },
   resumeTokenMatches: () => { throw new SessionRecordsUnavailableError("resumeTokenMatches"); },
   resumeTokenHoldersElsewhere: () => { throw new SessionRecordsUnavailableError("resumeTokenHoldersElsewhere"); },

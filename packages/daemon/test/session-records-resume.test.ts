@@ -66,6 +66,25 @@ function parity<T>(seed: (w: World) => void, viaPort: (w: World) => T, viaRegist
 }
 
 describe("resumeTokenOf and resumeTokenMatches", () => {
+  it("finds the recap token for the latest matching seat and session name", () => {
+    const w = world();
+    put(w, "a1", { resume_token: "older" });
+    put(w, "a2", { resume_token: " newer " });
+    put(w, "b1", { session_name: "seat-a", resume_token: "other-seat" });
+    expect(w.records.recapResumeTokenOf(w.a, "seat-a")).toBe(" newer ");
+    expect(w.records.recapResumeTokenOf(w.a, "missing")).toBeNull();
+    put(w, "a2", { resume_token: null });
+    expect(w.records.recapResumeTokenOf(w.a, "seat-a")).toBeNull();
+    expect(w.records.recapResumeTokenOf(w.b, "seat-b")).toBeNull();
+  });
+
+  it("surfaces an unreadable session store when reading a recap token", () => {
+    const w = world();
+    w.db.close();
+    open.splice(open.indexOf(w.db), 1);
+    expect(() => w.records.recapResumeTokenOf(w.a, "seat-a")).toThrow();
+  });
+
   it("the stored id comes back as stored (untrimmed); a row without one, and no row, are null", () => {
     const w = world();
     put(w, "a1", { resume_type: "claude_id", resume_token: " tok-1 " });

@@ -219,7 +219,6 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     predecessorRecapResolver: (() => {
       const store = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
       if (!store) return undefined;
-      const db = rigRepo.db;
       return makePredecessorRecapResolver({
         // B16 — session_id rides the read so the resolver can verify the name-keyed sidecar is the
         // PREDECESSOR's (canonical-name reuse means a booted successor overwrites it).
@@ -229,10 +228,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
         },
         readCodexTranscriptPath: (args) => store.readCodexAndNormalize(args).transcriptPath,
         lookupResumeToken: (nodeId, sessionName) => {
-          const row = db
-            .prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1")
-            .get(nodeId, sessionName) as { resume_token: string | null } | undefined;
-          return row?.resume_token ?? null;
+          return (c.get("sessionRecords" as never) as SessionRecords).recapResumeTokenOf(nodeId, sessionName);
         },
       });
     })(),
