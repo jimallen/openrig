@@ -1,3 +1,4 @@
+import type { SeatStartupRecords } from "./seat-startup-records.js";
 // OF-40: the gates restore runs on a seat BEFORE it looks at the seat's startup files or starts anything:
 //   1. the seat was removed since the snapshot (restore does not recreate nodes),
 //   2. which saved session is the seat's cannot be told (active-occupant ambiguity),
@@ -180,7 +181,7 @@ export function liveSeatGateInputs(
  * rig and the continuity table exactly where restore does.
  */
 export function predictSeatStops(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
+  deps: { db: Database.Database; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
   input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
 ): Map<LogicalId, SeatStop> {
   const stops = new Map<LogicalId, SeatStop>();
@@ -196,7 +197,7 @@ export function predictSeatStops(
       startupFrom: (() => {
         const id = startupFromSnapshotId(input.startupFrom);
         if (!id) return input.startupFrom;
-        return readSnapshotStartupCopy(deps.db, { rigId: input.rigId, logicalId: node.logicalId, runtime: live?.runtime ?? null, cwd: "." }, id).ok ? input.startupFrom : undefined;
+        return readSnapshotStartupCopy(deps.startupRecords, { rigId: input.rigId, logicalId: node.logicalId, runtime: live?.runtime ?? null, cwd: "." }, id).ok ? input.startupFrom : undefined;
       })(),
       continuityStatus: continuityRow?.status ?? null,
     });

@@ -1,3 +1,5 @@
+import { SqliteSeatStartupRecords } from "./adapters/sqlite-seat-startup-records.js";
+import { SqliteStartupRigNames } from "./adapters/sqlite-startup-rig-names.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
@@ -990,7 +992,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
-  const restoreOrchestrator = new RestoreOrchestrator({ seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
+  const startupRecords = new SqliteSeatStartupRecords(db);
+  const rigNames = new SqliteStartupRigNames(db);
+  const restoreOrchestrator = new RestoreOrchestrator({ startupRecords, rigNames, seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1359,7 +1363,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
     sessionRegistry, sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
     // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
-    storedStartupContext: (nodeId, cwd) => readStoredStartupContext(db, nodeId, cwd),
+    storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,

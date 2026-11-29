@@ -339,6 +339,8 @@ rigsRoutes.get("/:id/status", async (c) => {
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
+      startupRecords: c.get("startupRecords" as never) as import("../domain/seat-startup-records.js").SeatStartupRecords,
+      rigNames: c.get("startupRigNames" as never) as import("../domain/rig-ref.js").StartupRigNames,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
       .recovery;
@@ -398,7 +400,7 @@ async function planRefusals(
   try {
     return { refusals: await predictedPlanRefusals(
       {
-        db: repo.db, rigRepo: repo, specReader: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? null,
+        startupRecords: c.get("startupRecords") as import("../domain/seat-startup-records.js").SeatStartupRecords, rigNames: c.get("startupRigNames") as import("../domain/rig-ref.js").StartupRigNames, rigRepo: repo, specReader: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? null,
         runtimeAdapters: (c.get("runtimeAdapters") as Record<string, RuntimeAdapter> | undefined) ?? {}, exists: existsSync,
       },
       rig, snapshot, freshLogicalIds, "spec",

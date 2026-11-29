@@ -96,6 +96,8 @@ function getDeps(c: { get: (key: string) => unknown }) {
     eventBus: c.get("eventBus" as never) as EventBus,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     continuityStates: c.get("continuityStates" as never) as ContinuityStates,
+    startupRecords: c.get("startupRecords" as never) as import("../domain/seat-startup-records.js").SeatStartupRecords,
+    rigNames: c.get("startupRigNames" as never) as import("../domain/rig-ref.js").StartupRigNames,
     upRouter: c.get("upRouter" as never) as UpCommandRouter,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
@@ -163,7 +165,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     let refusalPredictionError: string | undefined;
     try {
       refusals = await predictedPlanRefusals(
-        { db: deps.rigRepo.db, rigRepo: deps.rigRepo, specReader: deps.podInstantiator ?? null, runtimeAdapters: deps.runtimeAdapters ?? {}, exists: existsSync },
+        { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: deps.podInstantiator ?? null, runtimeAdapters: deps.runtimeAdapters ?? {}, exists: existsSync },
         rig, snapshot ?? null, freshLogicalIds, startupFrom ?? "spec",
       );
     } catch (err) {

@@ -1,3 +1,5 @@
+import type { SeatStartupRecords } from "../domain/seat-startup-records.js";
+import type { StartupRigNames } from "../domain/rig-ref.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -166,17 +168,17 @@ function getStartupContext(db: Database.Database, nodeId: NodeId): StartupContex
 export const RESTORE_CHECK_PROBE_TIMEOUT_MS = SESSION_LIVENESS_DEADLINE_MS;
 
 /** Restore's own decisions, for the check and the plan: the functions RestoreOrchestrator calls. */
-export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Record<string, RuntimeAdapter | undefined>, specReader: SeatStartupSpecReader | null): RestoreParityDeps {
+export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Record<string, RuntimeAdapter | undefined>, specReader: SeatStartupSpecReader | null, startupRecords: SeatStartupRecords, rigNames: StartupRigNames): RestoreParityDeps {
   return {
-    startupToValidate: (rigId, logicalId, listed, selectedCopy) => startupToValidateForSeat({ db: rigRepo.db, rigRepo, specReader }, { rigId, logicalId, adapters: runtimeAdapters, ...listed, selectedCopy }),
-    predictSeatStops: (rigId, snapshotData, listed) => predictSeatStops({ db: rigRepo.db, rigRepo }, { rigId, data: snapshotData, ...listed }),
+    startupToValidate: (rigId, logicalId, listed, selectedCopy) => startupToValidateForSeat({ startupRecords, rigNames, rigRepo, specReader }, { rigId, logicalId, adapters: runtimeAdapters, ...listed, selectedCopy }),
+    predictSeatStops: (rigId, snapshotData, listed) => predictSeatStops({ db: rigRepo.db, startupRecords, rigRepo }, { rigId, data: snapshotData, ...listed }),
     seatGateInputs: (rigId, snapshotData) => liveSeatGateInputs({ db: rigRepo.db, rigRepo }, { rigId, fallbackRigName: snapshotData.rig.name }),
     predictListedSeatRefusals: (rigId, snapshotData, listed) => predictListedSeatRefusals(
-      { db: rigRepo.db, rigRepo, specReader, runtimeAdapters },
+      { startupRecords, rigNames, rigRepo, specReader, runtimeAdapters },
       { rigId, ...listed, snapshot: snapshotData, exists: existsSync },
     ),
     listedRefusalRemedy: (rigId, logicalId, snapshotData, listed) => listedRefusalRemedy(
-      { db: rigRepo.db, rigRepo, runtimeAdapters },
+      { db: rigRepo.db, startupRecords, rigNames, rigRepo, runtimeAdapters },
       { rigId, logicalId, snapshot: snapshotData, ...listed, exists: existsSync },
     ),
   };
@@ -201,12 +203,18 @@ export function createRestoreCheckService(
      *  validate and refuse; without them it judges a seat's saved context from `getStartupContext` alone. */
     runtimeAdapters?: Record<string, RuntimeAdapter | undefined>;
     specReader?: SeatStartupSpecReader | null;
+    startupRecords?: SeatStartupRecords;
+    rigNames?: StartupRigNames;
     /** The process lister the liveness probe reads an agent seat's program through (the app's `listProcesses`); none handed: the table is unavailable. */
     listProcesses?: NativeProcessLister;
     /** The Session aggregate's port (the app's `sessionRecords`), asked who else owns a live session's name; none handed: the question throws. */
     sessionRecords?: SessionRecords;
   },
 ): RestoreCheckService {
+  const rigDb = rigRepo.db;
+  if (opts?.startupRecords && !opts.startupRecords.sharesConnectionWith(rigDb)) throw new Error("restore-check: startup records must share the rig db handle");
+  if (opts?.rigNames && !opts.rigNames.sharesConnectionWith(rigDb)) throw new Error("restore-check: rig names must share the rig db handle");
+  if (opts?.runtimeAdapters && (!opts.startupRecords || !opts.rigNames)) throw new Error("restore-check: startup records and rig names are required for restore parity");
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
   const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");
@@ -226,7 +234,7 @@ export function createRestoreCheckService(
       try {
         // The durable queue is the daemon's SQLite table. Empty is a valid
         // state; restore-check only proves the store can be queried.
-        rigRepo.db.prepare("SELECT qitem_id FROM queue_items LIMIT 0").all();
+        rigDb.prepare("SELECT qitem_id FROM queue_items LIMIT 0").all();
         return { available: true, evidence: "Daemon SQLite queue_items store is queryable; an empty queue is valid" };
       } catch (err) {
         return {
@@ -309,7 +317,7 @@ export function createRestoreCheckService(
         return { ...classification, sessionNames, sessionOwners, sessionOwnerRigIds };
       }
       : undefined,
-    restoreParity: opts?.runtimeAdapters ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null) : undefined,
+    restoreParity: opts?.runtimeAdapters && opts.startupRecords && opts.rigNames ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupRecords, opts.rigNames) : undefined,
   };
   return new RestoreCheckService(serviceDeps);
 }
@@ -343,6 +351,8 @@ restoreCheckRoutes.get("/", async (c) => {
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
+      startupRecords: c.get("startupRecords" as never) as SeatStartupRecords,
+      rigNames: c.get("startupRigNames" as never) as StartupRigNames,
     });
     const result = await service.checkWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,

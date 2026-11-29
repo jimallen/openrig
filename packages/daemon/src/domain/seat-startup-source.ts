@@ -1,3 +1,4 @@
+import type { SeatStartupRecords } from "./seat-startup-records.js";
 // OF-32: where a fresh seat's startup policy comes from. A fresh conversation has no continuity, so by default it
 // re-reads the rig's recorded spec source as it is now (a library link follows its current target). The saved
 // startup context (written by the seat's last successful launch: its first launch, or the last fresh launch that
@@ -10,7 +11,6 @@
 // verb has its own copy of this decision.
 import { freshSeatLaunchCommand, setOff, shellPath, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
-import type Database from "better-sqlite3";
 import type { ProjectionEntry, ProjectionPlan } from "./projection-planner.js";
 import { adapterFreshStart, type ResolvedStartupFile, type RuntimeAdapter } from "./runtime-adapter.js";
 import type { StartupAction } from "./startup-block.js";
@@ -20,7 +20,7 @@ import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./bu
 import type { SkillLoadout } from "./skill-catalog.js";
 import type { NativeRuntime } from "./runtime.js";
 import { newestUsableSnapshotCopy, startupContextUnusable, unreadableSnapshotsNote, type UsableSnapshotCopy } from "./own-startup-replay.js";
-import { rigAdviceHandleIn } from "./rig-ref.js";
+import { rigAdviceHandle, type StartupRigNames } from "./rig-ref.js";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, type ReplayedStartup, type SeatSkillDriftObservation, type SkillsAfterLaunch } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -244,7 +244,8 @@ export function notInSpecWarning(logicalId: LogicalId, specSource: string): stri
  */
 export async function resolveFreshSeatStartup(
   deps: {
-    db: Database.Database;
+    startupRecords: SeatStartupRecords;
+    rigNames: StartupRigNames;
     rigRepo: { getRigSpecSource(rigId: RigId): string | null };
     specReader: SeatStartupSpecReader | null;
     runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
@@ -270,7 +271,7 @@ export async function resolveFreshSeatStartup(
   const fromSnapshot = startupFromSnapshotId(input.startupFrom);
   if (fromSnapshot) {
     // OF-36 Q2: an explicitly named snapshot's copy, checked here, before anything is stopped or launched.
-    const copy = readSnapshotStartupCopy(deps.db, input, fromSnapshot);
+    const copy = readSnapshotStartupCopy(deps.startupRecords, input, fromSnapshot);
     if (!copy.ok) return { ok: false, code: "startup_source_unavailable", message: copy.message, guidance: copy.guidance };
     await checkReplayedSkillDrift(deps, input, copy.context, { kind: "snapshot", snapshotId: fromSnapshot });
     return { ok: true, context: copy.context };
@@ -293,7 +294,7 @@ export async function resolveFreshSeatStartup(
     if (read.kind === "refused") {
       // N-C2 re-check N6: the caller's guidance offers the stored files as the way out; when they cannot be used either,
       // that escape is refused too (it would print the spec-route advice back), so it is not offered.
-      const storedRefusal = storedReplayRefusal(readStoredStartupContext(deps.db, input.nodeId, input.cwd), input.runtime);
+      const storedRefusal = storedReplayRefusal(readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd), input.runtime);
       // OF-107: an untrusted source is not repaired by restoring or fixing the file at its path, so the usual advice would
       // send the operator in a circle; it is told to record a trusted copy, with the stored files as the other way out.
       const untrustedGuidance = read.code === "startup_source_untrusted"
@@ -337,16 +338,16 @@ export async function resolveFreshSeatStartup(
   if (reread) {
     context = reread;
   } else {
-    const startup = readStoredStartupContext(deps.db, input.nodeId, input.cwd);
+    const startup = readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd);
     if (!startup.ok) {
       return startup.refusal.code === "startup_context_malformed"
         ? { ...startup.refusal, guidance: malformedContextGuidance(input, {
             notJson: startup.unparseable === true,
             // A spec is read on this refusal only when the operator asked for the stored files; and it must be recorded.
             specRoute: storedReason === "requested" && !!deps.rigRepo.getRigSpecSource(input.rigId) && !specSourceUntrusted(deps.specReader, input.rigId),
-            rigName: ((name) => name === undefined ? input.rigId : rigAdviceHandleIn(deps.db, input.rigId, name))(
-              (deps.db.prepare("SELECT name FROM rigs WHERE id = ?").get(input.rigId) as { name: string } | undefined)?.name),
-            snapshotRoute: newestUsableSnapshotCopy(deps.db, input.rigId, input.logicalId, input.runtime),
+            rigName: ((name) => name === undefined ? input.rigId : rigAdviceHandle(deps.rigNames.refs, input.rigId, name))(
+              deps.rigNames.nameOf(input.rigId)),
+            snapshotRoute: newestUsableSnapshotCopy(deps.startupRecords, input.rigId, input.logicalId, input.runtime),
           }) }
         : startup.refusal;
     }
@@ -382,7 +383,7 @@ export async function resolveFreshSeatStartup(
  * No recorded source, a seat the spec does not declare, or no skills to reconcile: nothing to compare, nothing said.
  */
 async function checkReplayedSkillDrift(
-  deps: { db: Database.Database; rigRepo: { getRigSpecSource(rigId: RigId): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
+  deps: { startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRigSpecSource(rigId: RigId): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
   input: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string | null; sessionName: string },
   context: FreshStartupContext,
   replayed: ReplayedStartup,
@@ -400,10 +401,10 @@ async function checkReplayedSkillDrift(
     context.skillsInLine = { specSource: read.specSource, replayed };
     return;
   }
-  const rigName = (deps.db.prepare("SELECT name FROM rigs WHERE id = ?").get(input.rigId) as { name: string } | undefined)?.name;
+  const rigName = deps.rigNames.nameOf(input.rigId);
   const observation: SeatSkillDriftObservation = {
     ...drift, specSource: read.specSource, replayed,
-    fix: seatSkillDriftFix(input.logicalId, rigName === undefined ? input.rigId : rigAdviceHandleIn(deps.db, input.rigId, rigName)),
+    fix: seatSkillDriftFix(input.logicalId, rigName === undefined ? input.rigId : rigAdviceHandle(deps.rigNames.refs, input.rigId, rigName)),
   };
   context.skillsDrift = observation;
   context.sourceWarnings.push(seatSkillDriftWarning(observation));
@@ -446,13 +447,6 @@ function malformedContextGuidance(
     : `The saved startup context is not a valid startup setup, and there is no spec to re-read for this seat. ${viaSnapshot}${viaRestore}`;
 }
 
-interface PersistedStartupContextRow {
-  projection_entries_json: string;
-  resolved_files_json: string;
-  startup_actions_json: string;
-  runtime: string | null;
-}
-
 /**
  * workspaces-th5v (verify-qa F001): why `--startup-from stored` would refuse this seat now, given its saved context as read, or
  * null when it would launch: the context must exist, parse and be for the seat's runtime. Pure: the caller does the read.
@@ -479,40 +473,25 @@ export type StoredStartupRead = ReturnType<typeof readStoredStartupContext>;
 
 /** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 export function readStoredStartupContext(
-  db: Database.Database,
+  records: SeatStartupRecords,
   nodeId: NodeId,
   cwd: string,
 ): { ok: true; context: Omit<FreshStartupContext, "source" | "sourceWarnings" | "resolvedSpec"> } | { ok: false; refusal: FreshStartupRefusal; unparseable?: true } {
-  const row = db.prepare(
-    "SELECT projection_entries_json, resolved_files_json, startup_actions_json, runtime FROM node_startup_context WHERE node_id = ?",
-  ).get(nodeId) as PersistedStartupContextRow | undefined;
-  if (!row) {
-    return {
-      ok: false,
-      refusal: {
-        ok: false,
-        code: "startup_context_missing",
-        message: `Persisted startup context is missing for node ${nodeId}; fresh launch refuses to invent an empty startup policy.`,
-      },
-    };
+  const row = records.launchContext(nodeId);
+  if (row.kind === "missing") {
+    return { ok: false, refusal: { ok: false, code: "startup_context_missing",
+      message: `Persisted startup context is missing for node ${nodeId}; fresh launch refuses to invent an empty startup policy.` } };
   }
-
-  let rawEntries: unknown;
-  let rawFiles: unknown;
-  let rawActions: unknown;
-  try {
-    rawEntries = JSON.parse(row.projection_entries_json);
-    rawFiles = JSON.parse(row.resolved_files_json);
-    rawActions = JSON.parse(row.startup_actions_json);
-  } catch (error) {
-    return { ...malformedStartupContext(nodeId, `JSON parse failed: ${error instanceof Error ? error.message : String(error)}`), unparseable: true };
-  }
+  if (row.kind === "unreadable") return { ...malformedStartupContext(nodeId, `JSON parse failed: ${row.reason}`), unparseable: true };
+  const rawEntries = row.projectionEntries;
+  const rawFiles = row.resolvedStartupFiles;
+  const rawActions = row.startupActions;
   const parsed = parseStartupContextShape({ projectionEntries: rawEntries, resolvedStartupFiles: rawFiles, startupActions: rawActions, runtime: row.runtime });
   if (!parsed.ok) return malformedStartupContext(nodeId, parsed.detail);
   const { entries, resolvedStartupFiles, startupActions } = parsed;
 
   const hash = createHash("sha256")
-    .update(JSON.stringify([row.projection_entries_json, row.resolved_files_json, row.startup_actions_json, row.runtime]))
+    .update(JSON.stringify([row.projectionText, row.filesText, row.actionsText, row.runtime]))
     .digest("hex");
   return { ok: true, context: startupContextOf({ entries, resolvedStartupFiles, startupActions }, row.runtime as string, cwd, hash) };
 }
@@ -546,12 +525,12 @@ function startupContextOf(
  * (`startupContextUnusable`: the shape its fresh launch accepts, and the seat's runtime). Reads only.
  */
 export function readSnapshotStartupCopy(
-  db: Database.Database,
+  records: SeatStartupRecords,
   seat: { rigId: RigId; logicalId: LogicalId; runtime: string | null; cwd: string },
   snapshotId: string,
 ): { ok: true; context: FreshStartupContext } | { ok: false; message: string; guidance: string } {
   const refuse = (message: string) => {
-    const best = newestUsableSnapshotCopy(db, seat.rigId, seat.logicalId, seat.runtime);
+    const best = newestUsableSnapshotCopy(records, seat.rigId, seat.logicalId, seat.runtime);
     return {
       ok: false as const,
       message,
@@ -561,15 +540,11 @@ export function readSnapshotStartupCopy(
     };
   };
   if (!seat.runtime) return refuse(`Seat ${seat.logicalId} has no runtime, so no snapshot copy can be checked against it.`);
-  const row = db.prepare("SELECT rig_id, data FROM snapshots WHERE id = ?").get(snapshotId) as { rig_id: RigId; data: string } | undefined;
-  if (!row) return refuse(`Snapshot ${snapshotId} does not exist.`);
-  if (row.rig_id !== seat.rigId) return refuse(`Snapshot ${snapshotId} belongs to another rig, not this seat's.`);
-  let data: { nodes?: unknown; nodeStartupContext?: Record<string, unknown> };
-  try {
-    data = JSON.parse(row.data);
-  } catch {
-    return refuse(`Snapshot ${snapshotId} cannot be read (its data is not JSON).`);
-  }
+  const row = records.namedSnapshot(snapshotId);
+  if (row.kind === "missing") return refuse(`Snapshot ${snapshotId} does not exist.`);
+  if (row.rigId !== seat.rigId) return refuse(`Snapshot ${snapshotId} belongs to another rig, not this seat's.`);
+  if (row.kind === "unreadable") return refuse(`Snapshot ${snapshotId} cannot be read (its data is not JSON).`);
+  const data = row.data as { nodes?: unknown; nodeStartupContext?: Record<string, unknown> };
   const node = Array.isArray(data.nodes)
     ? data.nodes.find((candidate) => !!candidate && typeof candidate === "object" && (candidate as { logicalId?: unknown }).logicalId === seat.logicalId) as { id?: unknown } | undefined
     : undefined;

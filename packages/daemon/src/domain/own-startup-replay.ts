@@ -13,8 +13,7 @@
 //    taken before the break (or after a repair). A successful launch saves what it replayed as the seat's new row.
 //  - When no snapshot holds a usable copy, restore starts nothing for the seat: before the restore for a seat it would
 //    start unlisted, before the seat's launch for a listed seat or a `rig launch` target.
-import type Database from "better-sqlite3";
-import { readNodeStartupSnapshot } from "./snapshot-capture.js";
+import type { SeatStartupRecords } from "./seat-startup-records.js";
 import { startupContextShapeProblem, untrustedSpecSourceRemedy } from "./seat-startup-source.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
 import { namedRows } from "./named-rows.js";
@@ -43,10 +42,10 @@ export function startupContextUnusable(ctx: unknown, runtime: string | null): st
   return null;
 }
 
-export function readOwnStartupForRestore(db: Database.Database, nodeId: NodeId, runtime: string | null): OwnStartupForRestore {
+export function readOwnStartupForRestore(records: SeatStartupRecords, nodeId: NodeId, runtime: string | null): OwnStartupForRestore {
   let snapshot: NodeStartupSnapshot | null;
   try {
-    snapshot = readNodeStartupSnapshot(db, nodeId);
+    snapshot = records.ownSnapshot(nodeId);
   } catch (err) {
     return { kind: "unusable", why: `a column is not JSON (${(err as Error).message})` };
   }
@@ -71,33 +70,18 @@ export interface UsableSnapshotCopy {
  * then insertion). Reads only the node list and the startup-context map of each snapshot, newest first, and stops at
  * the first usable copy; a snapshot whose data is not JSON is skipped and NAMED (`skippedUnreadable`) when a usable copy is found past it.
  */
-export function newestUsableSnapshotCopy(db: Database.Database, rigId: RigId, logicalId: LogicalId, runtime: string | null): UsableSnapshotCopy | null {
-  const rows = db.prepare(
-    `SELECT id, kind, created_at,
-            NOT json_valid(data) AS damaged,
-            CASE WHEN json_valid(data) THEN json_extract(data, '$.nodes') END AS nodes,
-            CASE WHEN json_valid(data) THEN json_extract(data, '$.nodeStartupContext') END AS ctx
-       FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC`,
-  ).iterate(rigId) as IterableIterator<{ id: string; kind: string; created_at: string; damaged: number; nodes: string | null; ctx: string | null }>;
+export function newestUsableSnapshotCopy(records: SeatStartupRecords, rigId: RigId, logicalId: LogicalId, runtime: string | null): UsableSnapshotCopy | null {
   const skippedUnreadable: string[] = [];
-  for (const row of rows) {
+  for (const row of records.snapshotCopies(rigId)) {
     if (row.damaged) { skippedUnreadable.push(row.id); continue; }
-    if (!row.nodes || !row.ctx) continue;
-    let nodes: unknown;
-    let byNode: unknown;
-    try {
-      nodes = JSON.parse(row.nodes);
-      byNode = JSON.parse(row.ctx);
-    } catch {
-      continue;
-    }
+    const nodes = row.nodes;
+    const byNode = row.contexts;
     if (!Array.isArray(nodes) || !byNode || typeof byNode !== "object") continue;
     const node = nodes.find((candidate) => candidate && typeof candidate === "object" && (candidate as { logicalId?: unknown }).logicalId === logicalId) as { id?: unknown } | undefined;
     if (!node || typeof node.id !== "string") continue;
     const copy = (byNode as Record<string, unknown>)[node.id];
     if (copy === null || copy === undefined || startupContextUnusable(copy, runtime)) continue;
-    // `iterate` holds the statement open until the loop ends; leaving it with return closes it.
-    return { snapshotId: row.id, kind: row.kind, createdAt: row.created_at, context: copy as NodeStartupSnapshot, ...(skippedUnreadable.length > 0 ? { skippedUnreadable } : {}) };
+    return { snapshotId: row.id, kind: row.kind, createdAt: row.createdAt, context: copy as NodeStartupSnapshot, ...(skippedUnreadable.length > 0 ? { skippedUnreadable } : {}) };
   }
   return null;
 }
@@ -118,11 +102,11 @@ export type SeatStartupForRestore =
  * copy of this seat's context (replayed only when the seat has no row of its own).
  */
 export function seatStartupForRestore(
-  db: Database.Database,
+  records: SeatStartupRecords,
   seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string | null },
   selectedCopy: NodeStartupSnapshot | null | undefined,
 ): SeatStartupForRestore {
-  const own = readOwnStartupForRestore(db, seat.nodeId, seat.runtime);
+  const own = readOwnStartupForRestore(records, seat.nodeId, seat.runtime);
   if (own.kind === "usable") return { kind: "own", context: own.snapshot };
   let why: string;
   if (own.kind === "none") {
@@ -135,7 +119,7 @@ export function seatStartupForRestore(
   } else {
     why = `its saved startup context cannot be used: ${own.why}`;
   }
-  const from = newestUsableSnapshotCopy(db, seat.rigId, seat.logicalId, seat.runtime);
+  const from = newestUsableSnapshotCopy(records, seat.rigId, seat.logicalId, seat.runtime);
   if (!from) return { kind: "none_usable", why, ownRow: own.kind !== "none" };
   return {
     kind: "fallback", context: from.context, from, why,

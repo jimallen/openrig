@@ -1,3 +1,5 @@
+import type { SeatStartupRecords } from "./seat-startup-records.js";
+import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, switchedOnNames, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
@@ -83,6 +85,8 @@ export interface SeatLifecycleDeps {
     runningInstall?: () => string | null;
   };
   db: Database.Database;
+  startupRecords: SeatStartupRecords;
+  rigNames: StartupRigNames;
   rigRepo: RigRepository;
   /** Where the pane identity check after a fresh launch, and the in-place restart it builds, record what they observed (workspaces-pocg.10.5.6). */
   seatWriter: SeatWriter;
@@ -402,6 +406,8 @@ function heldRelaunchRefusal(checks: RelaunchChecks, seat: string): (SeatRefusal
 
 export class SeatLifecycleService {
   private readonly db: Database.Database;
+  private readonly startupRecords: SeatStartupRecords;
+  private readonly rigNames: StartupRigNames;
   private readonly inventory: SeatInventory;
   private readonly rigRepo: RigRepository;
   private readonly seatWriter: SeatWriter;
@@ -427,6 +433,9 @@ export class SeatLifecycleService {
   private readonly mcpTrust?: SeatLifecycleDeps["mcpTrust"];
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   constructor(deps: SeatLifecycleDeps) {
+    if (!deps.startupRecords.sharesConnectionWith(deps.db) || !deps.rigNames.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: startup records and rig names must share the db handle");
+    this.startupRecords = deps.startupRecords;
+    this.rigNames = deps.rigNames;
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
     if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
@@ -1356,7 +1365,7 @@ export class SeatLifecycleService {
     // OF-32: a fresh conversation has no continuity, so it re-reads the rig's spec source as it is now, unless the
     // operator asks for the stored context or the rig records no source. One decision for every fresh launch.
     const decided = await resolveFreshSeatStartup(
-      { db: this.db, rigRepo: this.rigRepo, specReader: this.seatStartupSource, runtimeAdapters: this.runtimeAdapters },
+      { startupRecords: this.startupRecords, rigNames: this.rigNames, rigRepo: this.rigRepo, specReader: this.seatStartupSource, runtimeAdapters: this.runtimeAdapters },
       {
         rigId: seat.rigId, nodeId: node.id, logicalId: seat.logicalId, runtime: node.runtime ?? null, cwd: node.cwd ?? ".",
         sessionName: canonicalSessionName, startupFrom,
@@ -2281,7 +2290,7 @@ export class SeatLifecycleService {
   }
 
   private readStartupContext(nodeId: NodeId, cwd: string) {
-    return readStoredStartupContext(this.db, nodeId, cwd);
+    return readStoredStartupContext(this.startupRecords, nodeId, cwd);
   }
 
   private async compensateFailedFreshLaunch(input: {

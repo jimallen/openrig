@@ -665,6 +665,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("generationThreadIds" as never, deps.generationThreadIds);
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("continuityStates" as never, continuityStates);
+    c.set("startupRecords" as never, deps.restoreOrchestrator.startupRecords);
+    c.set("startupRigNames" as never, deps.restoreOrchestrator.rigNames);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
     c.set("launchGenerations" as never, deps.launchGenerations);

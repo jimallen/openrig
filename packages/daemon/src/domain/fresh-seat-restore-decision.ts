@@ -1,3 +1,5 @@
+import type { SeatStartupRecords } from "./seat-startup-records.js";
+import type { StartupRigNames } from "./rig-ref.js";
 // OF-32 stage 3: the decision restore makes for a seat the operator lists with `--fresh`, before it launches that seat:
 // where its startup policy comes from, and whether the files that source names can be delivered. Restore
 // (restoreNodeUnisolated) acts on this decision; `rig up --existing --plan` and restore-check ask the same function
@@ -9,12 +11,11 @@ import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { liveSeatGateInputs } from "./restore-seat-gates.js";
 import { freshSeatReplaysSnapshotStartup, startupInputFindings, validatePreRestore, type FreshSeatStartupOverride } from "./restore-preconditions.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, startupContextUnusable, unreadableSnapshotsNote } from "./own-startup-replay.js";
-import { readNodeStartupSnapshot } from "./snapshot-capture.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { NodeStartupSnapshot, SnapshotData } from "./snapshot-repository.js";
-import { rigAdviceHandleIn } from "./rig-ref.js";
+import { rigAdviceHandle } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -45,7 +46,7 @@ type LiveRig = { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: Lo
  * `selectedCopy`: the restored snapshot's copy of this seat's context.
  */
 export function startupToValidateForSeat(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; specReader?: SeatStartupSpecReader | null },
+  deps: { startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; specReader?: SeatStartupSpecReader | null },
   input: { rigId: RigId; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
 ): FreshSeatStartupOverride {
   const rig = deps.rigRepo.getRig(input.rigId);
@@ -57,7 +58,7 @@ export function startupToValidateForSeat(
     if (startupFromSnapshotId(input.startupFrom)) return "resolved_at_launch";
     const replaysCopy = freshSeatReplaysSnapshotStartup({
       adapterAvailable: true,
-      seatHasSavedContext: deps.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(live.id) !== undefined,
+      seatHasSavedContext: deps.startupRecords.hasContext(live.id),
       rigSpecReread: (input.startupFrom ?? "spec") === "spec" && !!deps.rigRepo.getRigSpecSource(input.rigId),
     });
     // A copy that cannot be used is not replayed: the seat's launch takes the newest usable one, or refuses the seat.
@@ -66,7 +67,7 @@ export function startupToValidateForSeat(
   // Review F3 (4728c079): a seat restore's runtime gate stops (the restored copy names another runtime than the seat's)
   // replays nothing, so nothing is chosen, warned or refused for it here; restore stops it awaiting a decision.
   if (restoreRuntimeCompatibilityError(runtime, input.selectedCopy?.runtime)) return "resolved_at_launch";
-  const pick = seatStartupForRestore(deps.db, { rigId: input.rigId, nodeId: live.id, logicalId: input.logicalId, runtime }, input.selectedCopy);
+  const pick = seatStartupForRestore(deps.startupRecords, { rigId: input.rigId, nodeId: live.id, logicalId: input.logicalId, runtime }, input.selectedCopy);
   switch (pick.kind) {
     case "own": return { replay: pick.context };
     case "snapshot": return undefined;
@@ -79,14 +80,15 @@ export function startupToValidateForSeat(
         logicalId: input.logicalId,
         target: "node_startup_context",
         message: `${noUsableCopyMessage(input.logicalId, pick.why)} Restore would start this seat fresh, so it starts nothing.`,
-        remediation: noUsableCopyRemedy({ scope: "restore", rigName: rigAdviceHandleIn(deps.db, input.rigId, rig.rig.name), logicalId: input.logicalId, specRecorded: !!deps.rigRepo.getRigSpecSource(input.rigId), ownRow: pick.ownRow, ...(specSourceUntrusted(deps.specReader, input.rigId) ? { specUntrusted: { rigId: input.rigId } } : {}) }),
+        remediation: noUsableCopyRemedy({ scope: "restore", rigName: rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name), logicalId: input.logicalId, specRecorded: !!deps.rigRepo.getRigSpecSource(input.rigId), ownRow: pick.ownRow, ...(specSourceUntrusted(deps.specReader, input.rigId) ? { specUntrusted: { rigId: input.rigId } } : {}) }),
       },
     };
   }
 }
 
 export interface ListedSeatDecisionDeps {
-  db: Database.Database;
+  startupRecords: SeatStartupRecords;
+  rigNames: StartupRigNames;
   rigRepo: { getRigSpecSource(rigId: RigId): string | null };
   specReader: SeatStartupSpecReader | null;
   runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
@@ -124,7 +126,7 @@ export interface ListedSeatDecision {
 
 export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input: ListedSeatDecisionInput): Promise<ListedSeatDecision> {
   const decided = await resolveFreshSeatStartup(
-    { db: deps.db, rigRepo: deps.rigRepo, specReader: deps.specReader, runtimeAdapters: deps.runtimeAdapters },
+    { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: deps.specReader, runtimeAdapters: deps.runtimeAdapters },
     {
       rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, runtime: input.runtime,
       cwd: input.cwd, sessionName: input.sessionName, startupFrom: input.startupFrom,
@@ -146,7 +148,7 @@ export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input:
   let copyFrom = "in this snapshot";
   let copyFromSnapshotId: string | null = null;
   if (snapshotFallback) {
-    const pick = seatStartupForRestore(deps.db, { rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, runtime: input.runtime }, input.snapshotCopy);
+    const pick = seatStartupForRestore(deps.startupRecords, { rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, runtime: input.runtime }, input.snapshotCopy);
     if (pick.kind === "none_usable") {
       refusal = `${noUsableCopyMessage(input.logicalId, pick.why)} ${noUsableCopyRemedy({
         scope: "seat", rigName: input.rigName, logicalId: input.logicalId,
@@ -188,15 +190,15 @@ export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input:
  *  - otherwise say that leaving it out does not help, and that the listed restore still restores the other seats.
  */
 export function listedRefusalRemedy(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
+  deps: { db: Database.Database; startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
   input: { rigId: RigId; logicalId: LogicalId; snapshot: SnapshotData | null; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
   const rig = deps.rigRepo.getRig(input.rigId);
   const live = rig?.nodes.find((node) => node.logicalId === input.logicalId);
-  const rigName = rig ? rigAdviceHandleIn(deps.db, input.rigId, rig.rig.name) : input.rigId;
+  const rigName = rig ? rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name) : input.rigId;
   const routes: string[] = [];
-  const best = live ? newestUsableSnapshotCopy(deps.db, input.rigId, input.logicalId, live.runtime ?? null) : null;
+  const best = live ? newestUsableSnapshotCopy(deps.startupRecords, input.rigId, input.logicalId, live.runtime ?? null) : null;
   if (best && input.startupFrom !== `snapshot:${best.snapshotId}`
     && startupInputFindings({ id: live!.id, logicalId: input.logicalId }, best.context, input.exists, true).blockers.length === 0) {
     const others = input.freshLogicalIds.length > 1 ? " (--startup-from applies to every seat listed with --fresh)" : "";
@@ -248,14 +250,14 @@ export async function predictListedSeatRefusals(
     if (input.snapshot) {
       snapshotCopy = snapshotNode ? input.snapshot.nodeStartupContext?.[snapshotNode.id] ?? null : null;
     } else {
-      try { snapshotCopy = readNodeStartupSnapshot(deps.db, live.id); } catch { /* not JSON: the capture holds no copy */ }
+      try { snapshotCopy = deps.startupRecords.ownSnapshot( live.id); } catch { /* not JSON: the capture holds no copy */ }
     }
     const parts = logicalId.split(".");
     const sessionName = live.podId && parts.length >= 2
       ? deriveCanonicalSessionName(parts[0]!, parts.slice(1).join("."), rig.rig.name)
       : deriveSessionName(rig.rig.name, logicalId);
     const decision = await decideListedFreshSeat(deps, {
-      rigId: input.rigId, nodeId: live.id, logicalId, rigName: rigAdviceHandleIn(deps.db, input.rigId, rig.rig.name), runtime, cwd: live.cwd ?? ".",
+      rigId: input.rigId, nodeId: live.id, logicalId, rigName: rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name), runtime, cwd: live.cwd ?? ".",
       sessionName, startupFrom: input.startupFrom, snapshotCopy, exists: input.exists,
     });
     if (decision.refusal) refusals.set(logicalId, decision.refusal);

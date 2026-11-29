@@ -7,6 +7,13 @@ import { RigId } from "./rig-id.js";
  * name. Rig names are not unique; ids are. The precedence is the CLI's (cli/src/rig-handle.ts, used by `rig down`,
  * `rig add` and `rig spec-source`): an exact id first, across every rig including archived ones, then a name.
  */
+/** Rig identity facts used to name startup advice. */
+export interface StartupRigNames {
+  sharesConnectionWith(connection: unknown): boolean;
+  nameOf(rigId: RigId): string | undefined;
+  refs: RigRefLookup;
+}
+
 export interface RigRefLookup {
   findRigById(id: string): { rig: Rig; archived: boolean } | null;
   findUnarchivedRigsByName(name: string): Rig[];

@@ -1,3 +1,5 @@
+import type { SeatStartupRecords } from "./seat-startup-records.js";
+import type { StartupRigNames } from "./rig-ref.js";
 import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
@@ -182,6 +184,8 @@ interface RestoreOrchestratorDeps {
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
+  startupRecords: SeatStartupRecords;
+  rigNames: StartupRigNames;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   /** Where the pane identity check records what it observed (workspaces-pocg.10.5.6); the rebind-and-verify callers pass it on, and the identity writes of this class move onto it (workspaces-pocg.10.5.5). */
@@ -230,6 +234,8 @@ type RestoreSeatOpts = {
 
 export class RestoreOrchestrator {
   readonly db: Database.Database;
+  readonly startupRecords: SeatStartupRecords;
+  readonly rigNames: StartupRigNames;
   private activeRestores = new Set<string>();
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
@@ -260,6 +266,9 @@ export class RestoreOrchestrator {
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
+    if (!deps.startupRecords.sharesConnectionWith(deps.db) || !deps.rigNames.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: startup records and rig names must share the db handle");
+    this.startupRecords = deps.startupRecords;
+    this.rigNames = deps.rigNames;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.settings = deps.settings;
     if (deps.db !== deps.rigRepo.db) {
@@ -1060,7 +1069,7 @@ export class RestoreOrchestrator {
    *  will act (see validatePreRestore's `freshSeatStartup`). */
   private freshSeatStartupToValidate(rigId: RigId, logicalId: LogicalId, opts: RestoreSeatOpts | undefined, selectedCopy: NodeStartupSnapshot | null): FreshSeatStartupOverride {
     // Shared with restore-check (startupToValidateForSeat), so the check validates what restore validates.
-    return startupToValidateForSeat({ db: this.db, rigRepo: this.rigRepo, specReader: this.seatStartupSource }, {
+    return startupToValidateForSeat({ startupRecords: this.startupRecords, rigNames: this.rigNames, rigRepo: this.rigRepo, specReader: this.seatStartupSource }, {
       rigId, logicalId, adapters: opts?.adapters, freshLogicalIds: opts?.freshLogicalIds, startupFrom: opts?.startupFrom, selectedCopy,
     });
   }
@@ -1088,7 +1097,7 @@ export class RestoreOrchestrator {
     const snapshotId = startupFromSnapshotId(startupFrom);
     if (!snapshotId) return startupFrom;
     const live = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.logicalId === logicalId);
-    return readSnapshotStartupCopy(this.db, { rigId, logicalId, runtime: live?.runtime ?? null, cwd: live?.cwd ?? "." }, snapshotId).ok ? startupFrom : undefined;
+    return readSnapshotStartupCopy(this.startupRecords, { rigId, logicalId, runtime: live?.runtime ?? null, cwd: live?.cwd ?? "." }, snapshotId).ok ? startupFrom : undefined;
   }
 
   private async restoreNodeUnisolated(
@@ -1245,7 +1254,7 @@ export class RestoreOrchestrator {
         const said = carried.warning ? warnings?.indexOf(carried.warning) ?? -1 : -1;
         if (said >= 0) warnings!.splice(said, 1);
         const rigName = rigAdviceHandleIn(this.db, rigId, rig?.rig.name ?? data.rig.name);
-        const now = newestUsableSnapshotCopy(this.db, rigId, node.logicalId, seatRuntime);
+        const now = newestUsableSnapshotCopy(this.startupRecords, rigId, node.logicalId, seatRuntime);
         const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
         const next = now
           ? `To start it from the newest snapshot copy that can be used now (snapshot ${now.snapshotId}, ${now.kind}, taken ${now.createdAt}): rig seat launch ${quote(`${node.logicalId}@${rigName}`)} --fresh --startup-from snapshot:${now.snapshotId} --reason "<why>".${unreadableSnapshotsNote(now)}`
@@ -1254,7 +1263,7 @@ export class RestoreOrchestrator {
       }
       const pick: SeatStartupForRestore = carried
         ? { kind: "fallback", context: carried.context, from: { snapshotId: carried.snapshotId, kind: "", createdAt: "", context: carried.context }, why: "", warning: "" }
-        : seatStartupForRestore(this.db, { rigId, nodeId, logicalId: node.logicalId, runtime: seatRuntime }, data.nodeStartupContext?.[node.id] ?? null);
+        : seatStartupForRestore(this.startupRecords, { rigId, nodeId, logicalId: node.logicalId, runtime: seatRuntime }, data.nodeStartupContext?.[node.id] ?? null);
       if (pick.kind === "none_usable") {
         this.restoreNodeState(nodeId, priorState);
         const remedy = noUsableCopyRemedy({ scope: "seat", rigName: rigAdviceHandleIn(this.db, rigId, rig?.rig.name ?? data.rig.name), logicalId: node.logicalId, specRecorded: !!this.rigRepo.getRigSpecSource(rigId), ownRow: pick.ownRow, ...(specSourceUntrusted(this.seatStartupSource, rigId) ? { specUntrusted: { rigId } } : {}) });
@@ -1276,7 +1285,7 @@ export class RestoreOrchestrator {
       // The decision itself (source, snapshot-copy fallback, refusal text) is shared with restore-check and the plan,
       // which ask the same function what this restore would refuse (fresh-seat-restore-decision.ts).
       const { decided, chosen, refusal: decidedRefusal, warnings: findingWarnings, copyFromSnapshotId } = await decideListedFreshSeat(
-        { db: this.db, rigRepo: this.rigRepo, specReader: this.seatStartupSource, runtimeAdapters: opts.adapters },
+        { startupRecords: this.startupRecords, rigNames: this.rigNames, rigRepo: this.rigRepo, specReader: this.seatStartupSource, runtimeAdapters: opts.adapters },
         {
           rigId, nodeId, logicalId: node.logicalId, rigName, runtime: seatRuntime, cwd: node.cwd ?? ".",
           sessionName: expectedSessionName ?? node.logicalId, startupFrom: opts.startupFrom ?? "spec",
