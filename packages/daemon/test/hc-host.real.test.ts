@@ -7,6 +7,8 @@ import { HcClient, type HcTerminal, resolveHcSocket } from "../src/adapters/hc-c
 import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
 import { mkHcTestRoot, hcServerUntilUp } from "./helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
+import { createPlacementNameRestorer } from "../src/adapters/hc-placement-names.js";
+import type { AppPort } from "../src/domain/terminal/herdr-app-port.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 const SECRET = `sv-${process.pid}-needle`;
@@ -91,5 +93,24 @@ describe.skipIf(!HC)("HcHost launch against a private hc core", () => {
     expect(terminal.state).toBe("live");
     expect(terminal.labels).toMatchObject({ "openrig.seat": "placed@rig", "herdr.space": "rig:rig", "herdr.tab": "rig:rig/team", "openrig.env.OPENRIG_NODE_ID": "new-node" });
     expect(terminal.labels["herdr.seen"]).toBeUndefined();
+  });
+
+  it("drops a retired carried tab when the private core relaunches against the current app layout", async () => {
+    const seat = "stale@rig";
+    await host.createSession(seat, root);
+    await client.call("terminal.label", { terminal: hcTerminalName(seat), labels: { "herdr.space": "rig:rig", "herdr.tab": "rig:rig/retired" } });
+    await client.call("terminal.kill", { terminal: hcTerminalName(seat) });
+    await expect.poll(() => host.probeSession(seat)).toEqual({ state: "absent" });
+    const app: AppPort = {
+      async layout() { return { spaces: [{ id: "rig:rig", name: "rig:rig", tabs: [{ id: "rig:rig/team", name: "team", terminals: [] }] }] }; },
+      async renameSpace() {}, async renameTab() {}, async selectTab() {}, async parkTerminal() {},
+      async openSpace() { throw new Error("not used"); }, async openTab() { throw new Error("not used"); }, async splitPane() { throw new Error("not used"); },
+    };
+    const relaunched = new HcHost(client, { daemonEnv: { PATH: process.env.PATH, HOME: env.HOME, SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app) });
+    await expect(relaunched.createSession(seat, root)).resolves.toEqual({ ok: true });
+    const terminal = await client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
+    expect(terminal.state).toBe("live");
+    expect(terminal.labels["herdr.space"]).toBe("rig:rig");
+    expect(terminal.labels["herdr.tab"]).toBeUndefined();
   });
 });
