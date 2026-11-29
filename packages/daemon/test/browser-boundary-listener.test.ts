@@ -150,18 +150,19 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
 });
 
 describe("real request constructors against the real route table on a real listener", () => {
+  const token = "fixture-terminal-token";
   let server: Server;
   let port = 0;
   beforeAll(async () => {
     const db = createFullTestDb();
-    const { app } = createTestApp(db);
+    const { app } = createTestApp(db, { terminalBearerToken: token });
     ({ server, port } = await listen(app as unknown as Hono, "127.0.0.1"));
   });
   afterAll(async () => { await new Promise<void>((r) => (server as unknown as net.Server).close(() => r())); });
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
     for (const base of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
-      const res = await new CliDaemonClient(base).get<unknown[]>("/api/ps?includeArchived=true");
+      const res = await new CliDaemonClient(base, { headers: { authorization: `Bearer ${token}` } }).get<unknown[]>("/api/ps?includeArchived=true");
       expect(res.status, base).toBe(200);
     }
   });
@@ -176,7 +177,7 @@ describe("real request constructors against the real route table on a real liste
   });
 
   it("TUI client read path carries the refusal sentence; normal reads pass", async () => {
-    const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}` } as never);
+    const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { authorization: `Bearer ${token}` } } as never);
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
     const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } } as never);
     const err = await named.healthFindings(5).then(() => null, (e: Error) => e.message);
@@ -186,7 +187,7 @@ describe("real request constructors against the real route table on a real liste
 
   it("daemon-to-daemon remoteJsonRequest (no Origin) reaches the daemon by IP and localhost", async () => {
     for (const url of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
-      const r = await remoteJsonRequest({ id: "peer", transport: "http", url }, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 3000, env: {} });
+      const r = await remoteJsonRequest({ id: "peer", transport: "http", url, bearer_env: "FIXTURE_BEARER" }, "/api/ps", { credentialFiles: NO_CREDENTIAL_FILES, method: "GET", timeoutMs: 3000, env: { FIXTURE_BEARER: token } });
       expect(r.ok, url).toBe(true);
     }
   });

@@ -8,6 +8,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 
 describe("one browser boundary on the production API and terminal routes", () => {
+  const token = "fixture-terminal-token";
   let db: Database.Database;
   let server: ReturnType<typeof serve>;
   let port: number;
@@ -20,6 +21,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
     db = createFullTestDb();
     const ok = async () => ({ ok: true });
     const built = createTestApp(db, {
+      terminalBearerToken: token,
       withWebSocket: true,
       tmux: {
         ...mockTmuxAdapter(), hasSession: async () => { routeEffects++; return true; },
@@ -43,7 +45,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
       const req = http.request({
         hostname: "127.0.0.1", port, path: "/api/terminal/fixture", headers: {
           Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13",
-          "Sec-WebSocket-Key": Buffer.from("fixture-key-1234").toString("base64"), ...headers,
+          "Sec-WebSocket-Key": Buffer.from("fixture-key-1234").toString("base64"), Authorization: `Bearer ${token}`, ...headers,
         },
       });
       req.on("response", (response) => { response.resume(); response.on("end", () => resolve(response.statusCode!)); });

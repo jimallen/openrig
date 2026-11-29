@@ -93,6 +93,14 @@ const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts", "project
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
 export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
 
+/** Bearer for this harness's own private daemon, never the operator's instance. */
+export function privateDaemonHeaders(harness: TuiHarness): Record<string, string> {
+  const home = harness.daemon.readEnv.OPENRIG_HOME;
+  if (!home) throw new Error("private daemon home missing");
+  insideScaffold(harness.scaffoldRoot, home, "private daemon home");
+  return { authorization: `Bearer ${readFileSync(join(home, "terminal-token"), "utf8").trim()}` };
+}
+
 export interface TuiHarness {
   /** The harness's own run id, carried in its terminal's label. */
   readonly id: string;

@@ -426,7 +426,8 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
    *  taxonomy state): the arbitrated activity and the rung that decided it. */
   const seatActivity = async (): Promise<{ activity: string; decidedBy: string | null } | null> => {
     const rows = await cliJson(["ps", "--nodes", "--rig", RIG, "--json"]) as Array<{ rigId: string }>;
-    const res = await fetch(`${daemon.readEnv.OPENRIG_URL}/api/rigs/${encodeURIComponent(rows[0]!.rigId)}/nodes`);
+    const token = readFileSync(join(scaffold.openrigHome, "terminal-token"), "utf8").trim();
+    const res = await fetch(`${daemon.readEnv.OPENRIG_URL}/api/rigs/${encodeURIComponent(rows[0]!.rigId)}/nodes`, { headers: { authorization: `Bearer ${token}` } });
     expect(res.status).toBe(200);
     const nodes = await res.json() as Array<{ canonicalSessionName: string; activityState?: { activity: string; decidedBy: string | null } | null }>;
     const seat = nodes.find((n) => n.canonicalSessionName === PDA_SEAT);

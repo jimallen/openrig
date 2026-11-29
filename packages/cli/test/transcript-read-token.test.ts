@@ -126,6 +126,12 @@ describe("workspaces-1tob census: no cli/tui call site asks for the home token; 
   const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource)\b/;
   /** Callers that send their request without a DaemonClient, so they take the header source (the glpc destination rule) themselves. */
   const RAW_FETCH: Record<string, string> = {
+    "packages/cli/src/commands/chatroom.ts": "chat watch opens its own authenticated SSE stream",
+    "packages/cli/src/commands/daemon.ts": "daemon status and owned-start health probes use direct fetch",
+    "packages/cli/src/commands/host.ts": "the local bind health probe uses direct fetch",
+    "packages/cli/src/commands/workflow-follow.ts": "workflow follow opens its own authenticated SSE stream",
+    "packages/cli/src/daemon-lifecycle.ts": "kernel readiness polls directly after owned daemon startup",
+    "packages/cli/src/node-launchd-daemon.ts": "launchd startup verifies its child's health directly",
     "packages/cli/src/commands/doctor.ts": "fetchDaemonHostRows posts with its own fetch; the source decides by the same homeTokenMaySendTo",
     "packages/tui/src/main.ts": "the TUI's own daemon client takes a header source on every request (tui/src/daemon-client.ts)",
   };

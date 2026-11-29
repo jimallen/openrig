@@ -107,6 +107,7 @@ describe("workspaces-1tob: the daemon never logs or echoes an Authorization head
 /** Where a daemon src line reads the Authorization header, and what it does with the value. Keyed by file, with the exact count of
  *  reading lines: a new reader, or one more in a classified file, fails the census until it is classified here. */
 const READERS: Record<string, { lines: number; does: string }> = {
+  "packages/daemon/src/server.ts": { lines: 1, does: "compares a health request bearer with held tokens before returning detailed health; never echoes it" },
   "packages/daemon/src/middleware/auth-bearer-token.ts": { lines: 2, does: "compares the bearer with the held tokens; the refusal body names only what failed" },
   "packages/daemon/src/middleware/browser-boundary.ts": { lines: 1, does: "compares the bearer with the held tokens (bearerFrom), for the browser boundary's verdict" },
   "packages/daemon/src/routes/activity.ts": { lines: 5, does: "compares the bearer with the activity hook token" },

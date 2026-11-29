@@ -32,6 +32,7 @@ const UPGRADE = ["Connection: Upgrade", "Upgrade: websocket", "Sec-WebSocket-Ver
 const settle = () => new Promise((r) => setTimeout(r, 120));
 
 describe("F1: production createAppWithWebSocket + registered terminal route, raw header forms", () => {
+  const token = "fixture-terminal-token";
   let db: Database.Database;
   let server: Server;
   let port = 0;
@@ -47,6 +48,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
       setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
     };
     const built = createTestApp(db, {
+      terminalBearerToken: token,
       tmux: tmux as never,
       withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },
@@ -57,7 +59,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
 
   async function upgradeCase(headers: string[]) {
     const d0 = decisions.length, h0 = hasSessionCalls;
-    const status = await rawRequest(port, "GET /api/terminal/seat-1 HTTP/1.1", [...headers, ...UPGRADE]);
+    const status = await rawRequest(port, "GET /api/terminal/seat-1 HTTP/1.1", [...headers, `Authorization: Bearer ${token}`, ...UPGRADE]);
     await settle();
     return { status, decisions: decisions.slice(d0), routeEffects: hasSessionCalls - h0 };
   }
@@ -131,7 +133,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   });
 
   it("genuinely absent Host (HTTP/1.0, non-browser) is still admitted", async () => {
-    const status = await rawRequest(port, "GET /api/ps HTTP/1.0", []);
+    const status = await rawRequest(port, "GET /api/ps HTTP/1.0", [`Authorization: Bearer ${token}`]);
     expect(status).toContain("200");
   });
 });
@@ -186,10 +188,10 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
     expect(right.effects).toBeGreaterThan(0);
   });
 
-  it("without a terminal token (loopback only): opens without one", async () => {
+  it("without any held token, a listener upgrade is refused", async () => {
     const r = await upgrade(tokenless, "/api/terminal/seat-1", own(tokenless));
-    expect(r.status).toContain("101");
-    expect(r.effects).toBeGreaterThan(0);
+    expect(r.status).toContain("401");
+    expect(r.effects).toBe(0);
   });
 
   it("the boundary answers first: an unknown Origin or Host is refused 403 even with the token, and nothing opens", async () => {

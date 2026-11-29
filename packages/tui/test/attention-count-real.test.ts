@@ -1,10 +1,10 @@
-// workspaces-egy6.6 (HEX-003 F008) live row, through the real `rig tui` (startTuiHarness, a private instance): the host view's "N need attention"
+// workspaces-egy6.6 (HEX-003 F008) live row, through the real `rig tui` (startTuiHarness, privateDaemonHeaders, a private instance): the host view's "N need attention"
 // is the daemon's own count (`attentionCount` on /api/ps, from its seatNeedsAttention predicate), read from the same private daemon the TUI reads,
 // never a number the TUI rebuilt from its status words. The rig is the blocked fixture of q6h1: its seats' launches are scripted to exit or hold, so
 // the daemon has something to count; the row asserts that number is above zero first, so equal zeros cannot pass it.
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, STOP_MS, stopHarnesses, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, privateDaemonHeaders, STOP_MS, stopHarnesses, type TuiHarness } from "./helpers/tui-harness.js";
 
 const SCREEN_MS = 30_000;
 const ROW_MS = (RIG_UP_MS + 30_000 + 3 * SCREEN_MS + STOP_MS) * MAX_LOAD_SCALE;
@@ -24,7 +24,7 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
       stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
     });
     started.push(h);
-    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as Array<{ rigId: string; name: string; attentionCount?: number }>;
+    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`, { headers: privateDaemonHeaders(h) })).json()) as Array<{ rigId: string; name: string; attentionCount?: number }>;
     const rig = ps.find((r) => r.name === "tui-blocked");
     expect(rig, `the daemon lists the fixture rig\n${JSON.stringify(ps)}`).toBeDefined();
     const daemonCount = rig!.attentionCount;
@@ -47,7 +47,7 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
       stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
     });
     started.push(h);
-    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as Array<{ name: string; attentionCount?: number }>;
+    const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`, { headers: privateDaemonHeaders(h) })).json()) as Array<{ name: string; attentionCount?: number }>;
     const daemonCount = ps.find((r) => r.name === "tui-blocked")?.attentionCount;
     expect(daemonCount, "positive control: the daemon counts seats here").toBeGreaterThan(0);
 

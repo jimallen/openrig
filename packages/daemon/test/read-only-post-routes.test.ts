@@ -40,11 +40,10 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
   });
 
   for (const [route, kind] of Object.entries(ROWS)) {
-    it(`${route} (${kind}): a tokenless tailnet or loopback peer is ${kind === "open" ? "answered" : "refused"}; the terminal token is answered`, async () => {
+    it(`${route} (${kind}): listener reads require the held token`, async () => {
       const a = app();
       const remote = await post(a, route, TAILNET_PEER);
-      if (kind === "open") expect(remote.status).not.toBe(401);
-      else {
+      {
         expect(remote.status).toBe(401);
         expect(await remote.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
         expect((await post(a, route, TAILNET_PEER, "not-a-token")).status).toBe(401);
@@ -53,8 +52,7 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
       // the route exists (not the router's 404); from loopback an open read passes with no token, a credential read needs the bearer.
       expect(remote.status).not.toBe(404);
       const local = await post(a, route, "127.0.0.1");
-      if (kind === "open") expect(local.status).not.toBe(401);
-      else {
+      {
         expect(local.status).toBe(401);
         expect(await local.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
         const authorised = await post(a, route, "127.0.0.1", TERMINAL);
@@ -65,13 +63,13 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
     });
   }
 
-  it("the same-origin web UI on the tailnet address is answered on an open read, through the browser boundary", async () => {
+  it("the same-origin web UI cannot make a tokenless read on the tailnet", async () => {
     const origin = `http://${TAILNET_PEER}:7433`;
     const ui = createTestApp(db, { terminalBearerToken: TERMINAL, missionControlBearerToken: null, appDeps: { webUiEnabled: true } }).app;
     const res = await ui.request(`${origin}/api/agents/validate`, {
       method: "POST", headers: { "content-type": "text/plain", host: `${TAILNET_PEER}:7433`, origin, "sec-fetch-site": "same-origin" }, body: "name: x\n",
     }, peer(TAILNET_PEER));
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(401);
   });
 
   it("control: a write beside them is still refused for a tokenless tailnet peer", async () => {

@@ -207,6 +207,11 @@ describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be re
   const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|transportBroadcastOptions)\b/;
   const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|pda-release|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
   const EXEMPT: Record<string, string> = {
+    "packages/cli/src/commands/daemon.ts": "internal health probes return status to the daemon lifecycle",
+    "packages/cli/src/commands/host.ts": "the local health probe supplies bind information or returns no binding",
+    "packages/cli/src/commands/workflow-follow.ts": "stream refusal falls back to a snapshot that prints its response body",
+    "packages/cli/src/daemon-lifecycle.ts": "kernel polling returns readiness state to the caller",
+    "packages/cli/src/node-launchd-daemon.ts": "launchd polling returns an owned daemon state or times out",
     "packages/cli/src/client.ts": "defines the token helpers; it prints nothing",
     "packages/cli/src/commands/doctor.ts": "its host check's 401 is mapped by host-readiness.ts daemonHostRows to its own fix text",
     "packages/cli/src/host-readiness.ts": "daemonHostRows maps a 401 to its own fix text (rig doctor prints the row)",

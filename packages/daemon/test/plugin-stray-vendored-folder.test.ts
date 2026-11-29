@@ -193,7 +193,8 @@ describe("o9o.44: the daemon starts with a stale openrig-core copy in its plugin
     const daemon = await spawnDaemonEntrypoint({ home, readyTimeoutMs: 90_000, attempts: 2 });
     daemons.push(daemon);
 
-    const res = await fetch(`http://127.0.0.1:${daemon.port}/api/plugins?source=vendored`);
+    const token = fs.readFileSync(nodePath.join(home, "terminal-token"), "utf8").trim();
+    const res = await fetch(`http://127.0.0.1:${daemon.port}/api/plugins?source=vendored`, { headers: { authorization: `Bearer ${token}` } });
     expect(res.status).toBe(200);
     const ids = ((await res.json()) as Array<{ id: string }>).map((p) => p.id);
     expect(ids).toContain("openrig-core");

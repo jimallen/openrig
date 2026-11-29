@@ -1,4 +1,5 @@
 import { Command, Option } from "commander";
+import { printRefusalHint } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, homeTerminalHeaderSource, verifiedHomeFetch, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -272,6 +273,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
 
         if (!res.ok || !res.body) {
           console.error(`Watch failed (HTTP ${res.status})`);
+          if (!res.ok) printRefusalHint(await res.json().catch(() => null));
           process.exitCode = 1;
           return;
         }

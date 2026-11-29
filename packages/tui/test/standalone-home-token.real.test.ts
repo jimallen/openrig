@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
+import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
 it("a directly launched TUI authenticates its reads to the owned daemon", async () => {
   const root = mkdtempSync(join(tmpdir(), "uxth-tui-"));
@@ -14,7 +15,8 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
     if (request.method === "GET") authenticatedReads++;
     response.writeHead(200, { "content-type": "application/json" }).end("[]");
   });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const claimed = await claimTestPort();
+  await new Promise<void>((done) => server.listen(claimed, "127.0.0.1", done));
   const port = (server.address() as { port: number }).port;
   const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
     cwd: root,
