@@ -97,6 +97,8 @@ export class FarDaemons {
     if (known && this.clock() - known.readAtMs < this.capabilityTtlMs) return known.capable ? "capable" : "legacy";
     const res = await this.request(host, "/healthz", "GET");
     if (!res.ok) return known ? (known.capable ? "capable" : "legacy") : "unknown";
+    const payload = res.payload;
+    if (payload && typeof payload === "object" && !Array.isArray(payload) && Object.keys(payload).length === 1 && "status" in payload) return "unknown";
     const capable = (res.payload as { messaging?: unknown } | null | undefined)?.messaging === MESSAGING_CAPABILITY;
     this.capabilities.set(hostId, { capable, readAtMs: this.clock() });
     return capable ? "capable" : "legacy";
