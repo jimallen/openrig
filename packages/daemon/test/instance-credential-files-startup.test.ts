@@ -89,9 +89,12 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     const { app, db } = await createDaemon({ dbPath });
     try {
       expect(existsSync(join(root, "actual", "private.sqlite"))).toBe(true);
-      const response = await app.request("/api/files/read?root=all&path=actual%2Fprivate.sqlite");
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ error: "path_protected" });
+      symlinkSync(join(root, "actual", "private.sqlite"), join(root, "database-alias"));
+      for (const file of ["actual/private.sqlite", "database-alias"]) {
+        const response = await app.request(`/api/files/read?root=all&path=${encodeURIComponent(file)}`);
+        expect(response.status, file).toBe(403);
+        expect(await response.json()).toMatchObject({ error: "path_protected" });
+      }
       expect((await app.request("/api/files/read?root=all&path=plain.md")).status).toBe(200);
     } finally { db.close(); }
   });
