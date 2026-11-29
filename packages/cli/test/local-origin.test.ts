@@ -69,9 +69,10 @@ describe("direct endpoint attribution", () => {
     seed("vm-origin");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-origin-token");
     const requests: Array<{ url: string; authorization: string | null }> = [];
-    const fetchImpl: typeof fetch = async (url, init) => {
-      requests.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
-      return new Response(JSON.stringify(String(url).endsWith("/healthz") ? { selfHostId: "vm-origin" } : { ok: true }));
+    const fetchImpl: typeof fetch = (url, init) => {
+      const address = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+      requests.push({ url: address, authorization: new Headers(init?.headers).get("authorization") });
+      return Promise.resolve(new Response(JSON.stringify(address.endsWith("/healthz") ? { selfHostId: "vm-origin" } : { ok: true })));
     };
     const options = { fetchImpl, connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
     await new DaemonClient("http://127.0.0.1:12345", options).post("/write", {});
