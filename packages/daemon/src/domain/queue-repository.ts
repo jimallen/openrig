@@ -3896,15 +3896,9 @@ export class QueueRepository {
       if (recordedSince("queue_transitions")) return null;
       if (detectTable(this.db, "queue_transitions_archive") && recordedSince("queue_transitions_archive")) return null;
     } else {
-      const alreadyRecorded = this.db.prepare(
-        // OF-136: one damaged payload must not throw for every overdue row (json_extract raises on malformed JSON). A damaged
-        // `qitem.closure_overdue` event that still names this item counts as RECORDED: the dedupe stays closed instead of
-        // reading the unreadable event as "not recorded yet" and emitting a second one on the same guess.
-        `SELECT 1 FROM events WHERE type = 'qitem.closure_overdue'
-           AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.qitemId') = ? ELSE instr(payload, ?) > 0 END
-           AND julianday(created_at) >= julianday(?) LIMIT 1`,
-      ).get(qitemId, qitemId, claimSince);
-      if (alreadyRecorded) return null;
+      // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
+      if (!this.transitionLog.sharesConnectionWith(this.db)) throw new Error("legacy closure overdue history must use the same database connection");
+      if (this.transitionLog.hasLegacyClosureOverdue(qitemId, claimSince)) return null;
     }
     const txn = this.db.transaction(() => {
       if (this.hasQueueTransitionsTable) {

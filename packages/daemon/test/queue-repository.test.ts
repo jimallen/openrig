@@ -1320,7 +1320,8 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const minDb = createDb();
     migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
-    const minRepo = new QueueRepository(minDb, minBus, sqliteQueuePorts(minDb));
+    const minPorts = sqliteQueuePorts(minDb);
+    const minRepo = new QueueRepository(minDb, minBus, minPorts);
     minRepo.attachOutbox(new OutboxHandler(minDb), fixtureSeatDirectory);
 
     const events: PersistedEvent[] = [];
@@ -1352,8 +1353,13 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
       JSON.stringify({ qitemId: "qitem-testxminimal_123" }),
     );
 
-    // First call emits qitem.closure_overdue
+    // A legacy read must not silently switch connections after the constructor's guard.
     const overdueAt = new Date(realNow).toISOString();
+    const differentConnection = vi.spyOn(minPorts.transitions, "sharesConnectionWith").mockReturnValue(false);
+    expect(() => minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt })).toThrow(/legacy.*same.*connection/i);
+    differentConnection.mockRestore();
+
+    // First call emits qitem.closure_overdue
     const ev1 = minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt });
     expect(ev1).not.toBeNull();
     expect(ev1?.type).toBe("qitem.closure_overdue");

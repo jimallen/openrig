@@ -90,6 +90,12 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  hasLegacyClosureOverdue(qitemId: QitemId, since: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM events WHERE type = 'qitem.closure_overdue'
+      AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.qitemId') = ? ELSE instr(payload, ?) > 0 END
+      AND julianday(created_at) >= julianday(?) LIMIT 1`).get(qitemId, qitemId, since) !== undefined;
+  }
+
   append(input: QueueTransitionInput): QueueTransition {
     const ts = instantOf(new Date());
     const columns = ["qitem_id", "ts", "state", "transition_note", "actor_session", "closure_reason", "closure_target"];
