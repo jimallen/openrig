@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
 import { createPlacementNameRestorer } from "../src/adapters/hc-placement-names.js";
+import { HcPlacement } from "../src/adapters/hc-placement.js";
 import type { AppLayout, AppPort } from "../src/domain/terminal/herdr-app-port.js";
 
 // Model the app behavior documented in hc-placement.ts: a carried unknown tab id makes a new numbered tab.
@@ -25,10 +26,17 @@ class FakeApp implements AppPort {
   async parkTerminal(): Promise<never> { throw new Error("not used"); }
 }
 class FakeCore extends HcClient {
+  private live: HcTerminal | undefined;
   constructor(private readonly app: FakeApp, private readonly oldTab: string, private readonly where?: string) { super("/not-used"); }
   override async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (method === "terminal.get") return { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab, ...(this.where ? { where: this.where } : {}) } } as HcTerminal as T;
-    if (method === "terminal.run") { this.app.place(params.labels as Record<string, string>, "new"); return { address: "new" } as T; }
+    if (method === "terminal.get") return (this.live ?? { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab, ...(this.where ? { where: this.where } : {}) } }) as HcTerminal as T;
+    if (method === "terminal.run") {
+      this.live = { address: "new", name: hcTerminalName("verify-qa@eztrack"), state: "live", labels: { ...(params.labels as Record<string, string>) }, keep: false } as HcTerminal;
+      this.app.place(this.live.labels, "new"); return { address: "new" } as T;
+    }
+    if (method === "terminal.label" && this.live) {
+      Object.assign(this.live.labels, params.labels); this.app.place(this.live.labels, "new"); return this.live as T;
+    }
     throw new Error(`unexpected ${method}`);
   }
 }
@@ -53,4 +61,13 @@ it("does not restore a retired tab's saved name after dropping that tab", async 
   const host = new HcHost(new FakeCore(app, "rig:eztrack/retired", "rig:eztrack / retired"), { daemonEnv: { SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app, { timeoutMs: 20, intervalMs: 1 }) });
   expect(await host.createSession("verify-qa@eztrack", "/w", { OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "verify-qa@eztrack" })).toEqual({ ok: true });
   expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
+});
+it("places the relaunched seat in its planned tab after dropping the retired tab", async () => {
+  const app = new FakeApp();
+  const core = new FakeCore(app, "rig:eztrack/retired");
+  const host = new HcHost(core, { daemonEnv: { SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app) });
+  expect(await host.createSession("verify-qa@eztrack", "/w", { OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "verify-qa@eztrack" })).toEqual({ ok: true });
+  expect(await new HcPlacement(core, app).show("verify-qa@eztrack", "eztrack", "verify")).toMatchObject({ outcome: "shown" });
+  expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
+  expect(app.tabs[2]?.terminals.map(t => t.terminal)).toEqual(["new"]);
 });
