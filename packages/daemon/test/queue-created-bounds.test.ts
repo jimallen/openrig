@@ -27,8 +27,7 @@ describe("bounded queue creation-time reads", () => {
   });
 
   it.each((["same-day", "spread", "damaged", "sign-led"] as const).flatMap((scenario) =>
-    (["default", "active-first", "attention"] as const).map((site) => [scenario, site] as const)))
-  ("matches the unbounded ordering with %s times for %s", (scenario, site) => {
+    (["default", "active-first", "attention"] as const).map((site) => [scenario, site] as const)))("matches the unbounded ordering with %s times for %s", (scenario, site) => {
     const insert = db.prepare("INSERT INTO queue_items (qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES (?,?,?,'sender@rig','human@kernel',?,'test')");
     for (let i = 0; i < 20; i++) {
       let stamp = scenario === "same-day" ? `2026-01-01T${String(i).padStart(2, "0")}:00:00.000Z` : new Date(Date.UTC(2026, 0, 1 + i)).toISOString();
