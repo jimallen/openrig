@@ -1,9 +1,10 @@
 // Read-only subprocess used by the TUI. No daemon, cache, credentials or lifecycle effects.
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
 import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
-import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
+import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, userLoginPaths, mergeProtectedPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
 import { setOff } from "@openrig/daemon/command-text";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 import { getCompatibleOpenRigPath, getLegacyRiggedHome, getOpenRigHome } from "./openrig-compat.js";
@@ -19,6 +20,14 @@ function placed(key: string, value: string): string {
     + `started, so this reader cannot tell which files to protect. Set ${key} to an absolute path: ${setOff(`rig config set ${key} <path>`)}.`);
 }
 
+/** Claude homes can be outside any known state root; refuse both the requested name and a symlink's target name. */
+function refuseClaudeLoginName(root: string, relative: string, resolved: string): void {
+  const protectedNames = [".credentials.json", ".claude.json"];
+  if ([relative, resolved].some((p) => protectedNames.includes(path.basename(p)))) {
+    throw new FilePathSafetyError("path_protected", "The requested path is a protected Claude login or configuration file.", { rootName: root, relativePath: relative });
+  }
+}
+
 export function localRead(request: LocalRequest) {
   const config = new ConfigStore().resolve();
   const io = createNodeFileIo();
@@ -28,7 +37,24 @@ export function localRead(request: LocalRequest) {
   // writes to (transcripts.path, the value `rig daemon start` hands it) and the compatible state path it falls back to.
   const db = resolveLocalDaemonDbPath();
   const home = placed("OPENRIG_HOME", getOpenRigHome());
-  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(home, {
+  const userHome = placed("HOME", os.homedir());
+  const override = (key: string, fallback: string): string => {
+    const value = process.env[key];
+    return value === undefined ? fallback : placed(key, value);
+  };
+  const codexDefault = path.join(userHome, ".codex");
+  const claudeDefault = path.join(userHome, ".claude");
+  const pdaDefault = path.join(userHome, ".pi-durable", "token");
+  // An explicitly empty Pi override is not the same as an absent setting: do not silently lose it.
+  if (process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR !== undefined) placed("OPENRIG_PI_OPERATOR_LOGIN_DIR", process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR);
+  const piDir = config.pi.operatorLoginDir ? placed("pi.operator_login_dir", config.pi.operatorLoginDir) : null;
+  const userPaths = userLoginPaths({ userHome,
+    codexHomes: [override("CODEX_HOME", codexDefault), codexDefault],
+    claudeHomes: [override("CLAUDE_CONFIG_DIR", claudeDefault), claudeDefault],
+    pdaTokenFiles: [override("OPENRIG_PDA_TOKEN_FILE", pdaDefault), pdaDefault],
+    piOperatorLoginDir: piDir,
+  });
+  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, mergeProtectedPaths(userPaths, instanceCredentialPaths(home, {
     dbPath: !db.ok || db.path === ":memory:" ? null : placed("db.path", db.path),
     transcriptsRoots: [
       ...(config.transcripts.path ? [placed("transcripts.path", config.transcripts.path)] : []),
@@ -36,7 +62,7 @@ export function localRead(request: LocalRequest) {
     ],
     // workspaces-70be N1: the list always refuses the legacy home's transcripts, as the daemon's does.
     legacyRiggedHome: getLegacyRiggedHome(),
-  }));
+  })));
   const roots = safety.allowlist;
   if (request.op === "roots") {
     const targets = [
@@ -57,7 +83,11 @@ export function localRead(request: LocalRequest) {
     };
   }
   if (!request.root || typeof request.path !== "string") throw new Error("root and path required");
-  if (request.op === "read") return readAllowedFile(safety, io.reader, request.root, request.path);
+  if (request.op === "read") {
+    const resolved = safety.resolveFile(request.root, request.path);
+    refuseClaudeLoginName(request.root, request.path, resolved);
+    return readAllowedFile(safety, io.reader, request.root, request.path);
+  }
   if (request.op !== "list") throw new Error("Unknown local read operation");
   const directory = safety.resolveDirectory(request.root, request.path);
   // Browse one selected directory at a time; never scan the workspace at startup.
@@ -67,6 +97,7 @@ export function localRead(request: LocalRequest) {
         const relative = path.join(request.path!, entry.name);
         try {
           const resolved = safety.resolvePath(request.root!, relative);
+          refuseClaudeLoginName(request.root!, relative, resolved);
           const stat = fs.statSync(resolved);
           return { label: entry.name, root: request.root!, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
         } catch (error) {
