@@ -218,7 +218,7 @@
   "test/pda-l2a-release.test.ts": 11,
   "test/pda-l2a-resume.test.ts": 13,
   "test/pda-l2a-runner-seat.test.ts": 1,
-  "test/pda-l2a-seat-decisions.test.ts": 11,
+  "test/pda-l2a-seat-decisions.test.ts": 10,
   "test/pda-l2a-send.test.ts": 1,
   "test/pda-of92-effective-token.test.ts": 13,
   "test/pda-of94-restore-snapshot-token.test.ts": 5,
