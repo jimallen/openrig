@@ -1050,6 +1050,22 @@ export class MessageStore implements SeatMessages {
     this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = ? WHERE outbox_id = ? AND ${OPEN}`).run(reason, id);
   }
 
+  recordUnknown(id: MessageId, deadlineMs: number): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = 'delivery_outcome_unknown:bounded', next_attempt_at = ? WHERE outbox_id = ? AND ${OPEN}`).run(iso(deadlineMs), id);
+  }
+
+  expireUnknown(id: MessageId, nowMs: number, detail: string): boolean {
+    return this.db.transaction(() => {
+      const due = this.db.prepare(`SELECT delivery_state AS state FROM outbox_entries WHERE outbox_id = ? AND ${OPEN}
+        AND message_last_refusal = 'delivery_outcome_unknown:bounded' AND next_attempt_at IS NOT NULL AND next_attempt_at <= ?`).get(id, iso(nowMs)) as { state: string } | undefined;
+      if (!due) return false;
+      // A released retained row is pump-owned and open; markIndeterminate's CAS accepts pending rows.
+      if (due.state === "retained") this.db.prepare("UPDATE outbox_entries SET delivery_state = 'pending' WHERE outbox_id = ? AND delivery_state = 'retained' AND message_hold_released_at IS NOT NULL").run(id);
+      const row = this.outbox.markIndeterminate(id, { path: "hc", evidence: "send_timeout", detail });
+      return row.deliveryState === "indeterminate" && row.ackDetail === detail;
+    })();
+  }
+
   recordSent(id: MessageId): void {
     this.db.prepare(`UPDATE outbox_entries SET message_last_refusal = NULL WHERE outbox_id = ? AND ${OPEN}`).run(id);
   }

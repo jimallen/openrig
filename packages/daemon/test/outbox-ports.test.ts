@@ -57,6 +57,8 @@ class FakeSeatMessages implements SeatMessages {
   seatOf() { return this.unused("seatOf"); }
   recordLaneHeld() { return this.unused("recordLaneHeld"); }
   recordRefusal() { return this.unused("recordRefusal"); }
+  recordUnknown() { return this.unused("recordUnknown"); }
+  expireUnknown() { return this.unused("expireUnknown"); }
   recordSent() { return this.unused("recordSent"); }
   recordReceived() { return this.unused("recordReceived"); }
   recordUndeliverable() { return this.unused("recordUndeliverable"); }

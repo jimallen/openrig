@@ -229,6 +229,10 @@ export interface SeatMessages {
   /** Waiting its lane's turn: nothing is claimed and nothing is rescheduled, so it goes on the first pass after the hold lifts. */
   recordLaneHeld(id: MessageId): void;
   recordRefusal(id: MessageId, reason: string): void;
+  /** An unknown write may remain held by its transport until the supplied deadline. */
+  recordUnknown(id: MessageId, deadlineMs: number): void;
+  /** At the deadline, retain an unconfirmed outcome without retrying it. */
+  expireUnknown(id: MessageId, nowMs: number, detail: string): boolean;
   recordSent(id: MessageId): void;
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean;

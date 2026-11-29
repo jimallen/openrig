@@ -15,6 +15,9 @@ export const DAEMON_DELIVERY_BOUND_MS = 30_000;
 /** What surrounds a delivery: resolving the target, the guard, the audit row, the answer, the network. */
 export const TRANSPORT_MARGIN_MS = 15_000;
 
+/** How long a held core connection stays open after the caller's delivery timeout. */
+export const HC_HELD_SEND_CAP_MS = 300_000;
+
 /** One send: past the daemon's bound with room for the rest. */
 export const TRANSPORT_SEND_BUDGET_MS = DAEMON_DELIVERY_BOUND_MS + TRANSPORT_MARGIN_MS;
 

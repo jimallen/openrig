@@ -5,6 +5,7 @@ import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
 import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
 import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatMessages, type StoredMessage } from "./message-store.js";
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
+import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
 
 /**
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
@@ -44,6 +45,11 @@ export function nextAttemptDelayMs(attemptsMade: number, backoffMs: readonly num
 }
 
 type Visit = "next" | "stop" | "uncertain";
+
+/** Older rows have no cap-based deadline; bounded rows carry one in nextAttemptAtMs. */
+function isUnknownDelivery(message: StoredMessage): boolean {
+  return message.lastRefusal === "delivery_outcome_unknown" || message.lastRefusal === "delivery_outcome_unknown:bounded";
+}
 
 export class MessagePump {
   private readonly timing: MessagePumpTiming;
@@ -174,6 +180,8 @@ export class MessagePump {
         const head = this.stopped ? null : this.deps.store.headOf(seat);
         if (!head) return;
         const visited = await this.visit(head, asked, () => {
+          const pending = !passed && !this.stopped && head.urgency === "routine" && head.attempts > 0 ? this.deps.store.urgentBehind(head) : null;
+          if (pending && isUnknownDelivery(pending) && !this.canBoundUnknown(pending)) return Promise.resolve("uncertain");
           const urgent = passed || this.stopped ? null : this.urgentPast(head, true);
           if (!urgent) return;
           passed = true;
@@ -198,13 +206,18 @@ export class MessagePump {
   private urgentPast(stopped: StoredMessage, includeUncertain = false): StoredMessage | null {
     const head = this.deps.store.headOf(stopped.seat);
     if (!head || head.id !== stopped.id) return null;
-    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null || head.lastRefusal === "delivery_outcome_unknown" || head.pauseReason === "guard_held") return null;
+    if (head.urgency !== "routine" || head.attempts === 0 || head.parts !== null || isUnknownDelivery(head) || head.pauseReason === "guard_held") return null;
     // The oldest open urgent row, attempted or not: one already attempted (typed or refused) may have its text on the screen, so it is not
     // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).
     const urgent = this.deps.store.urgentBehind(head);
-    if (!urgent || (urgent.attempts !== 0 && !(includeUncertain && (urgent.lastRefusal === "delivery_outcome_unknown" || urgent.pauseReason === "guard_held")))) return null;
+    if (!urgent || (urgent.attempts !== 0 && !(includeUncertain && (isUnknownDelivery(urgent) || urgent.pauseReason === "guard_held")))) return null;
     const hop = this.deps.ports.hopFor(urgent.seat);
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
+  }
+
+  /** Only the Codex no-spool path can use the bounded composer check. Other unknown writes stay held for gate proof. */
+  private canBoundUnknown(message: StoredMessage): boolean {
+    return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
 
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined): Promise<Visit> {
@@ -268,8 +281,24 @@ export class MessagePump {
       this.deps.store.recordLaneHeld(message.id);
       return "stop";
     }
-    // An unconfirmed write may still be held by the transport. Only a gate record above clears it.
-    if (message.lastRefusal === "delivery_outcome_unknown") return "uncertain";
+    // A legacy unknown row has no safe expiry; start a full cap from its first observation.
+    if (message.lastRefusal === "delivery_outcome_unknown") {
+      if (this.canBoundUnknown(message)) this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      return "uncertain";
+    }
+    if (message.lastRefusal === "delivery_outcome_unknown:bounded") {
+      if (!this.canBoundUnknown(message)) return "uncertain";
+      if (message.nextAttemptAtMs === null) {
+        this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+        return "uncertain";
+      }
+      if (this.clock() < message.nextAttemptAtMs) return "uncertain";
+      const detail = `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`;
+      for (const row of this.deps.store.groupOf(message)) {
+        if (!this.deps.store.expireUnknown(row.id, this.clock(), detail)) return "uncertain";
+      }
+      return "next";
+    }
     // A part arrived: the next one is due now, on a fresh backoff, not at the end of the last one's.
     if (lookup.nextPart !== undefined && lookup.nextPart - 1 > message.partsDone) {
       // A blocked repeat of the part that just arrived would read as a draft to the next one.
@@ -373,7 +402,10 @@ export class MessagePump {
       if (result.kind === "sent") {
         if (result.carried && !result.carried.includes(id)) this.deps.store.releaseClaim(id);
         else this.deps.store.recordSent(id);
-      } else if (result.kind === "refused") this.deps.store.recordRefusal(id, result.reason);
+      } else if (result.kind === "refused") {
+        if (result.reason === "delivery_outcome_unknown" && this.canBoundUnknown(message)) this.deps.store.recordUnknown(id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+        else this.deps.store.recordRefusal(id, result.reason);
+      }
       // What only a person on the far host can change is asked again at the cap, not every recheck.
       else {
         this.deps.store.recordHopPause(id, result.reason, this.clock() + (result.reason === "far_not_gated" ? this.timing.backoffMs.at(-1)! : this.timing.pauseRecheckMs));

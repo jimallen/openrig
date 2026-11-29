@@ -15,14 +15,11 @@
 // test/hc-held-sends.real.test.ts fails on any other installed version until the three measurements are repeated.
 import { randomUUID } from "node:crypto";
 import type { HcHeldEnd, HcHold } from "./hc-client.js";
+import { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
+export { HC_HELD_SEND_CAP_MS } from "../transport-budget.js";
 
 /** The herdr-core versions on which "a waiting send is dropped when its client disconnects" was measured. */
 export const HC_HELD_SEND_MEASURED_VERSIONS: readonly string[] = ["0.1.22"];
-
-/** How long a connection stays open for a send after the caller's own timeout. The core's draft hold is 60 s by default (`draft_wait`), plus its
- *  ~3 s quiet pause; five minutes covers that several times over, and a person who types for longer than that has the send dropped and recorded
- *  as lost (held_send_lost, cap), not silently pending. */
-export const HC_HELD_SEND_CAP_MS = 300_000;
 
 /** How many connections are held at once: a resource bound. A send that finds it reached is not held (it is dropped by the core when its caller
  *  gives up) and is recorded as such, immediately. */

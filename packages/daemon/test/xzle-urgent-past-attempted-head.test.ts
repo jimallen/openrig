@@ -3,12 +3,12 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 // workspaces-xzle (from m5ju S3): the pump drains a seat head first, and a routine row already attempted is the head (its text may be on
 // the screen), so an urgent row behind it never reached the hop while that head waited for its gate record or its backoff. These rows drive the real pump through the
 // real Codex hop: an urgent row can pass an attempted routine head without dropping or reordering the queued rows.
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
 import { CodexSeatHop, PASTE_LIMIT, type HopGuard } from "../src/adapters/seat-hops.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -23,6 +23,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { messageId, type SeatMessageUrgency } from "../src/domain/seat-messaging/ports.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { HC_HELD_SEND_CAP_MS } from "../src/adapters/hc-held-sends.js";
+import { TRANSPORT_MARGIN_MS } from "../src/transport-budget.js";
 
 const SEAT = "build-ux@ez";
 const FOOTER = "  GPT-6-Sol low · /work/ez · Run the watch\n  ? for shortcuts";
@@ -40,6 +42,8 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   let holdRoutine: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
   let holdUrgent: (() => Promise<{ ok: true } | { ok: false; code: string; message: string }>) | undefined;
   let gateSeen: Set<string>;
+  let reads: number;
+  let screenOverride: string | undefined;
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -48,13 +52,16 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);
-    holdRoutine = undefined; holdUrgent = undefined; gateSeen = new Set(); typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
+    holdRoutine = undefined; holdUrgent = undefined; gateSeen = new Set(); reads = 0; screenOverride = undefined; typed = []; keys = []; composer = EMPTY; status = "working"; now = Date.parse("2031-03-04T10:00:00.000Z");
   });
 
   function pump(wrap: (hop: LastHop) => LastHop = (hop) => hop, onLookup: () => void = () => {}): MessagePump {
-    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
-      ? { state: "live", cols: 80, status: { state: status } }
-      : { text: screen(composer) }) as T) };
+    const client = { call: <T,>(method: string): Promise<T> => {
+      if (method === "terminal.read") reads += 1;
+      return Promise.resolve((method === "terminal.get"
+        ? { state: "live", cols: 80, status: { state: status } }
+        : { text: screenOverride ?? screen(composer) }) as T);
+    } };
     const hop = new CodexPasteHop(client, {
       submitText: (_seat, text, options) => { typed.push({ text, ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}) }); return text.startsWith("r1 ") && holdRoutine ? holdRoutine() : text.startsWith("u1 ") && holdUrgent ? holdUrgent() : Promise.resolve({ ok: true as const }); },
       sendKeys: (_seat, k) => { keys.push(k.join("+")); return Promise.resolve({ ok: true as const }); },
@@ -138,6 +145,93 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     gateSeen.add("u1");
     await p.ask(SEAT);
     expect(typedIds()).toEqual(["u1", "r1"]);
+  });
+
+  it.each([["empty", false], ["draft", false], ["unreadable", false], ["blocked", false], ["empty", true], ["draft", true]])("F2 bounded hold: %s composer is checked after expiry (released hold: %s)", async (layout, releasedHold) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
+      now = Date.now();
+      typedEarlier("r1", now); accept("u1", "urgent");
+      if (releasedHold) db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = 'u1'").run(new Date(now).toISOString());
+      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      let p = pump();
+      await p.ask(SEAT);
+      p = pump(); // A fresh pump must retain the deadline from the row.
+      vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(["u1"]);
+      composer = layout === "draft" ? "› private draft" : EMPTY;
+      if (layout === "unreadable") screenOverride = "Welcome to Codex\n";
+      if (layout === "blocked") status = "blocked";
+      const readsBeforeExpiry = reads;
+      vi.advanceTimersByTime(1);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(layout === "empty" ? ["u1", "r1"] : ["u1"]);
+      expect(reads).toBeGreaterThan(readsBeforeExpiry);
+      const row = db.prepare("SELECT delivery_state AS state, ack_detail AS detail FROM outbox_entries WHERE outbox_id = 'u1'").get() as { state: string; detail: string | null };
+      expect(row).toEqual({ state: "indeterminate", detail: `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms` });
+      expect(new OutboxHandler(db).listForSender("exec-cos@ez").find((entry) => entry.outboxId === "u1")).toMatchObject({ deliveryState: "indeterminate", ackDetail: row.detail, deliveredAt: null });
+      expect(() => accept("u1", "urgent")).toThrow(/delivery_already_attempted|already indeterminate/);
+      if (layout !== "empty") {
+        const routine = db.prepare("SELECT message_pause_reason AS reason FROM outbox_entries WHERE outbox_id = 'r1'").get() as { reason: string | null };
+        expect(routine.reason).toBe(layout === "unreadable" ? "screen_unreadable" : layout);
+      }
+      if (layout === "empty") {
+        gateSeen.add("r1");
+        await p.ask(SEAT);
+        expect(typedIds()).toEqual(["u1", "r1"]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("F2 legacy unknown: an old retry timestamp cannot shorten the held-send bound", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
+      now = Date.now();
+      typedEarlier("r1", now); accept("u1", "urgent");
+      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      const p = pump();
+      await p.ask(SEAT);
+      db.prepare("UPDATE outbox_entries SET message_last_refusal = 'delivery_outcome_unknown', next_attempt_at = ? WHERE outbox_id = 'u1'").run(new Date(now).toISOString());
+      await p.ask(SEAT);
+      vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(["u1"]);
+      vi.advanceTimersByTime(1);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(["u1", "r1"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("F2 control: losing the no-spool path keeps an unknown send held after the bound", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
+      now = Date.now();
+      typedEarlier("r1", now); accept("u1", "urgent");
+      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      let noSpool = true;
+      const p = pump((hop) => ({ goesWithoutSpool: () => noSpool, attempt: (m) => hop.attempt(m) }));
+      await p.ask(SEAT);
+      noSpool = false;
+      vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(["u1"]);
+      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("pending");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("F2 control: an unknown routine send holds a later urgent message until the gate records it", async () => {
