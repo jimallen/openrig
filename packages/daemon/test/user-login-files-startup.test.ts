@@ -95,6 +95,23 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     }
   });
 
+  it("protects a symlinked Claude conversation folder through its real path", () => withUserHome(async (userHome) => {
+    const claudeHome = join(userHome, "claude-home");
+    const realFolder = join(userHome, "conversation-store");
+    mkdirSync(claudeHome);
+    mkdirSync(join(realFolder, "work"), { recursive: true });
+    writeFileSync(join(realFolder, "work", "record.jsonl"), "secret-symlinked-conversation\n");
+    symlinkSync(realFolder, join(claudeHome, "projects"));
+    const { app, db } = await bootOver(userHome, true);
+    try {
+      expect(await answer(app, "conversation-store/work/record.jsonl")).toBe("403 path_protected");
+      expect(await answer(app, "plain.md")).toBe("200 ");
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  }));
+
   it("protects a seat Claude home added after startup", () => withUserHome(async (userHome) => {
     const seatHome = join(userHome, "seat-conversation-home");
     const rel = "seat-conversation-home/projects/work/record.jsonl";
