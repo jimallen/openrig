@@ -9,6 +9,8 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 
 /**
  * workspaces-kzjz option 1 (CoS rulings 2026-11-28 15:13Z). The caller's identity is a header it chose (X-OpenRig-Session), so:
@@ -117,7 +119,7 @@ describe("workspaces-kzjz D1: an actor named in the body does not act without th
 });
 
 describe("workspaces-kzjz D2: a missing identity is the person at the shell only when a held bearer matched", () => {
-  const open = (f: ReturnType<typeof app>, id: string) => { f.store.accept({ id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` }); return id; };
+  const open = (f: ReturnType<typeof app>, id: string) => { f.store.accept({ id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` }, targetNodeAtAdmission(testOutboxPorts(f.db).seatDirectory, "worker@test")); return id; };
   const state = (f: ReturnType<typeof app>, id: string) => (f.db.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string }).s;
 
   it("cancel-message: no identity on a daemon that holds no token is refused, and the message stays open", async () => {
