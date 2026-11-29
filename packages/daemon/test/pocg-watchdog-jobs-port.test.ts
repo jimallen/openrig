@@ -84,6 +84,8 @@ describe("watchdog job persistence port", () => {
       other.exec("BEGIN IMMEDIATE");
       expect(() => jobs.register({ policy: "bad-policy", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }))
         .toThrow(expect.objectContaining({ code: "policy_unknown" }));
+      expect(() => jobs.ensureAutoRegistration({ policy: "bad-policy", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }))
+        .toThrow(expect.objectContaining({ code: "policy_unknown" }));
     } finally { if (other.inTransaction) other.exec("ROLLBACK"); other.close(); db.close(); rmSync(dir, { recursive: true, force: true }); }
   });
 

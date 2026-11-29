@@ -180,13 +180,20 @@ describe("generationRegisteredOn", () => {
     expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
   });
 
-  it("retains unreadable boot text and recognizes a SQLite offset time", () => {
+  it("retains unreadable boot text, including offset and impossible dates", () => {
     const w = world(createFullTestDb());
     w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run("2026-01-01T02:00:00+02:00", "g-1");
-    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: "2026-01-01T00:00:00.000Z", text: "2026-01-01T02:00:00+02:00" });
+    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: null, text: "2026-01-01T02:00:00+02:00" });
     w.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run("bad-time", "g-1");
     expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: null, text: "bad-time" });
+  });
+
+  it("retains an impossible calendar date as unreadable rather than normalizing it", () => {
+    const w = world(createFullTestDb());
+    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    w.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run("2026-02-30 12:00:00", "g-1");
+    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: null, text: "2026-02-30 12:00:00" });
   });
 
   it("throws on a ledger fault, so a caller keeps its resolver-error answer", () => {

@@ -242,6 +242,7 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     input: EnsureAutoRegistrationInput,
     historicalTargetSessions: string[] = [input.targetSession],
   ): WatchdogJob {
+    assertKnownWatchdogPolicy(input);
     validateCadences(input);
     return this.db.transaction(() => {
       const existing = this.findAutoRegistration(

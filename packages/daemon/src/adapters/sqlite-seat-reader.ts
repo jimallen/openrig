@@ -97,7 +97,7 @@ export class SqliteSeatReader implements SeatReader {
       const afterBoot = this.db.prepare("SELECT julianday(?) >= julianday(?) AS valid");
       for (const row of rows) {
         const boot = records.tenureBootOf(row.node_id, occupantGeneration);
-        if (boot?.at && (afterBoot.get(row.sampled_at, boot.at) as { valid: number | null }).valid === 1) return row.transcript_path;
+        if (boot && (afterBoot.get(row.sampled_at, boot.text) as { valid: number | null }).valid === 1) return row.transcript_path;
       }
       return null;
     })();
