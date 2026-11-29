@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { Worker } from "node:worker_threads";
 
@@ -156,7 +157,9 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   private diagnostic = { offered: 0, enqueued: 0, dropped: 0, acknowledged: 0, failed: 0 };
 
   constructor(options: SlowOpRecorderOptions) {
-    this.logPath = options.logPath;
+    // workspaces-pxrb: resolve once at construction so a later process.chdir cannot
+    // redirect relative logPath writes (e.g. OPENRIG_HOME=home-rel) into another directory.
+    this.logPath = path.resolve(options.logPath);
     this.maxBytes = options.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
     this.rotationCount = options.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;

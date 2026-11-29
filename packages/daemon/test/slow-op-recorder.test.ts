@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const expectedSites = new Map<string, string[]>([
@@ -458,5 +459,26 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     // close() preserves the drain failure (rejects) but still tears down finitely.
     await expect(recorder.close()).rejects.toBeInstanceOf(mod.SlowOpRecorderWriteError);
     expect(emissions).toBe(1);
+  });
+
+  it("resolves a relative logPath to an absolute path once at construction so a later chdir never writes into the new cwd (workspaces-pxrb)", async () => {
+    const startedIn = fs.realpathSync(tempDir());
+    const otherCwd = fs.realpathSync(tempDir());
+    const savedCwd = process.cwd();
+    let recorder: SlowOpRecorder | undefined;
+    try {
+      process.chdir(startedIn);
+      recorder = new SlowOpRecorder({ logPath: path.join("home-rel", "logs", "slow-operations.jsonl") });
+      process.chdir(otherCwd);
+      recorder.recordDiagnostic({ phase: "event_loop_gap", gapMs: 500 });
+      await recorder.close();
+      recorder = undefined;
+
+      expect(fs.existsSync(path.join(startedIn, "home-rel", "logs", "slow-operations.jsonl"))).toBe(true);
+      expect(fs.existsSync(path.join(otherCwd, "home-rel"))).toBe(false);
+    } finally {
+      process.chdir(savedCwd);
+      if (recorder) await recorder.close().catch(() => undefined);
+    }
   });
 });
