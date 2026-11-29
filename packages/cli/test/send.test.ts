@@ -755,6 +755,13 @@ describe("Send CLI", () => {
       expect(w.far()).toEqual([]);
     });
 
+    it("does not fall back to a direct send when far capability is unknown", async () => {
+      const w = wired(() => ({ status: 503, data: { error: "Cannot determine sparky capability; check its bearer." } }));
+      const out = await send(w.deps);
+      expect(w.far()).toEqual([]);
+      expect(out.stderr).toContain("Cannot determine sparky capability");
+    });
+
     it("far_legacy runs today's path and tells the sender it is at most once", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
       const out = await send(w.deps);
