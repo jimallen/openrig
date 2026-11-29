@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import http from "node:http";
 import {
   followInstance,
   outcomeExitCode,
@@ -102,6 +103,24 @@ const ACTIVE_SNAPSHOT = {
 };
 
 describe("workflow-follow (WF3 FR-1)", () => {
+  it("presents the home bearer on the owned workflow stream", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-workflow-token");
+    let authorization: string | undefined;
+    const server = http.createServer((request, response) => {
+      authorization = request.headers.authorization;
+      response.writeHead(200, { "Content-Type": "text/event-stream" }).end();
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const h = makeHarness({ traceResponses: [{ status: 200, data: { ...ACTIVE_SNAPSHOT.data, instance: { ...ACTIVE_SNAPSHOT.data.instance, status: "completed" } } }], streams: [] });
+      Object.defineProperty(h.client, "baseUrl", { value: `http://127.0.0.1:${port}` });
+      h.io.fetchImpl = fetch;
+      expect(await followInstance(h.client, "WF1", { json: false, io: h.io })).toBe(0);
+      expect(authorization).toBe("Bearer fixture-workflow-token");
+    } finally { server.close(); vi.unstubAllEnvs(); }
+  });
+
   it("outcome exit codes: completed=0, failed=3, distinct from 1/2", () => {
     expect(outcomeExitCode("completed")).toBe(0);
     expect(outcomeExitCode("failed")).toBe(EXIT_WORKFLOW_FAILED);
