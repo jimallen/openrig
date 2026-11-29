@@ -1,4 +1,5 @@
-import type { RsiEventFacts, RsiEventQuestion } from "./event-facts.js";
+import type { RsiEventFacts } from "./event-facts.js";
+import { RSI_BLIND_RUNTIMES, RSI_COORDINATOR_EXEMPTION, RSI_EVENT_POLICIES, type RsiEventPolicy } from "./event-policy.js";
 import type { HealthScope } from "../health/health-projection.js";
 import {
   RSI_COMPACTION_STORM, RSI_PERMISSION_STALL, RSI_WATCHDOG_DELIVERY_FAILURE,
@@ -32,23 +33,19 @@ export const PERMISSION_STALL_WINDOW_HOURS = 24;
 export const WATCHDOG_DELIVERY_FAILURE_THRESHOLD = 3;
 export const WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS = 24 * 7;
 
-/** SQL fragments over `events.payload`. Constants only; no caller text is ever interpolated. */
+/** Detector policy and thresholds for the grouped event facts read. */
 interface EventThresholdConfig {
   name: string;
   detectorId: string;
   className: string;
-  eventType: string;
   windowHours: number;
   threshold: number;
   /** The subject the count is kept per (a seat session name, a job id). */
-  question: RsiEventQuestion;
+  policy: RsiEventPolicy;
   subjectNoun: string;
-  /** Which events are judged at all: the population the control is read against. */
-  /** Which judged events support a finding. */
-  /** The partition of every judged event into a closed list of classes plus `other`. */
   classLabel: string;
   /** An independent series that must agree with the judged events; a disagreement throws (source unavailable). `classes` is the
-   *  judged events split by `classSql`, so a check can leave out the classes its series does not cover. */
+   *  judged events split by the policy classes, so a check can leave out the classes its series does not cover. */
   crossCheck?(facts: RsiEventFacts, since: string, judgedEvents: number, classes: ReadonlyMap<string, number>): void;
   /** What a reader of the coverage must know about what this detector did NOT judge (seats exempt or invisible to it), read with the
    *  window's `since`. A `note` rides the source's coverage row; a `notice` is its own coverage row (status `notice`, never partial). */
@@ -85,7 +82,7 @@ class EventThresholdSource extends RsiFindingSource {
     const since = sqliteUtcStamp(hoursBefore(now, c.windowHours));
     // ONE grouped pass over the window; everything else is derived below.
     const facts = this.eventDeps.eventFacts;
-    const rows = facts.groups(c.question, since);
+    const rows = facts.groups(c.policy, since);
 
     const subjects = new Map<string, Subject>();
     const classes = new Map<string, number>();
@@ -136,9 +133,9 @@ class EventThresholdSource extends RsiFindingSource {
     // OF-168: the grouped read above counts only events whose payload is JSON (json_extract over a damaged payload would end the whole
     // scan). A damaged event cannot be judged, so it is in neither the universe nor the hits: the coverage row says how many were left
     // out, so a quiet detector is not read as "every event was judged". Nothing about which events are counted changes.
-    const unjudged = facts.unjudged(c.eventType, since);
+    const unjudged = facts.unjudged(c.policy.eventType, since);
     const unjudgedNote = unjudged.n > 0
-      ? `${unjudged.n} ${c.eventType} event(s) in the window (seq ${unjudged.first_seq} to ${unjudged.last_seq}) have a payload that is not readable JSON and were not judged (a damaged payload cannot be classified, so this may include events the detector would have ignored); the counts above leave them out. Repair or remove the event rows.`
+      ? `${unjudged.n} ${c.policy.eventType} event(s) in the window (seq ${unjudged.first_seq} to ${unjudged.last_seq}) have a payload that is not readable JSON and were not judged (a damaged payload cannot be classified, so this may include events the detector would have ignored); the counts above leave them out. Repair or remove the event rows.`
       : undefined;
     const coverageNotes = c.coverageNotes?.(facts, since) ?? [];
     const note = [unjudgedNote, ...coverageNotes.filter((n) => n.kind === "note").map((n) => n.text)].filter((t): t is string => t !== undefined).join(" ");
@@ -164,10 +161,9 @@ export function createCompactionStormSource(deps: RsiEventSourceDeps): RsiFindin
     name: "rsi-compaction-storm",
     detectorId: RSI_COMPACTION_STORM,
     className: "seat-compaction-storm",
-    eventType: "agent.activity",
     windowHours: COMPACTION_STORM_WINDOW_HOURS,
     threshold: COMPACTION_STORM_THRESHOLD,
-    question: "compactions",
+    policy: RSI_EVENT_POLICIES.compactions,
     subjectNoun: "seat",
     classLabel: "SessionStart and Pi compaction events by kind",
     // Rev1's independent control: every SessionStart hook event is followed by one agent.session_identity
@@ -219,10 +215,9 @@ export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindin
     name: "rsi-permission-stall",
     detectorId: RSI_PERMISSION_STALL,
     className: "seat-permission-stall",
-    eventType: "agent.activity",
     windowHours: PERMISSION_STALL_WINDOW_HOURS,
     threshold: PERMISSION_STALL_THRESHOLD,
-    question: "permission-stalls",
+    policy: RSI_EVENT_POLICIES["permission-stalls"],
     subjectNoun: "seat",
     // A coordinator seat is not judged at all (OF-269): it is in neither the population nor the hits. coverageNotes says how many it left out.
     // Nor is a pi or omp seat (OF-268 review F2): the coverage notice says they are not judged, and the runner reports needs_input only for an
@@ -242,11 +237,11 @@ export function createPermissionStallSource(deps: RsiEventSourceDeps): RsiFindin
     // answer must not hide an old prompt. The lookup walks idx_events_node_type_seq from the row's own seq.
     classLabel: "activity events by state",
     coverageNotes: (facts, since) => {
-      const exempt = facts.exemptSeats(since);
+      const exempt = facts.exemptSeats(since, RSI_COORDINATOR_EXEMPTION);
       const exemptNames = exempt.map((r) => r.seat ?? "(unattributed)").sort();
       // Runtimes whose runner cannot report a permission prompt: Pi's needs_input is an open or leftover paste only (pi-runtime-adapter.ts);
       // measured, none of the 13,964 Pi activity events of the live database is needs_input. Seats of the live rigs, by latest session.
-      const blind = facts.blindSeats();
+      const blind = facts.blindSeats(RSI_BLIND_RUNTIMES);
       return [
         { kind: "note" as const, text: `Coordinator seats (nodes whose agent_ref is the chief-of-staff persona) are exempt: they ask Jim in a modal and were not judged. ${exempt.reduce((t, r) => t + r.n, 0)} needs_input event(s) from ${exempt.length} coordinator seat(s) in the last ${PERMISSION_STALL_WINDOW_HOURS} h were left out${seatList(exemptNames)}.` },
         ...(blind.length > 0
@@ -270,10 +265,9 @@ export function createWatchdogDeliveryFailureSource(deps: RsiEventSourceDeps): R
     name: "rsi-watchdog-delivery-failure",
     detectorId: RSI_WATCHDOG_DELIVERY_FAILURE,
     className: "watchdog-job-delivery-failure",
-    eventType: "watchdog.evaluation_fired",
     windowHours: WATCHDOG_DELIVERY_FAILURE_WINDOW_HOURS,
     threshold: WATCHDOG_DELIVERY_FAILURE_THRESHOLD,
-    question: "watchdog-failures",
+    policy: RSI_EVENT_POLICIES["watchdog-failures"],
     subjectNoun: "job",
     classLabel: "sent wake-ups by delivery status",
     scope: (_row, instanceId) => ({ type: "instance", instanceId }),

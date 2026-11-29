@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { RSI_BLIND_RUNTIMES, RSI_COORDINATOR_EXEMPTION, RSI_EVENT_POLICIES } from "../src/domain/rsi/event-policy.js";
 import { PDA_HELD_CODES } from "../src/domain/runner-vocabulary.js";
 import { cleanupFixtures, fixture, stamp } from "./rsi-a2b-fixture.js";
 
@@ -67,8 +68,8 @@ it("matches every complete grouped row against the original statements", () => {
         max(json_extract(payload, '$.rigId')) AS rig_id, max(json_extract(payload, '$.nodeId')) AS node_id
       FROM events WHERE type = ? AND created_at >= ? AND json_valid(payload) AND (${c.universeSql}) GROUP BY k, cls, hit`).all(c.eventType, stamp(24));
         expect(expected.length, question).toBeGreaterThan(1);
-        expect(facts.groups(question, stamp(24)), question).toEqual(expected);
-        expect(JSON.stringify(facts.groups(question, stamp(24)))).toBe(JSON.stringify(expected));
+        expect(facts.groups(RSI_EVENT_POLICIES[question], stamp(24)), question).toEqual(expected);
+        expect(JSON.stringify(facts.groups(RSI_EVENT_POLICIES[question], stamp(24)))).toBe(JSON.stringify(expected));
       }
       const unjudged = db.prepare("SELECT count(*) AS n, min(seq) AS first_seq, max(seq) AS last_seq FROM events WHERE type = ? AND created_at >= ? AND NOT json_valid(payload)").get("agent.activity", stamp(24));
       expect(unjudged).toMatchObject({ n: 1 });
@@ -83,12 +84,12 @@ it("matches every complete grouped row against the original statements", () => {
         WHERE type = 'agent.activity' AND created_at >= ? AND json_valid(payload) AND json_extract(payload, '$.activity.state') = 'needs_input' AND ${COORDINATOR_NODE_SQL}
         GROUP BY seat`).all(stamp(24));
       expect(exempt).toHaveLength(1);
-      expect(facts.exemptSeats(stamp(24))).toEqual(exempt);
+      expect(facts.exemptSeats(stamp(24), RSI_COORDINATOR_EXEMPTION)).toEqual(exempt);
       const blind = db.prepare(`SELECT s.session_name AS name FROM nodes n JOIN rigs r ON r.id = n.rig_id
         JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
         WHERE r.archived_at IS NULL AND n.runtime IN ('pi', 'omp') ORDER BY s.session_name`).all();
       expect(blind).toHaveLength(1);
-      expect(facts.blindSeats()).toEqual(blind);
+      expect(facts.blindSeats(RSI_BLIND_RUNTIMES)).toEqual(blind);
     })();
   } finally { db.close(); }
 });
