@@ -54,7 +54,7 @@ const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database);
 ${marker ? `(await import("node:fs")).writeFileSync(${JSON.stringify(marker)}, "");` : ""}
 const outcome = claimDatabaseOwnership(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} });
 process.stdout.write(outcome.kind + "\\n");
-${forceCollect ? `process.stdin.on("data", () => { for (let i = 0; i < 10; i += 1) global.gc(); process.stdout.write("collected\\n"); });` : ""}
+${forceCollect ? `process.stdin.on("data", async () => { for (let i = 0; i < 20; i += 1) { await new Promise(r => setImmediate(r)); global.gc(); } process.stdout.write("collected\\n"); });` : ""}
 // The outcome owns the SQLite connection. Keep it reachable until this child releases it; otherwise GC can silently drop the lock.
 process.stdin.on("end", () => { if (outcome.kind === "owned") outcome.release(); process.stdout.write("released\\n"); });
 process.stdin.resume();

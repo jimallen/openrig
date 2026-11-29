@@ -48,19 +48,26 @@ function layout(inside: boolean): { stateRoot: string; dbPath: string } {
  * opens the database. It writes `marker` just before it claims, and prints what it got and when. A build with no ownership lock has no
  * claim to make, so it opens the database at once.
  */
-function startDaemonLike(dbPath: string, waitMs: number, marker?: string): { child: ChildProcess; outcome: Promise<{ kind: string; at: number }> } {
+function startDaemonLike(dbPath: string, waitMs: number, marker?: string, forceCollect = false): { child: ChildProcess; outcome: Promise<{ kind: string; at: number }> } {
   const script = `let claim = null;
 try { const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)}); const { default: Database } = await import("better-sqlite3"); claim = createDatabaseOwnershipClaim(() => Database); } catch {}
 const { writeFileSync } = await import("node:fs");
 ${marker ? `writeFileSync(${JSON.stringify(marker)}, "");` : ""}
-const kind = claim ? claim(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} }).kind : "no-lock";
+const heldClaim = claim ? claim(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} }) : null;
+const kind = heldClaim ? heldClaim.kind : "no-lock";
+let openedDb = null;
 if (kind === "owned" || kind === "no-lock") {
   const { default: Database } = await import("better-sqlite3");
-  new Database(${JSON.stringify(dbPath)}).prepare("SELECT 1").get();
+  openedDb = new Database(${JSON.stringify(dbPath)});
+  openedDb.prepare("SELECT 1").get();
 }
 process.stdout.write(JSON.stringify({ kind, at: Date.now() }) + "\\n");
+${forceCollect ? `process.stdin.on("data", async () => { for (let i = 0; i < 20; i += 1) { await new Promise(r => setImmediate(r)); global.gc(); } process.stdout.write("collected\\n"); });` : ""}
+// Keep both the ownership claim and database connection reachable until this child releases them.
+process.stdin.on("end", () => { openedDb?.close(); if (heldClaim?.kind === "owned") heldClaim.release(); });
+process.stdin.resume();
 setInterval(() => {}, 1 << 30);`;
-  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: cliRoot, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...(forceCollect ? ["--expose-gc"] : []), "--import", "tsx", "--input-type=module", "-e", script], { cwd: cliRoot, stdio: ["pipe", "pipe", "pipe"] });
   children.push(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
@@ -77,10 +84,10 @@ function sleepSync(ms: number): void {
 }
 
 /** A daemon from before the ownership lock: it holds the database open and takes no lock. */
-async function oldDaemonHolding(dbPath: string): Promise<ChildProcess> {
+async function oldDaemonHolding(dbPath: string, forceCollect = false): Promise<ChildProcess> {
   const script = `const { default: Database } = await import("better-sqlite3"); const db = new Database(${JSON.stringify(dbPath)});
-db.prepare("SELECT 1").get(); process.stdout.write("ready\\n"); setInterval(() => {}, 1 << 30);`;
-  const child = spawn(process.execPath, ["--input-type=module", "-e", script], { cwd: cliRoot, stdio: ["ignore", "pipe", "inherit"] });
+db.prepare("SELECT 1").get(); process.stdout.write("ready\\n"); ${forceCollect ? `process.stdin.on("data", async () => { for (let i = 0; i < 20; i += 1) { await new Promise(r => setImmediate(r)); global.gc(); } process.stdout.write("collected\\n"); });` : ""} process.stdin.on("end", () => db.close()); process.stdin.resume(); setInterval(() => {}, 1 << 30);`;
+  const child = spawn(process.execPath, [...(forceCollect ? ["--expose-gc"] : []), "--input-type=module", "-e", script], { cwd: cliRoot, stdio: ["pipe", "pipe", "inherit"] });
   children.push(child);
   const chunk: unknown = (await once(child.stdout, "data"))[0];
   expect(String(chunk)).toContain("ready");
@@ -191,6 +198,31 @@ describe("workspaces-s4jl: destroy leaves a database another process owns or hol
     expect(result.databaseRefused).toBeNull();
     expect(result.warnings).toContain(`Could not list the processes holding ${l.dbPath} open (spawnSync lsof ENOENT); its ownership lock was the only check.`);
     expect(existsSync(l.dbPath)).toBe(false);
+  });
+});
+
+describe("workspaces-xkce: fixture holders survive garbage collection", () => {
+  it("keeps the daemon-like ownership claim for the child lifetime", async () => {
+    const l = layout(false);
+    const holder = startDaemonLike(l.dbPath, 0, undefined, true);
+    expect((await holder.outcome).kind).toBe("owned");
+    if (!holder.child.stdin || !holder.child.stdout) throw new Error("child pipes unavailable");
+    const collected = once(holder.child.stdout, "data");
+    holder.child.stdin.write("collect\n");
+    expect(String((await collected)[0])).toContain("collected");
+    const result = helpers.claimDatabaseWithoutWaiting(l.dbPath);
+    if (result.kind === "owned") result.release();
+    expect(result.kind).toBe("owned_elsewhere");
+  });
+  it("keeps the older daemon database open for the child lifetime", async () => {
+    const l = layout(false);
+    const child = await oldDaemonHolding(l.dbPath, true);
+    if (!child.stdin || !child.stdout || !child.pid) throw new Error("child pipes or pid unavailable");
+    expect(helpers.findOpenFileHoldersWithLsof([l.dbPath])).toEqual({ kind: "found", pids: [child.pid] });
+    const collected = once(child.stdout, "data");
+    child.stdin.write("collect\n");
+    expect(String((await collected)[0])).toContain("collected");
+    expect(helpers.findOpenFileHoldersWithLsof([l.dbPath])).toEqual({ kind: "found", pids: [child.pid] });
   });
 });
 
