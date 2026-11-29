@@ -18,7 +18,8 @@ describe("passive ceremony source construction", () => {
       const visit = (node: ts.Node): void => {
         if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "PassiveCeremonySource") {
           const argument = node.arguments?.[3];
-          sites.push({ file, argument: argument && ts.isNewExpression(argument) && ts.isIdentifier(argument.expression) ? argument.expression.text : "missing or not constructed" });
+          const fromBundle = file === "packages/daemon/src/startup.ts" && argument?.getText(source) === "startupStore.ceremonyEvidence";
+          sites.push({ file, argument: fromBundle ? "SqliteCeremonyEvidence" : argument && ts.isNewExpression(argument) && ts.isIdentifier(argument.expression) ? argument.expression.text : "missing or not constructed" });
         }
         ts.forEachChild(node, visit);
       };

@@ -11,7 +11,7 @@ it("has one production constructor and one composition-root call for the startup
   const factoryCalls: string[] = [];
   for (const file of files) {
     const text = readFileSync(path.join(root, file), "utf8");
-    for (const match of text.matchAll(/\bnew\s+Sqlite(?:SeatStartupRecords|StartupRigNames)\s*\(/g)) constructors.push(`${file}:${match[0]}`);
+    for (const match of text.matchAll(/\bnew\s+Sqlite(?:SeatStartupRecords|StartupRigNames|CeremonyEvidence)\s*\(/g)) constructors.push(`${file}:${match[0]}`);
     for (const match of text.matchAll(/\bsqliteStartupReadPorts\s*\(/g)) {
       if (file.endsWith("/adapters/sqlite-startup-read-ports.ts") && text.slice(Math.max(0, match.index - 20), match.index).includes("function ")) continue;
       factoryCalls.push(file);
@@ -21,6 +21,7 @@ it("has one production constructor and one composition-root call for the startup
   expect(constructors).toEqual([
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteSeatStartupRecords(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteStartupRigNames(",
+    "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteCeremonyEvidence(",
   ]);
   expect(factoryCalls).toEqual(["packages/daemon/src/startup.ts"]);
 });
