@@ -12,7 +12,7 @@ import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
-import { formatDaemonHostForUrl, homeTerminalHeaderSource, verifiedHomeFetch } from "../client.js";
+import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderSource, verifiedHomeFetch } from "../client.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -114,6 +114,17 @@ export function realDeps(): LifecycleDeps {
       });
       // OPR.0.4.3.21 — expose json() so getDaemonStatus can read the enriched
       // /healthz event-loop evidence. Bound to this Response instance.
+      return { ok: res.ok, json: () => res.json() };
+    },
+    fetchOwnedStartup: async (url) => {
+      const target = new URL(url);
+      // This is called only under the start lock for the spawned child's selected/reported listeners.
+      // The verified transport still strips the bearer unless the accepting socket belongs to this user.
+      const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
+      const res = await fetchWithTimeout(verifiedHomeFetch(), url, { headers: homeTerminalHeaderSource(url, addresses)() }, {
+        timeoutMs: 1_500,
+        timeoutMessage: `Daemon startup health probe timed out for ${url}`,
+      });
       return { ok: res.ok, json: () => res.json() };
     },
     isPortOccupied: (host, port) => new Promise((resolve) => {

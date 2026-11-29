@@ -227,6 +227,8 @@ export interface LifecycleDeps {
   // /healthz body (event-loop evidence). Optional so existing mocks that
   // return `{ ok }` are unchanged; production (realDeps) supplies it.
   fetch: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
+  /** Only for the child just spawned under the start lock and its reported listeners. */
+  fetchOwnedStartup?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
   /** Exclusive bind check used only after a no-state health probe times out. */
   isPortOccupied?: (host: string, port: number) => Promise<boolean>;
   kill: (pid: number, signal: string) => boolean;
@@ -829,7 +831,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), HEALTHZ_PROBE_TIMEOUT_MS);
         }),
         (async () => {
-          const res = await deps.fetch(url);
+          const res = await (deps.fetchOwnedStartup ?? deps.fetch)(url);
           if (!res.ok) return null;
           let body: StartHealth | null;
           try { body = res.json ? await res.json() as StartHealth : null; }
