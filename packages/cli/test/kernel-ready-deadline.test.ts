@@ -1,8 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import http from "node:http";
 import { waitForKernelReady } from "../src/daemon-lifecycle.js";
+import { realDeps } from "../src/commands/daemon.js";
 
 describe("waitForKernelReady deadline bounds", () => {
+  it("reads the owned daemon's full health through the lifecycle probe", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-health-token");
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(req.headers.authorization === "Bearer test-health-token" ? { status: "ok", pid: 42 } : { status: "ok" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      const response = await realDeps().fetch(`http://127.0.0.1:${port}/healthz`);
+      expect(await response.json?.()).toMatchObject({ pid: 42 });
+    } finally { server.close(); vi.unstubAllEnvs(); }
+  });
+
   it("presents the home token to the owned daemon for the kernel status read", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-kernel-token");
     const server = http.createServer((req, res) => {
