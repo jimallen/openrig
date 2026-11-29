@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files into the file routes", () => {
   const scratch: string[] = [];
@@ -91,6 +92,30 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       const response = await app.request("/api/files/read?root=all&path=actual%2Fprivate.sqlite");
       expect(response.status).toBe(403);
       expect(await response.json()).toMatchObject({ error: "path_protected" });
+      expect((await app.request("/api/files/read?root=all&path=plain.md")).status).toBe(200);
+    } finally { db.close(); }
+  });
+
+  it("refuses the transcript writer's normalized folder and a symlink to it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pwp3-transcript-startup-"));
+    scratch.push(root);
+    mkdirSync(join(root, "actual", "nested"), { recursive: true });
+    mkdirSync(join(root, "links", "panes"), { recursive: true });
+    symlinkSync(join(root, "actual", "nested"), join(root, "links", "jump"));
+    symlinkSync(join(root, "links", "panes"), join(root, "pane-alias"));
+    writeFileSync(join(root, "plain.md"), "ordinary");
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", `${root}/links/jump/../panes`);
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${realpathSync(root)}`);
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db, deps } = await createDaemon({ dbPath: join(root, "instance.sqlite") });
+    try {
+      expect(deps.transcriptStore?.writeBoundaryMarker("rig", mintSessionName("seat@rig"), "private transcript")).toBe(true);
+      expect(existsSync(join(root, "links", "panes", "rig", "seat@rig.log"))).toBe(true);
+      for (const file of ["links/panes/rig/seat@rig.log", "pane-alias/rig/seat@rig.log"]) {
+        const response = await app.request(`/api/files/read?root=all&path=${encodeURIComponent(file)}`);
+        expect(response.status, file).toBe(403);
+        expect(await response.json()).toMatchObject({ error: "path_protected" });
+      }
       expect((await app.request("/api/files/read?root=all&path=plain.md")).status).toBe(200);
     } finally { db.close(); }
   });

@@ -44,13 +44,13 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     expect(safety.resolveFile("all", "plain.md")).toBe(realpathSync(join(f.root, "plain.md")));
   });
 
-  it("protects the real configured pane transcripts folder through link/..", () => {
+  it("protects a real transcript folder named through link/..", () => {
     const f = fixture();
     mkdirSync(join(f.actual, "panes"));
     mkdirSync(join(f.root, "links", "panes"));
     writeFileSync(join(f.actual, "panes", "seat.log"), "private transcript");
     const io = createNodeFileIo();
-    const safety = PathSafety.fromRaw(`all:${f.root}`, io.reader, instanceCredentialPaths(join(f.root, "home"), { dbPath: null, transcriptsRoots: [`${f.pathViaLink}/panes`] }));
+    const safety = PathSafety.fromRaw(`all:${f.root}`, io.reader, { files: [], folders: [`${f.pathViaLink}/panes`] });
     expect(refusal(() => safety.resolveFile("all", "actual/panes/seat.log"))).toBe("path_protected");
   });
 });

@@ -153,3 +153,26 @@ it("workspaces-70be N1: refuses legacy ~/.rigged/transcripts while the home's ow
   expect(() => localRead({ op: "list", root: "user", path: ".rigged/transcripts" })).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect((localRead({ op: "read", root: "user", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
 });
+
+it("protects the physical database and normalized transcript folder through symlink and dot-dot", () => {
+  const instance = path.join(home, "instance");
+  const actual = path.join(home, "actual");
+  const links = path.join(home, "links");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(path.join(actual, "nested"), { recursive: true });
+  fs.mkdirSync(path.join(links, "panes"), { recursive: true });
+  fs.symlinkSync(path.join(actual, "nested"), path.join(links, "jump"));
+  fs.symlinkSync(path.join(actual, "private.sqlite"), path.join(home, "db-alias"));
+  fs.symlinkSync(path.join(links, "panes"), path.join(home, "pane-alias"));
+  fs.writeFileSync(path.join(actual, "private.sqlite"), "private database");
+  fs.writeFileSync(path.join(links, "panes", "seat.log"), "private transcript");
+  fs.writeFileSync(path.join(home, "plain.md"), "ordinary");
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_DB", `${home}/links/jump/../private.sqlite`);
+  vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", `${home}/links/jump/../panes`);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  for (const file of ["actual/private.sqlite", "db-alias", "links/panes/seat.log", "pane-alias/seat.log"]) {
+    expect(() => localRead({ op: "read", root: "all", path: file }), file).toThrow(expect.objectContaining({ code: "path_protected" }));
+  }
+  expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
+});
