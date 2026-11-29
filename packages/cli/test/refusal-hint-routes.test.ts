@@ -1,3 +1,4 @@
+import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // workspaces-x29a (follow-up of workspaces-cmkn): the refusals cmkn's census did not reach. rig broadcast sends the terminal
 // token through send.ts's transportBroadcastOptions (it names no token helper itself), rig transcript calls a terminal-guarded
 // route, and every http --host verb renders a remote daemon's refusal through one helper, emitRemoteHttpFailure. Each row runs
@@ -33,7 +34,7 @@ function daemon() {
   const seen: Array<{ path: string; status: number }> = [];
   const bodies: unknown[] = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
-  const client = new DaemonClient("http://fixture", { fetchImpl: async (url, init) => {
+  const client = new DaemonClient("http://fixture", { ...fakeTransportProtection, fetchImpl: async (url, init) => {
     const response = await app.request(new Request(href(url), init));
     seen.push({ path: new URL(href(url)).pathname, status: response.status });
     bodies.push(await response.clone().json());

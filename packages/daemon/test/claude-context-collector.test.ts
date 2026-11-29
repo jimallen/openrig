@@ -676,6 +676,7 @@ describe("re-seating the collector from a read-only asset", () => {
   it.skipIf(process.getuid?.() === 0)("updates a writable activity relay in a readonly directory", async () => {
     const asset = join(root, "relay.cjs");
     writeFileSync(asset, "// relay v1\n"); chmodSync(asset, 0o755);
+    writeFileSync(join(root, "credential-transport.mjs"), "// transport\n");
     const stateDir = join(root, "relay-state");
     const cwd = join(root, "relay-seat");
     const adapter = new ClaudeCodeAdapter({
@@ -697,7 +698,7 @@ describe("re-seating the collector from a read-only asset", () => {
       expect(readFileSync(join(parent, "activity-relay.cjs"), "utf8")).toBe("// relay v2\n");
       expect(statSync(join(parent, "activity-relay.cjs")).mode & 0o777).toBe(0o755);
       expect(statSync(parent).mode & 0o777).toBe(0o555);
-      expect(readdirSync(parent)).toEqual(["activity-relay.cjs"]);
+      expect(readdirSync(parent).sort()).toEqual(["activity-relay.cjs", "credential-transport.mjs"]);
     } finally { chmodSync(parent, 0o755); }
   });
 

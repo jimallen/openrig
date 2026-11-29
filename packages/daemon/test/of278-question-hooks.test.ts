@@ -9,12 +9,13 @@ import { QUESTION_HOOK_TIMEOUT_SECONDS, MAX_AUTO_ANSWER_MINUTES } from "../src/d
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 // OF-278: the seat-side half. Claude Code runs a PermissionRequest hook for the AskUserQuestion dialog while the dialog is open
 // (measured on 2.1.319); the daemon decides, this script enacts, and anything but an answer leaves the dialog to the human.
 const ASSETS = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks");
 const require_ = createRequire(import.meta.url);
-type Deps = { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>; now?: () => number; requestId?: string };
+type Deps = { fetch?: typeof fetch; protection?: typeof fakeCredentialProtection; sleep?: (ms: number) => Promise<void>; now?: () => number; requestId?: string };
 const hook = require_(resolve(ASSETS, "scripts/question-wait.cjs")) as {
   run: (payload: unknown, env: Record<string, string>, deps: Deps) => Promise<unknown>; HOOK_TIMEOUT_SECONDS: number;
 };
@@ -35,9 +36,17 @@ function fakeFetch(replies: Array<unknown | Error>, seen: Seen = []) {
   };
   return { fetchImpl, seen };
 }
-const instant = { sleep: async () => {} };
+const instant = { sleep: async () => {}, protection: fakeCredentialProtection };
 
 describe("question-wait.cjs", () => {
+  it("does not disclose the token to an opaque injected fetch and keeps retry timing", async () => {
+    const { fetchImpl, seen } = fakeFetch([{ ok: true, action: "none" }]);
+    let elapsed = 0;
+    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, now: () => elapsed, sleep: (ms) => { elapsed += ms; return Promise.resolve(); } });
+    expect(decision).toBeNull();
+    expect(seen).toHaveLength(0);
+    expect(elapsed).toBeGreaterThanOrEqual(hook.HOOK_TIMEOUT_SECONDS * 1000);
+  });
   it("prints the allow decision with the daemon's answers when the daemon sends an answer", async () => {
     const updatedInput = { ...QUESTION, answers: { "Which target?": "Staging (Recommended)" } };
     const { fetchImpl, seen } = fakeFetch([{ ok: true, action: "answer", updatedInput }]);
@@ -63,7 +72,7 @@ describe("question-wait.cjs", () => {
     const updatedInput = { ...QUESTION, answers: { "Which target?": "Staging (Recommended)" } };
     const { fetchImpl } = fakeFetch([{ ok: true, action: "wait" }, new Error("ECONNREFUSED"), new Error("ECONNREFUSED"), { ok: false }, { ok: true, action: "wait" }, { ok: true, action: "answer", updatedInput }], seen);
     let slept = 0; let t = 5_000_000;
-    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, sleep: async (ms: number) => { slept += ms; t += ms; }, now: () => t });
+    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: async (ms: number) => { slept += ms; t += ms; }, now: () => t });
     expect(decision).not.toBeNull();
     expect(seen).toHaveLength(6);
     expect(new Set(seen.map((s) => s.body["requestId"])).size).toBe(1);
@@ -90,7 +99,7 @@ describe("question-wait.cjs", () => {
     let t = 0; let reads = 0;
     // a hook that stopped pausing between failures would spin without the clock moving: the guard turns that into a failure, not a hang
     const now = () => { if (++reads > 5000) throw new Error("runaway: the clock is not moving"); return t; };
-    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, sleep: async (ms: number) => { t += ms; }, now });
+    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: async (ms: number) => { t += ms; }, now });
     expect(decision).toBeNull();
     expect(t).toBeGreaterThanOrEqual(hook.HOOK_TIMEOUT_SECONDS * 1000);
   });
@@ -160,7 +169,7 @@ describe("delivery into a seat's settings.local.json", () => {
   const waitDest = `${STATE}/state/claude-activity-hooks/question-wait.cjs`;
 
   function setup(withCompanion: boolean, seeded?: string) {
-    const store: Record<string, string> = { [`${SRC_DIR}/activity-relay.cjs`]: "// relay", "/assets/claude.json": MANIFEST, ...(withCompanion ? { [`${SRC_DIR}/question-wait.cjs`]: "// wait" } : {}), ...(seeded ? { [SETTINGS]: seeded } : {}) };
+    const store: Record<string, string> = { [`${SRC_DIR}/activity-relay.cjs`]: "// relay", [`${SRC_DIR}/credential-transport.mjs`]: "// transport", "/assets/claude.json": MANIFEST, ...(withCompanion ? { [`${SRC_DIR}/question-wait.cjs`]: "// wait" } : {}), ...(seeded ? { [SETTINGS]: seeded } : {}) };
     const fs: ClaudeAdapterFsOps = {
       readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); }, writeFile: (p: string, c: string) => { store[p] = c; },
       exists: (p: string) => p in store, mkdirp: () => {}, copyFile: (s: string, d: string) => { store[d] = store[s] ?? ""; },

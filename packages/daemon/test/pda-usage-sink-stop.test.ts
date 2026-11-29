@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createPdaUsagePoster, createPdaUsageSink, type PdaUsagePostResult } from "../src/adapters/pda-usage-sink.js";
+import { createPdaUsagePoster as realPdaUsagePoster, createPdaUsageSink, type PdaUsagePostResult } from "../src/adapters/pda-usage-sink.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
+
+const createPdaUsagePoster = (endpoint: Parameters<typeof realPdaUsagePoster>[0], fetchImpl?: typeof fetch) =>
+  realPdaUsagePoster(endpoint, fetchImpl, fakeCredentialProtection);
 import type { PdaUsagePayload } from "../src/adapters/pda-runner-protocol.js";
 import { assistantEntry, makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { pdaUsageApp, PDA_NODE, PDA_SEAT, PDA_USAGE_TOKEN } from "./helpers/pda-usage-route.js";

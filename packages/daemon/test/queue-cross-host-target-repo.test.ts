@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 guard fixback (review of 86ba8b42, Finding 1) — PL-007
 // target_repo validation must run on the SOURCE host BEFORE any cross-host
 // forward. The validation authority is the source rig's typed workspace,
@@ -55,6 +56,7 @@ function makeHarness() {
     set("queueRepo", repo);
     set("rigRepo", FAKE_RIG_REPO);
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     set("remoteFetchImpl", (async (_u: unknown, init?: RequestInit) => {
       forwardCount += 1;
       const b = JSON.parse(String((init as { body?: unknown })?.body)) as Record<string, unknown>;

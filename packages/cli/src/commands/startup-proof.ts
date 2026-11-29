@@ -1,4 +1,5 @@
 import { ACTIVITY_ENDPOINT_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
+import { safeCredentialFetch, type CredentialProtection } from "@openrig/daemon/credential-transport";
 import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
@@ -9,6 +10,7 @@ import { DEFAULT_HOST } from "../daemon-lifecycle.js";
 export interface StartupProofDeps {
   env?: NodeJS.ProcessEnv;
   fetchImpl?: typeof fetch;
+  protection?: CredentialProtection;
 }
 
 export interface StartupProofSubmitResult {
@@ -73,7 +75,7 @@ export async function submitStartupProof(
   deps: StartupProofDeps = {},
 ): Promise<StartupProofSubmitResult> {
   const env = deps.env ?? process.env;
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection);
   const endpoint = resolveStartupProofEndpoint(deps);
   if (!endpoint) {
     throw new Error("OpenRig startup proof endpoint is unavailable");

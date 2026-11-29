@@ -13,6 +13,7 @@ import type { AttentionAggregatorDeps } from "../src/domain/feed/attention-aggre
 import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -32,7 +33,7 @@ type TestDeps = Partial<AttentionAggregatorDeps> & { fetchImpl?: typeof fetch; e
 function deps(overrides: TestDeps = {}): AttentionAggregatorDeps {
   const { fetchImpl, env = { B: "tb", C: "tc" }, ...rest } = overrides;
   return {
-    remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env, ...(fetchImpl ? { fetchImpl } : {}) }),
+    remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env, ...(fetchImpl ? { fetchImpl, protection: fakeCredentialProtection } : {}) }),
     listLocalAttention: () => [{ qitemId: "local-1" }],
     listSubscriptions: () => [],
     loadRegistry: () => ({ ok: true, registry: REGISTRY }),

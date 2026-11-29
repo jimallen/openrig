@@ -1,3 +1,4 @@
+import { safeCredentialFetch, type CredentialProtection } from "./verified-credential-fetch.js";
 // OPR.0.4.4.15 — the SHARED daemon→daemon HTTP core (arch cell 1, RATIFIED). workspaces-o9o.161: the adapter for the domain's
 // RemoteDaemonClient port (src/domain/hosts/remote-daemon-client.ts); moved here from src/domain/hosts, the mechanics unchanged.
 //
@@ -34,6 +35,7 @@ export { resolveBearer } from "../domain/hosts/remote-daemon-client.js";
 /** What the HTTP client needs from the world: the bearer sources, and fetch (injected for tests; defaults to global fetch). */
 export interface RemoteJsonDeps extends BearerSources {
   fetchImpl?: typeof fetch;
+  protection?: CredentialProtection;
 }
 
 export interface RemoteJsonOptions extends RemoteJsonRequest, RemoteJsonDeps {}
@@ -42,14 +44,14 @@ export interface RemoteRawOptions extends RemoteRawRequest, RemoteJsonDeps {}
 
 /** The daemon's own client: bearer files read by the node credential reader, and the given fetch (a route's test seam) or the
  *  global one. What a route or startup.ts hands to the domain. */
-export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch): RemoteDaemonClient {
-  return new HttpRemoteDaemonClient({ credentialFiles: nodeCredentialFileReader, env: process.env, ...(fetchImpl ? { fetchImpl } : {}) });
+export function nodeRemoteDaemonClient(fetchImpl?: typeof fetch, protection?: CredentialProtection): RemoteDaemonClient {
+  return new HttpRemoteDaemonClient({ credentialFiles: nodeCredentialFileReader, env: process.env, ...(fetchImpl ? { fetchImpl } : {}), ...(protection ? { protection } : {}) });
 }
 
 /** The client for one HTTP request: over the fetch a test set on its context as `remoteFetchImpl`, or the global one. The context is
  *  read here, on the adapter side, so no domain code names fetch or the test seam. */
 export function contextRemoteDaemonClient(c: { get(key: string): unknown }): RemoteDaemonClient {
-  return nodeRemoteDaemonClient(c.get("remoteFetchImpl") as typeof fetch | undefined);
+  return nodeRemoteDaemonClient(c.get("remoteFetchImpl") as typeof fetch | undefined, c.get("remoteFetchProtection") as CredentialProtection | undefined);
 }
 
 /** The port over HTTP: every request goes through remoteJsonRequest / remoteRawRequest with this client's deps. */
@@ -72,7 +74,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   const bearer = opts.resolvedBearer ?? resolveBearer(host, opts);
   if (!bearer.ok) return { ok: false, kind: "bearer", detail: bearer.detail };
 
-  const fetchImpl = opts.fetchImpl ?? fetch;
+  const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${host.url.replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
@@ -173,7 +175,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   const bearer = resolveBearer(host, opts);
   if (!bearer.ok) return { ok: false, kind: "bearer", detail: bearer.detail };
 
-  const fetchImpl = opts.fetchImpl ?? fetch;
+  const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${host.url.replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs);

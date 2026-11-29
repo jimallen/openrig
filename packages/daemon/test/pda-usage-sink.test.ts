@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { createPdaUsagePoster, createPdaUsageSink, pdaUsageFactFromEntry, type PdaUsagePostOutcome } from "../src/adapters/pda-usage-sink.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { parsePdaUsageFact, type PdaUsagePayload } from "../src/adapters/pda-runner-protocol.js";
 import { assistantEntry } from "./helpers/pda-real-shapes.js";
 
@@ -138,11 +139,11 @@ describe("createPdaUsagePoster", () => {
     }) as unknown as typeof fetch;
     const endpoint = { baseUrl: "http://127.0.0.1:7433", token: "hook-tok" };
     const payload = { sessionName: "s", agent: "a", facts: [] } as PdaUsagePayload;
-    expect(await createPdaUsagePoster(endpoint, respond(200))(payload)).toBe("stored");
-    expect(await createPdaUsagePoster(endpoint, respond(503))(payload)).toBe("keep");
-    expect(await createPdaUsagePoster(endpoint, respond(500))(payload)).toBe("keep");
-    expect(await createPdaUsagePoster(endpoint, respond(404))(payload)).toEqual({ outcome: "refused", status: 404 });
-    expect(await createPdaUsagePoster(endpoint, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch)(payload)).toBe("keep");
+    expect(await createPdaUsagePoster(endpoint, respond(200), fakeCredentialProtection)(payload)).toBe("stored");
+    expect(await createPdaUsagePoster(endpoint, respond(503), fakeCredentialProtection)(payload)).toBe("keep");
+    expect(await createPdaUsagePoster(endpoint, respond(500), fakeCredentialProtection)(payload)).toBe("keep");
+    expect(await createPdaUsagePoster(endpoint, respond(404), fakeCredentialProtection)(payload)).toEqual({ outcome: "refused", status: 404 });
+    expect(await createPdaUsagePoster(endpoint, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch, fakeCredentialProtection)(payload)).toBe("keep");
     expect(await createPdaUsagePoster(null)(payload)).toBe("keep");
     expect(seen[0]).toEqual({ url: "http://127.0.0.1:7433/api/activity/pda-usage", auth: "Bearer hook-tok" });
   });

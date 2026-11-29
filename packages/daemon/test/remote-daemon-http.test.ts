@@ -13,10 +13,16 @@ import { once } from "node:events";
 import { Hono } from "hono";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
-import { remoteJsonRequest, remoteRawRequest, contextRemoteDaemonClient, HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { remoteJsonRequest as realRemoteJsonRequest, remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient, HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { LOCAL_HOST_ID, hostsCovered } from "../src/domain/hosts/fanout-contract.js";
 import type { AggregatedPayload } from "../src/domain/hosts/fanout-contract.js";
 import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
+
+const remoteJsonRequest: typeof realRemoteJsonRequest = (host, path, opts) =>
+  realRemoteJsonRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
+const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
+  realRemoteRawRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
 
 const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433/", bearer_env: "T" };
 const ENV = { T: "tok-1" };

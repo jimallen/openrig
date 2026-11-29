@@ -66,6 +66,7 @@ type Modes = Record<string, number>;
 
 function mockFs(files?: Store, modes?: Modes): ClaudeAdapterFsOps & { _store: Store; _modes: Modes } {
   const store: Store = { ...files };
+  if (RELAY_SRC in store) store["/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs"] = "// transport";
   const modeMap: Modes = { ...modes };
   return {
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
@@ -174,6 +175,14 @@ describe("Claude activity-hook delivery — shipped relay asset executable mode 
 });
 
 describe("Claude activity-hook delivery — ENABLE (entry present, source + manifest readable)", () => {
+  it("does not project a hook when its credential transport is missing", async () => {
+    const fs = enableFs();
+    delete fs._store["/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs"];
+    const result = await makeAdapter(fs).project(plan([activityEntry()]), binding());
+    expect(result.projected).not.toContain("claude-activity-hooks");
+    expect(fs._store[RELAY_DEST]).toBeUndefined();
+    expect(fs._store[SETTINGS]).toBeUndefined();
+  });
   it("leaves identical shared relay bytes alone and refreshes a changed installed asset", async () => {
     const fs = enableFs();
     const copy = fs.copyFile;
@@ -181,12 +190,12 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     fs.copyFile = (src, dest) => { copies++; copy(src, dest); };
     const adapter = makeAdapter(fs);
     await adapter.project(plan([activityEntry()]), binding());
-    expect(copies).toBe(1);
+    expect(copies).toBe(2);
     await adapter.project(plan([activityEntry()]), binding("/sibling-project"));
-    expect(copies).toBe(1);
+    expect(copies).toBe(2);
     fs._store[RELAY_SRC] = "// updated relay";
     await adapter.project(plan([activityEntry()]), binding());
-    expect(copies).toBe(2);
+    expect(copies).toBe(3);
     expect(fs._store[RELAY_DEST]).toBe("// updated relay");
     expect(fs._modes[RELAY_DEST]! & 0o777).toBe(0o755);
   });
@@ -195,6 +204,8 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     const fs = enableFs();
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
     expect(fs._store[RELAY_DEST]).toBe("// relay");
+    expect(fs._store[`${STATE_DIR}/state/claude-activity-hooks/credential-transport.mjs`])
+      .toBe(fs._store["/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs"]);
     expect(fs._modes[RELAY_DEST]! & 0o777).toBe(0o755);
   });
 

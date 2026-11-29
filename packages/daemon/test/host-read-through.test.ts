@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH2 FR-2 + FR-7 — the single-host read-through edge.
 //
 // Pins the three arch rulings on the seam: P1 the NAMED closed allowlist +
@@ -16,7 +17,10 @@ import {
   READ_THROUGH_TIMEOUT_MS,
   isReadThroughPath,
 } from "../src/domain/hosts/read-through.js";
-import { remoteRawRequest, contextRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+
+const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
+  realRemoteRawRequest(host, path, opts.fetchImpl ? { ...opts, protection: fakeCredentialProtection } : opts);
 import { hostReadThrough } from "../src/middleware/host-read-through.js";
 import type { HostRegistry, HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
 
@@ -57,6 +61,7 @@ function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, st
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     set("remoteFetchImpl", fakeFetch);
     await next();
   });

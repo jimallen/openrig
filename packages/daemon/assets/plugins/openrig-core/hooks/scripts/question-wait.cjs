@@ -9,7 +9,7 @@
 // question with no safe answer, an answer from the human) prints nothing and leaves the dialog to the human. It never guesses.
 
 const crypto = require("node:crypto");
-const { defersToManagedCopy, hookEventOf, parseJson, resolveEndpoint } = require("./activity-relay.cjs");
+const { defersToManagedCopy, hookEventOf, parseJson, protectedFetch, resolveEndpoint } = require("./activity-relay.cjs");
 
 // Same number as QUESTION_HOOK_TIMEOUT_SECONDS (domain/seat-question-policy.ts) and this hook's `timeout` in hooks/claude.json (pinned by test).
 const HOOK_TIMEOUT_SECONDS = 1500;
@@ -36,13 +36,15 @@ function decisionOutput(updatedInput) {
   return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput } } };
 }
 
-async function ask(request, env, fetchImpl) {
+async function ask(request, env, fetchImpl, protection) {
   const { baseUrl, token } = resolveEndpoint(env);
-  if (!baseUrl || !token) return null;
+  if (!baseUrl || !token || typeof protectedFetch !== "function") return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 90_000);
   try {
-    const res = await fetchImpl(new URL("/api/activity/question-wait", baseUrl).toString(), {
+    const transport = await protectedFetch(fetchImpl, protection);
+    if (!transport) return null;
+    const res = await transport(new URL("/api/activity/question-wait", baseUrl).toString(), {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify(request), signal: controller.signal,
     });
@@ -67,7 +69,7 @@ async function run(providerPayload, env = process.env, deps = {}) {
   const request = buildRequest(providerPayload, env, deps.requestId || crypto.randomUUID(), startedAt);
   if (!request) return null;
   while (now() - startedAt < HOOK_TIMEOUT_SECONDS * 1000) {
-    const reply = await ask(request, env, fetchImpl);
+    const reply = await ask(request, env, fetchImpl, deps.protection);
     if (reply && reply.ok === true) {
       if (reply.action === "answer" && reply.updatedInput && typeof reply.updatedInput === "object") return decisionOutput(reply.updatedInput);
       if (reply.action === "none") return null;

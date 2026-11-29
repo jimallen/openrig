@@ -91,6 +91,9 @@ beforeEach(async () => {
   for (const script of SCRIPTS) {
     for (const dest of [managed(script), plugin(script)]) { mkdirSync(dirname(dest), { recursive: true }); copyFileSync(join(ASSETS, script), dest); }
   }
+  for (const dest of [managed("activity-relay.cjs"), plugin("activity-relay.cjs")]) {
+    copyFileSync(join(ASSETS, "credential-transport.mjs"), join(dirname(dest), "credential-transport.mjs"));
+  }
   mkdirSync(join(project, ".claude"), { recursive: true });
   arrivals = [];
   server = createServer((req, res) => {

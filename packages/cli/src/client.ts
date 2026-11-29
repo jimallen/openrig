@@ -7,7 +7,8 @@ import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
-import { verifiedHomeFetch } from "./verified-home-fetch.js";
+import { verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
+import { safeCredentialFetch } from "@openrig/daemon/credential-transport";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 export { verifiedHomeFetch } from "./verified-home-fetch.js";
@@ -91,6 +92,8 @@ function resolveTerminalToken(): string | null {
  *  `fetch` reports every connection failure as "fetch failed" and keeps the code on `cause`. */
 export function connectionErrorCode(err: unknown): string | undefined {
   const e = err as { code?: unknown; cause?: { code?: unknown } } | null | undefined;
+  // The inner refusal sent nothing on that hop, but an earlier redirected request already went out.
+  if (e?.code === "ERR_CREDENTIAL_REDIRECT_UNKNOWN") return e.code;
   const code = e?.cause?.code ?? e?.code;
   return typeof code === "string" && code ? code : undefined;
 }
@@ -103,7 +106,7 @@ export function connectionErrorCode(err: unknown): string | undefined {
  * One rule for every write: the local client (workspaces-o9o.169) and the remote host ops (remote-host-ops.ts) both read it.
  */
 const NOT_SENT_CAUSES = new Set([
-  "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EADDRNOTAVAIL", "UND_ERR_CONNECT_TIMEOUT", "ERR_INVALID_URL",
+  "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EADDRNOTAVAIL", "UND_ERR_CONNECT_TIMEOUT", "ERR_INVALID_URL", "ERR_CREDENTIAL_OWNER_UNVERIFIED",
 ]);
 
 /** fetch itself refuses a port on its bad-port list before opening any connection, with no OS code: `cause.message` is
@@ -437,16 +440,19 @@ export class DaemonClient {
     let responseStatus: number | undefined;
     try {
       let transport = this.fetchImpl;
-      if (homeTokenAdded || seatCredentialAdded) {
+      // Both caller bearer and seat credentials require a verified local connection.
+      if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
         if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
             ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
-            : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+            : homeTokenAdded || seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
+              : verifiedLocalFetch(this.fetchImpl, this.connectionOwnership);
         } else {
           const headers = new Headers(init.headers);
           if (homeTokenAdded) headers.delete("authorization");
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
           init = { ...init, headers };
+          transport = safeCredentialFetch(this.fetchImpl);
         }
       }
       const response = await fetchWithTimeout(

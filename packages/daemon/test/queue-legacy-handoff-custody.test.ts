@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +35,7 @@ describe("recorded legacy cross-host custody", () => {
       set("hostRegistryLoader", () => ({ ok: true, registry: {
         hosts: [{ id: "remote", transport: "http", url: "http://remote.invalid" }],
       } }));
+      set("remoteFetchProtection", fakeCredentialProtection);
       if (remote) set("remoteFetchImpl", (url: string, init: RequestInit) => remote.request(new URL(url).pathname, init));
       await next();
     });

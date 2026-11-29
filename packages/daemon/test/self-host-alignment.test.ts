@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // 51-09 increment 2 — self-host resolution convention (local leg).
 //
 // The daemon's minted self-host id (increment 1) must resolve HOME exactly like
@@ -44,6 +45,7 @@ function makeApp() {
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     set("remoteFetchImpl", fakeFetch);
     await next();
   });

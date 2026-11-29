@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.4.15 FR-4 — remote action forwarding on POST /api/mission-control/action.
 //
 // The load-bearing pins: hostId absent/local = the existing path
@@ -32,6 +33,7 @@ function makeApp(opts: { fetchImpl?: typeof fetch } = {}) {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("missionControlWriteContract", writeContract);
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     if (opts.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
     set("eventBus", { emit: () => {} });
     await next();

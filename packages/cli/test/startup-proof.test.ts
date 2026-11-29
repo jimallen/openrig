@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "../../daemon/test/helpers/xow7-protection.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { chmodSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,7 +75,7 @@ describe("rig startup-proof", () => {
     const result = await submitStartupProof(
       { challengeId: "challenge-1", answer: "answer-1" },
       {
-        fetchImpl,
+        fetchImpl, protection: fakeCredentialProtection,
         env: {
           OPENRIG_URL: "http://127.0.0.1:7433",
           OPENRIG_ACTIVITY_HOOK_TOKEN: "tok-env",
@@ -111,7 +112,7 @@ describe("rig startup-proof", () => {
     const program = new Command();
     program.exitOverride();
     program.addCommand(startupProofCommand({
-      fetchImpl,
+      fetchImpl, protection: fakeCredentialProtection,
       env: {
         OPENRIG_URL: "http://127.0.0.1:7433",
         OPENRIG_ACTIVITY_HOOK_TOKEN: "tok-secret",

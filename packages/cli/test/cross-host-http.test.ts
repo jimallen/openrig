@@ -1,3 +1,4 @@
+import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // OPR.0.4.6.MH4 C4 — the http transport branch + §4 target-sugar/precedence
 // matrix for the four cross-host coordination verbs. Everything runs through
 // the shipped depsOverride injection (mock clientFactory + hostRegistryLoader
@@ -804,6 +805,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     try {
       const wire: { headers: Record<string, string> } = { headers: {} };
       const realClientFactory = (url: string) => new DaemonClient(url, {
+        ...fakeTransportProtection,
         fetchImpl: (async (_u: string, init: RequestInit) => {
           wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
           return new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -829,6 +831,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     vi.stubEnv("OPENRIG_URL", "http://local-daemon:7433");
     const wire: { headers: Record<string, string> } = { headers: {} };
     const realClientFactory = (url: string) => new DaemonClient(url, {
+      ...fakeTransportProtection,
       fetchImpl: (async (_u: string, init: RequestInit) => {
         wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
         return new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });

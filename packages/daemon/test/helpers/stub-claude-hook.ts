@@ -70,6 +70,7 @@ export function installedRelay(home: string): string {
   const path = join(home, "state", "claude-activity-hooks", "activity-relay.cjs");
   mkdirSync(dirname(path), { recursive: true });
   copyFileSync(RELAY, path);
+  copyFileSync(join(dirname(RELAY), "credential-transport.mjs"), join(dirname(path), "credential-transport.mjs"));
   chmodSync(path, 0o755);
   return path;
 }

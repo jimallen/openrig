@@ -22,7 +22,7 @@ import type { AttentionItem } from "../domain/feed/attention-aggregator.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
 import { getSelfHostId, resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
-import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { contextRemoteDaemonClient, nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { deriveCurrentWork, deriveRole, deriveWorkCandidates, type RoleOrientation } from "../domain/current-work.js";
 import type { WhoamiService } from "../domain/whoami-service.js";
@@ -289,7 +289,6 @@ export function queueRoutes(): Hono {
     const registryLoader =
       (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ??
       (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
-    const fetchImpl = c.get("remoteFetchImpl" as never) as typeof fetch | undefined;
     const fail = (detail: string, failureClass: string, remoteStatus?: number, outcome?: "indeterminate"): { ok: false; response: Response } => ({
       ok: false,
       response: c.json(
@@ -307,7 +306,7 @@ export function queueRoutes(): Hono {
         "unsupported-transport",
       );
     }
-    const res = await nodeRemoteDaemonClient(fetchImpl).requestJson(resolved.host, path, {
+    const res = await contextRemoteDaemonClient({ get: (key) => c.get(key as never) }).requestJson(resolved.host, path, {
       method: "POST",
       body: forwardBody,
       timeoutMs: QUEUE_FORWARD_TIMEOUT_MS,

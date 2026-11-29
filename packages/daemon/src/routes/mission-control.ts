@@ -5,7 +5,7 @@ import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { LOCAL_HOST_ID, getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
-import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { contextRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 
 /** OPR.0.4.4.15 FR-4 — the remote-action deadline class (a transactional
  *  write, not a bootstrap; named at this call-site per the arch
@@ -232,7 +232,6 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
       // here — the origin host's audit row + this structured passthrough
       // are THE record (R15-3; local outbound audit log DROPPED by arch).
       const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
-      const fetchImpl = c.get("remoteFetchImpl" as never) as typeof fetch | undefined;
       const hostId = body.hostId;
       const fail = (detail: string, failureClass: string, remoteStatus?: number) =>
         c.json({ error: "remote_action_failed", hostId, failureClass, ...(remoteStatus !== undefined ? { remoteStatus } : {}), detail }, 502);
@@ -248,7 +247,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
       // chokepoint above) + mark relay provenance — the origin derives the RE-STAMPED actor, never the
       // forwarded body claim (the census's #5/#17 forward sites).
       const { hostId: _dropped, actorSession: _claim, ...forwardBody } = body as Record<string, unknown>;
-      const res = await nodeRemoteDaemonClient(fetchImpl).requestJson(resolved.host, "/api/mission-control/action", {
+      const res = await contextRemoteDaemonClient({ get: (key) => c.get(key as never) }).requestJson(resolved.host, "/api/mission-control/action", {
         method: "POST",
         body: forwardBody,
         timeoutMs: REMOTE_ACTION_TIMEOUT_MS,

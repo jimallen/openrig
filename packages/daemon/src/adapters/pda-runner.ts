@@ -1,3 +1,4 @@
+import { safeCredentialFetch, type CredentialProtection } from "./verified-credential-fetch.js";
 // pda runtime L1b (pda-runtime-design-9l Rev 2, "The pda-runner"): the pane-hosted process that stands between
 // an OpenRig seat and ONE pda agent. Launched as
 //   node <dist>/adapters/pda-runner.js --session-name <s> --state-root <root> --launch-id <id> --agent <name>
@@ -1144,6 +1145,7 @@ export function wirePdaRunnerInput(runner: Pick<PdaRunner, "submit" | "interrupt
 export function createActivityPoster(
   endpoint: { baseUrl: string; token: string } | null,
   fetchImpl: typeof fetch = globalThis.fetch,
+  protection?: CredentialProtection,
 ): (payload: Record<string, unknown>) => void {
   if (!endpoint || typeof fetchImpl !== "function") return () => undefined;
   const url = new URL("/api/activity/hooks", endpoint.baseUrl).toString();
@@ -1156,7 +1158,7 @@ export function createActivityPoster(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
       try {
-        const res = await fetchImpl(url, {
+        const res = await safeCredentialFetch(fetchImpl, protection)(url, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
           body: JSON.stringify(payload),

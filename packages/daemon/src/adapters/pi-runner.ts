@@ -1,3 +1,4 @@
+import { safeCredentialFetch } from "./verified-credential-fetch.js";
 // OPR.0.4.6.PI1 — the pane-hosted pi-runner (compiled entry in the daemon dist).
 //
 // The runner is what makes a Pi seat behave like a normal OpenRig tmux seat
@@ -1618,7 +1619,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       if (!endpoint || typeof fetch !== "function") return false;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3000);
-      return fetch(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
+      return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
         body: JSON.stringify({ sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID, piSessionId, charges }),
@@ -1642,7 +1643,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       if (!endpoint || typeof fetch !== "function") return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 1500);
-      const request = fetch(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
+      const request = safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
         body: JSON.stringify(payload),
@@ -1669,7 +1670,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       if (!endpoint || typeof fetch !== "function") return false;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3000);
-      return fetch(new URL("/api/activity/pi-usage", endpoint.baseUrl).toString(), {
+      return safeCredentialFetch()(new URL("/api/activity/pi-usage", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
         body: JSON.stringify(payload),

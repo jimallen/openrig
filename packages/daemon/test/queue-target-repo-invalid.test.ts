@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // workspaces-pocg.8 F5, verify-sec's finding and the CoS ruling (2026-11-23): `targetRepo` is absent, null, or a non-empty string. Anything else (0, false, "",
 // an object, an array) is refused with 400 at request validation, on every path that takes a target_repo: create, handoff, handoff-and-complete, and the
 // cross-host forms of the first two (before anything is forwarded). A non-empty string always goes through the source-workspace rule. Before this a falsy value
@@ -38,6 +39,7 @@ function harness() {
       getRigWorkspace: () => ({ repos: [{ name: "repo-ok" }] }),
     });
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
     await next();
   });

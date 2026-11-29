@@ -9,13 +9,14 @@ import { describe, it, expect } from "vitest";
 import { remoteUpLeaf } from "../src/domain/topology/remote-up-leaf.js";
 import type { HttpHostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import type { CredentialFileReader } from "../src/domain/credential-file.js";
 
 /** workspaces-o9o.161: each row still names the transport it wants (bearer sources, fetch, deadline); it reaches remoteUpLeaf through
  *  the domain's port, as the real HTTP client built over that transport. */
 type Transport = { credentialFiles: CredentialFileReader; env?: Record<string, string | undefined>; fetchImpl?: typeof fetch; timeoutMs?: number };
 const upLeaf = (body: Parameters<typeof remoteUpLeaf>[0], host: HttpHostEntry, t: Transport) => remoteUpLeaf(body, host, {
-  remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: t.credentialFiles, env: t.env ?? {}, ...(t.fetchImpl ? { fetchImpl: t.fetchImpl } : {}) }),
+  remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: t.credentialFiles, env: t.env ?? {}, ...(t.fetchImpl ? { fetchImpl: t.fetchImpl, protection: fakeCredentialProtection } : {}) }),
   ...(t.timeoutMs !== undefined ? { timeoutMs: t.timeoutMs } : {}),
 });
 

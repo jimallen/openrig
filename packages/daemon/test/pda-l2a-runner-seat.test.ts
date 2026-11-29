@@ -14,7 +14,11 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
-import { createPdaUsagePoster, createPdaUsageSink, type PdaUsageReporter } from "../src/adapters/pda-usage-sink.js";
+import { createPdaUsagePoster as realPdaUsagePoster, createPdaUsageSink, type PdaUsageReporter } from "../src/adapters/pda-usage-sink.js";
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
+
+const createPdaUsagePoster = (endpoint: Parameters<typeof realPdaUsagePoster>[0], fetchImpl?: typeof fetch) =>
+  realPdaUsagePoster(endpoint, fetchImpl, fakeCredentialProtection);
 import { pdaUsageApp, PDA_NODE, PDA_SEAT, PDA_USAGE_TOKEN } from "./helpers/pda-usage-route.js";
 import fs from "node:fs";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";

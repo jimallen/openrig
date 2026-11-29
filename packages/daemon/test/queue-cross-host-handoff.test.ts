@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.MH3 C2 — cross-host queue HANDOFF choreography (message-passing,
 // arch Q-c order) + the D-1 deterministic successor id. The load-bearing pins:
@@ -72,6 +73,7 @@ function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry;
     set("eventBus", bus);
     set("queueRepo", repo);
     set("hostRegistryLoader", () => ({ ok: true, registry: opts?.registry ?? REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     if (opts?.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
     await next();
   });
@@ -577,6 +579,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
         getRigWorkspace: () => ({ repos: workspaceRepos.map((name) => ({ name })) }),
       });
       set("hostRegistryLoader", () => ({ ok: true, registry: SELF_REGISTRY }));
+      set("remoteFetchProtection", fakeCredentialProtection);
       set("remoteFetchImpl", (async () => { throw new Error("a self-addressed write must not forward"); }) as typeof fetch);
       await next();
     });

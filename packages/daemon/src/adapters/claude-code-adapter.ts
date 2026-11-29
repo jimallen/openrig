@@ -35,7 +35,7 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { shellQuote } from "./shell-quote.js";
 import { shellWord } from "./tmux-server.js";
 import { claudeRigBodyGuardRefusal, claudeRigBodyGuardScriptPath } from "./claude-rig-body-guard.js";
-import { validateClaudeActivityHookDelivery, claudeActivityRelayPath, claudeManagedHookPath, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH, CLAUDE_MANAGED_HOOK_SCRIPTS, type ClaudeManagedHookScript } from "../domain/claude-activity-hooks.js";
+import { validateClaudeActivityHookDelivery, claudeActivityRelayPath, claudeManagedHookPath, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH, CLAUDE_MANAGED_HOOK_SCRIPTS, CREDENTIAL_TRANSPORT_SCRIPT, type ClaudeManagedHookScript } from "../domain/claude-activity-hooks.js";
 import { isFilesystemRoot } from "../domain/cwd-resolution.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
@@ -1148,6 +1148,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       //    PREVALIDATED relay event (derived from the canonical manifest above).
       if (deliverable) {
         this.fs.mkdirp(nodePath.dirname(relayDest));
+        const helperSource = nodePath.join(nodePath.dirname(this.activityRelayPath!), CREDENTIAL_TRANSPORT_SCRIPT);
+        const helperDest = nodePath.join(nodePath.dirname(relayDest), CREDENTIAL_TRANSPORT_SCRIPT);
+        if (!this.fs.exists(helperDest) || this.fs.readFile(helperDest) !== this.fs.readFile(helperSource)) this.fs.copyFile(helperSource, helperDest);
+        this.preserveMode(helperSource, helperDest);
         // Sibling seats share these scripts. Do not truncate identical bytes while a hook reads one.
         for (const script of CLAUDE_MANAGED_HOOK_SCRIPTS) {
           const source = scriptSource(script);

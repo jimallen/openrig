@@ -1,3 +1,4 @@
+import { safeCredentialFetch, type CredentialProtection } from "./verified-credential-fetch.js";
 // pda runtime L2a (design J-3, J-5): the usage sink the pda-runner installs when it runs with `--usage-facts`
 // (usage.pda_cost_facts on). It turns the assistant entries the runner's own stream saw into L0 `PdaUsageFact`s and
 // posts them to the daemon's `POST /api/activity/pda-usage` (L2c) with the activity-hook token, once per `run_end`.
@@ -343,13 +344,14 @@ async function readRejectedCount(res: Response): Promise<number> {
 export function createPdaUsagePoster(
   endpoint: { baseUrl: string; token: string } | null,
   fetchImpl: typeof fetch = globalThis.fetch,
+  protection?: CredentialProtection,
 ): (payload: PdaUsagePayload) => Promise<PdaUsagePostResult> {
   return async (payload) => {
     if (!endpoint || typeof fetchImpl !== "function") return "keep";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
     try {
-      const res = await fetchImpl(new URL("/api/activity/pda-usage", endpoint.baseUrl).toString(), {
+      const res = await safeCredentialFetch(fetchImpl, protection)(new URL("/api/activity/pda-usage", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
         body: JSON.stringify(payload),

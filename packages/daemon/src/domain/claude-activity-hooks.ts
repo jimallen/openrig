@@ -1,4 +1,6 @@
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+
+export const CREDENTIAL_TRANSPORT_SCRIPT = "credential-transport.mjs";
 
 // Single source of truth for whether the OpenRig-managed Claude activity-relay hooks can be
 // DELIVERED, and which events to inject. Consumed by BOTH the ClaudeCodeAdapter reconcile (to
@@ -62,7 +64,7 @@ export function validateClaudeActivityHookDelivery(
   relayPath: string | null | undefined,
   manifestPath: string | null | undefined,
 ): ActivityHookDelivery {
-  const relaySourceOk = !!relayPath && fs.exists(relayPath);
+  const relaySourceOk = !!relayPath && fs.exists(relayPath) && fs.exists(join(dirname(relayPath), CREDENTIAL_TRANSPORT_SCRIPT));
   const events = deriveRelayEvents(fs, manifestPath);
   return { relaySourceOk, events, deliverable: relaySourceOk && events.length > 0 };
 }

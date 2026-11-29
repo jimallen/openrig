@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // workspaces-xmly (the census of workspaces-pocg.4, build-arch D3, same class): the queue's terminal state set {done, handed-off} is owned ONCE, in queue-states.ts
 // (TERMINAL_QUEUE_STATES / isTerminalState, re-exported by queue-repository and published to the CLI as @openrig/daemon/queue-states). Two places still re-typed the pair:
 // the cross-host handoff route's re-drive guard (routes/queue.ts) and the CLI's heartbeat classifier. Rows here:
@@ -55,6 +56,7 @@ describe("the cross-host handoff re-drive guard follows the queue's terminal-sta
       set("eventBus", bus);
       set("queueRepo", repo);
       set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+      set("remoteFetchProtection", fakeCredentialProtection);
       set("remoteFetchImpl", () => { forwards += 1; return Promise.resolve(new Response(JSON.stringify({ qitemId: "q" }), { status: 201, headers: { "Content-Type": "application/json" } })); });
       await next();
     });

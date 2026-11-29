@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 C1 — cross-host queue CREATE (forward-then-strip) + origin-side
 // PK identity handling. The load-bearing pins:
 //   - no-host / "local" create = today's local path byte-identical (FR-6);
@@ -62,6 +63,7 @@ function makeApp(opts: {
     set("eventBus", opts.bus);
     set("queueRepo", queueRepo);
     set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry ?? REGISTRY }));
+    set("remoteFetchProtection", fakeCredentialProtection);
     if (opts.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
     await next();
   });

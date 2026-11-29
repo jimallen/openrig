@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // pda runtime L1b (pda-runtime-design-9l Rev 2, "The pda-runner"; rows T5, T5b, T7, T8, T9, T14, T30, T31, T32 on
 // the runner side, plus the input wiring, the sidecar, the outbox glue and the process-level handlers).
 //
@@ -1641,7 +1642,7 @@ describe("pda-runner: the activity poster", () => {
       if (body.n === 2) throw new TypeError("fetch failed");
       return new Response("{}");
     }) as typeof fetch;
-    const post = createActivityPoster({ baseUrl: "http://127.0.0.1:9", token: "tok" }, fetchImpl);
+    const post = createActivityPoster({ baseUrl: "http://127.0.0.1:9", token: "tok" }, fetchImpl, fakeCredentialProtection);
     for (const n of [1, 2, 3]) post({ n });
     await waitFor(() => seen.length === 3, "three attempts");
     expect(seen).toEqual(["1:Bearer tok", "2:Bearer tok", "3:Bearer tok"]);

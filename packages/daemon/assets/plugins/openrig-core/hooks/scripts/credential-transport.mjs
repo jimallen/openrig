@@ -1,0 +1,310 @@
+// packages/daemon/src/domain/connection-ownership.ts
+function serverOwnedByUser(connection, rows, uid) {
+  const matches = rows.filter((row) => row.local.address === connection.peer.address && row.local.port === connection.peer.port && row.remote.address === connection.local.address && row.remote.port === connection.local.port);
+  return matches.length === 1 && matches[0]?.uid === uid;
+}
+
+// packages/daemon/src/adapters/connection-ownership.ts
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { isIP } from "node:net";
+import { endianness, networkInterfaces } from "node:os";
+
+// packages/daemon/src/domain/terminal-token-policy.ts
+function isLoopbackAddress(address) {
+  if (!address) return false;
+  const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (a === "localhost" || a === "::1") return true;
+  const v4 = a.startsWith("::ffff:") ? a.slice("::ffff:".length) : a;
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(v4);
+}
+
+// packages/daemon/src/adapters/connection-ownership.ts
+function canonicalAddress(address) {
+  const ip = address.replace(/^\[|\]$/g, "");
+  const family = isIP(ip);
+  if (family === 4) return ip;
+  if (family !== 6) throw new Error("Invalid socket address");
+  const normalized = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+  if (!mapped) return normalized;
+  const a = Number.parseInt(mapped[1], 16), b = Number.parseInt(mapped[2], 16);
+  return `${a >> 8}.${a & 255}.${b >> 8}.${b & 255}`;
+}
+function procEndpoint(value, byteOrder) {
+  const match = /^([0-9a-fA-F]{8}|[0-9a-fA-F]{32}):([0-9a-fA-F]{4})$/.exec(value);
+  if (!match) throw new Error("Invalid proc socket endpoint");
+  const hex = match[1];
+  const bytes = hex.match(/.{8}/g).flatMap((word) => {
+    const octets = word.match(/.{2}/g);
+    return byteOrder === "LE" ? octets.reverse() : octets;
+  });
+  const address = bytes.length === 4 ? bytes.map((part) => Number.parseInt(part, 16)).join(".") : Array.from({ length: 8 }, (_, i) => `${bytes[i * 2]}${bytes[i * 2 + 1]}`).join(":");
+  return { address: canonicalAddress(address), port: Number.parseInt(match[2], 16) };
+}
+function procEstablished(tables, byteOrder = endianness()) {
+  const rows = [];
+  for (const table of tables) {
+    const lines = table.trim().split("\n");
+    if (!lines.shift()?.includes("local_address")) throw new Error("Unrecognized socket table");
+    for (const line of lines) {
+      const fields = line.trim().split(/\s+/);
+      if (fields.length < 4 || !/^[0-9A-Fa-f]{2}$/.test(fields[3] ?? "")) throw new Error("Malformed socket row");
+      if (fields[3] !== "01") continue;
+      if (fields.length < 10 || !/^\d+$/.test(fields[7] ?? "")) throw new Error("Missing socket uid");
+      rows.push({ local: procEndpoint(fields[1], byteOrder), remote: procEndpoint(fields[2], byteOrder), uid: Number(fields[7]) });
+    }
+  }
+  return rows;
+}
+function lsofEndpoint(value) {
+  const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
+  if (!match) throw new Error("Invalid lsof endpoint");
+  const port = Number(match[3]);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid lsof port");
+  return { address: canonicalAddress(match[1] ?? match[2]), port };
+}
+function lsofEstablished(output) {
+  const rows = [];
+  let uid;
+  let processOpen = false;
+  for (const line of output.split("\n")) {
+    if (!line) continue;
+    if (/^p\d+$/.test(line)) {
+      if (processOpen && uid === void 0) throw new Error("Missing process uid");
+      uid = void 0;
+      processOpen = true;
+      continue;
+    }
+    if (/^u\d+$/.test(line) && processOpen && uid === void 0) {
+      uid = Number(line.slice(1));
+      continue;
+    }
+    if (line.startsWith("n") && uid !== void 0) {
+      const parts = line.slice(1).split("->");
+      if (parts.length !== 2) throw new Error("Invalid lsof socket");
+      rows.push({ local: lsofEndpoint(parts[0]), remote: lsofEndpoint(parts[1]), uid });
+      continue;
+    }
+    throw new Error("Unexpected lsof field");
+  }
+  if (processOpen && uid === void 0) throw new Error("Missing process uid");
+  return rows;
+}
+function connectionOwnership(inspection) {
+  return {
+    ownedByCurrentUser(connection) {
+      try {
+        const uid = inspection.uid();
+        if (uid === void 0) return false;
+        const normalized = {
+          local: { ...connection.local, address: canonicalAddress(connection.local.address) },
+          peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) }
+        };
+        let rows;
+        if (inspection.platform === "linux") {
+          rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
+        } else if (inspection.platform === "darwin") {
+          rows = lsofEstablished(inspection.inspectDarwin(normalized.peer));
+        } else return false;
+        return serverOwnedByUser(normalized, rows, uid);
+      } catch {
+        return false;
+      }
+    }
+  };
+}
+function checkedLsofOutput(result) {
+  if (result.error || result.status !== 0 || result.stderr.trim()) throw new Error("Connection inspection failed");
+  return result.stdout;
+}
+var localConnectionOwnership = connectionOwnership({
+  platform: process.platform,
+  uid: () => process.getuid?.(),
+  readTable: (path) => readFileSync(path, "utf8"),
+  inspectDarwin: (peer) => {
+    const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
+    const result = spawnSync("lsof", ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3e3, maxBuffer: 1024 * 1024 });
+    return checkedLsofOutput(result);
+  }
+});
+var localConnectionLocality = {
+  isLocal(connection) {
+    const peer = canonicalAddress(connection.peer.address);
+    if (isLoopbackAddress(peer)) return true;
+    const interfaces = Object.values(networkInterfaces()).flatMap((entries) => entries ?? []);
+    if (interfaces.length === 0) throw new Error("Local interfaces unavailable");
+    return interfaces.some((entry) => canonicalAddress(entry.address) === peer);
+  }
+};
+
+// packages/daemon/src/adapters/verified-credential-fetch.ts
+import http from "node:http";
+import https from "node:https";
+import { connect, isIP as isIP2 } from "node:net";
+import { connect as connectTls } from "node:tls";
+import { Readable } from "node:stream";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
+
+// packages/daemon/src/domain/seat-identity/seat-credential.ts
+var SEAT_CREDENTIAL_HEADER = "x-openrig-seat-credential";
+
+// packages/daemon/src/adapters/verified-credential-fetch.ts
+function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership) {
+  return credentialFetch(fallback, ownership);
+}
+function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality) {
+  return credentialFetch(fallback, ownership, locality);
+}
+function safeCredentialFetch(transport = globalThis.fetch, protection) {
+  if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
+    return protection.protectFetch(transport, protection.ownership);
+  }
+  if (transport === globalThis.fetch) return verifiedLocalFetch(transport);
+  return (input, init = {}) => {
+    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
+    if (headers.has("authorization") || headers.has(SEAT_CREDENTIAL_HEADER)) return Promise.reject(unverifiedConnection());
+    return transport(input, init);
+  };
+}
+function unverifiedConnection() {
+  return Object.assign(new Error("Credential destination ownership could not be verified"), { code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+}
+function credentialFetch(fallback, ownership, locality) {
+  return async (input, init = {}) => {
+    let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
+    if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(input, init);
+    if (input instanceof Request && input.body !== null && init.body === void 0) throw new TypeError("A protected Request body must be supplied explicitly");
+    let options = {
+      ...init,
+      method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
+      signal: init.signal ?? (input instanceof Request ? input.signal : void 0)
+    };
+    const redirect = init.redirect ?? (input instanceof Request ? input.redirect : "follow");
+    for (let redirects = 0; ; redirects++) {
+      let response;
+      try {
+        response = await connectedFetch(url, options, new Headers(headers), ownership, locality);
+      } catch (error) {
+        if (redirects > 0 && error?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
+          throw Object.assign(
+            new Error("Credential destination ownership could not be verified after redirect", { cause: error }),
+            { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" }
+          );
+        }
+        throw error;
+      }
+      const location = response.headers.get("location");
+      if (![301, 302, 303, 307, 308].includes(response.status) || !location || redirect === "manual") return response;
+      if (redirect === "error" || redirects >= 20) {
+        await response.body?.cancel();
+        throw new TypeError("fetch failed: redirect refused");
+      }
+      const next = new URL(location, url);
+      if (next.origin !== url.origin) {
+        for (const name of ["authorization", "proxy-authorization", "cookie", SEAT_CREDENTIAL_HEADER]) headers.delete(name);
+      }
+      if (response.status === 303 && options.method !== "HEAD" || (response.status === 301 || response.status === 302) && options.method === "POST") {
+        options = { ...options, method: "GET", body: void 0 };
+        for (const name of ["content-encoding", "content-language", "content-location", "content-type", "content-length"]) headers.delete(name);
+      }
+      await response.body?.cancel();
+      url = next;
+      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(url, { ...options, headers });
+    }
+  };
+}
+function connectedFetch(url, init, headers, ownership, locality) {
+  return new Promise((resolve, reject) => {
+    const signal = init.signal ?? void 0;
+    const abortError = () => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+    if (signal?.aborted) return reject(abortError());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return reject(new TypeError("Unsupported protocol"));
+    const body = init.body === void 0 || init.body === null ? void 0 : typeof init.body === "string" ? Buffer.from(init.body) : init.body instanceof Uint8Array ? Buffer.from(init.body) : null;
+    if (body === null) return reject(new TypeError("verifiedHomeFetch carries a string or byte body only"));
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
+    const socket = connect({ host, port });
+    let request;
+    const abort = () => {
+      socket.destroy();
+      request?.destroy();
+      reject(abortError());
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    socket.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+    socket.once("connect", () => {
+      const localAddress = socket.localAddress, localPort = socket.localPort;
+      const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
+      let verified = false;
+      if (localAddress && localPort && remoteAddress && remotePort) {
+        try {
+          const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
+          verified = locality && !locality.isLocal(connection) ? true : ownership.ownedByCurrentUser(connection);
+        } catch {
+          verified = false;
+        }
+      }
+      if (signal?.aborted) return abort();
+      if (socket.destroyed) return reject(new TypeError("fetch failed"));
+      if (!verified && locality) {
+        socket.destroy();
+        reject(unverifiedConnection());
+        return;
+      }
+      if (!verified) {
+        headers.delete("authorization");
+        headers.delete(SEAT_CREDENTIAL_HEADER);
+      }
+      const send = (connected) => {
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        if (connected.destroyed) {
+          reject(new TypeError("fetch failed"));
+          return;
+        }
+        const agent = url.protocol === "https:" ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false });
+        agent.createConnection = () => connected;
+        request = (url.protocol === "https:" ? https : http).request(url, { method: init.method ?? "GET", headers: Object.fromEntries(headers.entries()), agent }, (response) => {
+          const out = new Headers();
+          for (const [key, value] of Object.entries(response.headers)) {
+            if (Array.isArray(value)) for (const item of value) out.append(key, item);
+            else if (value !== void 0) out.append(key, value);
+          }
+          const status = response.statusCode ?? 0;
+          const empty = status === 204 || status === 205 || status === 304 || (init.method ?? "GET") === "HEAD";
+          if (empty) response.resume();
+          signal?.removeEventListener("abort", abort);
+          signal?.addEventListener("abort", () => response.destroy(abortError()), { once: true });
+          const encoding = response.headers["content-encoding"]?.trim().toLowerCase();
+          const decoder = encoding === "gzip" || encoding === "x-gzip" ? createGunzip() : encoding === "deflate" ? createInflate() : encoding === "br" ? createBrotliDecompress() : null;
+          const responseBody = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
+          resolve(new Response(responseBody, { status, statusText: response.statusMessage ?? "", headers: out }));
+        });
+        request.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+        request.end(body);
+      };
+      if (url.protocol === "https:") {
+        const secure = connectTls({ socket, ...isIP2(host) ? {} : { servername: host } });
+        secure.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+        secure.once("secureConnect", () => send(secure));
+      } else send(socket);
+    });
+  });
+}
+export {
+  canonicalAddress,
+  checkedLsofOutput,
+  connectionOwnership,
+  localConnectionLocality,
+  localConnectionOwnership,
+  lsofEstablished,
+  procEstablished,
+  safeCredentialFetch,
+  serverOwnedByUser,
+  verifiedHomeFetch,
+  verifiedLocalFetch
+};

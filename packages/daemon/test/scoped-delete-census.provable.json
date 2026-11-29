@@ -846,6 +846,8 @@
     "daemon/test/workspace-routes.test.ts": 3,
     "daemon/test/worktree-inside.test.ts": 1,
     "daemon/test/worktree-sweep-wiring.test.ts": 2,
+    "daemon/test/xow7-credential-transport.test.ts": 1,
+    "daemon/test/xow7-private-daemon.test.ts": 1,
     "daemon/test/y1-damaged-rows-3.test.ts": 2,
     "daemon/test/y4-paste-input.test.ts": 2,
     "daemon/test/z4-damaged-rows-4.test.ts": 1,

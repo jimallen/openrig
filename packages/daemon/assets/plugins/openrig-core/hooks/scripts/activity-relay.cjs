@@ -5,6 +5,13 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+// If a partial installation lacks the protected transport, never disclose the token.
+async function protectedFetch(transport = fetch, protection) {
+  try {
+    const module = await import("./credential-transport.mjs");
+    return module.safeCredentialFetch(transport, protection);
+  } catch { return null; }
+}
 
 // OpenRig activity-relay hook script.
 // Reads a hook event payload from stdin, normalizes it, and POSTs to the
@@ -233,7 +240,9 @@ async function postHookPayload(payload, env = process.env) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 1500);
   try {
-    await fetch(new URL("/api/activity/hooks", baseUrl).toString(), {
+    const transport = await protectedFetch();
+    if (!transport) return;
+    await transport(new URL("/api/activity/hooks", baseUrl).toString(), {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -257,7 +266,9 @@ async function postNativeJson(route, payload, env = process.env, timeoutMs = 150
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(new URL(route, baseUrl).toString(), {
+    const transport = await protectedFetch();
+    if (!transport) return null;
+    const res = await transport(new URL(route, baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json", "authorization": `Bearer ${token}` },
       body: JSON.stringify(payload),
@@ -764,6 +775,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  protectedFetch,
   CODE_OUTPUT_PROMPT_SOURCE,
   isCodeModeOutput,
   defersToManagedCopy,

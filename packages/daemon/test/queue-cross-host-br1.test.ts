@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OPR.0.4.6.MH3 C4 — the consolidated BR-1 negative (plan §4 C4, QA2 note 10
 // unit-tier twin): after a FULL cross-host walk (local create, cross-host
 // create, cross-host handoff, local handoff, cross-host handoff-and-complete),
@@ -55,6 +56,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
       set("eventBus", bus);
       set("queueRepo", repo);
       set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
+      set("remoteFetchProtection", fakeCredentialProtection);
       set("remoteFetchImpl", (async (_u: unknown, init?: RequestInit) => {
         const b = JSON.parse(String((init as { body?: unknown })?.body)) as Record<string, unknown>;
         return new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {

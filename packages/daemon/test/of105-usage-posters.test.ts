@@ -1,3 +1,4 @@
+import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 // OF-105: the three usage posters (pi runner, pi charge lookup, pda sink) against the daemon's per-post limits
 // (5000 facts, 4 MiB; routes/activity.ts answers 413 beyond them). Limits are written out as literals here.
 //
@@ -201,7 +202,7 @@ describe("OF-129 pda poster: the daemon's `rejected` count on a 2xx is not read 
   const reply = (body: string | null, status = 200): typeof fetch => async () => new Response(body, { status });
   const good1 = (): PdaUsageFact => pdaUsageFactFromEntry(bigEntry(1, 4), "own")!;
   const payload = (): PdaUsagePayload => ({ sessionName: "seat@rig", nodeId: "n1", generation: "g1", agent: "research", facts: [good1()] });
-  const poster = (body: string | null, status = 200) => createPdaUsagePoster({ baseUrl: "http://127.0.0.1:1", token: "t" }, reply(body, status));
+  const poster = (body: string | null, status = 200) => createPdaUsagePoster({ baseUrl: "http://127.0.0.1:1", token: "t" }, reply(body, status), fakeCredentialProtection);
   const sinkWith = (body: string, lines: string[]) => createPdaUsageSink({
     sessionName: "seat@rig", nodeId: "n1", generation: "g1", agent: "research", isOwnSubmission: () => true,
     post: poster(body), log: (l) => lines.push(l),

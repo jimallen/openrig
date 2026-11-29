@@ -72,7 +72,11 @@ beforeEach(async () => {
   home = join(root, "openrig-home"); codexHome = join(root, "codex-home"); project = join(root, "project");
   pluginRoot = join(root, "codex-home", "plugins", "cache", "market", "openrig-core", "0.1.9");
   daemonRelay = join(root, "daemon", "assets", "plugins", "openrig-core", "hooks", "scripts", "activity-relay.cjs");
-  for (const dest of [daemonRelay, pluginRelay()]) { mkdirSync(dirname(dest), { recursive: true }); copyFileSync(RELAY_ASSET, dest); }
+  for (const dest of [daemonRelay, pluginRelay()]) {
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(RELAY_ASSET, dest);
+    copyFileSync(join(dirname(RELAY_ASSET), "credential-transport.mjs"), join(dirname(dest), "credential-transport.mjs"));
+  }
   mkdirSync(project, { recursive: true }); mkdirSync(home, { recursive: true });
   arrivals = [];
   server = createServer((req, res) => {

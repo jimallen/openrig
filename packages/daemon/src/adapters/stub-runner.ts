@@ -1,3 +1,4 @@
+import { safeCredentialFetch } from "./verified-credential-fetch.js";
 // OPR.0.5.1.1 — the pane-hosted stub-runner (A5 / ContextMonitor settlement).
 //
 // A Pi-shaped node-script runner: the stub adapter types `node <thisEntry> …` into
@@ -416,7 +417,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       if (!endpoint || typeof fetch !== "function") return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 1500);
-      fetch(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
+      safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.token}` },
         body: JSON.stringify(payload),

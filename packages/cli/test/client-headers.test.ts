@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DaemonClient, remoteDaemonClient, senderIdentityHeaders, SENDER_IDENTITY_HEADER } from "../src/client.js";
 import { resolveOriginSelfHostId } from "../src/daemon-lifecycle.js";
+import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 
 /** Walk every non-test, non-dist .ts under a package's src/, returning [absPath, contents]. */
 function srcFiles(pkg: string): Array<[string, string]> {
@@ -33,6 +34,7 @@ describe("DaemonClient header merge", () => {
   it("post() merges options.headers into the request", async () => {
     let capturedHeaders: Record<string, string> = {};
     const client = new DaemonClient("http://localhost:7433", {
+      ...fakeTransportProtection,
       fetchImpl: mockFetch(async (_url, init) => {
         capturedHeaders = Object.fromEntries(
           Object.entries(init.headers as Record<string, string>),
@@ -55,6 +57,7 @@ describe("DaemonClient header merge", () => {
   it("get() merges options.headers into the request", async () => {
     let capturedHeaders: Record<string, string> = {};
     const client = new DaemonClient("http://localhost:7433", {
+      ...fakeTransportProtection,
       fetchImpl: mockFetch(async (_url, init) => {
         capturedHeaders = Object.fromEntries(
           Object.entries((init.headers ?? {}) as Record<string, string>),

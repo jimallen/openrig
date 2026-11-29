@@ -1,0 +1,56 @@
+import http from "node:http";
+import { expect, it } from "vitest";
+import { DaemonClient, remoteDaemonClient } from "../src/client.js";
+
+it("only sends an operator bearer to a connection owned by the current user", async () => {
+  const seen: Array<string | undefined> = [];
+  const server = http.createServer((request, response) => {
+    if (request.url === "/operator-probe") seen.push(request.headers.authorization);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end("{}");
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    let own = false;
+    const url = `http://127.0.0.1:${address.port}`;
+    const client = new DaemonClient(url, { connectionOwnership: { ownedByCurrentUser: () => own } });
+    const options = { headers: { Authorization: "Bearer synthetic-operator-token" } };
+    await expect(client.get("/operator-probe", options)).rejects.toThrow();
+    own = true;
+    await client.get("/operator-probe", options);
+    own = false;
+    const host = remoteDaemonClient((target) => new DaemonClient(target, { connectionOwnership: { ownedByCurrentUser: () => own } }), url);
+    await expect(host.get("/operator-probe", options)).rejects.toThrow();
+    own = true;
+    await host.get("/operator-probe", options);
+    expect(seen).toEqual(["Bearer synthetic-operator-token", "Bearer synthetic-operator-token"]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("reports a write as unknown when a later redirect fails the ownership check", async () => {
+  let requests = 0;
+  const server = http.createServer((_request, response) => {
+    requests++;
+    response.writeHead(307, { location: "/next" });
+    response.end();
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    let checks = 0;
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+      connectionOwnership: { ownedByCurrentUser: () => ++checks === 1 },
+    });
+    await expect(client.post("/first", {}, { headers: { Authorization: "Bearer synthetic-operator-token" } }))
+      .rejects.toMatchObject({ writeOutcome: "unknown", causeCode: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
+    expect(requests).toBe(1);
+    expect(checks).toBe(2);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
