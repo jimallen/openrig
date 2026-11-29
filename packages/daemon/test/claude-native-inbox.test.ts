@@ -819,7 +819,7 @@ describe("sweep: the deadline rule (R3)", () => {
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
     expect(f.inbox.sweep().fallbacks).toEqual([]);
-    expect(row(f.db, id)).toMatchObject({ state: "failed", evidence: "target_replaced" });
+    expect(row(f.db, id)).toMatchObject({ state: "indeterminate", evidence: "target_replaced" });
   });
 
   it("waits when its seat is vacant on a live rig: no fallback, nothing settled (OF-209)", async () => {

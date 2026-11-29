@@ -173,7 +173,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
       targetNode: targetNode.noLocalNode(), previousOccupant: null };
     const settled: Array<[string, string]> = [];
     const results: Array<{ ok: boolean; reason?: string }> = [];
-    await failOverToTmux({ recordNudgeAttempt: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
+    await failOverToTmux({ recordNudgeAttempt: () => {}, recordNativeTargetReplaced: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false }, {
       seatDirectory: { fate: () => ({ kind: "live" as const, nodeId: mintNodeId("b"), occupantGeneration: null }) },
       send: async (fb) => {
         const res = await f.transport.send(fb.sessionName, fb.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: fb.senderSession, auditPointer: fb.auditPointer ?? undefined, expectedNodeId: fb.expectedNodeId });
@@ -181,7 +181,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
         return res;
       },
       labelFor: labelForTmuxSend,
-      settleFallback: (id, state) => { settled.push([id, state]); },
+      settleFallback: (id, state) => { settled.push([id, state]); return true; },
       getById: (id) => (id === row.outboxId ? row : null),
     }, [{ outboxId: row.outboxId, outboxIds: [row.outboxId], sessionName: "a", senderSession: "queue@system", body: "wake", auditPointer: "qitem-n1", wake: true }]);
     expect(results).toEqual([expect.objectContaining({ ok: false, reason: "guard_target_changed" })]);

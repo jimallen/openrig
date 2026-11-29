@@ -544,9 +544,9 @@ export class ClaudeNativeInbox {
       });
       if (fate.kind === "unknown" || fate.kind === "vacant") continue;
       if (fate.kind === "removed") {
-        if (this.deps.outbox.settleNative(row.outboxId, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason })) {
+        if (this.deps.outbox.settleNative(row.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
           this.notify(row.outboxId, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
-          settled.push({ outboxId: row.outboxId, state: "failed", evidence: "target_replaced" });
+          settled.push({ outboxId: row.outboxId, state: "indeterminate", evidence: "target_replaced" });
         }
         continue;
       }

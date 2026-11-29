@@ -14,6 +14,8 @@ import { storedInstantOf } from "./time-values.js";
 export interface NativeSettlementDeps {
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem (a watchdog job id). */
   recordNudgeAttempt: (qitemId: QitemId, result: string) => void;
+  /** Record that a native write may have landed on the original, replaced target. */
+  recordNativeTargetReplaced: (qitemId: QitemId) => void;
   /** Sends a notice to a seat through tmux (never native, so a notice cannot start another native row). */
   sendNotice: (to: string, text: string) => Promise<unknown>;
   /** Whether a sender is a managed agent seat (the daemon's own identities are told through the queue instead). */
@@ -32,6 +34,7 @@ export function createNativeSettlementHandler(deps: NativeSettlementDeps): (row:
   return (row, outcome) => {
     if (row.auditPointer) {
       if (outcome.kind === "delivered") deps.recordNudgeAttempt(mintQitemId(row.auditPointer), "verified");
+      else if (outcome.kind === "unconfirmed" && outcome.evidence === "target_replaced") deps.recordNativeTargetReplaced(mintQitemId(row.auditPointer));
       else if (outcome.kind === "unconfirmed") deps.recordNudgeAttempt(mintQitemId(row.auditPointer), `indeterminate:native_unconfirmed:${outcome.detail ?? "unconfirmed"}`);
       // failing_over: the fallback's own outcome is recorded when it returns (nativeFallbackOutcome)
     }
@@ -81,7 +84,7 @@ export interface NativeFailoverIo {
   seatDirectory: SeatDirectory;
   send: (fallback: NativeFallback) => Promise<{ ok: boolean; verified?: boolean; outcome?: string; reason?: string; error?: string; outboxIds?: string[] }>;
   labelFor: (res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string }) => OutboxOutcomeLabel;
-  settleFallback: (outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => unknown;
+  settleFallback: (outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => boolean;
   getById: (outboxId: string) => OutboxEntry | null | undefined;
 }
 
@@ -98,7 +101,9 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
         acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
         guardNodeId: entry.guardBinding?.nodeId ?? null });
       if (fate.kind === "removed") {
-        io.settleFallback(id, "failed", { path: "none", evidence: "target_replaced", detail: fate.reason });
+        if (io.settleFallback(id, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
+          createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
+        }
       } else if (fate.kind !== "unknown" && fate.kind !== "vacant") {
         if (fate.kind === "live" && fate.nodeId !== undefined) expectedNodeId = fate.nodeId;
         safe.push(entry);

@@ -3386,6 +3386,20 @@ export class QueueRepository {
     });
   }
 
+  /** A native write may already have reached the replaced seat: record that without making the wake retryable. */
+  recordNativeTargetReplaced(qitemId: QitemId): void {
+    const note = "delivery unconfirmed: target replaced after a native write";
+    this.eventBus.withNotifyEnvelope((register) => {
+      const item = this.getById(qitemId);
+      if (!item) return;
+      this.recordNudgeAttempt(qitemId, "indeterminate:native_target_replaced");
+      if (this.transitionLog.listForQitem(qitemId).some((t) => t.actorSession === "queue@system" && t.transitionNote === note)) return;
+      this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
+      register(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
+        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
+    });
+  }
+
   listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitions["listForQitem"]>[number] & { wake?: ReturnType<QueueWakes["getForTransition"]> }> {
     return this.transitionLog.listForQitem(qitemId).map((transition) => {
       const wake = this.wakeRepo.getForTransition(transition.transitionId);

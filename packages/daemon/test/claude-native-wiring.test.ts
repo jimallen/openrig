@@ -23,8 +23,9 @@ import { WAKE_INTENT_PREFIX, type OutboxEntry } from "../src/domain/outbox-handl
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createNativeSettlementHandler, failOverToTmux, nativeFallbackOutcome, recordNativeFallback } from "../src/domain/native-inbox-settlement.js";
 import { presentedNudgeResult } from "../src/domain/queue-repository.js";
+import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT, type ProcessRow } from "../src/domain/claude-native-inbox.js";
+import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeSettlement, type ProcessRow } from "../src/domain/claude-native-inbox.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { transportRoutes } from "../src/routes/transport.js";
@@ -71,7 +72,7 @@ function db(): Database.Database {
   return d;
 }
 
-function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void }) {
+function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void; onSettled?: (row: OutboxEntry, outcome: NativeSettlement) => void; deadlineMs?: number }) {
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
   const outbox = new OutboxHandler(d);
   const inbox = new ClaudeNativeInbox({ seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d),
@@ -80,6 +81,8 @@ function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "non
     write: async (_p, lines) => { opts?.onWrite?.((lines[0] as { message: { content: string } }).message.content); return opts?.write ?? "all"; },
     fileIncludes: () => false, probeBinary: async () => ({ version: "2.1.314", literal: true, replacedSinceStart: false }),
     liveGeneration: () => null, ackWindowMs: 20, sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    onSettled: opts?.onSettled,
+    deadlineMs: opts?.deadlineMs,
   });
   return { inbox, outbox };
 }
@@ -318,6 +321,74 @@ describe("send route: a native send keeps its one row", () => {
 });
 
 describe("wake drain: a native wake is left to the ack or the sweeper", () => {
+  it("n6u6: native-written wake to a replaced target records unconfirmed on its transitions without a resend", async () => {
+    const d = db();
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
+    let writes = 0;
+    const onSettled = createNativeSettlementHandler({
+      recordNudgeAttempt: (id, result) => repo.recordNudgeAttempt(id, result),
+      recordNativeTargetReplaced: (id) => repo.recordNativeTargetReplaced(id),
+      sendNotice: () => Promise.resolve(undefined),
+      isAgentSeat: () => false,
+    });
+    const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; }, onSettled, deadlineMs: 0 });
+    await registered(d, inbox);
+    const eligible = await inbox.eligibility(SEAT);
+    if (!eligible.ok) throw new Error(eligible.reason);
+    const result = await inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    expect(result.kind).toBe("written");
+    expect(writes).toBe(1);
+    const id = result.outboxIds[0]!;
+    const nonce = outbox.getById(id)?.nativeNonce;
+    if (!nonce) throw new Error("native write had no nonce");
+    d.prepare("UPDATE outbox_entries SET target_node_id = 'removed-node' WHERE outbox_id = ?").run(id);
+    const swept = inbox.sweep();
+    expect(swept.fallbacks).toEqual([]);
+    expect(swept.settled).toEqual([expect.objectContaining({ outboxId: id, evidence: "target_replaced" })]);
+    expect(inbox.sweep().fallbacks).toEqual([]);
+    expect(writes).toBe(1);
+    expect(repo.listTransitions(item.qitemId).map((t) => t.transitionNote)).toContain("delivery unconfirmed: target replaced after a native write");
+    expect(outbox.getById(id)).toMatchObject({ deliveryState: "indeterminate", deliveredAt: null });
+    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
+    expect(repo.getById(item.qitemId)?.lastNudgeWireResult).toBe("indeterminate:native_target_replaced");
+    expect(classifyWakeResult(repo.getById(item.qitemId)?.lastNudgeWireResult ?? null)).toBe("unconfirmed");
+    repo.recordNativeTargetReplaced(item.qitemId);
+    expect(repo.listTransitions(item.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
+  });
+
+  it("n6u6: target replaced between sweep and fallback records unconfirmed without fallback input", async () => {
+    const d = db();
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
+    let writes = 0; let fallbackSends = 0;
+    const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
+    await registered(d, inbox);
+    const eligible = await inbox.eligibility(SEAT);
+    if (!eligible.ok) throw new Error(eligible.reason);
+    const result = await inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
+    const id = result.outboxIds[0]!;
+    const nonce = outbox.getById(id)?.nativeNonce;
+    if (!nonce) throw new Error("native write had no nonce");
+    expect(writes).toBe(1);
+    expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
+    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
+    await failOverToTmux(deps, {
+      seatDirectory: { fate: () => ({ kind: "removed", reason: "target replaced" }) },
+      send: () => { fallbackSends += 1; return Promise.resolve({ ok: true }); },
+      labelFor: () => ({ path: "tmux", evidence: "render_verified" }),
+      settleFallback: (outboxId, state, label) => outbox.settleFallback(outboxId, state, label),
+      getById: (outboxId) => outbox.getById(outboxId),
+    }, [{ outboxId: id, outboxIds: [id], sessionName: SEAT, senderSession: "queue@system", body: "wake", auditPointer: item.qitemId, wake: true }]);
+    expect(fallbackSends).toBe(0);
+    expect(writes).toBe(1);
+    expect(outbox.getById(id)).toMatchObject({ deliveryState: "indeterminate", deliveredAt: null });
+    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
+    expect(repo.getById(item.qitemId)?.lastNudgeWireResult).toBe("indeterminate:native_target_replaced");
+    expect(classifyWakeResult(repo.getById(item.qitemId)?.lastNudgeWireResult ?? null)).toBe("unconfirmed");
+    expect(repo.listTransitions(item.qitemId).map((t) => t.transitionNote)).toContain("delivery unconfirmed: target replaced after a native write");
+  });
+
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
     const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
@@ -494,7 +565,7 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
     urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
-    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
+    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
       isAgentSeat: (s: string) => s === SENDER } };
   }
 
@@ -590,7 +661,7 @@ describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re
     urgency: "routine", tsDispatched: "t", deliveryState: "sending", deliveredAt: null, deliveredAtText: null, auditPointer: null, targetNode: targetNode.unrecorded("settlement fixture: no admission target"), previousOccupant: null, nativeWrittenAt: parseInstant("2026-10-30T12:00:00.000Z"), nativeWrittenAtText: "2026-10-30T12:00:00.000Z", ...over });
   function deps() {
     const recorded: Array<[string, string]> = []; const notices: Array<[string, string]> = [];
-    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
+    return { recorded, notices, d: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: async (to: string, text: string) => { notices.push([to, text]); },
       isAgentSeat: (s: string) => s === SENDER } };
   }
 
@@ -684,10 +755,10 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const sent: Array<{ body: string; ids: string[] }> = []; const settled: Array<[string, string]> = []; const recorded: Array<[string, string]> = [];
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);
     return { sent, settled, recorded,
-      deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, sendNotice: async () => undefined, isAgentSeat: () => false },
+      deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: async () => undefined, isAgentSeat: () => false },
       io: { seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: async (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return sendResult; },
         labelFor: () => ({ path: "tmux" as const, evidence: "render_verified" as const }),
-        settleFallback: (id: string, state: string) => { settled.push([id, state]); },
+        settleFallback: (id: string, state: string) => { settled.push([id, state]); return true; },
         getById: (id: string) => rows.get(id) } };
   }
   it("one send for the group, every row settled on its result and reported to its own qitem", async () => {
@@ -703,7 +774,17 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const seatDirectory = { fate: () => ++checked === 1 ? { kind: "live" as const, occupantGeneration: null } : { kind: "removed" as const, reason: "node replaced" } };
     await failOverToTmux(x.deps, { ...x.io, seatDirectory }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
     expect(x.sent).toEqual([{ body: "a", ids: ["wake-intent-a"] }]);
-    expect(x.settled).toEqual([["wake-intent-b", "failed"], ["wake-intent-a", "delivered"]]);
+    expect(x.settled).toEqual([["wake-intent-b", "indeterminate"], ["wake-intent-a", "delivered"]]);
+  });
+  it("does not report a replaced fallback if its settlement lost the compare-and-set", async () => {
+    const x = io({ ok: true, verified: true });
+    let replacementReports = 0;
+    const deps = { ...x.deps, recordNativeTargetReplaced: () => { replacementReports += 1; } };
+    const seatDirectory = { fate: () => ({ kind: "removed" as const, reason: "node replaced" }) };
+    await failOverToTmux(deps, { ...x.io, seatDirectory, settleFallback: () => false }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a"], sessionName: SEAT, senderSession: "queue@system", body: "a", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([]);
+    expect(replacementReports).toBe(0);
+    expect(x.recorded).toEqual([]);
   });
   it("keeps a native fallback waiting when its seat is vacant on a live rig", async () => {
     const x = io({ ok: true, verified: true });
