@@ -185,9 +185,9 @@ it("doctor sends its home credential only when the connected peer is proven", as
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
     const base = `http://127.0.0.1:${address.port}`;
     const input = { seatShell: false, runtimes: null };
-    await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => false });
+    await expect(fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => false })).rejects.toMatchObject({ code: "peer_uid_unverified" });
     await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => true });
-    expect(seen).toEqual([undefined, "Bearer synthetic-b67f-token"]);
+    expect(seen).toEqual(["Bearer synthetic-b67f-token"]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

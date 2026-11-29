@@ -5,6 +5,7 @@
 // POST /api/doctor/host. The rows here need only this machine: the Pi operator login, inotify headroom, the git
 // template, and the registered remote hosts. Each reads through `LocalHostFacts`, so tests drive them with fakes.
 import path from "node:path";
+import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 
 export interface HostCheck {
   name: string;
@@ -191,7 +192,8 @@ export async function fetchDaemonHostRows(
     });
     const body = res.ok ? (await res.json()) as { rows?: unknown } : null;
     return { status: res.status, rows: Array.isArray(body?.rows) ? (body!.rows as HostCheck[]) : null };
-  } catch {
+  } catch (error) {
+    if (error instanceof PeerUidUnverifiedError) throw error;
     return null;
   }
 }

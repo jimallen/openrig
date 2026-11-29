@@ -9,6 +9,7 @@ import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
 import { safeCredentialFetch } from "@openrig/daemon/credential-transport";
+import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 export { verifiedHomeFetch } from "./verified-home-fetch.js";
@@ -474,6 +475,7 @@ export class DaemonClient {
       }
       return response;
     } catch (err) {
+      if (err instanceof PeerUidUnverifiedError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       // Slow-response (a timed-out request) is a DISTINCT class from no-connect:
       // the daemon may be up but saturated. Surface it as a subclass so callers

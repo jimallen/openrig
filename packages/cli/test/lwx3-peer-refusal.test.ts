@@ -1,0 +1,86 @@
+import http from "node:http";
+import { afterEach, expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/client.js";
+import { Command } from "commander";
+import { runProgram } from "../src/cli-error.js";
+import { verifiedHomeFetch } from "../src/verified-home-fetch.js";
+
+afterEach(() => vi.unstubAllEnvs());
+
+it("explains when peer ownership cannot be proved before a write", async () => {
+  const seen: Array<string | undefined> = [];
+  const server = http.createServer((request, response) => {
+    seen.push(request.headers.authorization);
+    response.writeHead(401, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "unauthorized", message: "Write refused: missing Authorization header" }));
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+      connectionOwnership: { ownedByCurrentUser: () => false },
+    });
+    await expect(client.post("/send", {})).rejects.toMatchObject({
+      code: "peer_uid_unverified",
+      message: expect.stringMatching(/could not verify.*daemon/i),
+    });
+    expect(seen).toEqual([]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("reports that an earlier redirect reached a server when the next peer cannot be verified", async () => {
+  let requests = 0, checks = 0;
+  const server = http.createServer((_request, response) => {
+    requests++;
+    response.writeHead(307, { location: "/again" });
+    response.end();
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
+    await expect(guarded(`http://127.0.0.1:${address.port}/start`, {
+      method: "POST", headers: { authorization: "Bearer synthetic-lwx3-token" }, body: "{}",
+    })).rejects.toMatchObject({ code: "peer_uid_unverified", message: expect.stringContaining("An earlier redirect request reached a server") });
+    expect(requests).toBe(1);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it.each([true, false])("reports the refusal through the CLI error path (json=%s)", async (json) => {
+  const server = http.createServer((_request, response) => response.end("{}"));
+  let requests = 0;
+  server.on("request", () => { requests++; });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+      connectionOwnership: { ownedByCurrentUser: () => false },
+    });
+    const program = new Command().option("--json").action(async () => { await client.post("/send", {}); });
+    const out: string[] = [], err: string[] = [];
+    const code = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], {
+      out: (line) => out.push(line), err: (line) => err.push(line), exit: () => {},
+    });
+    expect(code).toBe(1);
+    expect(requests).toBe(0);
+    const message = json ? JSON.parse(out[0]!).error.message as string : err.join(" ");
+    if (json) expect(JSON.parse(out[0]!).error.code).toBe("peer_uid_unverified");
+    expect(message).toContain(`http://127.0.0.1:${address.port}`);
+    expect(message).toMatch(/could not verify.*daemon.*this user/i);
+    expect(message).toContain("token and request were not sent");
+    expect(message).toContain("Check the daemon's ownership");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
