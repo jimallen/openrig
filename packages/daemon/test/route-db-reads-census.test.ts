@@ -31,7 +31,7 @@ const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/startup.ts": { member: 12, ctxGet: 0, typed: 1, owner: "pocg.9 U10 (restore readers), U12a" },
   "routes/transcripts.ts": { member: 0, ctxGet: 3, typed: 6, owner: "workspaces-pocg.9.5 (R3a: session-name lookup, U12b)" },
   "routes/up.ts": { member: 7, ctxGet: 0, typed: 0, owner: "pocg.9 U10 / U12d" },
-  "server.ts": { member: 37, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
+  "server.ts": { member: 33, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
 };
 
 const DB_TYPE = /^(Database\.Database|Database|import\("better-sqlite3"\)\.Database)$/;

@@ -161,6 +161,7 @@ import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
+import { SqliteTelemetryHistoryFacts } from "../../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
 import { SqlitePdaUsage } from "../../src/adapters/sqlite-pda-usage.js";
@@ -518,6 +519,8 @@ export function createTestApp(
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
     generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid }),
     authStatusCommand: nodeAuthStatusCommand,
+    telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
+    telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage, pdaUsage },
     rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,

@@ -105,6 +105,7 @@ import { CodexUsageWindows } from "./domain/provider/codex-usage-windows.js";
 import { seatClaudeHomeReaders } from "./adapters/seat-claude-home-readers.js";
 import { claudeAuthStatusReader } from "./domain/provider/claude-auth-status-reader.js";
 import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
+import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history-facts.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
@@ -1837,6 +1838,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionRecords,
     launchGenerations,
     rigRepo,
+    telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
+    telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db) },
     sessionRegistry,
     daemonLifecycleStore,
     daemonBootEpoch,

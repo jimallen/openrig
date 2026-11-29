@@ -1,4 +1,3 @@
-import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history-facts.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -70,9 +69,6 @@ import { messageRoutes } from "./routes/messages.js";
 import { MESSAGING_CAPABILITY, type FarDaemons } from "./domain/seat-messaging/far-daemon.js";
 import type { HostDirectory } from "./domain/seat-messaging/reply-path.js";
 import { RegistryHostDirectory } from "./adapters/registry-host-directory.js";
-import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
-import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
 import { compactionRoutes } from "./routes/compaction.js";
 import type { ClaudeCompactionEnforcer } from "./domain/claude-compaction-enforcer.js";
 import { activityRoutes } from "./routes/activity.js";
@@ -187,6 +183,9 @@ export interface AppDeps {
   bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; tailnet?: "off" | "waiting" | "bound"; ignoredRoutingHost?: string };
   /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
   bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
+  /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
+  telemetryHistory?: () => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
+  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage; pdaUsage: () => import("./domain/pda-usage-ledger.js").PdaUsage };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
@@ -994,8 +993,11 @@ export function createApp(deps: CreateAppDeps): Hono {
   // SCOPES VIEW (d64d2f5c): the store-direct TUI read.
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
-  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(deps.rigRepo.db), usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
-    piUsage: () => new SqlitePiUsage(deps.rigRepo.db), pdaUsage: () => new SqlitePdaUsage(deps.rigRepo.db),
+  app.route("/api/telemetry", telemetryRoutes({
+    history: () => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(); },
+    usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },
+    piUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.piUsage(); },
+    pdaUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.pdaUsage(); },
     queueTransitions: () => deps.queueRepo?.transitionTelemetry,
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));
   // OPR.0.4.4.19 FR-9 — scope approve: frontmatter stamp + audit row.

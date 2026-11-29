@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { queryUsageSeries, computeTopBurn, computeCostView } from "../src/domain/usage-series.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
@@ -44,6 +45,20 @@ function appWith(db: Database, nowIso: string): Hono {
 
 describe("telemetry routes", () => {
   const NOW = "2026-08-07T12:30:00.000Z";
+
+  it("series, top and cost preserve the complete base projection results in order", async () => {
+    const db = seeded();
+    try {
+      const samples = new SqliteUsageSamples(db);
+      const app = appWith(db, NOW);
+      const series = await app.request("/api/telemetry/usage/series?seat=burner%40r");
+      expect(await series.json()).toEqual({ rows: queryUsageSeries(samples, { seatSession: "burner@r", lane: undefined, sinceIso: undefined, untilIso: undefined, limit: undefined }) });
+      const top = await app.request("/api/telemetry/usage/top?window_hours=4&top=2");
+      expect(await top.json()).toEqual(computeTopBurn(samples, { windowHours: 4, nowIso: NOW, topN: 2 }));
+      const cost = await app.request("/api/telemetry/usage/cost?seat=burner%40r");
+      expect(await cost.json()).toEqual(computeCostView(samples, new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW, seatSession: "burner@r" }));
+    } finally { db.close(); }
+  });
 
   it("GET /usage/series serves raw rows for a seat, and no response key carries account identity", async () => {
     const app = appWith(seeded(), NOW);
