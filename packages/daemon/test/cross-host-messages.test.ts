@@ -897,6 +897,14 @@ describe("the sender's daemon reads its far daemon", () => {
   };
   const capable = (app: Hono) => { app.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 })); };
 
+  it("treats a status-only health response as unknown, never legacy, and does not cache it", async () => {
+    const { fetchImpl, requests } = answering((app) => { app.get("/healthz", (c) => c.json({ status: "ok" })); });
+    const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ credentialFiles: NO_CREDENTIAL_FILES, env: {}, fetchImpl }) });
+    expect(await far.capability("sparky")).toBe("unknown");
+    expect(await far.capability("sparky")).toBe("unknown");
+    expect(requests).toEqual(["/healthz", "/healthz"]);
+  });
+
   it("reads the capability once per TTL", async () => {
     const { fetchImpl, requests } = answering(capable);
     let now = 0;
