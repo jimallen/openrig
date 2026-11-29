@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { QueueItems, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, QueueItems, WaitingItem } from "../domain/queue-items.js";
 import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,22 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[] {
+    if (sessionNames.length === 0) return [];
+    const placeholders = sessionNames.map(() => "?").join(",");
+    const rows = this.db.prepare(
+      `SELECT qitem_id, destination_session, body, tier
+       FROM queue_items
+       WHERE state = 'in-progress' AND destination_session IN (${placeholders})
+       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC${limit === undefined ? "" : " LIMIT ?"}`
+    ).all(...sessionNames, ...(limit === undefined ? [] : [limit])) as Array<{ qitem_id: string; destination_session: string; body: string; tier: string | null }>;
+    return rows.map((row) => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session, body: row.body, tier: row.tier }));
+  }
+
+  assertStoreQueryable(): void {
+    this.db.prepare("SELECT qitem_id FROM queue_items LIMIT 0").all();
   }
 
   waitingItemOf(qitemId: QitemId): WaitingItem | null {

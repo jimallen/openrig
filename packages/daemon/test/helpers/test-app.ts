@@ -588,7 +588,7 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
-    seatLookup, piUsage, pdaUsage,
+    seatLookup, piUsage, pdaUsage, queueRepo,
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,

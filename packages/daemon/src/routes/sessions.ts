@@ -45,7 +45,7 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
-import type { QitemId } from "../domain/qitem-id.js";
+import type { QueueRepository } from "../domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -60,6 +60,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
   return {
     shadowCapture: c.get("shadowCapture" as never) as ShadowCapture | undefined,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
+    queueRepo: c.get("queueRepo") as QueueRepository | undefined,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords") as SessionRecords,
     nodeLauncher: c.get("nodeLauncher" as never) as NodeLauncher,
@@ -227,16 +228,12 @@ nodesRoutes.get("/:logicalId", async (c) => {
   // PL-019 item 5: surface in-progress qitems on node-detail when the
   // node has a session name (matches /graph payload's enrichment shape).
   if (detail.canonicalSessionName) {
-    const rows = deps.rigRepo.db.prepare(
-      `SELECT qitem_id, body, tier
-         FROM queue_items
-         WHERE state = 'in-progress' AND destination_session = ?
-         ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
-         LIMIT 3`
-    ).all(detail.canonicalSessionName) as Array<{ qitem_id: QitemId; body: string; tier: string | null }>;
+    const items = deps.queueRepo?.itemReads;
+    if (!items) return c.json({ error: "queue_store_unavailable" }, 503);
+    const rows = items.currentInProgressForSessions([detail.canonicalSessionName], 3);
     Object.assign(detail, {
       currentQitems: rows.map((r) => ({
-        qitemId: r.qitem_id,
+        qitemId: r.qitemId,
         bodyExcerpt: r.body.length > 80 ? `${r.body.slice(0, 80)}…` : r.body,
         tier: r.tier,
       })),

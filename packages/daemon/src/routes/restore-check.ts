@@ -7,6 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { dirname, resolve } from "node:path";
 import type Database from "better-sqlite3";
+import type { QueueItems } from "../domain/queue-items.js";
+import type { QueueRepository } from "../domain/queue-repository.js";
 import { Hono } from "hono";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { RestoreCheckService, type RestoreCheckDeps, type RestoreParityDeps, type StartupContextProbeResult } from "../domain/restore-check-service.js";
@@ -32,15 +34,17 @@ import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
-function getDeps(c: { get(key: never): unknown }): {
+function getDeps(c: { get(key: string): unknown }): {
   rigRepo: RigRepository;
+  queueRepo: QueueRepository | undefined;
   snapshotRepo: SnapshotRepository;
   eventLog: RigEventLog;
 } {
   return {
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
-    snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
-    eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
+    rigRepo: c.get("rigRepo") as RigRepository,
+    queueRepo: c.get("queueRepo") as QueueRepository | undefined,
+    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
+    eventLog: (c.get("eventBus") as EventBus).eventLog,
   };
 }
 
@@ -193,6 +197,8 @@ export function createRestoreCheckService(
   tmuxAdapter?: TmuxAdapter,
   opts?: {
     probeTimeoutMs?: number;
+    /** Queue aggregate reader; missing means the store cannot be inspected. */
+    queueItems?: Pick<QueueItems, "assertStoreQueryable">;
     /** The runtime adapters restore is given (the app's `runtimeAdapters`) and the seam it re-reads a seat's spec
      *  through (`podInstantiator`). With them the check asks restore's own decisions (restoreParity) what restore would
      *  validate and refuse; without them it judges a seat's saved context from `getStartupContext` alone. */
@@ -205,7 +211,6 @@ export function createRestoreCheckService(
     sessionRecords?: SessionRecords;
   },
 ): RestoreCheckService {
-  const rigDb = rigRepo.db;
   if (opts?.runtimeAdapters && !opts.startupStore) throw new Error("restore-check: startup bundle is required for restore parity");
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
@@ -226,7 +231,8 @@ export function createRestoreCheckService(
       try {
         // The durable queue is the daemon's SQLite table. Empty is a valid
         // state; restore-check only proves the store can be queried.
-        rigDb.prepare("SELECT qitem_id FROM queue_items LIMIT 0").all();
+        if (!opts?.queueItems) return { available: false, evidence: "Daemon SQLite queue store could not be inspected: queue reader unavailable" };
+        opts.queueItems.assertStoreQueryable();
         return { available: true, evidence: "Daemon SQLite queue_items store is queryable; an empty queue is valid" };
       } catch (err) {
         return {
@@ -338,6 +344,7 @@ restoreCheckRoutes.get("/", async (c) => {
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
       startupStore: c.get("startupReadPorts" as never) as StartupReadPorts,
+      queueItems: deps.queueRepo?.itemReads,
     });
     const result = await service.checkWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,

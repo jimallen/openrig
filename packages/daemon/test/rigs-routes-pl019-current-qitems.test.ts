@@ -14,6 +14,7 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { loadCurrentQitemsForSessions } from "../src/routes/rigs.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 
 function insertQitem(db: Database.Database, opts: {
   qitemId: string;
@@ -56,13 +57,13 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
   afterEach(() => db.close());
 
   it("returns empty map for empty session list", () => {
-    const result = loadCurrentQitemsForSessions(db, []);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), []);
     expect(result.size).toBe(0);
   });
 
   it("returns empty map when no qitems exist for the queried sessions", () => {
     insertQitem(db, { qitemId: "q1", source: "src@r", destination: "other@r", state: "in-progress", body: "x" });
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r", "beta@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r", "beta@r"]);
     expect(result.size).toBe(0);
   });
 
@@ -71,7 +72,7 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
     insertQitem(db, { qitemId: "q-inprog", source: "s@r", destination: "alpha@r", state: "in-progress", body: "wip" });
     insertQitem(db, { qitemId: "q-closed", source: "s@r", destination: "alpha@r", state: "closed", body: "done" });
 
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     expect(result.get("alpha@r")).toHaveLength(1);
     expect(result.get("alpha@r")?.[0]!.qitemId).toBe("q-inprog");
   });
@@ -81,7 +82,7 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
     insertQitem(db, { qitemId: "q2", source: "s@r", destination: "beta@r", state: "in-progress", body: "b" });
     insertQitem(db, { qitemId: "q3", source: "s@r", destination: "alpha@r", state: "in-progress", body: "c" });
 
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r", "beta@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r", "beta@r"]);
     expect(result.get("alpha@r")).toHaveLength(2);
     expect(result.get("beta@r")).toHaveLength(1);
   });
@@ -97,14 +98,14 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
         tsUpdated: `2026-05-04T00:00:0${i}.000Z`,
       });
     }
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     expect(result.get("alpha@r")).toHaveLength(3);
   });
 
   it("excerpts body bodies longer than 80 chars with ellipsis", () => {
     const longBody = "x".repeat(120);
     insertQitem(db, { qitemId: "q-long", source: "s@r", destination: "alpha@r", state: "in-progress", body: longBody });
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     const entry = result.get("alpha@r")?.[0];
     expect(entry).toBeDefined();
     expect(entry!.bodyExcerpt.length).toBeLessThanOrEqual(81); // 80 + ellipsis
@@ -113,7 +114,7 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
 
   it("preserves short bodies verbatim", () => {
     insertQitem(db, { qitemId: "q-short", source: "s@r", destination: "alpha@r", state: "in-progress", body: "tiny" });
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     expect(result.get("alpha@r")?.[0]!.bodyExcerpt).toBe("tiny");
   });
 
@@ -122,7 +123,7 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
     insertQitem(db, { qitemId: "q-mid", source: "s@r", destination: "alpha@r", state: "in-progress", body: "mid", tsUpdated: "2026-05-04T01:00:00.000Z" });
     insertQitem(db, { qitemId: "q-new", source: "s@r", destination: "alpha@r", state: "in-progress", body: "new", tsUpdated: "2026-05-04T02:00:00.000Z" });
 
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     const list = result.get("alpha@r") ?? [];
     expect(list.map((q) => q.qitemId)).toEqual(["q-new", "q-mid", "q-old"]);
   });
@@ -130,14 +131,14 @@ describe("PL-019 loadCurrentQitemsForSessions read-side join", () => {
   it("orders current work by instant across stored spellings", () => {
     insertQitem(db, { qitemId: "q-earlier", source: "s@r", destination: "alpha@r", state: "in-progress", body: "earlier", tsUpdated: "2026-05-04T11:00:00.000Z" });
     insertQitem(db, { qitemId: "q-later", source: "s@r", destination: "alpha@r", state: "in-progress", body: "later", tsUpdated: "2026-05-04 12:00:00" });
-    expect(loadCurrentQitemsForSessions(db, ["alpha@r"]).get("alpha@r")?.map((row) => row.qitemId)).toEqual(["q-later", "q-earlier"]);
+    expect(loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]).get("alpha@r")?.map((row) => row.qitemId)).toEqual(["q-later", "q-earlier"]);
   });
 
   it("carries tier through verbatim (string or null)", () => {
     insertQitem(db, { qitemId: "q-mode2", source: "s@r", destination: "alpha@r", state: "in-progress", body: "x", tier: "mode2" });
     insertQitem(db, { qitemId: "q-no-tier", source: "s@r", destination: "alpha@r", state: "in-progress", body: "y", tier: null, tsUpdated: "2026-05-04T01:00:00.000Z" });
 
-    const result = loadCurrentQitemsForSessions(db, ["alpha@r"]);
+    const result = loadCurrentQitemsForSessions(new SqliteQueueItems(db), ["alpha@r"]);
     const list = result.get("alpha@r") ?? [];
     const tierMode2 = list.find((q) => q.qitemId === "q-mode2");
     const tierNull = list.find((q) => q.qitemId === "q-no-tier");

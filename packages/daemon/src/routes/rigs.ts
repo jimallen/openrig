@@ -11,7 +11,6 @@ import { setOff } from "../domain/active-occupant.js";
 import { existsSync } from "node:fs";
 import { Hono } from "hono";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
-import type Database from "better-sqlite3";
 import { describePdaHolder, type RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";
 import type { SessionRecords } from "../domain/session-records.js";
@@ -53,7 +52,8 @@ import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
-import type { QitemId } from "../domain/qitem-id.js";
+import type { QueueItems } from "../domain/queue-items.js";
+import type { QueueRepository } from "../domain/queue-repository.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -69,30 +69,22 @@ const MAX_QITEMS_PER_NODE = 3;
 const BODY_EXCERPT_MAX_CHARS = 80;
 
 export function loadCurrentQitemsForSessions(
-  db: Database.Database,
+  items: Pick<QueueItems, "currentInProgressForSessions">,
   sessionNames: string[]
 ): Map<string, CurrentQitemSummary[]> {
   const out = new Map<string, CurrentQitemSummary[]>();
-  if (sessionNames.length === 0) return out;
-  const placeholders = sessionNames.map(() => "?").join(",");
-  const rows = db.prepare(
-    `SELECT qitem_id, destination_session, body, tier
-       FROM queue_items
-       WHERE state = 'in-progress' AND destination_session IN (${placeholders})
-       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`
-  ).all(...sessionNames) as Array<{ qitem_id: QitemId; destination_session: string; body: string; tier: string | null }>;
-  for (const row of rows) {
-    const list = out.get(row.destination_session) ?? [];
+  for (const row of items.currentInProgressForSessions(sessionNames)) {
+    const list = out.get(row.destinationSession) ?? [];
     if (list.length < MAX_QITEMS_PER_NODE) {
       list.push({
-        qitemId: row.qitem_id,
+        qitemId: row.qitemId,
         bodyExcerpt: row.body.length > BODY_EXCERPT_MAX_CHARS
           ? `${row.body.slice(0, BODY_EXCERPT_MAX_CHARS)}…`
           : row.body,
         tier: row.tier,
       });
     }
-    out.set(row.destination_session, list);
+    out.set(row.destinationSession, list);
   }
   return out;
 }
@@ -273,6 +265,10 @@ function getRepo(c: { get: (key: string) => unknown }): RigRepository {
   return c.get("rigRepo" as never) as RigRepository;
 }
 
+function getQueueRepo(c: { get: (key: string) => unknown }): QueueRepository | undefined {
+  return c.get("queueRepo") as QueueRepository | undefined;
+}
+
 function getRigLifecycleService(c: { get: (key: string) => unknown }): RigLifecycleService | undefined {
   return c.get("rigLifecycleService" as never) as RigLifecycleService | undefined;
 }
@@ -340,6 +336,7 @@ rigsRoutes.get("/:id/status", async (c) => {
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
       startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
+      queueItems: getQueueRepo(c)?.itemReads,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
       .recovery;
@@ -480,8 +477,10 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // virtue of the existing idx_queue_items_destination_state index. The
   // helper is exported so it can be unit-tested without spinning up the
   // full route stack.
+  const queueItems = getQueueRepo(c)?.itemReads;
+  if (!queueItems) return c.json({ error: "queue_store_unavailable" }, 503);
   const currentQitemsBySession = loadCurrentQitemsForSessions(
-    getRepo(c).db,
+    queueItems,
     inventoryWithActivity
       .map((n) => n.canonicalSessionName)
       .filter((s): s is SessionName => Boolean(s))

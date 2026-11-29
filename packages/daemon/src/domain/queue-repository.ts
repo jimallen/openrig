@@ -794,6 +794,8 @@ export class QueueRepository {
   /** The seat context's attachment answer (workspaces-egy6.14). */
   private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
+  /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
+  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the
@@ -869,6 +871,7 @@ export class QueueRepository {
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
     this.items = queuePorts.items;
+    this.itemReads = queuePorts.items;
     this.seats = queuePorts.seats;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);

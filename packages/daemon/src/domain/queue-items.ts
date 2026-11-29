@@ -18,7 +18,19 @@ export interface WaitingItem {
  * The Queue aggregate's item reads (workspaces-m0u9, DDD review F001): the questions asked of one queue item that the
  * transition and wake ports do not answer. Implemented over the repository's own connection (assertQueuePortsShare).
  */
+/** Queue-owned facts for a destination's currently active work. */
+export interface CurrentQueueItem {
+  qitemId: QitemId;
+  destinationSession: string;
+  body: string;
+  tier: string | null;
+}
+
 export interface QueueItems {
+  /** Active items for these destinations, newest first; an empty input returns no rows. */
+  currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[];
+  /** Throws if the queue item store cannot be queried; an empty store is valid. */
+  assertStoreQueryable(): void;
   /** The item's waiting facts; null when there is no such item. */
   waitingItemOf(qitemId: QitemId): WaitingItem | null;
   sharesConnectionWith(handle: unknown): boolean;
