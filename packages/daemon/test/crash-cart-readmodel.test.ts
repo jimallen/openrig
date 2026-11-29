@@ -3,6 +3,7 @@ import type BetterSqlite3 from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteCrashCartFacts } from "../src/adapters/sqlite-crash-cart-facts.js";
 import { readCrashCartDiscovery } from "../src/domain/crash/crash-cart-discovery.js";
 
 // Crash-cart C2 read-model — reproduce the daemon's discovery facts from the (copied) DB with the
@@ -57,7 +58,7 @@ describe("readCrashCartDiscovery — FOUND ON THIS HOST", () => {
     seedSession({ id: "01A", nodeId: "n1", name: "worker@alpha", status: "running", lastSeenAt: "2026-08-06T07:00:00Z", probe: "resumable", resumeToken: "tok" });
     seedSession({ id: "01B", nodeId: "n2", name: "guard@alpha", status: "stopped", lastSeenAt: "2026-08-06T06:00:00Z", probe: "not_resumable" });
 
-    const { foundOnHost } = readCrashCartDiscovery(db);
+    const { foundOnHost } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(foundOnHost).toHaveLength(1);
     const rig = foundOnHost[0];
     expect(rig!.rigId).toBe("r1");
@@ -74,7 +75,7 @@ describe("readCrashCartDiscovery — FOUND ON THIS HOST", () => {
     // older running+resumable, newer stopped+not — latest wins ⇒ not running, not resumable.
     seedSession({ id: "01A", nodeId: "n1", name: "w@a", status: "running", probe: "resumable", resumeToken: "t" });
     seedSession({ id: "01Z", nodeId: "n1", name: "w@a", status: "stopped", probe: "not_resumable" });
-    const { foundOnHost } = readCrashCartDiscovery(db);
+    const { foundOnHost } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(foundOnHost[0]!.runningCount).toBe(0);
     expect(foundOnHost[0]!.resumableCount).toBe(0);
   });
@@ -83,7 +84,7 @@ describe("readCrashCartDiscovery — FOUND ON THIS HOST", () => {
     seedRig("r1", "alpha");
     seedRig("r2", "beta");
     db.prepare("UPDATE rigs SET archived_at = ? WHERE id = 'r2'").run("2026-08-06T00:00:00Z");
-    const { foundOnHost } = readCrashCartDiscovery(db);
+    const { foundOnHost } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(foundOnHost.map((r) => r.rigId)).toEqual(["r1"]);
   });
 });
@@ -99,7 +100,7 @@ describe("readCrashCartDiscovery — WHERE WORK STOPPED (in-progress queue, disp
     ins.run({ id: "q3", c: "t0", u: "t9", src: "orch@r", dst: "worker@alpha", state: "done", body: "old", claimed: null });
     ins.run({ id: "q4", c: "t0", u: "t9", src: "orch@r", dst: "worker@alpha", state: "pending", body: "future", claimed: null });
 
-    const { whereWorkStopped } = readCrashCartDiscovery(db);
+    const { whereWorkStopped } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(whereWorkStopped.map((w) => w.qitemId)).toEqual(["q2", "q1"]); // newest ts_updated first, in-progress only
     expect(whereWorkStopped[0]).toMatchObject({ destinationSession: "guard@alpha", state: "in-progress", claimedAt: "2026-08-06T06:00:00Z" });
   });
@@ -114,7 +115,7 @@ describe("readCrashCartDiscovery — HEADER (derived; honest-null for the unreco
     seedNode("n1", "r1", "worker");
     seedSession({ id: "01A", nodeId: "n1", name: "w@a", status: "running", lastSeenAt: "2026-08-06T07:30:00Z" });
 
-    const { header } = readCrashCartDiscovery(db);
+    const { header } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(header.lastActivityAt).toBe("2026-08-06T07:30:00Z"); // newest across write-timestamps
     expect(header.lastBootAt).toBe("2026-08-06T04:00:00Z");
     expect(header.firstBootAt).toBe("2026-08-01T00:00:00Z");
@@ -125,7 +126,7 @@ describe("readCrashCartDiscovery — HEADER (derived; honest-null for the unreco
   });
 
   it("is honest-null across the header when the DB is empty (no fabrication)", () => {
-    const { header, foundOnHost, whereWorkStopped } = readCrashCartDiscovery(db);
+    const { header, foundOnHost, whereWorkStopped } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(header).toEqual({
       lastActivityAt: null,
       lastBootAt: null,

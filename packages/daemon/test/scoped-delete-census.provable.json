@@ -44,6 +44,7 @@
     "cli/test/context-recap-write.test.ts": 6,
     "cli/test/context-work-install.test.ts": 1,
     "cli/test/context.test.ts": 4,
+    "cli/test/crash-cart-command.test.ts": 1,
     "cli/test/credential-file-reads.test.ts": 1,
     "cli/test/cross-host-http.test.ts": 2,
     "cli/test/daemon-lifecycle-status.test.ts": 1,

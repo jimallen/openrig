@@ -135,7 +135,7 @@ async function realEmit(): Promise<CrashCartEmit> {
         // workspaces-42t: the scratch remover deletes only a directory the maker made.
         makeScratchDir: () => makeOwnedTemp(join(tmpdir(), "crash-cart-")),
         removeScratchDir: (d) => removeOwnedTemp(d),
-        openDb: cc.openDaemonDbReadonly,
+        readDiscovery: cc.readCrashCartCopy,
         openrigUrl,
       });
       return discovery;

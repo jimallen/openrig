@@ -1,3 +1,4 @@
+import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history-facts.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -993,7 +994,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // SCOPES VIEW (d64d2f5c): the store-direct TUI read.
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
-  app.route("/api/telemetry", telemetryRoutes({ db: () => deps.rigRepo.db, usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(deps.rigRepo.db), usageSamples: () => new SqliteUsageSamples(deps.rigRepo.db),
     piUsage: () => new SqlitePiUsage(deps.rigRepo.db), pdaUsage: () => new SqlitePdaUsage(deps.rigRepo.db),
     queueTransitions: () => deps.queueRepo?.transitionTelemetry,
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));

@@ -1,10 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import type BetterSqlite3 from "better-sqlite3";
+import { SqliteCrashCartFacts } from "../src/adapters/sqlite-crash-cart-facts.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import {
   loadCrashCartDiscovery,
+  readCrashCartDiscovery,
   DaemonLiveError,
   CrashCartReadError,
 } from "../src/domain/crash/crash-cart-discovery.js";
@@ -22,6 +24,7 @@ function seededDb(): BetterSqlite3.Database {
 
 function baseDeps(over: Record<string, unknown> = {}) {
   return {
+    readDiscovery: () => { const db = seededDb(); try { return readCrashCartDiscovery(new SqliteCrashCartFacts(db)); } finally { db.close(); } },
     openrigHome: "/scratch/.openrig",
     readDaemonJson: () => ({ pid: 9, port: 7433, db: "/scratch/.openrig/openrig.sqlite" }),
     isProcessAlive: () => false,
@@ -31,7 +34,6 @@ function baseDeps(over: Record<string, unknown> = {}) {
     exists: () => true,
     makeScratchDir: vi.fn(() => "/scratch/tmp/cc-xyz"),
     removeScratchDir: vi.fn(),
-    openDb: vi.fn(() => seededDb()),
     ...over,
   };
 }
@@ -88,7 +90,7 @@ describe("loadCrashCartDiscovery — fail-closed FIRST, always clean up", () => 
 
   it("cleans up the scratch dir even when the read throws", async () => {
     const deps = baseDeps({
-      openDb: () => {
+      readDiscovery: () => {
         throw new Error("open failed");
       },
     });

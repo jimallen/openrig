@@ -1,3 +1,4 @@
+import { SqliteTelemetryHistoryFacts } from "../../../daemon/src/adapters/sqlite-telemetry-history-facts.js";
 // Slice 02 — System → Cost test fixture: a real daemon store seeded with every cost shape the cost route serves
 // (Claude with a reset, tiny, stale and no-cost estimates; Codex tokens; a source with no cost; a Pi fork session with
 // own, inherited and unknown-origin entries and OpenRouter charges beside them), and the daemon's own cost route
@@ -63,6 +64,6 @@ export function seededDb(): Database.Database {
 /** The daemon's real telemetry routes over this store, at a fixed time. */
 export function costApp(db: () => Database.Database): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ db, usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), pdaUsage: () => new SqlitePdaUsage(db()), nowIso: () => NOW }));
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db()), usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), pdaUsage: () => new SqlitePdaUsage(db()), nowIso: () => NOW }));
   return app;
 }

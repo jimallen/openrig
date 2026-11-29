@@ -3,15 +3,14 @@
 // decision 4) — facts only; thresholds and judgments live at the edge (the
 // oversight detector). Option-A bar: no account identity in any response.
 import { Hono } from "hono";
-import type { Database } from "better-sqlite3";
 import type { UsageSamples } from "../domain/usage-samples.js";
 import type { PiUsage } from "../domain/pi-usage-ledger.js";
 import type { PdaUsage } from "../domain/pda-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
-import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
+import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
 
 export interface TelemetryRouteDeps {
-  db: () => Database;
+  history: () => TelemetryHistoryFacts;
   /** The usage series (workspaces-pocg.9 U6a): what the three /usage reads are answered from. */
   usageSamples: () => UsageSamples;
   /** Pi's and pda's usage ledgers (workspaces-pocg.9 U6b): the cost view unions their seats into the same list. */
@@ -33,7 +32,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
       try {
         const input = { cursor: c.req.query("cursor"), start: c.req.query("start"), limit: c.req.query("limit"),
           nodeId: stream === "tenures" ? c.req.param("nodeId") : c.req.query("nodeId"), rigId: c.req.query("rigId"), qitemId: c.req.query("qitemId") };
-        return c.json(readTelemetryPage(deps.db(), deps.source ?? { hostId: null, bootEpoch: null }, stream as TelemetryStream, input, now(), deps.queueTransitions?.()));
+        return c.json(readTelemetryPage(deps.history(), deps.source ?? { hostId: null, bootEpoch: null }, stream as TelemetryStream, input, now(), deps.queueTransitions?.()));
       } catch (error) {
         if (error instanceof TelemetryInputError) return c.json({ code: "telemetry_invalid_request", error: error.message }, 400);
         // Database paths, SQL and stored content are not an error-response surface.

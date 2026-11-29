@@ -7,3 +7,4 @@ export * from "./domain/crash/crash-cart-detect.js";
 export * from "./domain/crash/crash-cart-probes.js";
 export * from "./adapters/node-crash-cart-probes.js";
 export * from "./domain/crash/crash-cart-emit.js";
+export { readCrashCartCopy } from "./adapters/sqlite-crash-cart-facts.js";

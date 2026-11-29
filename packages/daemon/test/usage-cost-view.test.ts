@@ -1,3 +1,4 @@
+import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OPR.0.7.0.2 (cost reporting, first atom): Claude's statusline cost estimate reaches the usage series bound to
 // its native session; the cost view labels each seat's figure by kind, source, window and coverage, and reports
@@ -147,7 +148,7 @@ describe("computeCostView", () => {
 
   it("the route serves the view, filtered by seat; an empty series is an empty list", async () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
-    const app = telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), nowIso: () => NOW });
+    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), nowIso: () => NOW });
     const all = await (await app.request("/usage/cost")).json() as { seats: unknown[]; note: string };
     expect(all.seats).toHaveLength(1);
     expect(all.note).toContain("no subscription window is shown in dollars");

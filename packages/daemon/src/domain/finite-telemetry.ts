@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type Database from "better-sqlite3";
 export type TelemetryStream = "events" | "queue-transitions" | "tenures";
 export interface TelemetrySource {
     hostId: string | null;
@@ -31,6 +30,13 @@ export interface QueueTransitionTelemetry {
     page(table: "active" | "archive", after: bigint, through: bigint, limit: number): Row[];
     sharesConnectionWith(handle: unknown): boolean;
 }
+export interface TelemetryHistoryFacts {
+    sharesQueueSnapshot(queue: QueueTransitionTelemetry): boolean;
+    inSnapshot<T>(read: () => T): T;
+    bounds(stream: "events" | "tenures", nodeId?: string): TelemetryBounds;
+    eventPage(after: bigint, through: bigint, limit: number): Row[];
+    tenurePage(nodeId: string, after: bigint, through: bigint, limit: number, previous: boolean): Row[];
+}
 type Cursor = {
     v: 1;
     stream: TelemetryStream;
@@ -58,15 +64,7 @@ export function field(column: string, alias: string, cap = 256): string {
     CASE WHEN ${column} IS NULL THEN NULL WHEN typeof(${column}) != 'text' THEN 'invalid_type'
       WHEN octet_length(${column}) > ${cap} THEN 'oversized_field' END AS _gap_${alias}`;
 }
-const eventFields = [field("rig_id", "rigId"), field("node_id", "nodeId"), field("type", "type", 128), field("created_at", "originalTimestamp", 128)].join(",");
-const tenureFields = [field("node_id", "nodeId"), field("generation_uuid", "generationUuid"), field("kind", "kind", 128),
-    field("native_session_id_at_boot", "nativeSessionIdAtBoot"), field("boot_at", "originalTimestamp", 128)].join(",");
-// Export the exact statements for query-plan controls. No payload, note, body,
-// current-owner join, or history window function enters this projection.
-export const TELEMETRY_PAGE_SQL = {
-    events: `SELECT CAST(seq AS TEXT) AS _id, ${eventFields} FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`,
-    tenures: `SELECT CAST(generation_ordinal AS TEXT) AS _id, ${tenureFields} FROM occupant_tenures WHERE node_id = ? AND generation_ordinal < ? AND generation_ordinal <= ? ORDER BY generation_ordinal DESC LIMIT ?`,
-};
+
 function id(value: unknown): value is string {
     return typeof value === "string" && /^(0|[1-9][0-9]{0,18})$/.test(value) && BigInt(value) <= MAX_ID;
 }
@@ -105,16 +103,9 @@ function utc(value: string | null): string | null {
     const time = Date.parse(explicit);
     return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
-function bounds(db: Database.Database, table: string, key: string, nodeId?: string): TelemetryBounds {
-    const where = nodeId === undefined ? "" : "WHERE node_id = ?";
-    const args = nodeId === undefined ? [] : [nodeId, nodeId];
-    // Separate indexed min/max seeks: a combined MIN/MAX aggregate can scan all rows.
-    return db.prepare(`SELECT
-    (SELECT CAST(${key} AS TEXT) FROM ${table} ${where} ORDER BY ${key} LIMIT 1) AS low,
-    COALESCE((SELECT CAST(${key} AS TEXT) FROM ${table} ${where} ORDER BY ${key} DESC LIMIT 1), '0') AS high`).get(...args) as TelemetryBounds;
-}
+
 /** One read snapshot and a finite source prefix. No writes, subscription or catch-up loop. */
-export function readTelemetryPage(db: Database.Database, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt = new Date().toISOString(), queue?: QueueTransitionTelemetry) {
+export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt = new Date().toISOString(), queue?: QueueTransitionTelemetry) {
     const nodeId = boundedFilter(input.nodeId), rigId = boundedFilter(input.rigId), qitemId = boundedFilter(input.qitemId);
     if (stream === "tenures" ? (!nodeId || rigId || qitemId) : stream === "events" ? qitemId : (nodeId || rigId))
         throw new TelemetryInputError("Unsupported filter for telemetry stream");
@@ -139,10 +130,10 @@ export function readTelemetryPage(db: Database.Database, source: TelemetrySource
         throw new Error("telemetry_source_unavailable");
     const boot = source.bootEpoch;
     // The queue stream reads through its port, on the one connection this snapshot runs on; an unwired or foreign port refuses before any read.
-    if (stream === "queue-transitions" && (!queue || !queue.sharesConnectionWith(db)))
+    if (stream === "queue-transitions" && (!queue || !history.sharesQueueSnapshot(queue)))
         throw new Error("telemetry_queue_source_unavailable");
-    return db.transaction(() => {
-        const ranges = stream === "events" ? [bounds(db, "events", "seq")] : stream === "tenures" ? [bounds(db, "occupant_tenures", "generation_ordinal", nodeId!)] :
+    return history.inSnapshot(() => {
+        const ranges = stream === "events" ? [history.bounds("events")] : stream === "tenures" ? [history.bounds("tenures", nodeId!)] :
             [queue!.bounds("active"), queue!.bounds("archive")];
         const high = ranges.reduce((a, b) => BigInt(a) > BigInt(b.high) ? a : b.high, "0");
         const lows = ranges.flatMap(r => r.low === null ? [] : [r.low]);
@@ -185,11 +176,10 @@ export function readTelemetryPage(db: Database.Database, source: TelemetrySource
             const args = [BigInt(last), BigInt(through), limit] as const;
             let candidates: Row[];
             if (stream === "events")
-                candidates = db.prepare(TELEMETRY_PAGE_SQL.events).all(...args) as Row[];
+                candidates = history.eventPage(...args);
             else if (stream === "tenures") {
                 // An inclusive first page avoids max-int + 1 overflowing the SQLite binding.
-                const query = previous ? TELEMETRY_PAGE_SQL.tenures : TELEMETRY_PAGE_SQL.tenures.replace("generation_ordinal < ? AND ", "");
-                candidates = db.prepare(query).all(...(previous ? [nodeId, BigInt(last), BigInt(through), limit] : [nodeId, BigInt(through), limit])) as Row[];
+                candidates = history.tenurePage(nodeId!, BigInt(last), BigInt(through), limit, previous !== null);
             }
             else {
                 candidates = [...queue!.page("active", args[0], args[1], args[2]), ...queue!.page("archive", args[0], args[1], args[2])];
@@ -274,5 +264,5 @@ export function readTelemetryPage(db: Database.Database, source: TelemetrySource
         if (Buffer.byteLength(JSON.stringify(result)) > TELEMETRY_LIMITS.responseBytes)
             throw new Error("telemetry_response_bound_exceeded");
         return result;
-    })();
+    });
 }

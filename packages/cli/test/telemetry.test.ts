@@ -1,3 +1,4 @@
+import { SqliteTelemetryHistoryFacts } from "../../daemon/src/adapters/sqlite-telemetry-history-facts.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import Database from "better-sqlite3";
@@ -81,7 +82,7 @@ describe("rig telemetry", () => {
         const insert = db.prepare("INSERT INTO events(node_id,type,payload) VALUES ('node-a','node.started','private')");
         db.transaction(() => { for (let i = 0; i < 5; i++)
             insert.run(); })();
-        const app = new Hono().route("/api/telemetry", telemetryRoutes({ db: () => db, usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), source: { hostId: "fixture", bootEpoch: "boot" } }));
+        const app = new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), source: { hostId: "fixture", bootEpoch: "boot" } }));
         const result = await run(["events", "--start", "retained", "--limit", "2", "--node", "unmatched", "--json"], async (path) => {
             const response = await app.request(path);
             return { status: response.status, data: await response.json() };
