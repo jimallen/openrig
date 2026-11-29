@@ -11,6 +11,7 @@ it("the real daemon restore-check reads startup facts from its own store", async
   const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: async (cmd) => { if (cmd.includes("has-session")) throw new Error("can't find session"); return ""; } });
   try {
     const rig = daemon.deps.rigRepo.createRig("bundle-wiring");
+    expect(daemon.deps.restoreOrchestrator.startupStore.rigNames.nameOf(rig.id)).toBe("bundle-wiring");
     const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("seat"), { runtime: "claude-code" });
     daemon.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName("seat@bundle-wiring"));
