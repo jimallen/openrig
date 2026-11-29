@@ -99,6 +99,16 @@ it("a paired remote's unproved local header does not become the transport sender
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
 });
 
+const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify"];
+
+describe.each(BODY_ACTOR_ROUTES)("headerless credential on %s", (route) => {
+  it("refuses a body actor different from the credential's seat", async () => {
+    const w = world(new Set([route]));
+    const response = await w.call(route, { Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs });
+    expect(response.status).toBe(403);
+  });
+});
+
 describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
   it("refuses a local seat name with no credential, or with another seat's credential, and names the seat and the route", async () => {
     const w = world(new Set([route]));
@@ -107,6 +117,13 @@ describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (rou
     expect(bare.text).toContain("me@rig cannot act here");
     expect(bare.text).toContain(route);
     expect(await w.call(route, { "X-OpenRig-Session": "me@rig", "X-OpenRig-Seat-Credential": w.theirs })).toMatchObject(REFUSED);
+  });
+
+  it("refuses stale, revoked or unknown credentials even without a session header", async () => {
+    const w = world(new Set([route]));
+    for (const value of [w.stale, w.revoked, `orseat1_${"z".repeat(43)}`]) {
+      expect(await w.call(route, { Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": value })).toMatchObject(REFUSED);
+    }
   });
 
   it("refuses a stale, revoked, or unknown credential", async () => {
