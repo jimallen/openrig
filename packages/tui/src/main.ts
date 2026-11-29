@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { pageReadKey } from "./page-read.js";
+import { resolveCliEntry } from "./cli-entry.js";
+import { existsSync } from "node:fs";
 import { completeCommand } from "./commands/completion.js";
 import { resolveTimeZone } from "./time.js";
 // Entry: wires the four input adapters (command bar / keyboard / mouse /
@@ -55,7 +57,7 @@ async function run(): Promise<void> {
   assertInstanceId(instanceId);
   const demo = args.includes("--demo");
   // Reuse the entry/runtime that opened this TUI, even under a conflicting PATH.
-  const cliEntry = process.env["OPENRIG_TUI_CLI_ENTRY"];
+  const cliEntry = resolveCliEntry(process.env["OPENRIG_TUI_CLI_ENTRY"], new URL(import.meta.url), existsSync);
   const cliExecutable = cliEntry ? process.execPath : "rig";
   const cliArgs = (args: string[]): string[] => cliEntry ? [cliEntry, ...args] : args;
 
