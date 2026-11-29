@@ -47,15 +47,19 @@ function owned(ownership: DatabaseOwnership): Extract<DatabaseOwnership, { kind:
 }
 
 /** A second process that runs the real adapter: it claims, prints the outcome's kind, and keeps what it holds until it is killed. */
-function claimInChild(dbPath: string, waitMs: number, marker?: string): { child: ChildProcess; kind: Promise<string> } {
+function claimInChild(dbPath: string, waitMs: number, marker?: string, forceCollect = false): { child: ChildProcess; kind: Promise<string> } {
   const script = `const { createDatabaseOwnershipClaim } = await import(${JSON.stringify(adapterUrl)});
 const { default: Database } = await import("better-sqlite3");
 const claimDatabaseOwnership = createDatabaseOwnershipClaim(() => Database);
 ${marker ? `(await import("node:fs")).writeFileSync(${JSON.stringify(marker)}, "");` : ""}
 const outcome = claimDatabaseOwnership(${JSON.stringify(dbPath)}, { waitMs: ${waitMs} });
 process.stdout.write(outcome.kind + "\\n");
+${forceCollect ? `process.stdin.on("data", () => { for (let i = 0; i < 10; i += 1) global.gc(); process.stdout.write("collected\\n"); });` : ""}
+// The outcome owns the SQLite connection. Keep it reachable until this child releases it; otherwise GC can silently drop the lock.
+process.stdin.on("end", () => { if (outcome.kind === "owned") outcome.release(); process.stdout.write("released\\n"); });
+process.stdin.resume();
 setInterval(() => {}, 1 << 30);`;
-  const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [...(forceCollect ? ["--expose-gc"] : []), "--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["pipe", "pipe", "pipe"] });
   children.push(child);
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
@@ -79,6 +83,25 @@ describe("workspaces-s4jl: the database-ownership lock", () => {
     expect(claimDatabaseOwnership(dbPath, { waitMs: 0 }).kind).toBe("owned_elsewhere");
     const { kind } = claimInChild(dbPath, 0);
     expect(await kind).toBe("owned_elsewhere");
+  });
+
+  it("keeps a child-owned lock after garbage collection until the child exits", async () => {
+    const dbPath = scratchDb();
+    const holder = claimInChild(dbPath, 0, undefined, true);
+    expect(await holder.kind).toBe("owned");
+    if (!holder.child.stdin || !holder.child.stdout) throw new Error("child pipes unavailable");
+    const collected = once(holder.child.stdout, "data");
+    holder.child.stdin.write("collect\n");
+    expect(String((await collected)[0])).toContain("collected");
+    const second = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+    if (second.kind === "owned") second.release();
+    expect(second.kind, "a live child must retain its ownership lock after garbage collection").toBe("owned_elsewhere");
+    const released = once(holder.child.stdout, "data");
+    holder.child.stdin.end();
+    expect(String((await released)[0])).toContain("released");
+    const afterRelease = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+    if (afterRelease.kind === "owned") afterRelease.release();
+    expect(afterRelease.kind, "the child releases its lock when its input closes").toBe("owned");
   });
 
   it("is free again after release, and after the holding process is killed", async () => {
