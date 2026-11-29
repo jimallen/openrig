@@ -24,6 +24,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -42,13 +43,14 @@ describe("whoami routes", () => {
 
   afterEach(() => { db.close(); });
 
-  function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }) {
+  function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }, credentialAnswer?: SeatCredentialAnswer) {
     const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     const svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
-    const app = new Hono();
+    const app = new Hono<{ Variables: { whoamiService: WhoamiService; permissionDriftObserver: typeof permissionDriftObserver; seatCredentialAnswer: SeatCredentialAnswer | undefined } }>();
     app.use("*", async (c, next) => {
-      c.set("whoamiService" as never, svc);
-      c.set("permissionDriftObserver" as never, permissionDriftObserver);
+      c.set("whoamiService", svc);
+      c.set("permissionDriftObserver", permissionDriftObserver);
+      c.set("seatCredentialAnswer", credentialAnswer);
       await next();
     });
     app.route("/api/whoami", whoamiRoutes());
@@ -80,12 +82,8 @@ describe("whoami routes", () => {
 
   it("reports whether this request's seat credential is accepted", async () => {
     const { node } = seedRig();
-    const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    const svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
     for (const [answer, accepted] of [[{ kind: "seat", seat: node.id, generation: "g", sessionName: "dev-impl@my-rig" }, true], [{ kind: "unknown" }, false]] as const) {
-      const app = new Hono();
-      app.use("*", async (c, next) => { c.set("whoamiService" as never, svc); c.set("seatCredentialAnswer" as never, answer); await next(); });
-      app.route("/api/whoami", whoamiRoutes());
+      const app = createApp(undefined, answer);
       const response = await app.request(`/api/whoami?nodeId=${node.id}`);
       expect(await response.json()).toMatchObject({ seatCredentialAccepted: accepted });
     }
