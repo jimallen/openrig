@@ -86,9 +86,9 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
       const actual = await request(split);
       expect(baseline.status).toBe(200);
       expect(actual.status).toBe(200);
-      const expected = await baseline.json();
-      const result = await actual.json();
-      expect(expected.nodes[0].hasHistory).toBe(true);
+      const expected = await baseline.json() as { nodes: Array<{ hasHistory: boolean }> };
+      const result = await actual.json() as { nodes: unknown[] };
+      expect(expected.nodes[0]?.hasHistory).toBe(true);
       expect(result.nodes).toEqual(expected.nodes);
     } finally { other.close(); }
   });

@@ -36,7 +36,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
           (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)`)
         .all(id) as Array<{ nodeId: NodeId; generation: string }>;
       const legacy = new SqliteSessionRecords(db);
-      vi.spyOn(legacy, "currentGenerationsOfRig").mockImplementation(original);
+      const legacyRead = vi.spyOn(legacy, "currentGenerationsOfRig").mockImplementation(original);
       const port = new SqliteSessionRecords(db);
       expect(original(rig.id)).toEqual([{ nodeId: node.id, generation: currentGeneration }]);
       expect(port.currentGenerationsOfRig(rig.id)).toEqual(original(rig.id));
@@ -54,7 +54,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       const check = (records: SqliteSessionRecords) => createRestoreCheckService(setup.rigRepo, records, inventoryOver(db), setup.snapshotRepo, events, undefined, { sessionRecords: records })
         .check({ rig: rig.name, noQueue: true, noHooks: true }).checks.filter((entry) => entry.check.includes("restore"));
       expect(check(port)).toEqual(check(legacy));
-      expect(legacy.currentGenerationsOfRig).toHaveBeenCalled();
+      expect(legacyRead).toHaveBeenCalled();
     } finally { db.close(); }
   });
 });

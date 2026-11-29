@@ -7,6 +7,8 @@ import { rigId } from "../src/domain/rig-id.js";
 import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 import { readStoredStartupContext } from "../src/domain/seat-startup-source.js";
 
+const parseJson = (value: string): unknown => JSON.parse(value);
+
 describe("seat startup records", () => {
   it("decodes the selected seat's row and preserves malformed JSON as the same refusal", () => {
     const db = createFullTestDb();
@@ -20,13 +22,16 @@ describe("seat startup records", () => {
       insert.run(excluded.id, "[{}]", "[]", "[]", "codex");
       const records = new SqliteSeatStartupRecords(db);
       const row = db.prepare("SELECT projection_entries_json, resolved_files_json, startup_actions_json, runtime FROM node_startup_context WHERE node_id = ?").get(seat.id) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string };
-      expect(records.launchContext(seat.id)).toEqual({ kind: "readable", projectionEntries: JSON.parse(row.projection_entries_json), resolvedStartupFiles: JSON.parse(row.resolved_files_json), startupActions: JSON.parse(row.startup_actions_json), runtime: row.runtime, projectionText: row.projection_entries_json, filesText: row.resolved_files_json, actionsText: row.startup_actions_json });
+      expect(records.launchContext(seat.id)).toEqual({ kind: "readable", projectionEntries: parseJson(row.projection_entries_json), resolvedStartupFiles: parseJson(row.resolved_files_json), startupActions: parseJson(row.startup_actions_json), runtime: row.runtime, projectionText: row.projection_entries_json, filesText: row.resolved_files_json, actionsText: row.startup_actions_json });
       expect(records.ownSnapshot(seat.id)).toEqual({ projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" });
       db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{bad", seat.id);
       let reason = "";
       try { JSON.parse("{bad"); } catch (error) { reason = error instanceof Error ? error.message : String(error); }
       expect(records.launchContext(seat.id)).toEqual({ kind: "unreadable", reason });
-      expect(readStoredStartupContext(records, seat.id, ".")).toMatchObject({ ok: false, unparseable: true, refusal: { code: "startup_context_malformed", message: expect.stringContaining(`JSON parse failed: ${reason}`) } });
+      const malformed = readStoredStartupContext(records, seat.id, ".");
+      expect(malformed).toMatchObject({ ok: false, unparseable: true, refusal: { code: "startup_context_malformed" } });
+      if (malformed.ok) throw new Error("expected malformed startup context");
+      expect(malformed.refusal.message).toContain(`JSON parse failed: ${reason}`);
       expect(() => records.ownSnapshot(seat.id)).toThrow();
       db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.id);
       expect(records.launchContext(seat.id)).toEqual({ kind: "missing" });
@@ -50,7 +55,7 @@ describe("seat startup records", () => {
         CASE WHEN json_valid(data) THEN json_extract(data, '$.nodeStartupContext') END AS ctx
         FROM snapshots WHERE rig_id = ? ORDER BY created_at DESC, rowid DESC`).all("rig-one") as Array<{ id: string; kind: string; created_at: string; damaged: number; nodes: string | null; ctx: string | null }>;
       const expected = rows.map((row) => ({ id: row.id, kind: row.kind, createdAt: storedTimeOf(row.created_at), damaged: !!row.damaged,
-        nodes: row.nodes ? JSON.parse(row.nodes) : null, contexts: row.ctx ? JSON.parse(row.ctx) : null }));
+        nodes: row.nodes ? parseJson(row.nodes) : null, contexts: row.ctx ? parseJson(row.ctx) : null }));
       const records = new SqliteSeatStartupRecords(db);
       const actual = [...records.snapshotCopies(rigId("rig-one"))];
       expect(actual.map((row) => row.id)).toEqual(["damaged", "tie-second", "tie-first", "old"]);
