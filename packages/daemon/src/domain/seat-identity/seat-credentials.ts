@@ -118,10 +118,7 @@ export class SeatCredentials {
         }
         this.revocationFailures.delete(seat);
         let minted: MintedSeatCredential | null;
-        try { minted = this.mintForCurrent(seat); } catch {
-          this.deps.store.restoreRespawnRevocations(previous);
-          return { ok: false, code: "seat_credential_revoke_failed", message: "The respawn credential could not be prepared; the respawn was refused." };
-        }
+        try { minted = this.mintForCurrent(seat); } catch { minted = null; }
         return { ok: true, value: minted?.credential.reveal() ?? null, giveBack: () => {
           this.abandon(minted);
           this.deps.store.restoreRespawnRevocations(previous);
