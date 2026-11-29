@@ -60,7 +60,7 @@ export function createRsiSources(ctx: RsiSourceContext): HealthObservationSource
     new EventClassHealthSource(BOOTSTRAP_FAILURE_DETECTOR, { facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new OrphanedParkedOwnerJobSource({ facts: ctx.a2aFactsOf(), knownFixesPath: anchors, instanceId, now, budget: ctx.budget }),
     new SlowOpFileSource({ logPath: ctx.slowOpLogPath ?? join(ctx.openrigHome, "logs", "slow-operations.jsonl"), instanceId, now, lastAliveAt: ctx.slowOpRecorderAliveAt }),
-    ...createA2bSources({ dbPath: ctx.dbPath, eventFactsOf: ctx.eventFactsOf, instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
+    ...createA2bSources({ dbPath: ctx.dbPath, eventFactsOf: (connection) => ctx.eventFactsOf(connection), instanceId, now, retentionEnabled: ctx.retentionEnabled ?? true, retentionDays: ctx.retentionDays, transitionsRetention: ctx.transitionsRetention, watchdogRetention: ctx.watchdogRetention, outboxQuestionsOf: ctx.outboxQuestionsOf }),
   ];
   return sources.map((source) => new BudgetedRsiSource(source, { ...ctx.budget, now }));
 }
