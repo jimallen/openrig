@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
-import { composeSeatNameSql } from "../domain/session-name.js";
+import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 
 /** Facts about a seat's prior presence in a particular rig. */
 export class SqliteSeatHistoryFacts {

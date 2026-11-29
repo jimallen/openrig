@@ -14,14 +14,14 @@ export function sessionName(name: string): SessionName {
   return name as SessionName;
 }
 
+/** Separators used by both seat-name composition and its storage adapters. */
+export const SEAT_LOGICAL_SEPARATOR = ".";
+export const SEAT_NAME_SEPARATOR = "-";
+export const SEAT_RIG_SEPARATOR = "@";
+
 /** The all-dot canonical seat name used by topology matching and lifecycle message lookup. */
 export function composeSeatName(logicalId: string, rigName: string): SessionName {
-  return sessionName(`${logicalId.replace(/\./g, "-")}@${rigName}`);
-}
-
-/** SQL equivalent of composeSeatName; arguments are trusted SQL expressions authored by the adapter. */
-export function composeSeatNameSql(logicalIdExpression: string, rigNameExpression: string): string {
-  return `replace(${logicalIdExpression}, '.', '-') || '@' || ${rigNameExpression}`;
+  return sessionName(`${logicalId.replaceAll(SEAT_LOGICAL_SEPARATOR, SEAT_NAME_SEPARATOR)}${SEAT_RIG_SEPARATOR}${rigName}`);
 }
 
 // Session naming: canonical pod-aware format + legacy flat-node format.
