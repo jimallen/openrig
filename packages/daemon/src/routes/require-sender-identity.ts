@@ -92,8 +92,8 @@ export function enforcesSeatCredential(c: Context, route: SeatActingRoute): bool
  * workspaces-8en0 (8en0 design §7, as changed after review on 2026-11-28): on an enforcing acting route, a request whose X-OpenRig-Session names
  * a seat of this host is refused unless its seat credential proves that same seat. Refused, never read as "no identity": a seat's CLI sends
  * this home's terminal token on every request, so "no identity" would give a seat that misstates its name the plain shell's reading. Null (go
- * on) for a request with no session header (a plain shell), a foreign-qualified sender (member@rig@otherhost), a proven seat, or a route that
- * does not enforce.
+ * on) for a headerless request with no credential, a headerless request with a live credential (whose actor is resolved below),
+ * a foreign-qualified sender (member@rig@otherhost), a proven seat, or a route that does not enforce.
  */
 export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Response | null {
   const session = namedSenderSession(c);

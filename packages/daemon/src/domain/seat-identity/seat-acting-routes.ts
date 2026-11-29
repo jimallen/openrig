@@ -4,7 +4,8 @@
 // On an enforcing route, a request whose X-OpenRig-Session names a seat of this host is refused unless its seat credential proves that seat
 // (routes/require-sender-identity.ts unprovenSeatRefusal). It is refused, not read as "no identity": a seat's CLI sends this home's terminal
 // token on every request (workspaces-1tob), so "no identity" would give a seat that misstates its name the plain shell's reading, the most
-// privileged one. A request with no session header (a plain shell) and a foreign-qualified sender are unchanged.
+// privileged one. Without a session header, a live credential identifies its seat, an invalid credential is refused, and a request with
+// no credential retains the plain-shell reading. A foreign-qualified sender is unchanged.
 
 export const SEAT_ACTING_ROUTES = [
   "queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete",

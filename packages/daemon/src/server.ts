@@ -819,9 +819,10 @@ export function createApp(deps: CreateAppDeps): Hono {
     // host, not this user here (CoS 2026-11-28 17:17Z).
     holdBearerTokens(c, { anyPeer: [deps.terminalBearerToken], localOnly: [deps.missionControlBearerToken] });
     // workspaces-8en0: what the request's seat credential says (the seat it acts for, or why none), resolved once, for the identity helpers
-    // (routes/require-sender-identity.ts). Absent seat credentials: every request reads as carrying none.
+    // (routes/require-sender-identity.ts). A presented credential without a resolver is unknown, never absent.
     c.set("seatCredentialEnforce" as never, deps.seatCredentialEnforce ?? new Set());
-    c.set("seatCredentialAnswer" as never, deps.seatCredentials ? deps.seatCredentials.resolve(c.req.header(SEAT_CREDENTIAL_HEADER)) : { kind: "absent" });
+    const presentedSeatCredential = c.req.header(SEAT_CREDENTIAL_HEADER);
+    c.set("seatCredentialAnswer" as never, deps.seatCredentials ? deps.seatCredentials.resolve(presentedSeatCredential) : { kind: presentedSeatCredential?.trim() ? "unknown" : "absent" });
     await next();
   });
 
