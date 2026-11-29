@@ -99,12 +99,15 @@ describe("workspaces-qat8 raised one row, by exactly nodeOfGeneration's literals
   /** The baseline before qat8 (release-7 4868368b4): 25 literals, 8 of them in the adapter. */
   const BEFORE = { total: 25, adapter: 8 };
   const added = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "nodeOfGeneration");
+  const moved = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "currentGenerationsOfRig");
 
   it("nodeOfGeneration holds one SQL literal (the pre-125 variant is gone)", () => {
     expect(added).toBe(1);
   });
-  it("the adapter row rose by exactly that, and no other row rose", () => {
-    expect(BASELINE[ADAPTER]).toBe(BEFORE.adapter + added);
+  it("the domain query moved to the adapter without changing the total", () => {
+    expect(moved).toBe(1);
+    expect(BASELINE[ADAPTER]).toBe(BEFORE.adapter + added + moved);
+    expect(BASELINE["daemon/src/domain/fresh-occupant-relation.ts"]).toBeUndefined();
     expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(BEFORE.total + added);
   });
 });
