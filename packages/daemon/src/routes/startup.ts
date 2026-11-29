@@ -74,7 +74,7 @@ async function exclusive(c: Context, key: string, action: () => Promise<Response
 
 function currentSnapshot(c: Context, rig: RigWithRelations) {
   const snapshot = dep<SnapshotRepository>(c, "snapshotRepo").findLatestRestoreUsable(rig.rig.id);
-  return snapshot && snapshotMatchesCurrentOccupants(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig, snapshot) ? snapshot : null;
+  return snapshot && snapshotMatchesCurrentOccupants(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig, snapshot, dep<SessionRegistry>(c, "sessionRegistry").sessionRecords) ? snapshot : null;
 }
 
 function seatSession(c: Context, rig: RigWithRelations, node: SeatNode): string {
@@ -177,7 +177,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
   const selectedRig = { ...rig, nodes: [node] };
   let snapshot = currentSnapshot(c, selectedRig);
   if (!snapshot) {
-    const captured = captureCurrentStateForSeat(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, records(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+    const captured = captureCurrentStateForSeat(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, records(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node, dep<SessionRegistry>(c, "sessionRegistry").sessionRecords);
     if (!captured.ok) return { ok: false, code: captured.code, message: captured.message };
     for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
     snapshot = captured.snapshot;

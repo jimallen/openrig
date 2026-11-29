@@ -1,5 +1,4 @@
-import { SqliteSeatStartupRecords } from "./adapters/sqlite-seat-startup-records.js";
-import { SqliteStartupRigNames } from "./adapters/sqlite-startup-rig-names.js";
+import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
@@ -992,8 +991,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
-  const startupRecords = new SqliteSeatStartupRecords(db);
-  const rigNames = new SqliteStartupRigNames(db);
+  const { startupRecords, rigNames } = sqliteStartupReadPorts(db);
   const restoreOrchestrator = new RestoreOrchestrator({ startupRecords, rigNames, seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.

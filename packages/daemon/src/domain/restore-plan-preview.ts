@@ -173,7 +173,7 @@ function runtimePromptFor(runtime: string | null, tokenState: ResumeTokenState):
 
 /** Preview rows through the session aggregate; snapshots retain their captured rows. */
 export function previewSessionRows(records: Pick<import("./session-records.js").SessionRecords, "previewSessionsOfNodes">, rig: RigWithRelations, snapshot: Snapshot | null): PreviewSessionRow[] {
-  return snapshot ? previewSnapshotRows(snapshot) : records.previewSessionsOfNodes(rig.nodes.map((node) => node.id));
+  return snapshot ? previewSnapshotRows(snapshot) : records.previewSessionsOfNodes(rig.nodes.map((node) => node.id)).map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }));
 }
 
 function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {

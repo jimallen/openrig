@@ -292,7 +292,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     if (!result.ok && result.code === "no_usable_snapshot" && !body.snapshotId) {
       const snapshotCapture = c.get("snapshotCapture" as never) as SnapshotCapture | undefined;
       if (!snapshotCapture) return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
-      const captured = captureCurrentStateForSeat(rigRepo.db, (c.get("eventBus" as never) as EventBus).eventLog, getDeps(c).sessionRecords, snapshotCapture, rig, node);
+      const captured = captureCurrentStateForSeat(rigRepo.db, (c.get("eventBus" as never) as EventBus).eventLog, getDeps(c).sessionRecords, snapshotCapture, rig, node, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords);
       if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
       for (const warning of captured.warnings) console.warn(`[launch] ${warning}`);
       result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: captured.snapshot.id, ...(await resumeLaunchOpts(c)) });

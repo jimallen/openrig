@@ -24,7 +24,8 @@ import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, 
 import type { Instant } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
-import type { PreviewSessionRow } from "../domain/restore-plan-preview.js";
+import type { PreviewStoredSession } from "../domain/session-records.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 const ulid = mintSessionRowId;
 
@@ -435,7 +436,7 @@ export class SqliteSessionRecords implements SessionRecords {
     return rows.map((r) => rowToSession(r));
   }
 
-  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewSessionRow[] {
+  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewStoredSession[] {
     if (seats.length === 0) return [];
     const placeholders = seats.map(() => "?").join(",");
     const rows = this.db.prepare(
@@ -443,7 +444,7 @@ export class SqliteSessionRecords implements SessionRecords {
     ).all(...seats) as Array<{ id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
     return rows.map((r) => ({ nodeId: r.node_id, restorePolicy: r.restore_policy, resumeType: r.resume_type,
       resumeToken: r.resume_token, resumeProvenance: r.resume_provenance, resumeLastVerified: r.resume_last_verified,
-      resumeLastProbeStatus: r.resume_last_probe_status, startupStatus: r.startup_status, startupCompletedAt: r.startup_completed_at,
+      resumeLastProbeStatus: r.resume_last_probe_status, startupStatus: r.startup_status, startupCompletedAt: r.startup_completed_at === null ? null : storedTimeOf(r.startup_completed_at),
       freshStart: r.fresh_start === 1, id: r.id, status: r.status,
       ...(r.status === "exited" && r.intentionally_stopped === 1 ? { intentionallyStopped: true } : {}) }));
   }

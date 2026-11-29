@@ -25,7 +25,7 @@ import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { Instant } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
-import type { PreviewSessionRow } from "./restore-plan-preview.js";
+import type { StoredTime } from "./time-values.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -85,6 +85,23 @@ export interface RegisterClaimedOptions {
   launchedCodeMode?: boolean;
 }
 
+/** Session facts for a live preview; storage timestamps retain their exact text. */
+export interface PreviewStoredSession {
+  nodeId: NodeId;
+  restorePolicy: string | null;
+  resumeType: string | null;
+  resumeToken: string | null;
+  resumeProvenance?: string | null;
+  resumeLastVerified?: string | null;
+  resumeLastProbeStatus?: string | null;
+  startupStatus?: string | null;
+  startupCompletedAt: StoredTime | null;
+  freshStart?: boolean;
+  intentionallyStopped?: boolean;
+  id: string;
+  status: string | null;
+}
+
 export interface SessionRecords {
   /** The OTHER managed seat that currently owns `sessionName`, if any: a seat whose binding names it, or a seat with a live (not superseded, detached or
    *  exited) session row under it. A name can be shared across rigs, so the name alone never proves which seat a session belongs to. */
@@ -105,7 +122,7 @@ export interface SessionRecords {
   /** Every session row of the rig, oldest first (by creation time), whatever its status. */
   sessionsOfRig(rig: RigId): Session[];
   /** Live rows for the selected seats in the restore-preview base query order. */
-  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewSessionRow[];
+  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewStoredSession[];
   /** Each current occupant generation in this rig. */
   currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }>;
   /** The seat's NEWEST session row (by id alone), whatever its status; null for a seat that never ran. */

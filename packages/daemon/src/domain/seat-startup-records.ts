@@ -1,3 +1,4 @@
+import type { StoredTime } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
@@ -13,7 +14,7 @@ export type SavedLaunchContext =
 export interface StartupSnapshotRecord {
   id: string;
   kind: string;
-  createdAt: string;
+  createdAt: StoredTime;
   damaged: boolean;
   nodes: unknown;
   contexts: unknown;
@@ -26,7 +27,6 @@ export type NamedStartupSnapshot =
 
 /** Persisted facts for a seat's startup choices; policy and runtime decisions remain in the domain. */
 export interface SeatStartupRecords {
-  sharesConnectionWith(connection: unknown): boolean;
   ownSnapshot(nodeId: NodeId): NodeStartupSnapshot | null;
   launchContext(nodeId: NodeId): SavedLaunchContext;
   hasContext(nodeId: NodeId): boolean;

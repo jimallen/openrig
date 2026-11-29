@@ -1,3 +1,4 @@
+import type { SessionRecords } from "./session-records.js";
 import type Database from "better-sqlite3";
 import { readStoredJsonObject } from "./stored-json.js";
 import type { RigId } from "./rig-id.js";
@@ -9,14 +10,8 @@ import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
  * event still names the deliberate successor: timestamps and newest-row
  * guesses are unnecessary. No history or native identity is rewritten here.
  */
-export function readFreshOccupantRelations(db: Database.Database, events: RigEventLog, rigId: RigId): Record<string, string | null> {
-  const generations = db.prepare(`
-    SELECT t.node_id AS nodeId, t.generation_uuid AS generation
-    FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
-    WHERE n.rig_id = ? AND t.generation_ordinal =
-      (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
-  `).all(rigId) as Array<{ nodeId: NodeId; generation: string }>;
-  return freshOccupantRelations(generations, events, rigId);
+export function readFreshOccupantRelations(records: Pick<SessionRecords, "currentGenerationsOfRig">, events: RigEventLog, rigId: RigId): Record<string, string | null> {
+  return freshOccupantRelations(records.currentGenerationsOfRig(rigId), events, rigId);
 }
 
 /** Relate current occupant generations to the recorded fresh launches. */

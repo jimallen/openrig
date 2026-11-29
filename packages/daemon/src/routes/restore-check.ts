@@ -192,6 +192,7 @@ export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Recor
  */
 export function createRestoreCheckService(
   rigRepo: RigRepository,
+  occupantRecords: SessionRecords,
   inventory: SeatInventory,
   snapshotRepo: SnapshotRepository,
   eventLog: RigEventLog,
@@ -212,8 +213,6 @@ export function createRestoreCheckService(
   },
 ): RestoreCheckService {
   const rigDb = rigRepo.db;
-  if (opts?.startupRecords && !opts.startupRecords.sharesConnectionWith(rigDb)) throw new Error("restore-check: startup records must share the rig db handle");
-  if (opts?.rigNames && !opts.rigNames.sharesConnectionWith(rigDb)) throw new Error("restore-check: rig names must share the rig db handle");
   if (opts?.runtimeAdapters && (!opts.startupRecords || !opts.rigNames)) throw new Error("restore-check: startup records and rig names are required for restore parity");
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
@@ -281,9 +280,9 @@ export function createRestoreCheckService(
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);
-      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, eventLog, rig, selected.snapshot)) {
+      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, eventLog, rig, selected.snapshot, occupantRecords)) {
         return {
-          currentStateRehydrate: withOccupantStops(rigRepo.db, opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig)),
+          currentStateRehydrate: withOccupantStops(rigRepo.db, opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig, occupantRecords), occupantRecords),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }
@@ -346,7 +345,7 @@ restoreCheckRoutes.get("/", async (c) => {
   }
 
   try {
-    const service = createRestoreCheckService(deps.rigRepo, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    const service = createRestoreCheckService(deps.rigRepo, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
@@ -447,9 +446,9 @@ restoreCheckRoutes.get("/", async (c) => {
  * own derivation); a seat with several running rows is then failed as an active-occupant ambiguity. The eligibility
  * assessment alone says nothing about that, so the check would call it actionable. Same functions, same wording.
  */
-function withOccupantStops(db: import("better-sqlite3").Database, records: SessionRecords, events: RigEventLog, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }): { ok: boolean; blockers: string[]; occupantStops: string[] } {
+function withOccupantStops(db: import("better-sqlite3").Database, records: SessionRecords, events: RigEventLog, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }, occupants: SessionRecords): { ok: boolean; blockers: string[]; occupantStops: string[] } {
   const sessions = records.sessionsOfRig(rig.rig.id);
-  const states = deriveRehydrateOccupantsByNode(markDeliberateStops(sessions, readDeliberateStopIds(db, rig.rig.id)), rig.nodes.map((n) => n.id), readFreshOccupantRelations(db, events, rig.rig.id));
+  const states = deriveRehydrateOccupantsByNode(markDeliberateStops(sessions, readDeliberateStopIds(db, rig.rig.id)), rig.nodes.map((n) => n.id), readFreshOccupantRelations(occupants, events, rig.rig.id));
   const occupantStops: string[] = [];
   for (const node of rig.nodes) {
     const state = states[node.id];

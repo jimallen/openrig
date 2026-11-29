@@ -184,6 +184,7 @@ interface RestoreOrchestratorDeps {
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
+  /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupRecords: SeatStartupRecords;
   rigNames: StartupRigNames;
   rigRepo: RigRepository;
@@ -266,7 +267,6 @@ export class RestoreOrchestrator {
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
-    if (!deps.startupRecords.sharesConnectionWith(deps.db) || !deps.rigNames.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: startup records and rig names must share the db handle");
     this.startupRecords = deps.startupRecords;
     this.rigNames = deps.rigNames;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;

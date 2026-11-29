@@ -334,7 +334,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   // contributes nothing (fold still reads plan + lifecycle) rather than 500-ing.
   let recovery: RecoveryPlan | null = null;
   try {
-    recovery = (await createRestoreCheckService(repo, seatInventoryOf(c), snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    recovery = (await createRestoreCheckService(repo, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, seatInventoryOf(c), snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
@@ -670,7 +670,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !snapshotMatchesCurrentOccupants(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot)) {
+  if (snapshot && !snapshotMatchesCurrentOccupants(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -679,7 +679,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = assessCurrentStateRehydrateEligibility(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig);
+    const eligibility = assessCurrentStateRehydrateEligibility(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig "${rig.rig.name}" exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,

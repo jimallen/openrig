@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { storedTimeOf } from "../domain/time-values.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeStartupSnapshot } from "../domain/snapshot-repository.js";
@@ -42,7 +43,7 @@ export class SqliteSeatStartupRecords implements SeatStartupRecords {
       if (row.nodes && row.ctx) {
         try { nodes = JSON.parse(row.nodes); contexts = JSON.parse(row.ctx); } catch { /* unreadable fields do not name a copy */ }
       }
-      yield { id: row.id, kind: row.kind, createdAt: row.created_at, damaged: !!row.damaged, nodes, contexts };
+      yield { id: row.id, kind: row.kind, createdAt: storedTimeOf(row.created_at), damaged: !!row.damaged, nodes, contexts };
     }
   }
 

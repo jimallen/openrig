@@ -1,3 +1,4 @@
+import type { SessionRecords } from "./session-records.js";
 import type Database from "better-sqlite3";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
@@ -26,6 +27,7 @@ export function snapshotMatchesCurrentOccupants(
   events: RigEventLog,
   rig: RigWithRelations,
   snapshot: Snapshot,
+  occupants: Pick<SessionRecords, "currentGenerationsOfRig">,
 ): boolean {
   if (rig.nodes.length === 0) return true;
   const rows = db.prepare(
@@ -48,7 +50,7 @@ export function snapshotMatchesCurrentOccupants(
     stopMark: number | null;
   }>;
 
-  const recorded = readFreshOccupantRelations(db, events, rig.rig.id);
+  const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
   // A clean down exits the fresh occupant without revoking its relation.
   // Keep that row for snapshot comparison, but exclude unrelated exited history.
   // OF-255: a row a LATER deliberate stop of the same seat ended behind is not the seat's occupant (the capture drops it too).
@@ -105,7 +107,7 @@ export function assessCurrentStateRehydrateEligibility(
   db: Database.Database,
   events: RigEventLog,
   rig: RigWithRelations,
-): CurrentStateRehydrateEligibility {
+  occupants: Pick<SessionRecords, "currentGenerationsOfRig">): CurrentStateRehydrateEligibility {
   const blockers: string[] = [];
 
   if (rig.nodes.length === 0) {
@@ -140,7 +142,7 @@ export function assessCurrentStateRehydrateEligibility(
        FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`,
   ).all(rig.rig.id) as Array<{ id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
   const occupantRows = markDeliberateStops(allRows, readDeliberateStopIds(db, rig.rig.id));
-  const recorded = readFreshOccupantRelations(db, events, rig.rig.id);
+  const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
   // OF-263: likewise a seat whose occupant is ambiguous: restore fails that seat before starting anything in it.
   const startsNothing = (nodeId: NodeId): boolean => {
     const occupant = resolveRehydrateOccupant(occupantRows, nodeId, recorded);
@@ -189,8 +191,8 @@ export function captureCurrentStateForSeat(
   capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
   rig: RigWithRelations,
   node: RigWithRelations["nodes"][number],
-): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
-  const eligibility = assessCurrentStateRehydrateEligibility(db, events, { ...rig, nodes: [node] });
+  occupants: Pick<SessionRecords, "currentGenerationsOfRig">): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
+  const eligibility = assessCurrentStateRehydrateEligibility(db, events, { ...rig, nodes: [node] }, occupants);
   // A seat whose sessions have all ended (rig seat stop, a runner that exited) has nothing live to rehydrate, yet it is exactly the
   // seat a relaunch is for: its history is captured, and restore decides from it (resume, or ask for --fresh), starting nothing
   // otherwise. Only a seat with no session history at all is refused for having none.

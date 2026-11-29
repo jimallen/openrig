@@ -85,6 +85,7 @@ export interface SeatLifecycleDeps {
     runningInstall?: () => string | null;
   };
   db: Database.Database;
+  /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupRecords: SeatStartupRecords;
   rigNames: StartupRigNames;
   rigRepo: RigRepository;
@@ -433,7 +434,6 @@ export class SeatLifecycleService {
   private readonly mcpTrust?: SeatLifecycleDeps["mcpTrust"];
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   constructor(deps: SeatLifecycleDeps) {
-    if (!deps.startupRecords.sharesConnectionWith(deps.db) || !deps.rigNames.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: startup records and rig names must share the db handle");
     this.startupRecords = deps.startupRecords;
     this.rigNames = deps.rigNames;
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");

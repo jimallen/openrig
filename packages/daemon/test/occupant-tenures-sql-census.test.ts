@@ -19,13 +19,12 @@ const TABLE = /\boccupant_tenures\b/;
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
-  // One additional query is owned by SessionRecords.nodeOfGeneration (qat8 ruling 3).
-  "daemon/src/adapters/sqlite-session-records.ts": 9,
+  // qat8 added nodeOfGeneration; pocg.9.18 moved the existing fresh-occupant query here from the domain.
+  "daemon/src/adapters/sqlite-session-records.ts": 10,
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
   "daemon/src/domain/applied-launch-observation-store.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
   "daemon/src/domain/claude-managed-launch.ts": 1,
-  "daemon/src/domain/fresh-occupant-relation.ts": 1,
   "daemon/src/domain/rigspec-instantiator.ts": 2,
   "daemon/src/domain/seat-delivery-guard.ts": 1,
   "daemon/src/domain/seat-messaging/seat-occupant.ts": 2,

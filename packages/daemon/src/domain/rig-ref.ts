@@ -9,7 +9,6 @@ import { RigId } from "./rig-id.js";
  */
 /** Rig identity facts used to name startup advice. */
 export interface StartupRigNames {
-  sharesConnectionWith(connection: unknown): boolean;
   nameOf(rigId: RigId): string | undefined;
   refs: RigRefLookup;
 }

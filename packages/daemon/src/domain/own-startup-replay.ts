@@ -81,7 +81,7 @@ export function newestUsableSnapshotCopy(records: SeatStartupRecords, rigId: Rig
     if (!node || typeof node.id !== "string") continue;
     const copy = (byNode as Record<string, unknown>)[node.id];
     if (copy === null || copy === undefined || startupContextUnusable(copy, runtime)) continue;
-    return { snapshotId: row.id, kind: row.kind, createdAt: row.createdAt, context: copy as NodeStartupSnapshot, ...(skippedUnreadable.length > 0 ? { skippedUnreadable } : {}) };
+    return { snapshotId: row.id, kind: row.kind, createdAt: row.createdAt.text, context: copy as NodeStartupSnapshot, ...(skippedUnreadable.length > 0 ? { skippedUnreadable } : {}) };
   }
   return null;
 }
