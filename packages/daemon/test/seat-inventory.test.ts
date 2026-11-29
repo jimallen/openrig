@@ -65,6 +65,18 @@ afterEach(() => { while (opened.length) opened.pop()!.close(); vi.restoreAllMock
 const seat = (rigRepo: RigRepository, rigId: ReturnType<RigRepository["createRig"]>["id"], logical: string) =>
   rigRepo.addNode(rigId, mintLogicalId(logical), { role: "worker", runtime: "codex", cwd: "/tmp" });
 
+describe("seat inventory consumes binding values", () => {
+  it("projects a value supplied by a facts fake without database-row translation", () => {
+    const { db, rigRepo, facts } = fresh();
+    const rig = rigRepo.createRig("binding-fake");
+    const node = seat(rigRepo, rig.id, "dev.one");
+    const binding = { id: "binding", nodeId: node.id, attachmentType: "hc" as const, tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7", externalSessionName: null, updatedAt: "today" };
+    vi.spyOn(facts, "binding").mockReturnValue(binding);
+    const inventory = new SeatInventoryService({ facts, seats: new SqliteSeatReader(db) });
+    expect(inventory.detail(rig.id, mintLogicalId("dev.one"))?.binding).toEqual(binding);
+  });
+});
+
 describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
   it("seatRows covers one rig, a set of rigs, or every rig, each seat once, grouped by rig in creation order", () => {
     const { rigRepo, facts } = fresh();

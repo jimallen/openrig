@@ -6,17 +6,28 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
 import type {
-  AssignedWorkCounts, BindingRow, InventoryEdgeRow, InventoryEventRow, InventoryRow, InventoryScope, RestoreEventRow, SeatInventoryFacts, SeatRecordColumns, StartupContextRow,
+  AssignedWorkCounts, InventoryEdgeRow, InventoryEventRow, InventoryRow, InventoryScope, RestoreEventRow, SeatInventoryFacts, SeatRecordColumns, StartupContextRow,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { seatId } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
-import type { NodeOriented } from "../domain/types.js";
+import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
+
+interface BindingRow {
+  id: string;
+  attachment_type: string | null;
+  tmux_session: Binding["tmuxSession"];
+  tmux_window: string | null;
+  tmux_pane: string | null;
+  terminal_address?: string | null;
+  external_session_name: Binding["externalSessionName"];
+  updated_at: string;
+}
 
 export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   constructor(private readonly db: Database.Database) {}
@@ -188,8 +199,20 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     return new Map(rows.map((row) => [row.logical_id, row.id]));
   }
 
-  binding(node: NodeId): BindingRow | null {
-    return (this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(node) as BindingRow | undefined) ?? null;
+  binding(node: NodeId): Binding | null {
+    const row = this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(node) as BindingRow | undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      nodeId: node,
+      attachmentType: (row.attachment_type as Binding["attachmentType"]) ?? "tmux",
+      tmuxSession: row.tmux_session,
+      tmuxWindow: row.tmux_window,
+      tmuxPane: row.tmux_pane,
+      terminalAddress: row.terminal_address ?? null,
+      externalSessionName: row.external_session_name ?? null,
+      updatedAt: row.updated_at,
+    };
   }
 
   startupContext(node: NodeId): StartupContextRow | null {

@@ -9,7 +9,7 @@ import type { NodeId } from "../node-id.js";
 import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Snapshot } from "../snapshot-repository.js";
-import type { NodeOriented } from "../types.js";
+import type { Binding, NodeOriented } from "../types.js";
 
 /** One seat with its newest session and binding: the row every inventory entry is built from. */
 export interface InventoryRow {
@@ -51,7 +51,7 @@ export interface InventoryRow {
   binding_attachment_type: string | null;
   binding_id: string | null;
   binding_tmux_pane: string | null;
-  /** Set when the seat is bound to an hc terminal (migration 121); NULL for tmux and external_cli rows. */
+  /** Set when the seat is bound to an hc terminal; null for tmux and external_cli. */
   binding_terminal_address: string | null;
 }
 
@@ -80,19 +80,6 @@ export interface StartupContextRow {
   resolved_files_json: string;
   startup_actions_json: string;
   runtime: string;
-}
-
-export interface BindingRow {
-  id: string;
-  node_id: NodeId;
-  attachment_type: string | null;
-  tmux_session: SessionName | null;
-  tmux_window: string | null;
-  tmux_pane: string | null;
-  /** Absent on a database that stops before migration 121. */
-  terminal_address?: string | null;
-  external_session_name: SessionName | null;
-  updated_at: string;
 }
 
 /** One edge touching a seat, with both ends' logical ids. */
@@ -150,7 +137,7 @@ export interface SeatInventoryFacts {
   nodeIdOf(rig: RigId, logicalId: LogicalId): NodeId | null;
   /** The node ids of every seat of the rig, by logical id. */
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId>;
-  binding(node: NodeId): BindingRow | null;
+  binding(node: NodeId): Binding | null;
   startupContext(node: NodeId): StartupContextRow | null;
   /** The seat record's saved columns, or empty where an older database lacks them. */
   seatRecordColumns(node: NodeId): SeatRecordColumns;

@@ -8,7 +8,7 @@ import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatIdentity } from "./seat/seat.js";
-import type { AssignedWorkCounts, BindingRow, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
+import type { AssignedWorkCounts, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
 export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { arbitratedNeedsInputSignal, deriveSeatStatus } from "./seat-status.js";
@@ -693,18 +693,7 @@ function detailOf(
   if (!nodeId) return null;
 
   // Binding
-  const bindingRow: BindingRow | null = d.facts.binding(nodeId);
-  const binding: Binding | null = bindingRow ? {
-    id: bindingRow.id,
-    nodeId,
-    attachmentType: (bindingRow.attachment_type as Binding["attachmentType"]) ?? "tmux",
-    tmuxSession: bindingRow.tmux_session,
-    tmuxWindow: bindingRow.tmux_window,
-    tmuxPane: bindingRow.tmux_pane,
-    terminalAddress: bindingRow.terminal_address ?? null,
-    externalSessionName: bindingRow.external_session_name ?? null,
-    updatedAt: bindingRow.updated_at,
-  } : null;
+  const binding = d.facts.binding(nodeId);
 
   // Startup context
   const ctxRow: StartupContextRow | null = d.facts.startupContext(nodeId);
