@@ -29,7 +29,7 @@ import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import type { RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
-import { presentsHeldBearer, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
+import { actingSenderSession, presentsHeldBearer, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -120,7 +120,7 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
   const seat = c.req.param("seat");
   if (id !== undefined) {
     if (!id) return c.json({ error: "Message id is required" }, 400);
-    const actor = transportSenderSession(c);
+    const actor = actingSenderSession(c, "seat.queued-body");
     // workspaces-kzjz D2: no seat identity reads as the person at the shell only with a bearer this daemon holds; refused before any read.
     if (!actor && !presentsHeldBearer(c)) return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
     const messages = c.get("seatMessages" as never) as SeatMessages | undefined;

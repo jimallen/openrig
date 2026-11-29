@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { presentsHeldBearer, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
+import { actingSenderSession, presentsHeldBearer, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -225,7 +225,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
-    if (!transportSenderSession(c) && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
+    const acting = actingSenderSession(c, "transport.cancel-message");
+    if (!acting && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const id = messageId(c.req.param("id"));
     if (outbox.getById(id)?.destinationSession !== c.req.param("seat")) return c.json({ error: `No message ${id} for ${c.req.param("seat")}` }, 404);
     // Whose close this is. A plain shell has no seat identity: that is the person at the keyboard, the one this verb exists for, and it is
@@ -235,7 +236,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     const store = c.get("seatMessages" as never) as SeatMessages | undefined;
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const seat = c.req.param("seat");
-    const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
+    const actor = acting ?? UNATTRIBUTED_OPERATOR;
     if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
       && !(store.isRedeliveryTo(id, seat) && store.actorSharesRigWith(actor, seat))) {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
@@ -258,9 +259,10 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
-    if (!transportSenderSession(c) && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
+    const acting = actingSenderSession(c, "transport.cancel-redeliveries");
+    if (!acting && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const seat = c.req.param("seat");
-    const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
+    const actor = acting ?? UNATTRIBUTED_OPERATOR;
     if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }

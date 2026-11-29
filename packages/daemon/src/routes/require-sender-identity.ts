@@ -97,8 +97,12 @@ export function enforcesSeatCredential(c: Context, route: SeatActingRoute): bool
  */
 export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Response | null {
   const session = namedSenderSession(c);
-  if (!session || session.split("@").length >= 3 || (requestPeer(c) !== "remote" && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
   const answer = seatCredentialAnswer(c);
+  if (!session) {
+    if (!enforcesSeatCredential(c, route) || answer.kind === "absent" || answer.kind === "seat") return null;
+    return c.json({ error: "seat_credential_required", message: `The seat credential is ${answer.kind}; it cannot act on ${route}. Nothing was changed.` }, 403);
+  }
+  if (session.split("@").length >= 3 || (requestPeer(c) !== "remote" && !enforcesSeatCredential(c, route)) || credentialProvesSeat(c, session)) return null;
   const why = answer.kind === "absent" ? "this request carries no seat credential"
     : answer.kind === "seat" ? "its seat credential is another seat's"
     : `its seat credential is ${answer.kind}`;
@@ -108,6 +112,14 @@ export function unprovenSeatRefusal(c: Context, route: SeatActingRoute): Respons
       "Run the command from that seat's own shell, where OPENRIG_SEAT_CREDENTIAL is set at launch; a seat launched before this daemon minted " +
       "credentials gets one when it is relaunched. Nothing was changed.",
   }, 403);
+}
+
+/** On an enforcing route, a live credential also identifies a seat when the session header is missing. */
+export function actingSenderSession(c: Context, route: SeatActingRoute): string | undefined {
+  const named = transportSenderSession(c);
+  if (named || namedSenderSession(c) || !enforcesSeatCredential(c, route)) return named;
+  const answer = seatCredentialAnswer(c);
+  return answer.kind === "seat" ? answer.sessionName : undefined;
 }
 
 function transportProvenance(c: Context): Exclude<IdentityProvenance, "relay:v1"> {
@@ -207,9 +219,14 @@ export function presentsHeldBearer(c: Context): boolean {
 export function requireActingIdentity(c: Context, opts: { verb: string; route: SeatActingRoute; bodyClaim?: string | null }): SenderIdentity {
   const refused = unprovenSeatRefusal(c, opts.route);
   if (refused) return { ok: false, response: refused };
-  const session = transportSenderSession(c);
-  if (session) return { ok: true, session, provenance: transportProvenance(c) };
+  const session = actingSenderSession(c, opts.route);
   const claim = opts.bodyClaim?.trim();
+  if (session) {
+    if (!namedSenderSession(c) && claim && canonicalSenderSession(claim) !== session) {
+      return { ok: false, response: c.json({ error: "seat_credential_mismatch", message: `The credential names ${session}, not ${claim}. Nothing was changed.` }, 403) };
+    }
+    return { ok: true, session, provenance: !namedSenderSession(c) ? "seat-credential:v1" : transportProvenance(c) };
+  }
   if (claim && presentsHeldBearer(c)) return { ok: true, session: claim, provenance: "claimed:v1" };
   return {
     ok: false,
