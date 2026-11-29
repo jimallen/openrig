@@ -53,6 +53,19 @@ describe("the seat credential value", () => {
 });
 
 describe("workspaces-8en0: a credential acts for its seat only while it is that seat's current launch", () => {
+  it.each(["random source", "tenure lookup"])("keeps revocation when %s fails during issuance", (failure) => {
+    const w = world();
+    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-1");
+    const creds = new SeatCredentials({ store: w.store, records: failure === "tenure lookup" ? {
+      currentTenureOf: () => { throw new Error("tenure unavailable"); },
+      latestSessionOf: w.records.latestSessionOf.bind(w.records),
+    } : w.records, source: { next: () => { throw new Error("random unavailable"); } }, enforcementEnabled: true });
+    expect(creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: true, value: null });
+    expect(w.creds.resolve(old.credential.reveal())).toEqual({ kind: "revoked" });
+    expect(creds.missingWarning()).toContain("without a credential");
+  });
+
   it("when issuance fails after revocation, permits a credential-less respawn and revokes the predecessor", () => {
     const w = world();
     const old = w.creds.mint(w.a, "gen-1", "launch")!;
