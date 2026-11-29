@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RecapLayout, RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
+import { MAX_RECAP_ARCHIVE_ATTEMPTS, RecapArchiveCollisionError, type RecapLayout, type RestorePendingMarkerSource, type SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
 
 const codeOf = (err: unknown): string => {
   const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
@@ -65,7 +65,10 @@ export class NodeSeatRecapShelf implements SeatRecapShelf {
             archived = target;
             break;
           } catch (err) {
-            if (codeOf(err) === "EEXIST") continue;
+            if (codeOf(err) === "EEXIST") {
+              if (attempt >= MAX_RECAP_ARCHIVE_ATTEMPTS) throw new RecapArchiveCollisionError(seatDir);
+              continue;
+            }
             throw err;
           }
         }

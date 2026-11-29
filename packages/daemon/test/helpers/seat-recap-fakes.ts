@@ -1,6 +1,6 @@
 // workspaces-egy6.1 S3b: in-memory shelves for the seat recap and profile source ports. They keep the same promises as the node adapters
 // (the contract tests run one table against both), so domain code can be driven without a disk.
-import type { RecapLayout, RestorePendingMarkerSource, SeatRecapShelf } from "../../src/domain/context-packs/seat-recap-ports.js";
+import { MAX_RECAP_ARCHIVE_ATTEMPTS, RecapArchiveCollisionError, type RecapLayout, type RestorePendingMarkerSource, type SeatRecapShelf } from "../../src/domain/context-packs/seat-recap-ports.js";
 import type { ProfileSourceShelf, SourceRead } from "../../src/domain/context-packs/profile-source-ports.js";
 
 /** Files keyed by absolute path, directories implied. `failArchive` makes the next publish fail while archiving, as a full disk would. */
@@ -26,7 +26,10 @@ export class FakeSeatRecapShelf implements SeatRecapShelf {
       if (this.failArchive) { const error = this.failArchive; this.failArchive = null; throw error; }
       for (let attempt = 1; ; attempt++) {
         const target = `${seatDir}/${layout.chainDirName}/${layout.archiveNameFor(attempt)}`;
-        if (this.files.has(target)) continue;
+        if (this.files.has(target)) {
+          if (attempt >= MAX_RECAP_ARCHIVE_ATTEMPTS) throw new RecapArchiveCollisionError(seatDir);
+          continue;
+        }
         this.files.set(target, previous);
         archivedAs = target;
         break;

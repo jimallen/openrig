@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const fault = vi.hoisted(() => ({ phase: "", linkCode: "" }));
@@ -58,6 +59,42 @@ function seed() {
 }
 
 describe("recap publication durability", () => {
+  it("bounds repeated archive names, preserves the existing recap and reports a collision error", () => {
+    const dir = seed();
+    const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", `
+      import assert from "node:assert/strict";
+      import { createNodeSeatRecapShelf } from "./src/adapters/node-seat-recap-shelf.ts";
+      import { MAX_RECAP_ARCHIVE_ATTEMPTS, RecapArchiveCollisionError } from "./src/domain/context-packs/seat-recap-ports.ts";
+      import { FakeSeatRecapShelf } from "./test/helpers/seat-recap-fakes.ts";
+      const shelf = createNodeSeatRecapShelf();
+      console.log("collision-probe-ready");
+      let attempts = 0;
+      assert.throws(() => shelf.publishCurrent(process.argv[1], "replacement", {
+        currentName: "RECAP.md", chainDirName: "recap-superseded",
+        archiveNameFor: () => { attempts++; return "RECAP-000000000000002.md"; },
+      }), RecapArchiveCollisionError);
+      assert.equal(attempts, MAX_RECAP_ARCHIVE_ATTEMPTS);
+      const fake = new FakeSeatRecapShelf();
+      fake.files.set("/seat/RECAP.md", "current");
+      fake.files.set("/seat/recap-superseded/collision.md", "archive");
+      let fakeAttempts = 0;
+      assert.throws(() => fake.publishCurrent("/seat", "replacement", {
+        currentName: "RECAP.md", chainDirName: "recap-superseded",
+        archiveNameFor: () => { fakeAttempts++; return "collision.md"; },
+      }), RecapArchiveCollisionError);
+      assert.equal(fakeAttempts, MAX_RECAP_ARCHIVE_ATTEMPTS);
+      assert.equal(fake.files.get("/seat/RECAP.md"), "current");
+      assert.equal(fake.files.get("/seat/recap-superseded/collision.md"), "archive");
+    `, dir], { cwd: process.cwd(), timeout: 3000, encoding: "utf8" });
+    expect(child.stdout).toContain("collision-probe-ready");
+    expect(child.error, child.stderr).toBeUndefined();
+    expect(child.status, child.stderr).toBe(0);
+    expect(readFileSync(join(dir, "RECAP.md"), "utf8")).toBe("## Decisions\ncurrent recap");
+    expect(readFileSync(join(dir, "recap-superseded", "RECAP-000000000000002.md"), "utf8")).toBe("## Decisions\nfirst recap");
+    expect(readdirSync(join(dir, "recap-superseded"))).toEqual(["RECAP-000000000000002.md"]);
+    expect(readdirSync(dir).sort()).toEqual(["RECAP.md", "recap-superseded"]);
+  }, 10000);
+
   it.each(["EOPNOTSUPP", "ENOTSUP", "EPERM", "EXDEV"])("archives exclusively when links fail with %s", (code) => {
     const dir = seed();
     fault.linkCode = code;

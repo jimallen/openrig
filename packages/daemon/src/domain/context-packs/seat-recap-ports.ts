@@ -2,6 +2,17 @@
 // A node adapter (adapters/node-seat-recap-shelf.ts) implements it; the composition root hands it to the daemon's callers and the CLI surface binds it.
 // What the names are (RECAP.md, the superseded chain directory, the RECAP-<stamp>[-N].md grammar) and the addressability gate stay in the domain; the shelf never composes a name.
 
+/** Maximum archive names tried during a single recap publication. */
+export const MAX_RECAP_ARCHIVE_ATTEMPTS = 1000;
+
+/** No archive name was available within the publication's collision limit. */
+export class RecapArchiveCollisionError extends Error {
+  constructor(seatDir: string) {
+    super(`Could not archive the current recap in ${seatDir}: ${MAX_RECAP_ARCHIVE_ATTEMPTS} archive names collided.`);
+    this.name = "RecapArchiveCollisionError";
+  }
+}
+
 /** Where a seat's recap lives and what its archive files are called; every name comes from the domain. */
 export interface RecapLayout {
   /** The seat's current recap file name. */
@@ -22,7 +33,8 @@ export interface SeatRecapShelf {
    *
    * INVARIANT (publish-complete-or-leave-as-was): the complete new bytes are published and the previous recap is archived byte-for-byte first,
    * or the seat is left exactly as it was. A failed attempt never supersedes the current recap, never replaces an existing archive on a name
-   * collision (the attempt number advances instead), and leaves none of its own staging or archive files behind. The failure is the disk's own error.
+   * collision (the attempt number advances instead), and leaves none of its own staging or archive files behind. Exhaustion raises
+   * RecapArchiveCollisionError; other failures are the disk's own error.
    */
   publishCurrent(seatDir: string, content: string, layout: RecapLayout): void;
 }
