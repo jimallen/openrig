@@ -165,9 +165,9 @@ it("a headerless credential claims its own work and records credential provenanc
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "seat-credential:v1" });
 });
 
-it.each(["/api/projects/lease/acquire", "/api/projects/lease/heartbeat", "/api/projects/project", "/api/projects/attempts/begin"])("headerless credentials cannot impersonate a classifier at %s", async (path) => {
+it.each(["/api/projects/lease/acquire", "/api/projects/lease/heartbeat", "/api/projects/reclaim-classifier", "/api/projects/project", "/api/projects/attempts/begin"])("headerless credentials cannot impersonate a classifier at %s", async (path) => {
   const w = world(new Set(["projects.classify"]));
-  const response = await w.app.request(path, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs }, body: JSON.stringify({ classifierSession: "me@rig", leaseId: "lease", streamItemId: "item" }) });
+  const response = await w.app.request(path, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs }, body: JSON.stringify({ classifierSession: "me@rig", byClassifierSession: "me@rig", leaseId: "lease", streamItemId: "item" }) });
   expect(response.status).toBe(403);
 });
 
