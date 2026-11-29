@@ -91,6 +91,13 @@ describe("queue routes", () => {
     expect((await response.json()).wakeReturnNotice).toContain("no authenticated origin");
   });
 
+  it("does not duplicate a foreign wake notice when the pump retries after recording it", async () => {
+    const item = await queueRepo.create({ sourceSession: "lead@rig@foreign", destinationSession: "reviewer@rig", body: "work", nudge: false });
+    queueRepo.recordForeignWakeReturn(item.qitemId, "wake-intent-retry", "old node");
+    queueRepo.recordForeignWakeReturn(item.qitemId, "wake-intent-retry", "old node");
+    expect(queueRepo.listTransitions(item.qitemId).filter((t) => t.transitionNote?.startsWith("Wake target replaced:"))).toHaveLength(1);
+  });
+
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
