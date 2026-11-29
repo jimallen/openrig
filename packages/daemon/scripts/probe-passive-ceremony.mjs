@@ -21,6 +21,7 @@ import { sqliteQueuePorts } from '../dist/adapters/sqlite-queue-ports.js';
 import { HealthPolicyStore } from '../dist/domain/health/health-policy.js';
 import { HealthCheckpointSource } from '../dist/domain/health/health-checkpoints.js';
 import { PassiveCeremonySource } from '../dist/domain/health/health-passive-ceremony.js';
+import { SqliteCeremonyEvidence } from '../dist/adapters/sqlite-ceremony-evidence.js';
 import { HealthProjectionService } from '../dist/domain/health/health-detectors.js';
 import { HealthDiagnosisService } from '../dist/domain/health/health-diagnosis.js';
 import { healthAuthority, readHealthArtifact } from '../dist/domain/health/health-context.js';
@@ -59,7 +60,7 @@ for (const test of replay.cases) {
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 })); const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'diagnoser@fixture', cooldownSeconds: 60 }, human: { address: 'fixture@external', conditions: ['confirmed ceremony'] } }, 'operator@fixture');
   const checkpoints = new HealthCheckpointSource(home, queue, policy, now, workspace);
-  const source = new PassiveCeremonySource(workspace, queue, policy, now, checkpoints);
+  const source = new PassiveCeremonySource(workspace, queue, policy, new SqliteCeremonyEvidence(db), now, checkpoints);
   const projection = new HealthProjectionService(source, () => policy.read());
   let wakes = 0; let readiness = 0; queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
   const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now, authority: (f) => healthAuthority(workspace, checkpoints, f), resolveEvidence: (path) => readHealthArtifact(workspace, path), humanReadiness: async () => { readiness++; return { ready: true, reason: 'isolated fixture; no external transport' }; } });
