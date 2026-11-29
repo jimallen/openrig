@@ -64,3 +64,41 @@ it("requires both an ownership port and an explicitly protected injected transpo
   await new DaemonClient("http://127.0.0.1:7433", { fetchImpl, protectFetch, homeAddresses, connectionOwnership: { ownedByCurrentUser: () => true } }).get("/protected-probe");
   expect(seen).toEqual([null, "Bearer synthetic-b67f-token"]);
 });
+
+it("rechecks a same-origin redirect for a non-loopback-classified home host", async () => {
+  const seen: Array<{ path: string | undefined; authorization: string | undefined }> = [];
+  const server = http.createServer((request, response) => {
+    seen.push({ path: request.url, authorization: request.headers.authorization });
+    if (request.url === "/redirect-probe") { response.writeHead(302, { location: "/redirect-final" }); response.end(); }
+    else { response.writeHead(200, { "content-type": "application/json" }); response.end("{}"); }
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    let checks = 0;
+    const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => { checks++; return false; } });
+    const response = await guarded(`http://localhost.:${address.port}/redirect-probe`, { headers: { authorization: "Bearer synthetic-b67f-token" } });
+    expect(response.status).toBe(200);
+    expect(checks).toBe(2);
+    expect(seen).toEqual([{ path: "/redirect-probe", authorization: undefined }, { path: "/redirect-final", authorization: undefined }]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+it("does not use a supplied protector with global fetch unless ownership is also injected", async () => {
+  const server = http.createServer((_request, response) => { response.writeHead(200, { "content-type": "application/json" }); response.end("{}"); });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    const protector = vi.fn((transport: typeof fetch): typeof fetch => transport);
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { protectFetch: protector, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+    expect((await client.get("/protected-probe")).status).toBe(200);
+    expect(protector).not.toHaveBeenCalled();
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
