@@ -95,6 +95,14 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
 
 const REFUSED = { status: 403, error: "seat_credential_required" };
 
+it("an enforcing app without a resolver refuses a presented credential rather than treating it as absent", async () => {
+  const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
+  const { app } = createTestApp(db, { seatCredentialEnforce: new Set(["queue.claim"]), missionControlBearerToken: "operator-test-token" });
+  const response = await app.request("/api/queue/q-none/claim", { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": "invalid" }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({ error: "seat_credential_required" });
+});
+
 it("a paired remote cannot claim a local seat's work by naming that seat", async () => {
   const w = world(new Set());
   const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
