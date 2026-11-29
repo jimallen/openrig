@@ -1,3 +1,4 @@
+import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -16,7 +17,7 @@ import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { existsSync } from "node:fs";
-import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, readPreviewContinuity } from "../domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import type { SeatStartupSpecReader } from "../domain/seat-startup-source.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { loadTopologyManifest } from "../domain/topology/topology-manifest.js";
@@ -94,6 +95,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     seatInventory: seatInventoryOf(c),
     eventBus: c.get("eventBus" as never) as EventBus,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
+    continuityStates: c.get("continuityStates" as never) as ContinuityStates,
     upRouter: c.get("upRouter" as never) as UpCommandRouter,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
@@ -169,7 +171,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, readPreviewContinuity(deps.rigRepo.db, rig), rigAdviceHandleIn(deps.rigRepo.db, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandleIn(deps.rigRepo.db, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

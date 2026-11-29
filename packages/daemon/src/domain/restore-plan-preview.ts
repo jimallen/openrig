@@ -407,6 +407,16 @@ export function buildRestorePlanPreview(
   };
 }
 
+/** Continuity status for each live seat, through the continuity aggregate. */
+export function previewContinuity(states: import("./continuity-states.js").ContinuityStates, rig: RigWithRelations): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const node of rig.nodes) {
+    const status = node.podId ? states.statusOf(node.podId, node.id) : undefined;
+    if (status !== undefined) out[node.id] = status;
+  }
+  return out;
+}
+
 /** The `continuity_state.status` of each live seat, by node id, read where restore reads it (readContinuityRow). */
 export function readPreviewContinuity(db: Database.Database, rig: RigWithRelations): Record<string, string> {
   const out: Record<string, string> = {};

@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -569,11 +570,14 @@ export function createApp(deps: CreateAppDeps): Hono {
   // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports.test census).
   const seatMessages: SeatMessages | undefined = deps.seatMessages
     ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
+  // The preview continuity reader is built on the rig repository connection.
+  const rigDb = deps.rigRepo.db;
+  const continuityStates = new SqliteContinuityStates(rigDb);
   // Hard runtime invariant: all domain services must share the same db handle.
   if (deps.rigRepo.db !== deps.eventBus.db) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.sessionRegistry.db) {
+  if (rigDb !== deps.sessionRegistry.db) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
   if (!deps.snapshotRepo.sharesConnectionWith(deps.rigRepo.db)) {
@@ -660,6 +664,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("generationCensus" as never, deps.generationCensus);
     c.set("generationThreadIds" as never, deps.generationThreadIds);
     c.set("authStatusCommand" as never, deps.authStatusCommand);
+    c.set("continuityStates" as never, continuityStates);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
     c.set("launchGenerations" as never, deps.launchGenerations);

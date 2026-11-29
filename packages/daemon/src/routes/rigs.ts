@@ -1,3 +1,4 @@
+import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -33,7 +34,7 @@ import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
-import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, readPreviewContinuity } from "../domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { composeRigStatus, type SeatLifecycleInput } from "../domain/rig-status-compose.js";
 import { createRestoreCheckService } from "./restore-check.js";
@@ -320,7 +321,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
@@ -380,7 +381,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -693,7 +694,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

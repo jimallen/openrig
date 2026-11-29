@@ -1,3 +1,4 @@
+import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 // The TUI's selection/consent boundary. State comes from existing repositories;
 // effects remain owned by kernel materialization, restore, and seat lifecycle.
@@ -24,7 +25,7 @@ import type { NativeRuntime } from "../domain/runtime.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { AuthStatusCommand } from "../domain/auth-status-command.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
-import { buildRestorePlanPreview, previewSessionRows, readPreviewContinuity } from "../domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../domain/restore-plan-preview.js";
 import { captureCurrentStateForSeat, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { observeSolePane } from "../domain/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
@@ -140,7 +141,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo(c).db, rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
@@ -182,7 +183,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
     snapshot = captured.snapshot;
   }
   const snapshotId = snapshot.id;
-  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(repo(c).db, selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
     launch: async () => ({ ...await dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },
