@@ -23,8 +23,8 @@ function placed(key: string, value: string): string {
 /** Claude homes can be outside any known state root; refuse both the requested name and a symlink's target name. */
 function refuseClaudeLoginName(root: string, relative: string, resolved: string): void {
   const protectedNames = [".credentials.json", ".claude.json"];
-  if ([relative, resolved].some((p) => protectedNames.includes(path.basename(p)))) {
-    throw new FilePathSafetyError("path_protected", "The requested path is a protected Claude login or configuration file.", { rootName: root, relativePath: relative });
+  if ([relative, resolved].some((p) => protectedNames.includes(path.basename(p).toLowerCase()))) {
+    throw new FilePathSafetyError("path_protected", "The path is a protected user login file and is not served.", { rootName: root, relativePath: relative });
   }
 }
 
@@ -53,6 +53,9 @@ export function localRead(request: LocalRequest) {
     claudeHomes: [override("CLAUDE_CONFIG_DIR", claudeDefault), claudeDefault],
     pdaTokenFiles: [override("OPENRIG_PDA_TOKEN_FILE", pdaDefault), pdaDefault],
     piOperatorLoginDir: piDir,
+  });
+  const userSafety = PathSafety.fromRaw(config.files.allowlist, io.reader, userPaths, {
+    caseFold: true, refusalMessage: "The path is a protected user login file and is not served.",
   });
   const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, mergeProtectedPaths(userPaths, instanceCredentialPaths(home, {
     dbPath: !db.ok || db.path === ":memory:" ? null : placed("db.path", db.path),
@@ -84,11 +87,13 @@ export function localRead(request: LocalRequest) {
   }
   if (!request.root || typeof request.path !== "string") throw new Error("root and path required");
   if (request.op === "read") {
-    const resolved = safety.resolveFile(request.root, request.path);
+    const resolved = userSafety.resolveFile(request.root, request.path);
+    safety.resolveFile(request.root, request.path);
     refuseClaudeLoginName(request.root, request.path, resolved);
     return readAllowedFile(safety, io.reader, request.root, request.path);
   }
   if (request.op !== "list") throw new Error("Unknown local read operation");
+  userSafety.resolveDirectory(request.root, request.path);
   const directory = safety.resolveDirectory(request.root, request.path);
   // Browse one selected directory at a time; never scan the workspace at startup.
   return { source: directory, readAt: new Date().toISOString(),
@@ -96,7 +101,8 @@ export function localRead(request: LocalRequest) {
       .map((entry) => {
         const relative = path.join(request.path!, entry.name);
         try {
-          const resolved = safety.resolvePath(request.root!, relative);
+          const resolved = userSafety.resolvePath(request.root!, relative);
+          safety.resolvePath(request.root!, relative);
           refuseClaudeLoginName(request.root!, relative, resolved);
           const stat = fs.statSync(resolved);
           return { label: entry.name, root: request.root!, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };

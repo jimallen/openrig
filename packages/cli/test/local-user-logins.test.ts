@@ -46,3 +46,33 @@ it.each(["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_P
     expect(() => read("ordinary.md"), `${key}=${value}`).toThrow(key);
   }
 });
+
+it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses mixed-case %s on read and listing anywhere", (name) => {
+  write(`unknown-seat/${name}`);
+  expect(() => read(`unknown-seat/${name}`)).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+});
+
+it.each([".CLAUDE.json", ".Credentials.JSON"])("refuses a listing alias to mixed-case %s", (name) => {
+  write(`unknown-seat/${name}`);
+  fs.symlinkSync(path.join(home, "unknown-seat", name), path.join(home, "alias.txt"));
+  const listing = localRead({ op: "list", root: "all", path: "" }) as { entries: Array<{ label: string; error?: string }> };
+  expect(listing.entries.find((entry) => entry.label === "alias.txt")?.error).toEqual(expect.stringMatching(/user login.*not served/i));
+});
+
+it.each([
+  ".codex/AUTH.JSON", ".codex/CONFIG.TOML", ".pi/agent/AUTH.JSON", ".pi/agent/MODELS.JSON", ".pi-durable/TOKEN",
+])("refuses case variants of protected configured locations: %s", (name) => {
+  write(name);
+  expect(() => read(name)).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+});
+
+it("describes an exact-path user login refusal without calling it daemon credentials", () => {
+  write(".codex/auth.json");
+  expect(() => read(".codex/auth.json")).toThrow(expect.objectContaining({ code: "path_protected", message: expect.stringMatching(/user login.*not served/i) }));
+});
+
+it("refuses a mixed-case Codex login in a directory listing", () => {
+  write(".codex/AUTH.JSON");
+  const listing = localRead({ op: "list", root: "all", path: ".codex" }) as { entries: Array<{ label: string; error?: string }> };
+  expect(listing.entries.find((entry) => entry.label === "AUTH.JSON")?.error).toEqual(expect.stringMatching(/user login.*not served/i));
+});

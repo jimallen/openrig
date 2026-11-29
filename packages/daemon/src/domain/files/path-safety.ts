@@ -282,14 +282,15 @@ function underOrAt(candidate: string, folder: string): boolean {
 }
 
 /** Throws path_protected when `resolved` (a real path, as the resolvers return it) is a protected file or lies in a protected folder. */
-function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string): void {
+function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string, options: ProtectedPathOptions): void {
   const protectedPaths = protectedPathsNow(input, rootName, relativePath);
-  const hit = protectedPaths.files.some((f) => realpathOfNearestAncestor(resolution, f) === resolved)
-    || protectedPaths.folders.some((d) => underOrAt(resolved, realpathOfNearestAncestor(resolution, d)));
+  const fold = (p: string) => options.caseFold ? p.toLowerCase() : p;
+  const hit = protectedPaths.files.some((f) => fold(realpathOfNearestAncestor(resolution, f)) === fold(resolved))
+    || protectedPaths.folders.some((d) => underOrAt(fold(resolved), fold(realpathOfNearestAncestor(resolution, d))));
   if (hit) {
     throw new FilePathSafetyError(
       "path_protected",
-      `'${relativePath}' under root '${rootName}' is one of this daemon's credential files; the file routes never serve or write it.`,
+      options.refusalMessage ?? `'${relativePath}' under root '${rootName}' is one of this daemon's credential files; the file routes never serve or write it.`,
       { rootName, relativePath },
     );
   }
@@ -299,22 +300,29 @@ function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: Pr
  * The allowlist and the resolution it is judged against, built once in the composition root (workspaces-egy6.1 S2a). Callers take this one
  * value instead of an allowlist plus a file-system dependency; the rules above are unchanged.
  */
+/** Optional stricter matching and surface-specific wording; default behavior remains unchanged. */
+export interface ProtectedPathOptions {
+  readonly caseFold?: boolean;
+  readonly refusalMessage?: string;
+}
+
 export class PathSafety {
   constructor(
     readonly allowlist: AllowlistRoot[],
     private readonly resolution: PathResolution,
     /** workspaces-lxf5 R5: refused under every root. Required, so no surface leaves the instance's credential files out by omission. */
     private readonly protectedPaths: ProtectedPathsInput,
+    private readonly options: ProtectedPathOptions = {},
   ) {}
 
   /** The canonical roots from a raw `name:/abs/path,...` string, resolved against `resolution` once. */
-  static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPathsInput): PathSafety {
-    return new PathSafety(decodeAllowlist(raw, resolution), resolution, protectedPaths);
+  static fromRaw(raw: string, resolution: PathResolution, protectedPaths: ProtectedPathsInput, options: ProtectedPathOptions = {}): PathSafety {
+    return new PathSafety(decodeAllowlist(raw, resolution), resolution, protectedPaths, options);
   }
 
   /** The same resolution and the same protected paths over a different allowlist (a plugin's or a skill library's own roots). */
   withAllowlist(allowlist: AllowlistRoot[]): PathSafety {
-    return new PathSafety(allowlist, this.resolution, this.protectedPaths);
+    return new PathSafety(allowlist, this.resolution, this.protectedPaths, this.options);
   }
 
   resolvePath(rootName: string, relativePath: string): string {
@@ -330,7 +338,7 @@ export class PathSafety {
   }
 
   private unprotected(resolved: string, rootName: string, relativePath: string): string {
-    refuseProtected(this.resolution, this.protectedPaths, resolved, rootName, relativePath);
+    refuseProtected(this.resolution, this.protectedPaths, resolved, rootName, relativePath, this.options);
     return resolved;
   }
 }
