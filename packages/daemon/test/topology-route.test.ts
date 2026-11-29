@@ -1,3 +1,4 @@
+import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 // OPR.0.4.4.11 — routes/up.ts topology branch (S11-6).
 //
 // Pins: the branch classifies through the REAL router, validates through the
@@ -67,6 +68,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("bootstrapOrchestrator", orchestrator);
     set("seatInventory", refusingSeatInventory());
+    set("startupReadPorts", { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames });
     set("bootstrapRepo", {});
     set("eventBus", { emit: () => {} });
     set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));
