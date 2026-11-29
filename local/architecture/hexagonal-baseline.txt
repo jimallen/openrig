@@ -124,7 +124,6 @@ src/domain/rigspec-preflight.ts better-sqlite3 type upstream
 src/domain/rigspec-preflight.ts node:fs value upstream
 src/domain/rsi/finding-builder.ts better-sqlite3 type fork
 src/domain/rsi/health-finding-wake.ts better-sqlite3 type fork
-src/domain/rsi/human-inbox-waiting-health.ts better-sqlite3 type fork
 src/domain/rsi/known-fixes.ts node:fs value fork
 src/domain/rsi/slow-op-file-source.ts node:fs value fork
 src/domain/rsi/telemetry-source.ts better-sqlite3 value fork

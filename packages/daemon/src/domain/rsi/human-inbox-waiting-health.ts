@@ -1,7 +1,6 @@
-import type Database from "better-sqlite3";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../gateway/destination-resolver.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
-import { parseSqliteUtcMs, registerStoredInstantMs } from "../sqlite-time.js";
+import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 
 /**
@@ -17,11 +16,12 @@ import type { QitemId } from "../qitem-id.js";
 export const HUMAN_INBOX_WAIT_THRESHOLD_MS = 24 * 60 * 60 * 1000;
 
 export interface InboxWaitingRow { qitemId: QitemId; since: string }
+export type InboxWaitingRows = () => InboxWaitingRow[];
 
 export class HumanInboxWaitingHealthSource implements HealthObservationSource {
   readonly name = "human-inbox-waiting";
   constructor(
-    private readonly listWaiting: () => InboxWaitingRow[],
+    private readonly listWaiting: InboxWaitingRows,
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -45,15 +45,4 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
       reason: `${overdue.length} item(s) addressed to ${LOCAL_HUMAN_INBOX_ADDRESS} have waited over 24 h (oldest ${oldest.qitemId}, ${hours} h); open the inbox panel or run rig queue show ${oldest.qitemId}`,
     }];
   }
-}
-
-/** Open rows that wait on the inbox: `pending` addressed to it, or `blocked` on it. SELECT only. */
-export function sqliteInboxWaitingRows(db: Database.Database): () => InboxWaitingRow[] {
-  registerStoredInstantMs(db);
-  const stmt = db.prepare(
-    "SELECT qitem_id, CASE WHEN state = 'pending' THEN ts_created ELSE ts_updated END AS since FROM queue_items " +
-    "WHERE (state = 'pending' AND destination_session = ?) OR (state = 'blocked' AND blocked_on = ?) ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC",
-  );
-  return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as Array<{ qitem_id: QitemId; since: string }>)
-    .map((r) => ({ qitemId: r.qitem_id, since: r.since }));
 }

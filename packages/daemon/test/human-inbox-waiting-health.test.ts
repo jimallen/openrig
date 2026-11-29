@@ -7,10 +7,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDaemon } from "../src/startup.js";
-import {
-  HumanInboxWaitingHealthSource,
-  sqliteInboxWaitingRows,
-} from "../src/domain/rsi/human-inbox-waiting-health.js";
+import { HumanInboxWaitingHealthSource } from "../src/domain/rsi/human-inbox-waiting-health.js";
+import { sqliteInboxWaitingRows } from "../src/adapters/sqlite-human-inbox-waiting-rows.js";
 
 // Nothing here can post a macOS notification: the banner path is retired, and the last test below pins that no
 // banner program is named anywhere in the daemon source.
@@ -77,10 +75,12 @@ describe("which rows wait on the inbox", () => {
     insert(db, "q-later-sqlite", { state: "pending", created: "2031-03-04 10:00:00" });
     insert(db, "q-earlier-iso", { state: "pending", created: "2031-03-04T09:59:59.000Z" });
     insert(db, "q-unreadable", { state: "pending", created: "not-a-time" });
-    expect(sqliteInboxWaitingRows(db)().map((r) => r.qitemId)).toEqual([
-      "q-unreadable",
-      "q-earlier-iso",
-      "q-later-sqlite",
+    insert(db, "q-blocked", { state: "blocked", blockedOn: "human@kernel", destination: "dev-a@some-rig", created: "2031-03-04T09:59:59.000Z", updated: "2031-03-04T11:00:00.000Z" });
+    expect(sqliteInboxWaitingRows(db)()).toEqual([
+      { qitemId: "q-unreadable", since: "not-a-time" },
+      { qitemId: "q-blocked", since: "2031-03-04T11:00:00.000Z" },
+      { qitemId: "q-earlier-iso", since: "2031-03-04T09:59:59.000Z" },
+      { qitemId: "q-later-sqlite", since: "2031-03-04 10:00:00" },
     ]);
   });
 });

@@ -1563,7 +1563,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } });
   // Coverage-only, read-only: says so in `rig health` when an item addressed to human@kernel has waited over 24 h.
   const humanInboxWaiting = await import("./domain/rsi/human-inbox-waiting-health.js");
-  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(humanInboxWaiting.sqliteInboxWaitingRows(db));
+  const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
+  const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db));
   // Coverage-only, read-only: says so in `rig health` when a send to an hc seat has stayed unsettled for over 15 minutes (it is never resent).
   const { HcUnsettledHealthSource, outboxHcUnsettledRows } = await import("./domain/hc-unsettled-health.js");
   const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance));
