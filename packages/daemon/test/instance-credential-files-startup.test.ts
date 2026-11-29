@@ -178,6 +178,51 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     }
   });
 
+  // workspaces-70be F7: OPENRIG_HOME stays relative when the launch folder was gone before daemon-cwd-anchor could rebase it; every
+  // reader in the process then means the daemon's working directory. The home's token, database and transcripts folder are refused
+  // there, so the list neither throws on the relative home nor protects a folder elsewhere.
+  it("70be F7: a relative OPENRIG_HOME, from the daemon's own working directory, refuses the home's transcripts, database and token", async () => {
+    const startedIn = realpathSync(mkdtempSync(join(tmpdir(), "70be-startup-home-")));
+    scratch.push(startedIn);
+    const testCwd = process.cwd();
+    expect(startedIn).not.toBe(testCwd);
+    const paneLog = join(startedIn, "home-rel", "transcripts", "rig", "qa.log");
+    mkdirSync(dirname(paneLog), { recursive: true });
+    writeFileSync(paneLog, "secret-home-pane-output\n");
+    writeFileSync(join(startedIn, "home-rel", "terminal-token"), "secret-terminal-token\n", { mode: 0o600 });
+    writeFileSync(join(startedIn, "plain.md"), "# plain\n");
+    vi.stubEnv("OPENRIG_HOME", "home-rel");
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", undefined);
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `started:${startedIn}`);
+    process.chdir(startedIn);
+    // OPENRIG_HOME is captured when openrig-compat is first evaluated, so this row loads its own module graph.
+    vi.resetModules();
+    try {
+      const { createDaemon } = await import("../src/startup.js");
+      const { app, db } = await createDaemon({ dbPath: join(startedIn, "home-rel", "openrig.sqlite") });
+      try {
+        // The daemon used the relative home: it wrote its activity hook token there, under its working directory.
+        expect(existsSync(join(startedIn, "home-rel", "activity-hook-token"))).toBe(true);
+        const get = (op: "read" | "list", path: string) => app.request(`/api/files/${op}?root=started&path=${encodeURIComponent(path)}`);
+        for (const [op, path] of [
+          ["read", "home-rel/transcripts/rig/qa.log"], ["list", "home-rel/transcripts"], ["read", "home-rel/openrig.sqlite"], ["read", "home-rel/terminal-token"], ["read", "home-rel/activity-hook-token"],
+        ] as const) {
+          const res = await get(op, path);
+          const text = await res.text();
+          expect(res.status, `${op} ${path}`).toBe(403);
+          expect(JSON.parse(text), `${op} ${path}`).toMatchObject({ error: "path_protected" });
+          expect(text).not.toContain("secret-");
+        }
+        expect((await get("read", "plain.md")).status).toBe(200);
+      } finally {
+        db.close();
+      }
+    } finally {
+      process.chdir(testCwd);
+      vi.resetModules();
+    }
+  });
+
   // workspaces-70be: with transcripts off, history still reads the compatible state path (startup.ts HistoryQuery), so that folder is
   // refused even when a configured path is named: here the legacy ~/.rigged/transcripts, beside a configured folder.
   it("70be: with transcripts disabled, the compatible root history reads is refused beside the configured one", async () => {

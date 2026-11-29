@@ -155,6 +155,11 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       expect(thrown, value).toBeInstanceOf(RelativeInstanceLocationError);
       expect(thrown, value).toMatchObject({ location, value });
     }
+    // The home is a location too (70be F7).
+    let homeThrown: unknown;
+    try { instanceCredentialPaths("openrig-home", { dbPath: null, transcriptsRoots: [] }); } catch (error) { homeThrown = error; }
+    expect(homeThrown).toBeInstanceOf(RelativeInstanceLocationError);
+    expect(homeThrown).toMatchObject({ location: "openrigHome", value: "openrig-home" });
     // Absolute names are listed as given (normalised), with no cwd read.
     const listed = instanceCredentialPaths(home, { dbPath: join(dir, "data", "..", "custom.sqlite"), transcriptsRoots: [join(dir, "panes", ".")] });
     expect(listed.files).toContain(join(dir, "custom.sqlite"));

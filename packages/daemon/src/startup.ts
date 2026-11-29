@@ -1843,8 +1843,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     fileIo,
     // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
     // workspaces-70be: with every folder the transcripts are written to or read from.
-    // The database by the absolute path of the file createDb opened (a relative dbPath meant this process's working directory).
-    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, {
+    // The home and the database by absolute path: a relative one meant this process's working directory, as it does to every other
+    // reader of OPENRIG_HOME here (relative only when the launch folder was gone before daemon-cwd-anchor could rebase it).
+    protectedPaths: instanceCredentialPaths(nodePath.resolve(OPENRIG_HOME), {
       dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
       transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
     }),

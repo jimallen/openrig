@@ -48,8 +48,8 @@ export interface InstanceCredentialLocations {
 /** A location named relative to a working directory: refusing it is the invariant that keeps the list from protecting another folder
  *  than the one the daemon writes to. */
 export class RelativeInstanceLocationError extends Error {
-  constructor(readonly location: "dbPath" | "transcriptsRoots", readonly value: string) {
-    super(`The instance's ${location === "dbPath" ? "database" : "transcripts folder"} must be named by an absolute path, not "${value}"`);
+  constructor(readonly location: "openrigHome" | "dbPath" | "transcriptsRoots", readonly value: string) {
+    super(`The instance's ${{ openrigHome: "home", dbPath: "database", transcriptsRoots: "transcripts folder" }[location]} must be named by an absolute path, not "${value}"`);
     this.name = "RelativeInstanceLocationError";
   }
 }
@@ -61,9 +61,11 @@ function absolute(location: RelativeInstanceLocationError["location"], value: st
 
 /**
  * The instance's credential files and folders, for the file routes to refuse. The home's default database and default transcripts
- * folder are refused whatever the caller names. A relative location throws RelativeInstanceLocationError.
+ * folder are refused whatever the caller names. A relative home or location throws RelativeInstanceLocationError.
  */
-export function instanceCredentialPaths(openrigHome: string, locations: InstanceCredentialLocations): ProtectedPaths {
+export function instanceCredentialPaths(home: string, locations: InstanceCredentialLocations): ProtectedPaths {
+  // The home is a location like the others: every token file and default below is named under it (70be F7).
+  const openrigHome = absolute("openrigHome", home);
   const { dbPath, transcriptsRoots } = locations;
   const databases = new Set([path.join(openrigHome, DEFAULT_DB_FILE)]);
   if (dbPath !== null && dbPath.length > 0 && dbPath !== ":memory:") databases.add(absolute("dbPath", dbPath));
