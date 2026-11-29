@@ -32,7 +32,8 @@ import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_j
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { findArmedKeepaliveJob } from "../src/domain/workflow-keepalive-arming.js";

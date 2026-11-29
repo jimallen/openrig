@@ -37,7 +37,7 @@ export function isReturnToPending(step: TransitionStep): boolean {
 }
 
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
-export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt">;
+export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable">;
 
 /**
  * workspaces-m0u9: what the waiting view reads, each from the port of the aggregate it belongs to, none through a database handle:

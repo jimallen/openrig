@@ -1,3 +1,4 @@
+import { parseInstant } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,9 +18,9 @@ function makeJob(overrides: Partial<PolicyJob> & { context: Record<string, unkno
     activeWakeIntervalSeconds: null,
     scanIntervalSeconds: null,
     lastEvaluationAt: null,
-    lastFireAt: null,
+    lastFireAt: null, lastEvaluationMatchesLastFire: true,
     registeredBySession: "ops@kernel",
-    registeredAt: "2026-05-03T07:00:00.000Z",
+    registeredAt: parseInstant("2026-05-03T07:00:00.000Z"),
     ...overrides,
   };
 }

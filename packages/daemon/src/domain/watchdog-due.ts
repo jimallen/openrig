@@ -19,9 +19,10 @@ export function isQueueWaitEventPending(specYaml: string): boolean {
  * schedule. It has no domain imports, so either can use it.
  */
 export function nextDueAt(
-  job: Pick<WatchdogJob, "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt">,
+  job: Pick<WatchdogJob, "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable">,
 ): number | null {
   const cadenceMs = (job.scanIntervalSeconds ?? job.intervalSeconds) * 1000;
+  if (job.lastEvaluationUnreadable) return null;
   if (!job.lastEvaluationAt) {
     // #801: a periodic reminder with no evaluation yet measures its first
     // interval from registration, so it waits a full interval instead of
@@ -32,7 +33,7 @@ export function nextDueAt(
     // null evaluation. Fresh arms start unpending, so null plus a pending
     // event is upgrade state and stays immediately due.
     if (isQueueWaitEventPending(job.specYaml)) return null;
-    const registered = Date.parse(job.registeredAt);
+    const registered = Date.parse(job.registeredAt ?? "");
     return Number.isNaN(registered) ? null : registered + cadenceMs;
   }
   const last = Date.parse(job.lastEvaluationAt);

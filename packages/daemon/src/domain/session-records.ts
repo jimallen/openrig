@@ -158,6 +158,8 @@ export interface SessionRecords {
   /** True only when this exact generation is registered on this exact seat (current or not). Throws on a ledger fault, so a caller keeps its distinct
    *  resolver-error answer. */
   generationRegisteredOn(seat: NodeId, generation: string): boolean;
+  /** The recorded boot time for an exact seat generation, or null when absent. */
+  tenureBootOf(seat: NodeId, generation: string): string | null;
   /** Mint the seat's next occupant tenure. A boot whose native session id the seat already recorded CONTINUES that tenure (the existing one is returned, no
    *  new generation). Otherwise the next ordinal (highest + 1) is written with `reservedGeneration` or a fresh one; a launch that resumed its predecessor's
    *  conversation (`continuesConversation`) records that conversation. A write that is its own atomic step (a savepoint under a caller's transaction, so a
@@ -260,6 +262,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   recordCodeMode: () => { throw new SessionRecordsUnavailableError("recordCodeMode"); },
   currentTenureOf: () => { throw new SessionRecordsUnavailableError("currentTenureOf"); },
   generationRegisteredOn: () => { throw new SessionRecordsUnavailableError("generationRegisteredOn"); },
+  tenureBootOf: () => { throw new SessionRecordsUnavailableError("tenureBootOf"); },
   mintTenure: () => { throw new SessionRecordsUnavailableError("mintTenure"); },
   currentGenerationOfSessionName: () => { throw new SessionRecordsUnavailableError("currentGenerationOfSessionName"); },
   resumeTokenOf: () => { throw new SessionRecordsUnavailableError("resumeTokenOf"); },

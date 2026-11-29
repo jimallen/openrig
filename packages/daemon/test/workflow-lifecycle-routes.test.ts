@@ -179,7 +179,7 @@ describe("S06 lifecycle HTTP surface", () => {
     sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(firstBody.entryQitemId), state: "pending", actorSession: "pinner@rig", transitionNote: "pinned latest note" });
     const newest = db.prepare("SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(firstBody.entryQitemId);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
-      db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -194,7 +194,7 @@ describe("S06 lifecycle HTTP surface", () => {
     }]);
     // U9c-1: the project filter of the lifecycle read — the bound project keeps its instance, another project drops it.
     const executionDeps = { repository: createNodeWorkspaceRepository(),
-      db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },

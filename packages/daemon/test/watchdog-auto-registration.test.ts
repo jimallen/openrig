@@ -12,7 +12,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
@@ -186,12 +187,21 @@ describe("W2c watchdog auto-registration — production composition", () => {
   it("a name with a character outside the session-name set is excluded though it parses as canonical", async () => {
     const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const { parseSessionName } = await import("../src/domain/session-name.js");
-    const unit = new WatchdogAutoRegistration({} as never);
-    expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
-    for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
-      expect(parseSessionName(name).kind, name).toBe("canonical");
-      expect(unit.isEligibleSessionName(mintSessionName(name)), name).toBe(false);
-    }
+    const { openSettingsStore } = await import("../src/adapters/node-settings-file.js");
+    const db = createFullTestDb();
+    const other = createFullTestDb();
+    const home = mkdtempSync(join(tmpdir(), "watchdog-exclusion-"));
+    tempRoots.push(home);
+    try {
+      const unit = new WatchdogAutoRegistration({ db, jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
+      expect(() => new WatchdogAutoRegistration({ db, jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
+        .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
+      expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
+      for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
+        expect(parseSessionName(name).kind, name).toBe("canonical");
+        expect(unit.isEligibleSessionName(mintSessionName(name)), name).toBe(false);
+      }
+    } finally { other.close(); db.close(); }
   });
 
   it("coverage refuses a formerly valid row after its persisted state mutates outside the closed set", async () => {
@@ -417,7 +427,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         eventBus: deps.eventBus,
         deliver,
         now: () => now,
-        additionalPolicies: [makeIdleGateQitemPolicy({ db, seatActivity })],
+        additionalPolicies: [makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });
 

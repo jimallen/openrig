@@ -5698,14 +5698,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/watchdog-jobs-repository.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/whoami-service.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2

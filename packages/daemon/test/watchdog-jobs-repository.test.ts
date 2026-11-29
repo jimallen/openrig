@@ -11,11 +11,9 @@ import { occupantGenerationStampsSchema } from "../src/db/migrations/063_occupan
 import { watchdogTargetGenerationSchema } from "../src/db/migrations/066_watchdog_target_generation.js";
 import { contextUsageWatchdogSchema } from "../src/db/migrations/074_context_usage_watchdog.js";
 import { contextUsageWatchdogGenerationSchema } from "../src/db/migrations/075_context_usage_watchdog_generation.js";
-import {
-  PHASE_C_POLICIES,
-  WatchdogJobsError,
-  WatchdogJobsRepository,
-} from "../src/domain/watchdog-jobs-repository.js";
+import { PHASE_C_POLICIES,
+  WatchdogJobsError, } from "../src/domain/watchdog-jobs-repository.js";
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
 describe("WatchdogJobsRepository (PL-004 Phase C)", () => {

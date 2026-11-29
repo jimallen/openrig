@@ -15,7 +15,8 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { postRestartDeliveryId } from "../src/domain/post-restart-notifier.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-pump.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";

@@ -15,7 +15,8 @@ import type { DiscoveryRepository } from "../src/domain/discovery-repository.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
@@ -504,7 +505,7 @@ describe("SeatHandoverService", () => {
           deliver,
           now: () => now,
           additionalPolicies: [makeIdleGateQitemPolicy({
-            db,
+            db, watchdogJobs: new WatchdogJobsRepository(db),
             seatActivity: { getSeatStateBySession: () => null },
           })],
         });
@@ -571,7 +572,7 @@ describe("SeatHandoverService", () => {
       deliver,
       now: () => now,
       additionalPolicies: [makeIdleGateQitemPolicy({
-        db,
+        db, watchdogJobs: new WatchdogJobsRepository(db),
         seatActivity: { getSeatStateBySession: () => null },
       })],
     });

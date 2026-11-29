@@ -13,7 +13,8 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { downRoutes } from "../src/routes/down.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, formatWatchdogDeliveryMessage } from "../src/domain/watchdog-policy-engine.js";
 import { Hono } from "hono";

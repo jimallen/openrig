@@ -51,7 +51,6 @@ import {
   type DeliveryDecision,
 } from "../delivery-rules-engine.js";
 import { armDeliveryDeferral } from "../../policies/delivery-deferral.js";
-import { WatchdogJobsRepository } from "../../watchdog-jobs-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 const SECRET_BOT = "SLACK_BOT_TOKEN";
@@ -643,7 +642,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       if (ruled.deferMinutes !== undefined) {
         try {
           armDeliveryDeferral({
-            jobsRepo: new WatchdogJobsRepository(opts.queueRepo.db),
+            jobsRepo: opts.queueRepo.requireWatchdogJobs(),
             queueRepo: opts.queueRepo,
             qitemId: p.qitemId,
             entityId: (p.destinationSession ?? "").split("@")[0] ?? "unknown",

@@ -17,8 +17,8 @@ function item(over: Partial<WaitingItem> = {}): WaitingItem {
 }
 
 function job(over: Partial<WaitTimerJob> = {}): WaitTimerJob {
-  return { jobId: "wd-1", state: "active", policy: "periodic-reminder", specYaml: "{}", registeredAt: "2026-11-26T02:00:00.000Z",
-    intervalSeconds: 600, scanIntervalSeconds: null, lastEvaluationAt: null, ...over };
+  return { jobId: "wd-1", state: "active", policy: "periodic-reminder", specYaml: "{}", registeredAt: parseInstant("2026-11-26T02:00:00.000Z"),
+    intervalSeconds: 600, scanIntervalSeconds: null, lastEvaluationAt: null, lastEvaluationUnreadable: false, ...over };
 }
 
 interface Fakes {

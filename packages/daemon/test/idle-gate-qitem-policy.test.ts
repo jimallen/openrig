@@ -1,3 +1,4 @@
+import { parseInstant } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -11,7 +12,8 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
@@ -37,9 +39,9 @@ function makeJob(overrides: Partial<PolicyJob> = {}): PolicyJob {
     scanIntervalSeconds: null,
     context: {},
     lastEvaluationAt: null,
-    lastFireAt: null,
+    lastFireAt: null, lastEvaluationMatchesLastFire: true,
     registeredBySession: "ops@kernel",
-    registeredAt: "2026-07-03T07:00:00.000Z",
+    registeredAt: parseInstant("2026-07-03T07:00:00.000Z"),
     ...overrides,
   };
 }
@@ -111,6 +113,14 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
 
   afterEach(() => db.close());
 
+  it("refuses a watchdog port on a different connection", () => {
+    const other = createFullTestDb();
+    try {
+      expect(() => makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(other), seatActivity }))
+        .toThrow("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
+    } finally { other.close(); }
+  });
+
   it("uses the arbitrated oracle when raw hook activity disagrees", async () => {
     seedGateQitem("q-opposed-activity");
     const rawStore = new AgentActivityStore({ db, eventBus, now: () => NOW });
@@ -122,7 +132,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     }).ok).toBe(true); // raw hook store says idle
     setOracleState("working");
     const policy = makeIdleGateQitemPolicy({
-      db,
+      db, watchdogJobs: new WatchdogJobsRepository(db),
       seatActivity,
     });
 
@@ -138,7 +148,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("pending gate:guard qitem + FRESH idle → ONE send; notes record the qitem + activity signal", async () => {
     seedGateQitem("q-gate-1");
     seedActivity("Stop", FRESH); // → idle
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("send");
     if (out.action !== "send") return;
@@ -173,7 +183,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     };
     const engine = new WatchdogPolicyEngine({
       jobsRepo, historyLog, eventBus, deliver, now: () => clock,
-      additionalPolicies: [makeIdleGateQitemPolicy({ db, seatActivity })],
+      additionalPolicies: [makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
     });
     const registered = jobsRepo.register({
       policy: "idle-gate-qitem",
@@ -374,7 +384,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("human-gate tier (no gate:* tag) + FRESH idle → send (secondary predicate, gate:human)", async () => {
     seedGateQitem("q-human-1", { tags: null, tier: "human-gate" });
     seedActivity("Stop", FRESH);
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("send");
     if (out.action !== "send") return;
@@ -386,7 +396,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     seedGateQitem("q-plain", { tags: ["mission:x"] });
     seedGateQitem("q-other", { destination: "someone-else@test-rig" });
     seedActivity("Stop", FRESH);
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -396,7 +406,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("seat running → skip seat_active (no idle-wake)", async () => {
     seedGateQitem("q-gate-2");
     seedActivity("UserPromptSubmit", FRESH); // → running
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -406,7 +416,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("seat needs_input → skip seat_needs_input (never drive a live picker)", async () => {
     seedGateQitem("q-gate-3");
     seedActivity("PermissionRequest", FRESH); // → needs_input
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -416,7 +426,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("unknown activity with positive needsInput preserves the needs-input meaning", async () => {
     seedGateQitem("q-gate-unknown-needs-input");
     setOracleState("unknown", { count: 1, reason: "permission prompt" });
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
 
     const out = await policy.evaluate(makeJob());
 
@@ -430,7 +440,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("STALE idle activity → honest skip activity_stale_unknown (never fake-idle)", async () => {
     seedGateQitem("q-gate-4");
     seedActivity("Stop", STALE); // stale evidence leaves the oracle honestly unknown
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -440,7 +450,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("no activity signal at all → honest skip activity_stale_unknown", async () => {
     seedGateQitem("q-gate-5");
     // no seedActivity
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -450,7 +460,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("gate qitem already claimed (in-progress) → does NOT fire (not-claimable → skip)", async () => {
     seedGateQitem("q-claimed", { state: "in-progress" });
     seedActivity("Stop", FRESH);
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("skip");
     if (out.action !== "skip") return;
@@ -460,7 +470,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   it("blocked gate qitem is claimable → fires when idle", async () => {
     seedGateQitem("q-blocked", { state: "blocked" });
     seedActivity("Stop", FRESH);
-    const policy = makeIdleGateQitemPolicy({ db, seatActivity });
+    const policy = makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity });
     const out = await policy.evaluate(makeJob());
     expect(out.action).toBe("send");
   });
@@ -480,7 +490,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
         eventBus,
         deliver,
         now: () => NOW,
-        additionalPolicies: [makeIdleGateQitemPolicy({ db, seatActivity })],
+        additionalPolicies: [makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
       });
 
       // Register a REAL job — proves PHASE_D_POLICIES accepts idle-gate-qitem
@@ -549,7 +559,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
         eventBus,
         deliver,
         now: () => NOW,
-        additionalPolicies: [makeIdleGateQitemPolicy({ db, seatActivity })],
+        additionalPolicies: [makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
       });
       const registered = jobsRepo.register({
         policy: "idle-gate-qitem",

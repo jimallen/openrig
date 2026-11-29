@@ -5,6 +5,7 @@
 // A stored word the domain's value objects do not know (a status outside SessionStatus or StartupStatus) is a corrupt row, and the read
 // fails loudly naming it, rather than minting a status the table never defined.
 import type Database from "better-sqlite3";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { RigId } from "../domain/rig-id.js";
 import { rigId } from "../domain/rig-id.js";
 import { logicalId } from "../domain/logical-id.js";
@@ -71,7 +72,37 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
 }
 
 export class SqliteSeatReader implements SeatReader {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly records?: Pick<SessionRecords, "tenureBootOf" | "sharesConnectionWith">) {
+    if (records && !records.sharesConnectionWith(db)) throw new Error("SqliteSeatReader: session records must share the database connection");
+  }
+
+  /** Transcript path sampled during the requested seat occupant generation. */
+  transcriptOfOccupant(
+    targetSession: string,
+    occupantGeneration: string | null,
+  ): string | null {
+    if (!occupantGeneration) return null;
+    if (!this.records) throw new Error("SqliteSeatReader: session records are not wired");
+    const records = this.records;
+    return this.db.transaction(() => {
+      const rows = this.db.prepare(
+        `SELECT session.node_id, usage.transcript_path, usage.sampled_at
+           FROM sessions AS session
+           JOIN context_usage AS usage ON usage.node_id = session.node_id
+          WHERE session.session_name = ? AND usage.session_name = ?
+            AND usage.transcript_path IS NOT NULL AND usage.transcript_path != ''
+            AND usage.sampled_at IS NOT NULL
+          ORDER BY session.id DESC`,
+      ).iterate(targetSession, targetSession) as IterableIterator<{ node_id: NodeId; transcript_path: string; sampled_at: string }>;
+      const afterBoot = this.db.prepare("SELECT julianday(?) >= julianday(?) AS valid");
+      for (const row of rows) {
+        const boot = records.tenureBootOf(row.node_id, occupantGeneration);
+        if (boot !== null && (afterBoot.get(row.sampled_at, boot) as { valid: number | null }).valid === 1) return row.transcript_path;
+      }
+      return null;
+    })();
+  }
+
 
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith). */
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }

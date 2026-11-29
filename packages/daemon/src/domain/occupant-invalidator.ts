@@ -10,7 +10,7 @@ import type { SessionName } from "./session-name.js";
 //     Safe by TIMING — invoked INSIDE commit() BEFORE the successor accumulates any name-keyed state,
 //     so a name-scoped delete clears exactly the retiree's entries. (The name does NOT isolate the
 //     retiree from the successor — they share it — the timing does.)
-//   Class-B (durable queue_items / watchdog_jobs, seat-ROLE-bearing): a name-scoped drop would
+//   Class-B (durable queue items / watchdog jobs, seat-ROLE-bearing): a name-scoped drop would
 //     NEUTRALIZE THE SUCCESSOR'S OWN legitimate role items, so it MUST gen-scope. That requires the
 //     occupant-generation identity (atom-B). Until `retiringGeneration` is supplied, Class-B is a LOUD
 //     no-op — NEVER a name-scoped drop.
@@ -28,7 +28,7 @@ export interface OccupantInvalidator {
 export interface OccupantInvalidatorDeps {
   enforcer: { invalidateOccupant(sessionName: SessionName): void };
   contextUsage: { invalidateOccupantSidecar(sessionName: SessionName): void };
-  /** (e/Class-B) durable watchdog_jobs store — armed jobs registered by the retiring generation are
+  /** (e/Class-B) durable watchdog job store — armed jobs registered by the retiring generation are
    *  stopped at swap (a stale wake into the successor's context is the ghost). Optional: absent ⇒ the
    *  watchdog branch is skipped (never a name-scoped fallback). */
   watchdog?: { dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number };
@@ -58,7 +58,7 @@ export class DefaultOccupantInvalidator implements OccupantInvalidator {
     // successor; a name-scoped drop would neutralize the successor's own live role items).
     if (retiringGeneration === undefined) {
       log(
-        `[occupant-invalidator] Class-B (queue_items/watchdog_jobs) invalidation for "${retiringSessionName}" ` +
+        `[occupant-invalidator] Class-B (queue items/watchdog jobs) invalidation for "${retiringSessionName}" ` +
           `PENDING atom-B: no occupant-generation supplied, so NOT name-scoping (that would neutralize the ` +
           `successor's own legitimate role items). No-op until the generation identity lands.`,
       );

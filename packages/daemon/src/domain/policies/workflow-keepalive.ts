@@ -63,6 +63,7 @@ interface QueueOwnerRow {
 
 export interface WorkflowKeepaliveDeps {
   db: Database.Database;
+  watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts" | "sharesConnectionWith">;
   /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding (required: wired in startup.ts; must read `db`). */
   workflowInstances: WorkflowInstances;
   /** OPR.0.4.6.WF5 FR-2 class (b): when supplied, a non-healthy deadline
@@ -80,6 +81,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
   if (!workflowInstances.sharesConnectionWith(db)) {
     throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
   }
+  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
 
   return {
     name: "workflow-keepalive",
@@ -230,8 +232,8 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
         }
       }
       const condition = stuck ? JSON.stringify([stuck.packetId, stuck.anchor, stuck.anchorAt]) : undefined;
-      const hasReceipt = condition && (db.prepare("PRAGMA table_info(watchdog_jobs)").all() as Array<{ name: string }>).some(column => column.name === "last_fired_condition");
-      const receipt = hasReceipt ? (db.prepare("SELECT last_fired_condition AS value FROM watchdog_jobs WHERE job_id = ?").get(job.jobId) as { value: string | null } | undefined)?.value : null;
+      const hasReceipt = condition && deps.watchdogJobs.hasConditionReceipts();
+      const receipt = hasReceipt ? deps.watchdogJobs.conditionReceiptOf(job.jobId) : null;
       if (condition && receipt === condition && !exceptionItemError) return { action: "skip", reason: "workflow_deadline_already_presented" };
       const primary = stuck ? stuck.ownerSession : allSessions[0]!;
       const others = stuck

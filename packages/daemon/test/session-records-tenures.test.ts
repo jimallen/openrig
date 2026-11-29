@@ -165,9 +165,11 @@ describe("currentTenureOf", () => {
 describe("generationRegisteredOn", () => {
   it("is true for the exact seat and generation, current or superseded, and false for another seat's or an unknown generation", () => {
     const w = world(createFullTestDb());
-    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
+    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(first.bootAt);
+    expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.generationRegisteredOn(w.a, "g-2")).toBe(true);
     expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
     expect(w.records.generationRegisteredOn(w.a, "g-b")).toBe(false);
@@ -186,9 +188,11 @@ describe("currentGenerationOfSessionName", () => {
   it("is the current generation of the seat that backs the name", () => {
     const w = world(createFullTestDb());
     addSession(w, "s1", w.a, "seat-a");
-    w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
+    const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
+    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(first.bootAt);
+    expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.currentGenerationOfSessionName("seat-a")).toBe("g-2");
   });
 
@@ -243,6 +247,7 @@ describe("a service built without the port fails loudly where it needs a tenure"
   it.each<[string, () => unknown]>([
     ["currentTenureOf", () => UNAVAILABLE_SESSION_RECORDS.currentTenureOf(mintNodeId("n"))],
     ["generationRegisteredOn", () => UNAVAILABLE_SESSION_RECORDS.generationRegisteredOn(mintNodeId("n"), "g")],
+    ["tenureBootOf", () => UNAVAILABLE_SESSION_RECORDS.tenureBootOf(mintNodeId("n"), "g")],
     ["mintTenure", () => UNAVAILABLE_SESSION_RECORDS.mintTenure(mintNodeId("n"), "initial")],
     ["currentGenerationOfSessionName", () => UNAVAILABLE_SESSION_RECORDS.currentGenerationOfSessionName("x")],
   ])("%s throws", (name, call) => {

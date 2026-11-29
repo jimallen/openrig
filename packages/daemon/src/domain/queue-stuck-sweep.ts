@@ -388,6 +388,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
   const status = deps.status;
   const settings = deps.settings ?? DEFAULT_SETTINGS;
   try {
+    const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
+    if (!watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: watchdog jobs must use the same database connection as db");
     const now = deps.now ?? new Date();
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
@@ -465,13 +467,13 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // The timer delivered one transition-specific notice (or recorded a failed
     // attempt). This existing sweep owns its bounded recovery, not another full
     // packet or a parked-owner replay. A real owner response ends the occurrence.
-    const waitJobs = deps.db.prepare("SELECT job_id, spec_yaml FROM watchdog_jobs WHERE state = 'active' AND policy = 'periodic-reminder'").all() as Array<{ job_id: string; spec_yaml: string }>;
+    const waitJobs = watchdogJobs.activePeriodicReminders();
     for (const job of waitJobs) {
-      const notice = queueWaitNotice(job.spec_yaml);
+      const notice = queueWaitNotice(job.specYaml);
       if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
-      const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.job_id) as { qitem_id: QitemId } | undefined;
+      const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.jobId) as { qitem_id: QitemId } | undefined;
       const row = binding ? readRow(binding.qitem_id) : null;
-      if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.job_id) continue;
+      if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.jobId) continue;
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never
       // "after" the notice, so it does not consume it; the finding still surfaces.

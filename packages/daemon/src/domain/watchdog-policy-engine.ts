@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { instantOf } from "./time-values.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
 import type { EventBus } from "./event-bus.js";
@@ -104,6 +104,7 @@ export interface WatchdogPolicySources {
 }
 
 interface WatchdogPolicyEngineDeps {
+  seatTranscripts?: Pick<import("./seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
   /** Wired by the composition root. Absent, the three file-reading built-ins are registered but fail every evaluation with `policy_source_unwired` (never read a default disk). */
   policySources?: WatchdogPolicySources;
   jobsRepo: WatchdogJobsRepository;
@@ -235,6 +236,7 @@ export interface EvaluationResult {
 
 export class WatchdogPolicyEngine {
   private readonly jobsRepo: WatchdogJobsRepository;
+  private readonly seatTranscripts: WatchdogPolicyEngineDeps["seatTranscripts"];
   private readonly historyLog: WatchdogHistoryLog;
   private readonly eventBus: EventBus;
   private readonly deliver: DeliveryFn;
@@ -249,6 +251,7 @@ export class WatchdogPolicyEngine {
   private readonly log: (line: string) => void;
 
   constructor(deps: WatchdogPolicyEngineDeps) {
+    this.seatTranscripts = deps.seatTranscripts;
     this.jobsRepo = deps.jobsRepo;
     this.historyLog = deps.historyLog;
     this.eventBus = deps.eventBus;
@@ -274,7 +277,7 @@ export class WatchdogPolicyEngine {
 
   async evaluate(job: WatchdogJob, evaluationPassStartedAt?: string): Promise<EvaluationResult> {
     const policy = this.resolvePolicy(job.policy);
-    const evaluatedAt = this.now().toISOString();
+    const evaluatedAt = instantOf(this.now());
     const receiptCutoffAt = evaluationPassStartedAt ?? evaluatedAt;
 
     if (!policy) {
@@ -316,7 +319,8 @@ export class WatchdogPolicyEngine {
       occupantGeneration &&
       job.watchedFileGeneration !== occupantGeneration
     ) {
-      watchedFilePath = this.jobsRepo.findTranscriptPath(job.targetSession, occupantGeneration);
+      if (!this.seatTranscripts) throw new Error("WatchdogPolicyEngine: seat transcript reader is not wired");
+      watchedFilePath = this.seatTranscripts.transcriptOfOccupant(job.targetSession, occupantGeneration);
       if (watchedFilePath) {
         this.jobsRepo.recordWatchedFileBinding(job.jobId, watchedFilePath, occupantGeneration);
         this.historyLog.record({
@@ -366,6 +370,7 @@ export class WatchdogPolicyEngine {
       context: parsed.context,
       lastEvaluationAt: job.lastEvaluationAt,
       lastFireAt: job.lastFireAt,
+      lastEvaluationMatchesLastFire: job.lastEvaluationMatchesLastFire,
       registeredBySession: job.registeredBySession,
       registeredAt: job.registeredAt,
       watchedFilePath,
@@ -562,7 +567,9 @@ export class WatchdogPolicyEngine {
         message: outcome.message,
         ...(continuityAction ? { continuityAction } : {}),
       },
-      { jobId: job.jobId, policy: job.policy, occurrenceId: createHash("sha256").update(JSON.stringify([job.jobId, occupantGeneration, outcome.conditionReceipt ?? (job.policy === "periodic-reminder" ? job.lastFireAt : outcome.message)])).digest("hex") },
+      { jobId: job.jobId, policy: job.policy, occurrenceId: this.jobsRepo.deliveryOccurrenceId(job, occupantGeneration,
+        outcome.conditionReceipt !== undefined ? { kind: "text", value: outcome.conditionReceipt }
+          : job.policy === "periodic-reminder" ? { kind: "last-fire" } : { kind: "text", value: outcome.message }) },
     );
     if (
       isContextUsageThreshold &&

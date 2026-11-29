@@ -148,7 +148,7 @@ const EPISODE_NAMED_SLACK_MS = 60_000;
  *      the whole answer.
  *  Unreadable notes or an unreadable start time count as "not named": the cost is one more loud row. */
 function jobNamedEpisode(
-  db: Database.Database, jobId: string, pair: { source: string; reason: string }, activatedAt: string,
+  db: Database.Database, jobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "registeredAtOf">, jobId: string, pair: { source: string; reason: string }, activatedAt: string,
   now: Date, retentionDays: number,
 ): boolean {
   const startMs = Date.parse(activatedAt);
@@ -163,8 +163,7 @@ function jobNamedEpisode(
   ).get(jobId, new Date(startMs - EPISODE_NAMED_SLACK_MS).toISOString(), pair.source, pair.reason);
   if (row !== undefined) return true;
   if (startMs >= now.getTime() - retentionDays * 24 * 60 * 60 * 1000) return false;
-  const job = db.prepare("SELECT registered_at FROM watchdog_jobs WHERE job_id = ?").get(jobId) as { registered_at: string } | undefined;
-  const registeredMs = job ? Date.parse(job.registered_at) : NaN;
+  const registeredMs = Date.parse(jobs.registeredAtOf(jobId)?.at ?? "");
   return Number.isFinite(registeredMs) && registeredMs <= startMs;
 }
 
@@ -190,7 +189,9 @@ export function scanFindingState(
   /** The history retention window in days (the sweep's own `retention.watchdog_days`); decides when a missing naming row may
    *  have been deleted rather than never written. */
   watchdogRetentionDays: number = RETENTION_DEFAULTS.watchdogRetentionDays,
+  jobs?: Pick<import("../watchdog-jobs.js").WatchdogJobs, "registeredAtOf" | "sharesConnectionWith">,
 ): FindingScanResult {
+  if (jobId !== undefined && (!jobs || !jobs.sharesConnectionWith(db))) throw new Error("scanFindingState: watchdog jobs must use the same database connection as db");
   const nowIso = now.toISOString();
   // The SAME derivation the wake exposes as `detectorSources` (and the F3 conformance test pins):
   // one rule, one implementation.
@@ -273,7 +274,9 @@ export function scanFindingState(
         touch.run(nowIso, key);
         // Episodes are global, history rows are per wake job: a re-armed wake job (a new job id) has never named an episode
         // that is already open, so for it the pair is new and its first row names it.
-        if (jobId === undefined || jobNamedEpisode(db, jobId, pair, row.activated_at, now, watchdogRetentionDays)) continue;
+        if (jobId === undefined) continue;
+        if (!jobs) throw new Error("scanFindingState: watchdog jobs are not wired");
+        if (jobNamedEpisode(db, jobs, jobId, pair, row.activated_at, now, watchdogRetentionDays)) continue;
       }
       newlyBlind.push(pair);
     }
@@ -359,6 +362,7 @@ function latestWeeklyWindow(db: Database.Database): { percent: number; capturedA
 
 export interface HealthFindingWakeDeps {
   db: Database.Database;
+  watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "registeredAtOf" | "conditionReceiptOf" | "sharesConnectionWith">;
   projection: RsiFindingProjection;
   sources: readonly RsiFindingSource[];
   now?: () => Date;
@@ -383,15 +387,14 @@ export type HealthFindingWakePolicy = Policy & {
 };
 
 export function makeHealthFindingWakePolicy(deps: HealthFindingWakeDeps): HealthFindingWakePolicy {
+  if (!deps.watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("makeHealthFindingWakePolicy: watchdog jobs must use the same database connection as db");
   return {
     name: HEALTH_FINDING_WAKE_POLICY,
     detectorSources: rsiDetectorSourceMap(deps.sources),
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
       const now = (deps.now ?? (() => new Date()))();
-      const scan = scanFindingState(deps.db, deps.projection, deps.sources, now, job.jobId, deps.watchdogRetentionDays?.());
-      const banked = parseWakeReceipt((deps.db.prepare(
-        "SELECT last_fired_condition AS c FROM watchdog_jobs WHERE job_id = ?",
-      ).get(job.jobId) as { c: string | null } | undefined)?.c);
+      const scan = scanFindingState(deps.db, deps.projection, deps.sources, now, job.jobId, deps.watchdogRetentionDays?.(), deps.watchdogJobs);
+      const banked = parseWakeReceipt(deps.watchdogJobs.conditionReceiptOf(job.jobId));
       const fresh = scan.active.filter((finding) => banked === null || finding.activatedAt > banked.asOf);
       const notes = {
         active: scan.active.length,

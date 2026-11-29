@@ -16,7 +16,8 @@ import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../s
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "../src/domain/watchdog-delivery-status.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchdog-policy-engine.js";
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

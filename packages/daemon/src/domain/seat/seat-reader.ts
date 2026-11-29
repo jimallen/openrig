@@ -15,6 +15,8 @@ export interface SeatAttachmentQuery {
 }
 
 export interface SeatReader extends SeatAttachmentQuery {
+  /** Transcript observed for this seat occupant generation, or null when none was captured. */
+  transcriptOfOccupant(sessionName: string, generation: string | null): string | null;
   /** The seat at this position, or null when the rig has none. */
   seat(id: SeatId): Seat | null;
   /** Every seat of the rig, ordered by logical id. */

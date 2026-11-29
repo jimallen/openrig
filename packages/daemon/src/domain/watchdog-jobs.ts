@@ -1,0 +1,31 @@
+import type { Instant, StoredTime } from "./time-values.js";
+import type { EnsureAutoRegistrationInput, RegisterWatchdogJobInput, WatchdogJob } from "./watchdog-jobs-repository.js";
+
+/** Questions and transitions owned by the watchdog job aggregate. */
+export interface WatchdogJobs {
+  sharesConnectionWith(handle: unknown): boolean;
+  register(input: RegisterWatchdogJobInput): WatchdogJob;
+  ensureAutoRegistration(input: EnsureAutoRegistrationInput, historicalTargetSessions?: string[]): WatchdogJob;
+  findAutoRegistration(policy: string, targetSession: string, targetGenerationUuid: string | null, historicalTargetSessions?: string[]): WatchdogJob | null;
+  listExactTuple(policy: string, targetSession: string, targetGenerationUuid: string | null): WatchdogJob[];
+  getById(jobId: string): WatchdogJob | null;
+  getByIdOrThrow(jobId: string): WatchdogJob;
+  listAll(): WatchdogJob[];
+  listActive(): WatchdogJob[];
+  recordEvaluation(jobId: string, evaluatedAt: Instant, fired: boolean): void;
+  updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: Instant | null): void;
+  setActionable(jobId: string, newActionable: boolean, evaluatedAt: Instant, preserveLastActionableAt?: Instant | null): void;
+  recordWatchedFileBinding(jobId: string, watchedFilePath: string, occupantGeneration: string): void;
+  recordThresholdFire(jobId: string, occupantGeneration: string, firedAt: Instant): void;
+  recordConditionReceipt(jobId: string, receipt: string): void;
+  clearConditionReceipt(jobId: string): void;
+  markTerminal(jobId: string, reason: string): void;
+  stop(jobId: string, reason?: string): WatchdogJob;
+  dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number;
+  scheduleOf(jobId: string): { policy: string; intervalSeconds: number; lastEvaluationAt: StoredTime | null } | null;
+  registeredAtOf(jobId: string): StoredTime | null;
+  conditionReceiptOf(jobId: string): string | null;
+  hasConditionReceipts(): boolean;
+  activePeriodicReminders(): Array<{ jobId: string; specYaml: string }>;
+  deliveryOccurrenceId(job: WatchdogJob, occupantGeneration: string | null, basis: { kind: "last-fire" } | { kind: "text"; value: string }): string;
+}

@@ -18,7 +18,8 @@ import {
   type HealthDetectorObservation, type HealthObservationSource, type HealthSourceCoverage,
 } from "../src/domain/health/health-detectors.js";
 import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health/health-projection.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome, type WatchdogDeliverySource } from "../src/domain/watchdog-policy-engine.js";
 import { RSI_ARCHIVED_RIG_LIVE_SESSION, RSI_DETECTORS } from "../src/domain/rsi/detector-ids.js";
@@ -99,7 +100,7 @@ function harness(script: Script = () => "ok", options: { retentionDays?: () => n
       sends.push({ targetSession: req.targetSession, message: req.message, occurrenceId: src.occurrenceId!, status });
       return { status };
     },
-    additionalPolicies: [makeHealthFindingWakePolicy({ db, projection, sources: [source, sourceB], now, watchdogRetentionDays: options.retentionDays })],
+    additionalPolicies: [makeHealthFindingWakePolicy({ db, watchdogJobs: jobsRepo, projection, sources: [source, sourceB], now, watchdogRetentionDays: options.retentionDays })],
   });
   // Read `wake` structurally (not through `armed`) so this harness also runs against the
   // pre-F2 return shape when the new rows are measured red at the previous tip.
@@ -327,7 +328,7 @@ describe("RSI B1 health-finding wake (rev2 §3.4)", () => {
     migrate(db, ALL_MIGRATIONS);
     const source = new ScriptedSource(() => new Date(T0));
     const policy = makeHealthFindingWakePolicy({
-      db, sources: [source], now: () => new Date(T0),
+      db, watchdogJobs: new WatchdogJobsRepository(db), sources: [source], now: () => new Date(T0),
       projection: { records: () => { throw new Error("policy unreadable"); }, coverage: () => [] },
     });
     const job = { jobId: "j", target: { session: STEWARD } } as never;
@@ -372,7 +373,7 @@ describe("OF-72: RSI blindness is recorded, reported, and does not outlive its c
     migrate(db, ALL_MIGRATIONS);
     const source = new ScriptedSource(() => new Date(T0));
     const policy = makeHealthFindingWakePolicy({
-      db, sources: [source], now: () => new Date(T0),
+      db, watchdogJobs: new WatchdogJobsRepository(db), sources: [source], now: () => new Date(T0),
       projection: { records: () => { throw new Error("policy unreadable"); }, coverage: () => [] },
     });
     await expect(policy.evaluate({ jobId: "j", target: { session: STEWARD } } as never)).resolves.toMatchObject({
@@ -579,6 +580,19 @@ describe("OF-72: RSI blindness is recorded, reported, and does not outlive its c
       const sweep = (h: ReturnType<typeof harness>, atMs: number, days = 14) =>
         pruneWatchdogHistory(h.db, { nowIso: new Date(atMs).toISOString(), watchdogRetentionDays: days, watchdogKeepPerJob: 0 });
       const loud = (h: ReturnType<typeof harness>) => h.history().filter((r) => r.skip_reason === RSI_SOURCE_BLIND).length;
+
+      it("reads a SQLite registration time as UTC when deciding whether an old episode predates the job", async () => {
+        vi.stubEnv("TZ", "Europe/Berlin");
+        try {
+          const h = harness();
+          h.source.mode = "throw";
+          await h.scan();
+          h.setClock(T0 + 20 * DAY);
+          sweep(h, T0 + 20 * DAY);
+          h.db.prepare("UPDATE watchdog_jobs SET registered_at = ? WHERE job_id = ?").run("2031-03-04 05:36:07", h.jobId());
+          expect((await h.scan()).outcome).toMatchObject({ action: "skip", reason: RSI_SOURCE_BLIND });
+        } finally { vi.unstubAllEnvs(); }
+      });
 
       it("after the sweep deleted the row that named a 20-day episode, the next blind hour is the quiet ongoing row", async () => {
         const h = harness();

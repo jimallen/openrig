@@ -7,6 +7,7 @@ import type { PolicyEvaluation } from "./policies/types.js";
 import { readSliceReadiness } from "./proof/judgments.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import type { QitemId } from "./qitem-id.js";
+import { instantOf } from "./time-values.js";
 
 interface WaitState {
   qitemId: QitemId;
@@ -77,11 +78,12 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
   });
   if (prior && old && prior.targetSession === input.owner) {
     jobs.updateSchedule(prior.jobId, specYaml, unchanged ? prior.intervalSeconds : input.initialSeconds,
-      unchanged ? prior.lastEvaluationAt : new Date().toISOString());
+      unchanged ? prior.lastEvaluationAt : instantOf(new Date()));
     return jobs.getByIdOrThrow(prior.jobId);
   }
   const job = jobs.register({ policy: "periodic-reminder", specYaml,
     targetSession: input.owner, intervalSeconds: input.initialSeconds, registeredBySession: input.actor });
+  if (!job.registeredAt) throw new Error("new queue-wait watchdog has no readable registration time");
   jobs.recordEvaluation(job.jobId, job.registeredAt, false);
   return job;
 }
@@ -114,7 +116,7 @@ export function refreshQueueWaits(db: Database.Database, transitions: Pick<Queue
     // Wake-now: a blocker change must wake the owner even inside the first
     // interval (#801 gives fresh reminders a full first interval, so null no
     // longer means due). Write the epoch, which is always due, instead.
-    jobs.updateSchedule(job.jobId, JSON.stringify(spec), state.initialSeconds, new Date(0).toISOString());
+    jobs.updateSchedule(job.jobId, JSON.stringify(spec), state.initialSeconds, instantOf(new Date(0)));
   }
 }
 
@@ -128,7 +130,7 @@ export function backOffQueueWait(jobs: WatchdogJobsRepository, jobId: string, de
   const delay = state.eventPending ? state.initialSeconds : Math.min(job.intervalSeconds * 2, state.maxSeconds);
   if (deliveryStatus !== undefined) state.notice = { transition: state.blockerTransition, attentionRevision: state.attentionRevision, at: new Date().toISOString(), deliveryStatus };
   state.eventPending = false;
-  jobs.updateSchedule(jobId, JSON.stringify(spec), delay, new Date().toISOString());
+  jobs.updateSchedule(jobId, JSON.stringify(spec), delay, instantOf(new Date()));
   return true;
 }
 
@@ -169,6 +171,6 @@ export function retargetQueueWait(transitions: Pick<QueueTransitions, "lastMeani
   if (!job || !spec) return false;
   Object.assign(spec.context.queue_wait, { blocker, blockerTransition: blockerTransition(transitions, blocker), eventPending: true, notice: undefined });
   // Wake-now on custody move: epoch is always due, unlike null (#801).
-  jobs.updateSchedule(jobId, JSON.stringify(spec), spec.context.queue_wait.initialSeconds, new Date(0).toISOString());
+  jobs.updateSchedule(jobId, JSON.stringify(spec), spec.context.queue_wait.initialSeconds, instantOf(new Date(0)));
   return true;
 }

@@ -14,7 +14,8 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { occupantGenerationStampsSchema } from "../src/db/migrations/063_occupant_generation_stamps.js";
 import { watchdogTargetGenerationSchema } from "../src/db/migrations/066_watchdog_target_generation.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import {
   type DeliveryFn,
@@ -266,6 +267,16 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       `[OpenRig watchdog scheduler · policy: periodic-reminder · job: ${job.jobId}]\nInspect the queue`,
     );
     expect(log.listForJob(job.jobId)[0]?.deliveryMessage).toBe("Inspect the queue");
+  });
+
+  it("keeps the established occurrence identity for a legacy SQLite fire timestamp", async () => {
+    let occurrenceId: string | undefined;
+    const engine = makeEngine({ deliver: (_request, source) => { occurrenceId = source.occurrenceId; return Promise.resolve({ status: "ok" }); } });
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "message: inspect", targetSession: "alice@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
+    const stored = "2020-01-01 00:00:00";
+    db.prepare("UPDATE watchdog_jobs SET last_fire_at = ? WHERE job_id = ?").run(stored, job.jobId);
+    await engine.evaluate(jobsRepo.getByIdOrThrow(job.jobId));
+    expect(occurrenceId).toBe(createHash("sha256").update(JSON.stringify([job.jobId, null, stored])).digest("hex"));
   });
 
   // R1 fix (guard blocker 1): port the POC active-wake regression.

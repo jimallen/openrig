@@ -201,7 +201,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     // Optional-call: at base the method does not exist — the RED then lands on
     // show("execution") with the pinned view_not_found, not on wiring.
     (projector as unknown as { setExecutionDeps?: (d: unknown) => void }).setExecutionDeps?.({ repository: createNodeWorkspaceRepository(),
-      db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
+      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -277,6 +277,17 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(result.rowCount).toBe(1);
     return result.rows[0] as Record<string, unknown>;
   }
+
+  it("refuses an execution-view watchdog port on another connection", async () => {
+    const other = createDb();
+    try {
+      await expect(buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(other).watchdogJobs,
+        queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
+        workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+        slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }))
+        .rejects.toThrow("buildExecutionView: watchdog jobs must use the same database connection as db");
+    } finally { other.close(); }
+  });
 
   it("answers the six questions in ONE read over the fixture rig (RED at base: the view does not exist)", async () => {
     const doc = await show();
@@ -698,7 +709,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       const refsAsked: string[] = [];
       const real = createNodeWorkspaceRepository();
       const deps = {
-        db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+        db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
         buildInfo: { semver: null, commit: daemonCommit, dirty: null, builtAt: null },
         repository: { ...real, ancestry: (dir: string, sha: string, ref: string) => { refsAsked.push(ref); return real.ancestry(dir, sha, ref); } },
       };
@@ -721,7 +732,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const unfolded = git(laneWorktree, "rev-parse", "HEAD");
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'qitem-lane-31'")
       .run(JSON.stringify([`mission:${MISSION}`, "slice:OPR.9.9.31", `candidate:${unfolded}`]));
-    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null } });
     const before = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
     expect(before).toMatchObject({ folded: { value: false }, adopted: { value: false } });
@@ -755,7 +766,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
         return tracked<AncestryAnswer>(("code" in failure && failure.code === 1) || ("status" in failure && failure.status === 1) ? { kind: "not_ancestor" } : { kind: "failed", message: "fixture Git failure" });
       },
     };
-    const doc = await buildExecutionView({ db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+    const doc = await buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null },
       repository: fakeRepository,
     }, { mission: MISSION });
@@ -796,7 +807,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const drop = path.join(proof, "local-review.md");
     fs.writeFileSync(drop, `---\nslice: OPR.9.9.31\nartifact_type: adjudication\nverdict: CLEAR\ncandidate_sha: ${candidateSha}\n---\nProject local.\n`);
     fs.writeFileSync(path.join(rigsRoot, "exec-fixture", "state", "review-fixture", "S31-verdict.md"), `---\nslice: OPR.9.9.31\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nUnbound global record.\n`);
-    const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
+    const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
     const local = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
     expect(local.value).toBe(true);
     expect((local.legs as Record<string, unknown>[]).map(leg => leg.path)).toEqual([drop]);
@@ -1033,7 +1044,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       ancestry: () => Promise.resolve({ kind: "failed", message: "simulated merge-base failure" }),
     };
     (projector as unknown as { setExecutionDeps: (d: unknown) => void }).setExecutionDeps({
-      db, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: "adopt-commit-sha", dirty: null, builtAt: null },
@@ -1105,7 +1116,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   // a table that exists but cannot be read is named in the queue_db source cell as wakes_unreadable; neither answers an error.
   const showWithFreshWakePort = async (): Promise<Record<string, unknown>> => {
     projector.setExecutionDeps({
-      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
+      repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
@@ -1158,7 +1169,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     }
     const failing = new FailingTransitions(db);
     projector.setExecutionDeps({
-      repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: failing, workflowInstances: new SqliteWorkflowInstances(db),
+      repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: failing, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
@@ -1177,7 +1188,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
         override lastMeaningfulOf(): { id: number; at: string } | null { return meaningfulAt === null ? null : { id: 1, at: meaningfulAt }; }
       }
       projector.setExecutionDeps({
-        repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: new Scripted(db), workflowInstances: new SqliteWorkflowInstances(db),
+        repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: new Scripted(db), workflowInstances: new SqliteWorkflowInstances(db),
         specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
         buildInfo: { semver: null, commit: null, dirty: null, builtAt: null }, now: () => fixedNow,
         seatActivity: { getSeatStateBySession: () => null },

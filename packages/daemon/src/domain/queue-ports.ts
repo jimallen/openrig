@@ -7,6 +7,7 @@ import type { QueueItems } from "./queue-items.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
+import type { WatchdogJobs } from "./watchdog-jobs.js";
 
 export interface QueuePorts {
   /** The item reads (workspaces-m0u9). */
@@ -15,11 +16,15 @@ export interface QueuePorts {
   wakes: QueueWakes;
   /** The seat context's answer to "which seat answers this destination, and is it pane-bound" (workspaces-egy6.14). */
   seats: SeatAttachmentQuery;
+  watchdogJobs: WatchdogJobs;
   /** The finite-telemetry page reader over the same log (Q2c-1). Optional: only the production bundle builds it. */
   telemetry?: QueueTransitionTelemetry;
 }
 
 export function assertQueuePortsShare(ports: QueuePorts, db: unknown): void {
+  if (!ports.watchdogJobs.sharesConnectionWith(db)) {
+    throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
+  }
   if (!ports.transitions.sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.transitions must share the repository's database connection");
   }

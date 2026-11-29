@@ -239,6 +239,9 @@ export class WorkflowProjector {
     private readonly guidanceLibrary?: GuidanceInput["library"],
     private readonly ambient: WorkflowAmbient = {},
   ) {
+    if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
+      throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
+    }
     // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
     if (!inventory.sharesConnectionWith(db)) {
       throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");

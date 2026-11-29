@@ -40,7 +40,8 @@ import { escalationDedupTag, runWakeLadderTick } from "../src/domain/queue-wake-
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { RESERVE_PREFIX, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { scanWorkflowSpecFolder, scanWorkflowSpecs } from "../src/domain/spec-library-workflow-scanner.js";

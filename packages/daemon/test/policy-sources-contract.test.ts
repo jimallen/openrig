@@ -1,3 +1,4 @@
+import { parseInstant } from "../src/domain/time-values.js";
 // workspaces-egy6.1 S3: the policies context's ports (domain/policies/policy-ports.ts).
 // One contract table runs against the node adapter and an in-memory fake; the domain core (scanArtifactPools, the context-usage source) is driven through the fake alone.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -12,7 +13,7 @@ import type { PolicyJob } from "../src/domain/policies/types.js";
 
 const watchedJob = (watchedFilePath: string): PolicyJob => ({
   jobId: "job-1", policy: "context-usage-threshold", target: { session: "a@rig" }, intervalSeconds: 60, activeWakeIntervalSeconds: null,
-  scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, registeredBySession: "ops@kernel", registeredAt: "2026-05-03T07:00:00.000Z",
+  scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, lastEvaluationMatchesLastFire: true, registeredBySession: "ops@kernel", registeredAt: parseInstant("2026-05-03T07:00:00.000Z"),
   context: {}, watchedFilePath, thresholdBytes: null, requiresJobId: null, lastFiredGeneration: null, occupantGeneration: null,
   currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false,
 });

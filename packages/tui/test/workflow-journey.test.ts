@@ -10,7 +10,7 @@ import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
-import { WatchdogJobsRepository } from "../../daemon/src/domain/watchdog-jobs-repository.js";
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../../daemon/src/adapters/sqlite-watchdog-jobs.js";
 import { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
 import { buildExecutionView } from "../../daemon/src/domain/execution-view.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
@@ -49,7 +49,7 @@ function fixture() {
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
-  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }) as unknown as ExecutionViewSnap;
+  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: jobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }) as unknown as ExecutionViewSnap;
   const snapshot = async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), execution: await projection(), executionMission: mission, hydratedAt: new Date().toISOString(), hosts: [{ name: "fixture", reachable: true, rigs: [{ name: "example", pods: [{ name: "orch", agents: [{ name: "orch.lead", session: owner, spec: "analyst", runtime: "codex", model: "gpt-6", context: null, tokens: null, status: "active", live: true }] }] }] }] });
   return { root, missionPath, project, projectBytes, db, queue, jobs, runtime, projection, snapshot, close: () => { stop(); db.close(); rmSync(root, { recursive: true, force: true }); } };
 }

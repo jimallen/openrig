@@ -1,3 +1,4 @@
+import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 // workspaces-pocg.9 U9c-1: the workflow-table reads that left five domain files, driven through the U9a ports on the full schema, the legacy one and a damaged one. Each
 // row answers the question the raw SQL it replaced answered (the base's text is quoted beside it), and the three constructors that took a new port refuse another connection.
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -194,8 +195,9 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   afterEach(() => { a.close(); b.close(); });
 
   it("the keepalive policy refuses a workflowInstances on another connection and accepts its own", () => {
-    expect(() => makeWorkflowKeepalivePolicy({ db: a, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
-    expect(() => makeWorkflowKeepalivePolicy({ db: a, workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
+    expect(() => makeWorkflowKeepalivePolicy({ db: a, watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
+    expect(() => makeWorkflowKeepalivePolicy({ db: a, watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
+    expect(() => makeWorkflowKeepalivePolicy({ db: a, watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   });
 
   it("the operating posture service refuses a workflowInstances on another connection and accepts its own", () => {

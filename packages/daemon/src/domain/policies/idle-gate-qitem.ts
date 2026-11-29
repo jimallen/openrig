@@ -23,9 +23,11 @@ import { effectiveGateRoles } from "../gate-predicate.js";
 import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
 import type { QitemId } from "../qitem-id.js";
+import type { WatchdogJobs } from "../watchdog-jobs.js";
 
 export interface IdleGateQitemDeps {
   db: Database.Database;
+  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "sharesConnectionWith">;
   /**
    * Consume the same arbitrated activity oracle as the public surfaces. Only
    * `getSeatStateBySession` is used; typed as a Pick so unit tests can inject
@@ -52,6 +54,7 @@ function parseTags(raw: string | null): string[] | null {
 
 export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
   const { db, seatActivity } = deps;
+  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
 
   return {
     name: "idle-gate-qitem",
@@ -128,10 +131,7 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // seat_active / needs_input / activity_stale returns above WITHOUT
       // touching it, so a flicker can no longer manufacture a fresh wake.
       const fingerprint = gatedConditionFingerprint(db, gated.map((g) => g.qitemId));
-      const firedFor = (
-        db.prepare("SELECT last_fired_condition AS c FROM watchdog_jobs WHERE job_id = ?")
-          .get(job.jobId) as { c: string | null } | undefined
-      )?.c ?? null;
+      const firedFor = deps.watchdogJobs.conditionReceiptOf(job.jobId);
       if (firedFor !== null && firedFor === fingerprint) {
         return {
           action: "skip",

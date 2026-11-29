@@ -13,7 +13,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

@@ -41,7 +41,7 @@ import {
   type QueueWakes,
   type ParkWakeStatus,
 } from "./queue-wake-repository.js";
-import { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
+import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
@@ -867,6 +867,7 @@ export class QueueRepository {
     this.db = db;
     this.eventBus = eventBus;
     assertQueuePortsShare(queuePorts, db);
+    this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
@@ -916,16 +917,21 @@ export class QueueRepository {
     );
   }
 
-  /** Startup attaches the generation-aware shared repository. Isolated domain
-   *  fixtures fall back to a repository on this same SQLite connection. */
+  /** Startup attaches the generation-aware port on the same connection. */
   attachWatchdogJobsRepository(repo: WatchdogJobsRepository): void {
+    if (!repo.sharesConnectionWith(this.db)) throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
     this.watchdogJobsRepo = repo;
+  }
+
+  requireWatchdogJobs(): WatchdogJobsRepository {
+    if (!this.watchdogJobsRepo) throw new Error("QueueRepository: watchdog jobs are not wired");
+    return this.watchdogJobsRepo;
   }
 
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.db, this.transitionLog, this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db), changedQitem, proofChanged);
+    refreshQueueWaits(this.db, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged);
   }
 
   startWaitReminders(): () => void {
@@ -3044,7 +3050,7 @@ export class QueueRepository {
     }
 
     let parkWake: { kind: "watchdog" | "timer" | "blocker"; ref: string } | null = null;
-    const jobsRepo = this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db);
+    const jobsRepo = this.requireWatchdogJobs();
     if (input.wakeWatchdogId != null) {
       const job = jobsRepo.getById(input.wakeWatchdogId);
       if (!job || job.state !== "active") {
@@ -3101,6 +3107,7 @@ export class QueueRepository {
       // Since #801/#860 a never-evaluated periodic reminder measures its first
       // interval from registration on its own, so this seed now sets the same
       // start explicitly; it also gives the row's wake a real "last check" time.
+      if (!job.registeredAt) throw new Error("new park timer has no readable registration time");
       jobsRepo.recordEvaluation(job.jobId, job.registeredAt, false);
       parkWake = { kind: "timer", ref: job.jobId };
     } else if (input.state === "blocked" && effectiveBlockedOn?.startsWith("qitem-")) {
@@ -3273,7 +3280,7 @@ export class QueueRepository {
     // An explicit --wake-watchdog attachment gives another continuation custody
     // of this same job. The timer row's exit cannot cancel that attachment.
     if (this.wakeRepo.findLiveQitemsByAttachedWatchdog(armed.ref).length > 0) return;
-    (this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db)).markTerminal(armed.ref, reason);
+    this.requireWatchdogJobs().markTerminal(armed.ref, reason);
   }
 
   private propagateBlockerCompletion(input: {
@@ -3302,7 +3309,7 @@ export class QueueRepository {
         const rebound = this.transitionLog.append({ qitemId: r.qitem_id, state: "blocked", actorSession: input.actorSession,
           transitionNote: `blocker custody moved from ${input.qitemId} to ${successor.qitemId}`,
           identityProvenance: input.identityProvenance });
-        const jobs = this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db);
+        const jobs = this.requireWatchdogJobs();
         const retainedTimer = oldWake?.kind === "timer" && retargetQueueWait(this.transitionLog, jobs, oldWake.ref, successor.qitemId);
         if (!retainedTimer) this.retireParkGeneratedTimer(r.qitem_id, "blocker_custody_moved");
         this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitem_id, phase: "armed",
@@ -3471,7 +3478,7 @@ export class QueueRepository {
       const firedEvents = targets.map(recordFired);
       if (deliveryStatus === "retained") return firedEvents;
       if (usageLimitBlockers.length === 0) {
-        const jobsRepo = this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db);
+        const jobsRepo = this.requireWatchdogJobs();
         if (parkGeneratedTimer && !backOffQueueWait(jobsRepo, jobId, deliveryStatus)) {
           jobsRepo.markTerminal(
             jobId,
@@ -3490,7 +3497,7 @@ export class QueueRepository {
         return firedEvents;
       }
 
-      (this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db)).markTerminal(
+      this.requireWatchdogJobs().markTerminal(
         jobId,
         "usage_limit_expiry_fired",
       );
@@ -4178,7 +4185,7 @@ export class QueueRepository {
       // waking the old owner, so it ends here like any other exit from the park. A repeating wait is left running:
       // it resolves its recipient from the row's current owner at delivery (evaluateQueueWait).
       const armed = this.wakeRepo.getStatus(qitemId);
-      const armedJob = armed?.kind === "timer" ? (this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db)).getById(armed.ref) : null;
+      const armedJob = armed?.kind === "timer" ? this.requireWatchdogJobs().getById(armed.ref) : null;
       if (!armedJob || !isQueueWait(armedJob.specYaml)) this.retireParkGeneratedTimer(qitemId, "park_rerouted");
 
       this.transitionLog.append({
@@ -4286,7 +4293,7 @@ export class QueueRepository {
   evaluateWaitReminder(input: { jobId: string }) {
     const binding = this.wakeRepo.findCurrentQitemsByGeneratedTimer(input.jobId)[0];
     if (!binding && this.wakeRepo.findLiveQitemsByAttachedWatchdog(input.jobId).length > 0) return null;
-    const result = evaluateQueueWait(this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db), input.jobId, binding ? this.waitingView(binding.qitemId) : null);
+    const result = evaluateQueueWait(this.requireWatchdogJobs(), input.jobId, binding ? this.waitingView(binding.qitemId) : null);
     // Only an already-admitted send reads prose: healthy silence, receipts and
     // failed-delivery retries remain owned by the existing wait evaluator.
     if (result?.action === "send" && binding && this.workflowGuidance) {
@@ -4305,7 +4312,7 @@ export class QueueRepository {
       items: this.items,
       transitions: this.transitionLog,
       wakes: this.wakeRepo,
-      jobs: this.watchdogJobsRepo ?? new WatchdogJobsRepository(this.db),
+      jobs: this.requireWatchdogJobs(),
       recoveryOwner: (session) => defaultResolveOrchestrator(this.db, session),
     }, qitemId, this.activityReader, this.settings);
     if (view && ["pending", "in-progress"].includes(view.state)) {

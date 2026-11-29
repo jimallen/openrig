@@ -210,6 +210,9 @@ export class WorkflowRuntime {
     this.queueRepo = deps.queueRepo;
     this.now = deps.now ?? (() => new Date());
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
+    if (deps.watchdogJobsRepo && !deps.watchdogJobsRepo.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: watchdog jobs must use the same database connection as db");
+    }
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
     this.hostRegistryPath = deps.hostRegistryPath;

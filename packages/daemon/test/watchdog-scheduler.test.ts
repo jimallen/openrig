@@ -7,7 +7,8 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler, isDue } from "../src/domain/watchdog-scheduler.js";
@@ -51,7 +52,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       intervalSeconds: 30,
       registeredBySession: "ops@kernel",
     });
-    const registeredAt = Date.parse(job.registeredAt);
+    const registeredAt = Date.parse(job.registeredAt!);
     expect(isDue(job, registeredAt)).toBe(false);
     expect(isDue(job, registeredAt + 29_999)).toBe(false);
     expect(isDue(job, registeredAt + 30_000)).toBe(true);

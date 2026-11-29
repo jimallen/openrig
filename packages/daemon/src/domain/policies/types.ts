@@ -6,6 +6,8 @@
 // records meaningful outcomes via watchdog-history-log, and emits
 // the corresponding RigEvent.
 
+import type { Instant } from "../time-values.js";
+
 export interface PolicyJob {
   jobId: string;
   policy: string;
@@ -22,10 +24,11 @@ export interface PolicyJob {
   scanIntervalSeconds: number | null;
   /** Parsed `context:` block from the operator-supplied spec_yaml. */
   context: Record<string, unknown>;
-  lastEvaluationAt: string | null;
-  lastFireAt: string | null;
+  lastEvaluationAt: Instant | null;
+  lastFireAt: Instant | null;
+  lastEvaluationMatchesLastFire: boolean;
   registeredBySession: string;
-  registeredAt: string;
+  registeredAt: Instant | null;
   watchedFilePath: string | null;
   thresholdBytes: number | null;
   requiresJobId: string | null;
@@ -69,7 +72,7 @@ export type PolicyEvaluation =
   | { action: "terminal"; reason: string; notes?: Record<string, unknown> };
 
 export interface Policy {
-  /** Stable identifier matching watchdog_jobs.policy enum. */
+  /** Stable watchdog policy identifier. */
   readonly name: string;
   /**
    * Pure evaluation. No I/O beyond filesystem reads (artifact-pool

@@ -30,7 +30,8 @@ import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { StreamStore } from "../src/domain/stream-store.js";

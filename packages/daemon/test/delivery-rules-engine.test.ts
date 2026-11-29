@@ -26,7 +26,8 @@ import { DEFAULT_CONFIG, saveConfig, nodeSlackConfigFiles } from "../src/adapter
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import { resolveSlackHandle, validateHumanFragment } from "../src/domain/gateway/human-registry.js";
-import { WatchdogJobsRepository, PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
+import { PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";

@@ -5,9 +5,19 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { WatchdogHistoryLog } from "../domain/watchdog-history-log.js";
 import {
   type WatchdogJobsRepository,
+  type WatchdogJob,
   WatchdogJobsError,
 } from "../domain/watchdog-jobs-repository.js";
 import { parseWatchdogSpec } from "../domain/watchdog-policy-engine.js";
+
+/** Preserve the stored spelling on the existing HTTP surface, including damaged rows. */
+function jobResponse(job: WatchdogJob): Record<string, unknown> {
+  const internal = new Set(["registeredAtText", "lastEvaluationAtText", "lastFireAtText", "lastActionableAtText",
+    "lastEvaluationUnreadable", "lastEvaluationMatchesLastFire"]);
+  const rest = Object.fromEntries(Object.entries(job).filter(([key]) => !internal.has(key)));
+  return { ...rest, registeredAt: job.registeredAtText, lastEvaluationAt: job.lastEvaluationAtText,
+    lastFireAt: job.lastFireAtText, lastActionableAt: job.lastActionableAtText };
+}
 
 /**
  * Watchdog HTTP routes (PL-004 Phase C). Backs `rig watchdog` CLI verb.
@@ -24,7 +34,10 @@ import { parseWatchdogSpec } from "../domain/watchdog-policy-engine.js";
  *   GET  /:job_id/status    job + recent history (compact summary)
  *   POST /:job_id/stop      operator stop
  */
-export function watchdogRoutes(): Hono {
+export function watchdogRoutes(deps?: {
+  seatTranscripts: Pick<import("../domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
+  sessionRecords: Pick<import("../domain/session-records.js").SessionRecords, "currentGenerationOfSessionName">;
+}): Hono {
   const app = new Hono();
 
   function getJobsRepo(c: { get: (key: string) => unknown }): WatchdogJobsRepository {
@@ -99,9 +112,11 @@ export function watchdogRoutes(): Hono {
       const specRequiresJobId = typeof context.requires === "string"
         ? context.requires
         : null;
-      const watchedFilePath = isContextUsageThreshold
-        ? (body.watchedFilePath ?? specWatchedFile ?? jobsRepo.findTranscriptPath(body.targetSession))
-        : null;
+      let watchedFilePath = isContextUsageThreshold ? (body.watchedFilePath ?? specWatchedFile) : null;
+      if (isContextUsageThreshold && !watchedFilePath) {
+        if (!deps) throw new Error("watchdog seat transcript reader is not wired");
+        watchedFilePath = deps.seatTranscripts.transcriptOfOccupant(body.targetSession, deps.sessionRecords.currentGenerationOfSessionName(body.targetSession));
+      }
       if (isContextUsageThreshold) {
         try {
           if (!watchedFilePath || !statSync(watchedFilePath).isFile()) throw new Error("not a file");
@@ -136,7 +151,7 @@ export function watchdogRoutes(): Hono {
         targetSession: job.targetSession,
         registeredBy: job.registeredBySession,
       });
-      return c.json(job, 201);
+      return c.json(jobResponse(job), 201);
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -146,7 +161,7 @@ export function watchdogRoutes(): Hono {
   // Literal path before /:job_id (per Phase A R1 SSE route-order lesson).
   app.get("/list", (c) => {
     const jobs = getJobsRepo(c).listAll();
-    return c.json(jobs);
+    return c.json(jobs.map(jobResponse));
   });
 
   // SSE for watchdog.* events. MUST precede /:job_id so the literal
@@ -182,7 +197,7 @@ export function watchdogRoutes(): Hono {
     if (!job) return c.json({ error: "job_not_found", jobId }, 404);
     // OF-117: one entry with damaged notes is served flagged `unreadable`, not an HTTP 500 for the job's whole history.
     const recentHistory = getHistoryLog(c).listForJob(jobId, 20, "mark");
-    return c.json({ job, recentHistory });
+    return c.json({ job: jobResponse(job), recentHistory });
   });
 
   app.post("/:job_id/stop", async (c) => {
@@ -197,7 +212,7 @@ export function watchdogRoutes(): Hono {
         jobId: job.jobId,
         reason: body.reason ?? "operator_stopped",
       });
-      return c.json(job);
+      return c.json(jobResponse(job));
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -207,7 +222,7 @@ export function watchdogRoutes(): Hono {
     const jobId = c.req.param("job_id");
     const job = getJobsRepo(c).getById(jobId);
     if (!job) return c.json({ error: "job_not_found", jobId }, 404);
-    return c.json(job);
+    return c.json(jobResponse(job));
   });
 
   return app;

@@ -635,25 +635,34 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   });
 
   it("FAILURE IS LOUD: a sweep that cannot run records a named error on the status surface, never a silent skip", async () => {
-    const brokenDb = new Database(":memory:"); // no migrations — the sweep's own queries fail
+    const prepare = vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("sweep database unreadable"); });
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
     const loud: string[] = [];
     const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db: brokenDb,
-      queueRepo: repo, // the repo works; the sweep's db leg is what breaks
+      db,
+      queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60,
       log: (line: string) => loud.push(line),
     });
-    brokenDb.close();
+    prepare.mockRestore();
     expect(result.outcome).toBe("failed");
     expect(result.error).toBeTruthy();
     const snap = status.snapshot();
     expect(snap.lastOutcome).toBe("failed");
     expect(snap.lastError).toBeTruthy();
     expect(loud.length).toBeGreaterThan(0); // the loudness is emitted, not just stored
+  });
+
+  it("refuses watchdog jobs on a different connection", async () => {
+    const other = new Database(":memory:");
+    try {
+      const { result } = await runSweep({ db: other });
+      expect(result.outcome).toBe("failed");
+      expect(result.error).toContain("watchdog jobs must use the same database connection as db");
+    } finally { other.close(); }
   });
 
   it("S01 SEAM — LIVE LADDER SKIPPED: an undelivered row whose transitions carry a live ladder marker produces no finding (S01 owns it)", async () => {

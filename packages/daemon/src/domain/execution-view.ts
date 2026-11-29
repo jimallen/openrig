@@ -48,6 +48,7 @@ import { BUILD_INFO, type BuildInfo } from "../build-info.js";
 import { validateMissionComposition } from "./lifecycle-manifest.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { SessionName } from "./session-name.js";
+import type { WatchdogJobs } from "./watchdog-jobs.js";
 
 export const INDETERMINATE = "INDETERMINATE" as const;
 export type Indeterminate = typeof INDETERMINATE;
@@ -58,6 +59,7 @@ export interface ExecutionViewDeps {
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   db: Database.Database;
+  watchdogJobs: Pick<WatchdogJobs, "scheduleOf" | "sharesConnectionWith">;
   /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
   queueWakes: QueueWakes;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the motion after a claim, the last meaningful change and a packet's newest transition. */
@@ -310,10 +312,6 @@ type WakeRead = <T>(empty: T, read: () => T) => T;
 /** A read of the transition history that names a failure once and answers `empty` from then on. */
 type HistoryRead = <T>(empty: T, read: () => T) => T;
 
-function hasTable(db: Database.Database, table: string): boolean {
-  return Boolean(db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table));
-}
-
 function lifecycleProjectAction(input: {
   instanceId: string;
   packetId: QitemId;
@@ -336,7 +334,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -362,9 +360,9 @@ function readLifecycleExecutions(db: Database.Database, wakes: QueueWakes, wakeR
       const blocker = typeof packet?.blocked_on === "string" ? db.prepare(
         `SELECT qitem_id, summary, destination_session, state, evidence_ref FROM queue_items WHERE qitem_id = ?`,
       ).get(packet.blocked_on) ?? null : null;
-      const schedule = wake && wake.kind !== "blocker" && hasTable(db, "watchdog_jobs") ? db.prepare(
-        `SELECT policy, interval_seconds, last_evaluation_at FROM watchdog_jobs WHERE job_id = ?`,
-      ).get(wake.ref) ?? null : null;
+      const jobSchedule = wake && wake.kind !== "blocker" ? jobs.scheduleOf(wake.ref) : null;
+      const schedule = jobSchedule ? { policy: jobSchedule.policy, interval_seconds: jobSchedule.intervalSeconds,
+        last_evaluation_at: jobSchedule.lastEvaluationAt?.text ?? null } : null;
       if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${matches.length} step bindings`);
       if (!packet) unknowns.push(`frontier packet ${packetId} has no queue row`);
       const stepId = matches.length === 1 ? matches[0]!.stepId : null;
@@ -652,6 +650,7 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
 }
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
+  if (!deps.watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("buildExecutionView: watchdog jobs must use the same database connection as db");
   const now = deps.now ?? (() => new Date());
   const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
@@ -841,7 +840,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const wakeRead: WakeRead = (empty, read) => {
     try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

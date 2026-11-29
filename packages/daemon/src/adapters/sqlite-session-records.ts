@@ -612,8 +612,13 @@ export class SqliteSessionRecords implements SessionRecords {
     return rows.length === 1 ? rows[0]!.nodeId : null;
   }
 
+  tenureBootOf(seat: NodeId, generation: string): string | null {
+    const row = this.db.prepare("SELECT boot_at FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1").get(seat, generation) as { boot_at: string } | undefined;
+    return row?.boot_at ?? null;
+  }
+
   generationRegisteredOn(seat: NodeId, generation: string): boolean {
-    return Boolean(this.db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1").get(seat, generation));
+    return this.tenureBootOf(seat, generation) !== null;
   }
 
   /** SessionRegistry.mintOccupantTenure's SQL, moved here verbatim (option (a): the registry keeps its copy until U12c-6, and session-records-tenures.test.ts

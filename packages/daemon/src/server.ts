@@ -307,6 +307,7 @@ export interface AppDeps {
   classificationAttemptLedger?: ClassificationAttemptLedger;
   viewProjector?: ViewProjector;
   watchdogJobsRepo?: WatchdogJobsRepository;
+  watchdogSeatTranscripts?: Pick<import("./domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
   watchdogHistoryLog?: WatchdogHistoryLog;
   watchdogPolicyEngine?: WatchdogPolicyEngine;
   watchdogScheduler?: WatchdogScheduler;
@@ -993,7 +994,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/workspace", workspaceRoutes());
   app.route("/api/projects", projectsRoutes());
   app.route("/api/views", viewsRoutes());
-  app.route("/api/watchdog", watchdogRoutes());
+  app.route("/api/watchdog", watchdogRoutes(deps.watchdogSeatTranscripts ? { seatTranscripts: deps.watchdogSeatTranscripts, sessionRecords: deps.sessionRecords } : undefined));
   app.route("/api/workflow", workflowRoutes());
   app.route(
     "/api/mission-control",

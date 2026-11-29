@@ -18,6 +18,8 @@ import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../../src/
 type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
 
 export class InMemorySeats implements SeatReader, SeatWriter {
+  /** This fake has no captured transcript samples. */
+  transcriptOfOccupant(): string | null { return null; }
   private readonly seats = new Map<string, { seat: Seat; sessions: MutableSession[]; binding: SeatBinding | null }>();
   private readonly identities = new Map<string, SeatIdentity>();
   /** Each rig's name and archive state, as the rigs table holds them (SEAT-INV-NAME reads both). A rig never added has no name, so no

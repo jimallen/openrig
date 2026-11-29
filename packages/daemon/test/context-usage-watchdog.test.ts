@@ -21,11 +21,14 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { createContinuityCutoverBaton } from "../src/domain/continuity-policy-materializer.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 
 describe("context-usage-threshold watchdog", () => {
@@ -76,7 +79,7 @@ describe("context-usage-threshold watchdog", () => {
   });
 
   function engine() {
-    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    return new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
@@ -262,7 +265,7 @@ describe("context-usage-threshold watchdog", () => {
       watchedFilePath: transcript,
       thresholdBytes: 8,
     });
-    const retryEngine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    const retryEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
@@ -451,7 +454,7 @@ describe("context-usage-threshold watchdog", () => {
     repo = new WatchdogJobsRepository(db, now, () => generation);
     const prepare = register();
     const cutover = register({ requiresJobId: prepare.jobId });
-    const passEngine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    const passEngine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
@@ -546,7 +549,7 @@ describe("context-usage-threshold registration", () => {
       c.set("watchdogHistoryLog" as never, historyLog);
       await next();
     });
-    app.route("/api/watchdog", watchdogRoutes());
+    app.route("/api/watchdog", watchdogRoutes({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), sessionRecords: { currentGenerationOfSessionName: () => "gen-1" } }));
     return app;
   }
 

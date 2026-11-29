@@ -35,10 +35,14 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { WorkflowProjector } from "../src/domain/workflow-projector.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import {
@@ -129,6 +133,18 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     db.close();
     rmSync(tmp, { recursive: true, force: true });
     vi.restoreAllMocks();
+  });
+
+  it("refuses a watchdog port on a different connection for runtime and projector", () => {
+    const other = createDb();
+    try {
+      const foreign = new WatchdogJobsRepository(other);
+      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      expect(() => new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
+        .toThrow("WorkflowRuntime: watchdog jobs must use the same database connection as db");
+      expect(() => new WorkflowProjector(db, inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
+        .toThrow("WorkflowProjector: watchdog jobs must use the same database connection as db");
+    } finally { other.close(); }
   });
 
   it("instantiate arms exactly ONE per-instance deadline-gated keepalive job (in the same txn as the entry packet)", async () => {
@@ -320,9 +336,9 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
         ...(deadlineGated ? { deadline_gated: true } : {}),
       },
       lastEvaluationAt: null,
-      lastFireAt: null,
+      lastFireAt: null, lastEvaluationMatchesLastFire: true,
       registeredBySession: "ops@rig",
-      registeredAt: new Date().toISOString(),
+      registeredAt: instantOf(new Date()),
     };
   }
 
@@ -332,7 +348,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "quiet walk",
       createdBySession: "ops@rig",
     });
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("skip");
     expect(evaluation.reason).toBe("workflow_healthy_deadline_gated");
@@ -353,7 +369,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       inst.entryQitemId,
     );
 
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, true));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");
@@ -383,7 +399,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     db.prepare("INSERT INTO workflow_frontier_bindings (instance_id, packet_id, step_id, created_at) VALUES (?, ?, 'bound-step', ?)").run(inst.instance.instanceId, inst.entryQitemId, new Date().toISOString());
     const bound = { step_id: "bound-step" };
     // The adapter probes its tables once, so it is built after the migration.
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const stepOf = async (): Promise<unknown> => {
       const evaluation = await policy.evaluate(job());
       if (evaluation.action !== "send") throw new Error("expected a send, got " + evaluation.action);
@@ -400,7 +416,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
       rootObjective: "parity walk",
       createdBySession: "ops@rig",
     });
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const evaluation = await policy.evaluate(jobFor(inst.instance.instanceId, false));
     expect(evaluation.action).toBe("send");
     if (evaluation.action !== "send") throw new Error("unreachable");

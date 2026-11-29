@@ -30,7 +30,7 @@ export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSou
         // append a row on every scheduler interval.
         return {
           action: "skip",
-          reason: job.lastEvaluationAt === job.lastFireAt
+          reason: job.lastEvaluationMatchesLastFire
             ? "threshold_already_fired"
             : "threshold_receipt_stable",
           notes: {

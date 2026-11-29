@@ -221,7 +221,7 @@ import { SqliteClassifierOccupants } from "./adapters/sqlite-classifier-occupant
 import { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
 import { ViewProjector } from "./domain/view-projector.js";
 import { wireViewEventBridge } from "./domain/view-event-bridge.js";
-import { WatchdogJobsRepository } from "./domain/watchdog-jobs-repository.js";
+import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
 import { WatchdogHistoryLog } from "./domain/watchdog-history-log.js";
 import {
@@ -626,7 +626,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // PL-004 Phase C — watchdog supervision tree. Repository + history-log
   // are constructed early; the policy engine + scheduler are constructed
   // after SessionTransport is available so the engine can wire delivery.
-  const watchdogJobsRepoInstance = new WatchdogJobsRepository(
+  const watchdogJobsRepoInstance = new SqliteWatchdogJobs(
     db,
     undefined, // now (default clock)
     // GHOST-STAGE (e/Class-B): stamp the arming occupant's generation so a swap can drop its armed jobs.
@@ -2070,6 +2070,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     classifierOccupants: new SqliteClassifierOccupants(db),
     viewProjector: viewProjectorInstance,
     watchdogJobsRepo: watchdogJobsRepoInstance,
+    watchdogSeatTranscripts: new SqliteSeatReader(db, sessionRecords),
     watchdogHistoryLog: watchdogHistoryLogInstance,
     wakeResolveService: new WakeResolveService({
       listSessionsBySeat: (seat: string) => listWakeSessionsBySeat(db, seat),
@@ -2523,6 +2524,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       settings: daemonSettings,
       repository: workspaceRepository,
       db,
+      watchdogJobs: watchdogJobsRepoInstance,
       queueWakes: queuePorts.wakes,
       queueTransitions: queuePorts.transitions,
       specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),
@@ -2848,6 +2850,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;
     });
     const watchdogPolicyEngine = new WatchdogPolicyEngine({
+      seatTranscripts: new SqliteSeatReader(db, sessionRecords),
       policySources: { artifactPools: createNodeArtifactPoolSource(), watchedFileMeter: createNodeWatchedFileMeter() },
       jobsRepo: watchdogJobsRepoInstance,
       historyLog: watchdogHistoryLogInstance,
@@ -2895,6 +2898,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // into one bounded wake. Wakes/flags only; cooldown via engine throttle.
       additionalPolicies: [
         makeWorkflowKeepalivePolicy({
+          watchdogJobs: watchdogJobsRepoInstance,
           db,
           workflowInstances: workflowInstancesStore,
           // OPR.0.4.6.WF5 FR-2 class (b): detection-time exception items,
@@ -2903,7 +2907,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: (id) => workflowRuntime?.reconcileStuckExceptions(id) ?? 0,
         }),
-        makeIdleGateQitemPolicy({ db, seatActivity: seatActivityService }),
+        makeIdleGateQitemPolicy({ db, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
         // OPR.0.5.6.24 F-14: the parked-owner consumer — the WHOLE shipped
         // parked diagnosis (diagnoseRigParked over the arbitrated oracle +
         // destination-scoped obligations + wake status; the same derivation
@@ -3001,6 +3005,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // rsi.steward_session is set.
         (await import("./domain/rsi/health-finding-wake.js")).makeHealthFindingWakePolicy({
           db,
+          watchdogJobs: watchdogJobsRepoInstance,
           projection: healthProjection,
           sources: rsiTelemetrySources,
           // The same window the retention sweep deletes by (index.ts), so "older than retention" means what the sweep means.

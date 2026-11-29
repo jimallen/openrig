@@ -8,7 +8,8 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -55,6 +56,20 @@ describe("watchdog routes (PL-004 Phase C)", () => {
   });
 
   afterEach(() => db.close());
+
+  it("keeps stored time spellings on the HTTP surface without exposing port metadata", async () => {
+    const job = jobsRepo.register(validRegisterBody);
+    db.prepare("UPDATE watchdog_jobs SET registered_at = ?, last_evaluation_at = ? WHERE job_id = ?")
+      .run("2026-01-01 00:00:00", "damaged", job.jobId);
+    const response = await app.request(`/api/watchdog/${job.jobId}`);
+    expect(response.status).toBe(200);
+    const body: unknown = await response.json();
+    expect(body).toMatchObject({ registeredAt: "2026-01-01 00:00:00", lastEvaluationAt: "damaged" });
+    expect(body).not.toHaveProperty("registeredAtText");
+    expect(body).not.toHaveProperty("lastEvaluationAtText");
+    expect(body).not.toHaveProperty("lastEvaluationUnreadable");
+    expect(body).not.toHaveProperty("lastEvaluationMatchesLastFire");
+  });
 
   it.each([[], [[1]], false, true])("POST /register rejects an unbindable scan cadence before insertion or overwrite: %j", async value => {
     const send = () => app.request("/api/watchdog/register", {

@@ -20,7 +20,8 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
 import { isDue, WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -140,7 +141,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // the scheduler's first pass. The interval now starts at registration for
     // every explicit `--wake-after`, as it already did for provider-limit parks.
     expect(job?.lastEvaluationAt).toBe(job?.registeredAt);
-    const armedAt = Date.parse(job!.registeredAt);
+    const armedAt = Date.parse(job!.registeredAt!);
     expect(isDue(job!, armedAt)).toBe(false);              // not due the instant it is armed
     expect(isDue(job!, armedAt + 89_999)).toBe(false);     // nor one tick early
     expect(isDue(job!, armedAt + 90_000)).toBe(true);      // due at the requested 90s
@@ -171,8 +172,8 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(shortJob.intervalSeconds).toBe(120);
     expect(longJob.intervalSeconds).toBe(7200);
 
-    const shortArmed = Date.parse(shortJob.registeredAt);
-    const longArmed = Date.parse(longJob.registeredAt);
+    const shortArmed = Date.parse(shortJob.registeredAt!);
+    const longArmed = Date.parse(longJob.registeredAt!);
 
     // Neither fires on the scheduler's first pass.
     expect(isDue(shortJob, shortArmed + 1_000)).toBe(false);
@@ -944,7 +945,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // and the survivor is measured from ITS OWN arming, at ITS OWN duration
     const secondJob = jobs.getById(second)!;
     expect(secondJob.intervalSeconds).toBe(3600);
-    const armed = Date.parse(secondJob.registeredAt);
+    const armed = Date.parse(secondJob.registeredAt!);
     expect(isDue(secondJob, armed + 90_000)).toBe(false);      // not the old 90s
     expect(isDue(secondJob, armed + 3_599_999)).toBe(false);
     expect(isDue(secondJob, armed + 3_600_000)).toBe(true);
@@ -1366,7 +1367,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
 
     const timer = repo.getParkWakeStatus(blocker.qitemId)!;
     const job = jobs.getById(timer.ref)!;
-    const registeredAt = Date.parse(job.registeredAt);
+    const registeredAt = Date.parse(job.registeredAt!);
     expect(job.lastEvaluationAt).toBe(job.registeredAt);
     expect(timer.expiresAt).toBe(new Date(registeredAt + 60_000).toISOString());
     expect(repo.listTransitions(blocker.qitemId).find((transition) => transition.wake)?.wake)

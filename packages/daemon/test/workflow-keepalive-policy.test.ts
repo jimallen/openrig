@@ -1,3 +1,5 @@
+import { parseInstant } from "../src/domain/time-values.js";
+import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -18,9 +20,9 @@ function makeJob(overrides: Partial<PolicyJob> & { context: Record<string, unkno
     activeWakeIntervalSeconds: null,
     scanIntervalSeconds: null,
     lastEvaluationAt: null,
-    lastFireAt: null,
+    lastFireAt: null, lastEvaluationMatchesLastFire: true,
     registeredBySession: "ops@kernel",
-    registeredAt: "2026-05-03T07:00:00.000Z",
+    registeredAt: parseInstant("2026-05-03T07:00:00.000Z"),
     ...overrides,
   };
 }
@@ -59,7 +61,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   afterEach(() => db.close());
 
   it("active instance with frontier → send to first resolved owner; lists others in notes", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({ context: { workflow_instance_id: "inst-active" } }),
     );
@@ -73,7 +75,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
 
   // U9c-1 F1/N2: a frontier that parses but is not a list of strings (and the empty text) is a damaged frontier: the job skips and is retried once repaired, with or without a packet id. Base crashed or sent on some of these forms.
   it("a frontier that is not a list of strings, or is empty text, skips as workflow_frontier_unreadable", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     for (const text of ["{}", "{\"0\":\"q-1\"}", "\"q-1\"", "5", "true", "[\"q-1\",5]", "[[\"q-1\"]]", "[null]", "", "[oops"]) {
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = 'inst-active'").run(text);
       for (const context of [{ workflow_instance_id: "inst-active" }, { workflow_instance_id: "inst-active", workflow_packet_id: "q-1" }]) {
@@ -84,7 +86,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("waiting status is also eligible (POC parity)", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({ context: { workflow_instance_id: "inst-waiting" } }),
     );
@@ -94,7 +96,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("completed status → action=terminal with reason workflow_not_active (POC parity terminal:true)", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({ context: { workflow_instance_id: "inst-completed" } }),
     );
@@ -104,7 +106,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("empty frontier with no fallback context → skip with empty_frontier", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     // inst-empty has empty frontier and no observer_session in context.
     // created_by_session ('creator@rig') still counts as additional, so
     // this case really needs an instance whose creator + observers are
@@ -120,7 +122,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("missing instance → action=terminal with reason workflow_instance_missing", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({ context: { workflow_instance_id: "non-existent" } }),
     );
@@ -130,7 +132,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("throws policy_spec_invalid when context.workflow_instance_id missing", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     try {
       await policy.evaluate(makeJob({ context: {} }));
       throw new Error("should have thrown");
@@ -140,7 +142,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
   });
 
   it("explicit observer_session is added to additional targets", async () => {
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({
         context: {
@@ -159,7 +161,7 @@ describe("workflow-keepalive policy (PL-004 Phase D; POC parity, SQLite source-o
     // from workflow_instances directly. (We expect the frontier-owner lookup
     // to fail silently / yield empty resolved set, but the
     // workflow_instances read must still succeed.)
-    const policy = makeWorkflowKeepalivePolicy({ db, workflowInstances: new SqliteWorkflowInstances(db) });
+    const policy = makeWorkflowKeepalivePolicy({ db, watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
     const out = await policy.evaluate(
       makeJob({ context: { workflow_instance_id: "inst-active" } }),
     );

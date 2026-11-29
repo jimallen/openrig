@@ -33,7 +33,8 @@ import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js"
 import { queueRecoveryOwnsWake, readWakeLadderBackstop, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
-import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
+
+import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
