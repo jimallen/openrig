@@ -335,7 +335,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       : kind === "spooled hop" ? { goesWithoutSpool: () => false, attempt: (m) => hop.attempt(m) } : hop);
     await p.ask(SEAT);
     holdRoutine = undefined; holdUrgent = undefined; unknownUrgent = undefined;
-    now += ATTEMPT_BACKOFF_MS[0]!;
+    now += ATTEMPT_BACKOFF_MS[0];
     await p.ask(SEAT);
     expect(typedIds()).toEqual(routine ? ["r1", "r1"] : ["u1", "u1"]);
   });
