@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   rmdirSync,
   statSync,
@@ -16,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildInternalLeakMessage,
@@ -420,19 +421,66 @@ function assertRealDirectory(dirPath, label) {
   }
 }
 
-function ensureRealTargetDirectory(targetDir) {
-  const clean = stripTrailingSlashes(targetDir);
-  const stat = lstatSync(clean, { throwIfNoEntry: false });
-  if (!stat) {
-    mkdirSync(clean, { recursive: true });
-    return;
+function assertNoSymlinkSegments(boundaryRoot, targetPath) {
+  const cleanBoundary = resolve(stripTrailingSlashes(boundaryRoot));
+  const cleanTarget = resolve(stripTrailingSlashes(targetPath));
+  assertRealDirectory(cleanBoundary, "Mirror boundary");
+  const rel = relative(cleanBoundary, cleanTarget);
+  if (rel.startsWith("..") || rel === "") {
+    if (rel === "") return;
+    throw new Error(`Mirror target escapes boundary ${cleanBoundary}: ${cleanTarget}`);
   }
-  if (stat.isSymbolicLink() || !stat.isDirectory()) {
-    throw new Error(`Mirror target must be a real directory (not a symlink): ${clean}`);
+  let cur = cleanBoundary;
+  for (const segment of rel.split(sep).filter(Boolean)) {
+    cur = join(cur, segment);
+    const st = lstatSync(cur, { throwIfNoEntry: false });
+    if (!st) continue;
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      throw new Error(`Mirror path contains symlink or non-directory segment: ${cur}`);
+    }
   }
 }
 
-function syncFileIfChanged(srcPath, dstPath) {
+function assertInsideRealRoot(realRoot, candidateDir) {
+  const realCandidate = realpathSync(candidateDir);
+  if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
+    throw new Error(`Mirror destination escapes real target root ${realRoot}: ${realCandidate}`);
+  }
+}
+
+function deepestExistingAncestor(cleanBoundary, cleanTarget) {
+  let cur = cleanTarget;
+  while (cur !== cleanBoundary) {
+    if (lstatSync(cur, { throwIfNoEntry: false })) return cur;
+    const parent = dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return cleanBoundary;
+}
+
+function prepareMirrorPlan(sourceDir, targetDir, boundaryRoot) {
+  const cleanSource = resolve(stripTrailingSlashes(sourceDir));
+  const cleanBoundary = resolve(stripTrailingSlashes(boundaryRoot));
+  const cleanTarget = resolve(stripTrailingSlashes(targetDir));
+  assertRealDirectory(cleanSource, "Mirror source");
+  const sourceFiles = walkFiles(cleanSource);
+
+  assertNoSymlinkSegments(cleanBoundary, cleanTarget);
+  const boundaryReal = realpathSync(cleanBoundary);
+  assertInsideRealRoot(boundaryReal, deepestExistingAncestor(cleanBoundary, cleanTarget));
+  const existingTargetFiles = lstatSync(cleanTarget, { throwIfNoEntry: false }) ? walkFiles(cleanTarget) : [];
+
+  const expected = new Map();
+  for (const srcPath of sourceFiles) {
+    const rel = relative(cleanSource, srcPath).replaceAll("\\", "/");
+    if (!isExcludedPath(rel)) expected.set(rel, srcPath);
+  }
+  return { cleanTarget, boundaryReal, existingTargetFiles, expected };
+}
+
+function syncFileIfChanged(srcPath, dstPath, cleanTarget, targetReal) {
+  assertNoSymlinkSegments(cleanTarget, dirname(dstPath));
   const dstEntry = lstatSync(dstPath, { throwIfNoEntry: false });
   if (dstEntry?.isSymbolicLink()) {
     throw new Error(`Refusing to overwrite symlink inside mirror target: ${dstPath}`);
@@ -443,37 +491,41 @@ function syncFileIfChanged(srcPath, dstPath) {
   const sameMode = dstEntry?.isFile() && (dstEntry.mode & 0o777) === srcMode;
   if (sameBytes && sameMode) return false;
   mkdirSync(dirname(dstPath), { recursive: true });
+  assertInsideRealRoot(targetReal, dirname(dstPath));
   if (!sameBytes) copyFileSync(srcPath, dstPath);
   chmodSync(dstPath, srcMode);
   return true;
 }
 
-export function syncMirrorPair(sourceDir, targetDir) {
-  assertRealDirectory(sourceDir, "Mirror source");
-  ensureRealTargetDirectory(targetDir);
-
-  const expected = new Map();
-  for (const srcPath of walkFiles(sourceDir)) {
-    const rel = relative(sourceDir, srcPath).replaceAll("\\", "/");
-    if (!isExcludedPath(rel)) expected.set(rel, srcPath);
-  }
+function applyMirrorPlan({ cleanTarget, boundaryReal, existingTargetFiles, expected }) {
+  if (!existsSync(cleanTarget)) mkdirSync(cleanTarget, { recursive: true });
+  const targetReal = realpathSync(cleanTarget);
+  assertInsideRealRoot(boundaryReal, cleanTarget);
 
   let copied = 0;
   for (const [rel, srcPath] of expected) {
-    if (syncFileIfChanged(srcPath, join(targetDir, rel))) copied += 1;
+    if (syncFileIfChanged(srcPath, join(cleanTarget, rel), cleanTarget, targetReal)) copied += 1;
   }
 
   let removed = 0;
-  for (const existingPath of walkFiles(targetDir)) {
-    const rel = relative(targetDir, existingPath).replaceAll("\\", "/");
+  for (const existingPath of existingTargetFiles) {
+    const rel = relative(cleanTarget, existingPath).replaceAll("\\", "/");
     if (!expected.has(rel)) {
       unlinkSync(existingPath);
       removed += 1;
     }
   }
 
-  pruneEmptySubdirs(targetDir);
+  pruneEmptySubdirs(cleanTarget);
   return { copied, removed };
+}
+
+export function syncMirrorPair(
+  sourceDir,
+  targetDir,
+  boundaryRoot = dirname(resolve(stripTrailingSlashes(targetDir))),
+) {
+  return applyMirrorPlan(prepareMirrorPlan(sourceDir, targetDir, boundaryRoot));
 }
 
 function pruneEmptySubdirs(rootDir) {
@@ -489,14 +541,20 @@ function pruneEmptySubdirs(rootDir) {
 }
 
 export function syncMirrors(repoRoot = REPO_ROOT) {
-  const canonical = syncMirrorPair(
+  // Validate BOTH mirror pairs completely BEFORE any disk write or mkdir so a
+  // symlink or boundary failure in the second pair never leaves a partial first mirror.
+  const canonicalPlan = prepareMirrorPlan(
     join(repoRoot, SOURCE_DIR),
     join(repoRoot, TARGET_DIR),
+    repoRoot,
   );
-  const rigs = syncMirrorPair(
+  const rigsPlan = prepareMirrorPlan(
     join(repoRoot, RIGS_SOURCE_DIR),
     join(repoRoot, RIGS_TARGET_DIR),
+    repoRoot,
   );
+  const canonical = applyMirrorPlan(canonicalPlan);
+  const rigs = applyMirrorPlan(rigsPlan);
   return {
     copied: canonical.copied + rigs.copied,
     removed: canonical.removed + rigs.removed,

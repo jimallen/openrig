@@ -37,7 +37,7 @@ private too: `env -i` with a private HOME, `tmux -f /dev/null -S <its own socket
 | The exact behaviour of a `rig` command | `rig <command> --help` on the running binary, then `packages/cli/src/commands/` | The binary and the code win over any document |
 | A subsystem in depth | [`docs/as-built/`](../../../docs/as-built/README.md) | Each module names the commit it was last checked against in `last-verified-against-source`; compare that marker with `git log` before relying on it |
 | Rig spec, agent spec and other user-facing reference | [`docs/reference/`](../../../docs/reference/) | Ships to every user; if you find drift, fix it there |
-| Which shipped skill covers a task | [`skills/_canonical/core/openrig-skills/SKILL.md`](../../../skills/_canonical/core/openrig-skills/SKILL.md) | The index of the skills that ship with OpenRig |
+| Which shipped skill covers a task | [`packages/daemon/specs/agents/shared/skills/core/openrig-skills/SKILL.md`](../../../packages/daemon/specs/agents/shared/skills/core/openrig-skills/SKILL.md) | The index of the skills that ship with OpenRig |
 | How to open a good pull request, and what review looks like | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) | Current |
 
 If none of these answers your question, search the code before inventing an answer. A missing map is worth an issue.

@@ -1457,3 +1457,62 @@ test("main --sync invokes syncMirrors with the configured repoRoot", async () =>
   });
   assert.equal(seenRoot, "/virtual/repo");
 });
+
+test("syncMirrors refuses an internal directory symlink inside the mirror BEFORE writing or overwriting any outside sentinel", async () => {
+  const mirror = await import("./mirror-skills.mjs");
+  const scratch = mkdtempSync(join(tmpdir(), "mirror-inner-sym-"));
+  const outside = mkdtempSync(join(tmpdir(), "mirror-inner-out-"));
+  try {
+    mkdirSync(join(scratch, "packages/daemon/specs/agents/shared/skills/core/alpha"), { recursive: true });
+    mkdirSync(join(scratch, "skills/rigs"), { recursive: true });
+    writeFileSync(join(scratch, "packages/daemon/specs/agents/shared/skills/core/alpha/SKILL.md"), "# overwritten\n");
+    writeFileSync(join(scratch, "skills/rigs/SKILL.md"), "# rigs\n");
+
+    mkdirSync(join(outside, "alpha"), { recursive: true });
+    writeFileSync(join(outside, "alpha/SKILL.md"), "outside-sentinel\n");
+    mkdirSync(join(scratch, "skills/_canonical"), { recursive: true });
+    symlinkSync(outside, join(scratch, "skills/_canonical/core"));
+
+    assert.throws(() => mirror.syncMirrors(scratch), /symlink/i);
+    assert.equal(
+      readFileSync(join(outside, "alpha/SKILL.md"), "utf8"),
+      "outside-sentinel\n",
+      "outside sentinel must NEVER be overwritten before symlink refusal",
+    );
+  } finally {
+    cleanScratchTree(outside);
+    cleanScratchTree(scratch);
+  }
+});
+
+test("syncMirrors refuses a symlinked ancestor directory above the mirror target WITHOUT pruning any outside sentinel", async () => {
+  const mirror = await import("./mirror-skills.mjs");
+  const scratch = mkdtempSync(join(tmpdir(), "mirror-anc-sym-"));
+  const outside = mkdtempSync(join(tmpdir(), "mirror-anc-out-"));
+  try {
+    mkdirSync(join(scratch, "packages/daemon/specs/agents/shared/skills/core/alpha"), { recursive: true });
+    mkdirSync(join(scratch, "skills/rigs"), { recursive: true });
+    writeFileSync(join(scratch, "packages/daemon/specs/agents/shared/skills/core/alpha/SKILL.md"), "# alpha\n");
+    writeFileSync(join(scratch, "skills/rigs/SKILL.md"), "# rigs\n");
+
+    mkdirSync(join(outside, "rigs"), { recursive: true });
+    writeFileSync(join(outside, "rigs/sentinel.txt"), "precious-outside\n");
+    mkdirSync(join(scratch, "packages/daemon/assets"), { recursive: true });
+    symlinkSync(outside, join(scratch, "packages/daemon/assets/skills"));
+
+    assert.throws(() => mirror.syncMirrors(scratch), /symlink/i);
+    assert.equal(
+      existsSync(join(scratch, "skills/_canonical")),
+      false,
+      "refusal in the second mirror pair must leave zero partial mirror writes from the first pair",
+    );
+    assert.equal(
+      readFileSync(join(outside, "rigs/sentinel.txt"), "utf8"),
+      "precious-outside\n",
+      "outside sentinel behind symlinked ancestor must NEVER be pruned",
+    );
+  } finally {
+    cleanScratchTree(outside);
+    cleanScratchTree(scratch);
+  }
+});

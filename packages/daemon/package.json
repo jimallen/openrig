@@ -140,7 +140,7 @@
     "test": "vitest run",
     "eval": "node --import tsx scripts/run-evals.mjs",
     "test:watch": "vitest",
-    "dev": "tsx watch src/index.ts"
+    "dev": "node ../../scripts/mirror-skills.mjs --sync && tsx watch src/index.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.9",
