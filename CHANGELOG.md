@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Daemon reads require a token on every listener (workspaces-uxth)
+
+- **Breaking for tokenless API readers.** Reads from loopback and remote listeners require a terminal or operator bearer held by the daemon, including POST routes classified as read-only. The pairing poll remains available before a host receives a token. A tokenless `/healthz` returns only `{ "status": "ok" }`; a held bearer receives the detailed response.
+- The web UI page and assets remain available without a token. Its existing unauthenticated API reads and event streams no longer work in local or remote browsers; `workspaces-a70p` tracks that limitation. Terminal WebSocket upgrades retain their existing terminal-token check.
+- Paired hosts need a configured bearer to read detailed health and API data. A status-only remote health response is treated as unknown capability, rather than assuming an older daemon. Check host bearer configuration before rollout.
+
 ### Protected paths are matched with case folded, on every surface (workspaces-97wz)
 
 - On a case-insensitive volume (macOS APFS, a casefold ext4 folder), a request for `.CLAUDE.json` or `SECRETS/host.token` opens the
