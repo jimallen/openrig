@@ -423,8 +423,11 @@ export class DaemonClient {
       homeTokenAdded = hasAuthorizationHeader(init.headers);
     }
     // workspaces-8en0: the seat's credential goes where the home token may go, and nowhere else (remoteDaemonClient, another host).
+    let seatCredentialAdded = false;
     if (!this.remoteTarget && this.mayCarryHomeToken()) {
-      init = { ...init, headers: { ...(init.headers ?? {}), ...seatCredentialHeaders() } };
+      const seatHeaders = seatCredentialHeaders();
+      seatCredentialAdded = SEAT_CREDENTIAL_HEADER in seatHeaders;
+      init = { ...init, headers: { ...(init.headers ?? {}), ...seatHeaders } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.
@@ -434,14 +437,15 @@ export class DaemonClient {
     let responseStatus: number | undefined;
     try {
       let transport = this.fetchImpl;
-      if (homeTokenAdded) {
+      if (homeTokenAdded || seatCredentialAdded) {
         if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
             ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
             : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
         } else {
           const headers = new Headers(init.headers);
-          headers.delete("authorization");
+          if (homeTokenAdded) headers.delete("authorization");
+          if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
           init = { ...init, headers };
         }
       }

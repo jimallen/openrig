@@ -3,6 +3,7 @@ import https from "node:https";
 import { connect, isIP, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 import { Readable } from "node:stream";
+import { SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 
@@ -11,7 +12,7 @@ export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: Con
   return async (input, init = {}) => {
     let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
-    if (!headers.has("authorization")) return fallback(input, init);
+    if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(input, init);
     if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
     let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
       signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
@@ -26,7 +27,7 @@ export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: Con
       }
       const next = new URL(location, url);
       if (next.origin !== url.origin) {
-        for (const name of ["authorization", "proxy-authorization", "cookie"]) headers.delete(name);
+        for (const name of ["authorization", "proxy-authorization", "cookie", SEAT_CREDENTIAL_HEADER]) headers.delete(name);
       }
       if (response.status === 303 && options.method !== "HEAD"
         || (response.status === 301 || response.status === 302) && options.method === "POST") {
@@ -35,7 +36,7 @@ export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: Con
       }
       await response.body?.cancel();
       url = next;
-      if (!headers.has("authorization")) return fallback(url, { ...options, headers });
+      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(url, { ...options, headers });
     }
   };
 }
@@ -66,7 +67,10 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
       }
       if (signal?.aborted) return abort();
       if (socket.destroyed) return reject(new TypeError("fetch failed"));
-      if (!verified) headers.delete("authorization");
+      if (!verified) {
+        headers.delete("authorization");
+        headers.delete(SEAT_CREDENTIAL_HEADER);
+      }
       const send = (connected: Socket): void => {
         if (signal?.aborted) { abort(); return; }
         if (connected.destroyed) { reject(new TypeError("fetch failed")); return; }

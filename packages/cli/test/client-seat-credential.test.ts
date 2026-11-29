@@ -21,7 +21,9 @@ describe("workspaces-8en0: the seat credential goes to this home's daemon only",
   it("every method to this home's daemon carries it", async () => {
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", CRED);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
+    // This recorder stands in for a transport that has already verified ownership.
+    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET,
+      connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport) => transport });
     await client.post("/api/queue/create", {});
     await client.get("/api/queue/list");
     await client.post("/api/mission-control/action", {}, { headers: { authorization: "Bearer operator-value" } });
