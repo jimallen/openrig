@@ -43,8 +43,9 @@ that isn't part of a team yet, so no seat's profile selects it. Add it with
 `npx skills add mvschwarz/openrig --skill rigs`. Once OpenRig is installed, its
 daemon also installs `rigs` into `~/.claude/skills` and `~/.agents/skills`, and
 refreshes it on each upgrade. A copy you added with skills.sh stays as it is.
-The package carries `rigs` at `packages/daemon/assets/skills/rigs`, kept
-identical to `skills/rigs` by a test; edit `skills/rigs` and copy it there.
+The package carries `rigs` at `packages/daemon/assets/skills/rigs`, generated
+at build time from `skills/rigs` by `node scripts/mirror-skills.mjs --sync`
+(never hand-copied or committed); edit `skills/rigs` directly.
 
 If you're reading this folder for reference (without OpenRig installed),
 the SKILL.md files are pure markdown with YAML frontmatter; they're
@@ -65,10 +66,11 @@ Skills live in two places during their lifecycle:
    — the subset of skills that ship with the daemon. Once a skill graduates
    to product source, that's what gets bundled into the npm package.
 
-`<repo-root>/skills/_canonical/` (this folder's `_canonical/`) is mirrored
-**from** product source via `npm run mirror-skills`. The mirror is
-strictly a copy — never edit `_canonical/` directly; edits in product
-source must be propagated by re-running the mirror script before commit.
+`<repo-root>/skills/_canonical/` is generated at build time (gitignored) **from**
+product source (`packages/daemon/specs/agents/shared/skills/`) by
+`node scripts/mirror-skills.mjs --sync` (run automatically by `npm run build`
+and `packages/daemon` `pretest`). Edit skills only in product source
+(`packages/daemon/specs/agents/shared/skills/`), never in `_canonical/`.
 
 ## Drift detection
 

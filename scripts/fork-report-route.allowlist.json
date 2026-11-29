@@ -545,17 +545,17 @@
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {
-  "file": "packages/daemon/assets/skills/rigs/SKILL.md",
+  "file": "skills/rigs/SKILL.md",
   "sentence": "Say so before you start OpenRig ([the full list](https://github.com/mvschwarz/openrig#what-openrig-changes-on-your-machine)).",
   "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
  },
  {
-  "file": "packages/daemon/assets/skills/rigs/SKILL.md",
+  "file": "skills/rigs/SKILL.md",
   "sentence": "If `rig` itself won't run, use https://www.openrig.dev/help/agents.",
   "reason": "A read-only link to the upstream site (its help guide, its getting-started docs, or a bundle's listing to install from): read for reference; nothing is sent there."
  },
  {
-  "file": "packages/daemon/assets/skills/rigs/SKILL.md",
+  "file": "skills/rigs/SKILL.md",
   "sentence": "Getting started: https://openrig.dev/docs/getting-started",
   "reason": "A read-only link to the upstream site (its help guide, its getting-started docs, or a bundle's listing to install from): read for reference; nothing is sent there."
  },

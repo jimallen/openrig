@@ -90,6 +90,13 @@ if [ -d "$DAEMON_DIR/assets" ]; then
   SUBSTANCE_SURFACE_ROOTS+=("daemon/assets")
 fi
 
+# Global `rigs` skill: canonical source is skills/rigs/ (synced into daemon/assets/skills/rigs
+# during build; staged explicitly here so shipped-surface audits trace back to tracked skills/rigs).
+if [ -d "$REPO_ROOT/skills/rigs" ]; then
+  mkdir -p "$CLI_DIR/daemon/assets/skills/rigs"
+  cp -r "$REPO_ROOT/skills/rigs/"* "$CLI_DIR/daemon/assets/skills/rigs/"
+fi
+
 if [ -d "$DAEMON_DIR/specs" ]; then
   # OPR.0.5.6.12 LP-7 — the specs tree is copied wholesale into the npm
   # artifact, so scan the actual filesystem input (including untracked build

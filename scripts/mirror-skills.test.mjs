@@ -4,13 +4,16 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  rmdirSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createHash } from "node:crypto";
@@ -1363,4 +1366,94 @@ test("the --check script and checkMode agree on a real tree with a hand edit and
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+function cleanScratchTree(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const child = join(dir, entry.name);
+    const st = lstatSync(child);
+    if (st.isDirectory() && !st.isSymbolicLink()) {
+      cleanScratchTree(child);
+    } else {
+      unlinkSync(child);
+    }
+  }
+  rmdirSync(dir);
+}
+
+test("syncMirrors materializes skills/_canonical and packages/daemon/assets/skills/rigs, prunes stale files, preserves mode, and refuses symlinks", async () => {
+  const mirror = await import("./mirror-skills.mjs");
+  assert.equal(typeof mirror.syncMirrors, "function", "syncMirrors must be exported");
+
+  const scratch = mkdtempSync(join(tmpdir(), "mirror-sync-"));
+  try {
+    // Seed canonical sources only (no generated mirrors yet)
+    const specSkill = join(scratch, "packages/daemon/specs/agents/shared/skills/core/alpha");
+    const specScript = join(scratch, "packages/daemon/specs/agents/shared/skills/process/dbg");
+    const rigsSrc = join(scratch, "skills/rigs");
+    mkdirSync(specSkill, { recursive: true });
+    mkdirSync(specScript, { recursive: true });
+    mkdirSync(rigsSrc, { recursive: true });
+    writeFileSync(join(specSkill, "SKILL.md"), "# alpha\n");
+    writeFileSync(join(specSkill, "feedback.md"), "excluded\n");
+    writeFileSync(join(specScript, "run.sh"), "#!/bin/sh\necho ok\n");
+    chmodSync(join(specScript, "run.sh"), 0o755);
+    writeFileSync(join(rigsSrc, "SKILL.md"), "# rigs\n");
+
+    const first = mirror.syncMirrors(scratch);
+    assert.ok(first.copied >= 3, "first sync copies all non-excluded files");
+    assert.equal(readFileSync(join(scratch, "skills/_canonical/core/alpha/SKILL.md"), "utf8"), "# alpha\n");
+    assert.equal(existsSync(join(scratch, "skills/_canonical/core/alpha/feedback.md")), false, "EXCLUDES must not be copied");
+    assert.equal(statSync(join(scratch, "skills/_canonical/process/dbg/run.sh")).mode & 0o111, 0o111, "executable mode must be preserved");
+    assert.equal(readFileSync(join(scratch, "packages/daemon/assets/skills/rigs/SKILL.md"), "utf8"), "# rigs\n");
+
+    // Idempotent second run writes nothing
+    const second = mirror.syncMirrors(scratch);
+    assert.equal(second.copied, 0);
+    assert.equal(second.removed, 0);
+
+    // Permission-only drift on an existing byte-identical file is repaired
+    chmodSync(join(scratch, "skills/_canonical/process/dbg/run.sh"), 0o644);
+    const modeFix = mirror.syncMirrors(scratch);
+    assert.equal(modeFix.copied, 1);
+    assert.equal(statSync(join(scratch, "skills/_canonical/process/dbg/run.sh")).mode & 0o111, 0o111, "permission-only drift must be repaired");
+
+    // Stale extra file and empty dir inside mirror are pruned; updated source is copied
+    const staleDir = join(scratch, "skills/_canonical/stale-cat/old");
+    mkdirSync(staleDir, { recursive: true });
+    writeFileSync(join(staleDir, "SKILL.md"), "stale\n");
+    writeFileSync(join(specSkill, "SKILL.md"), "# alpha v2\n");
+    const third = mirror.syncMirrors(scratch);
+    assert.equal(third.copied, 1);
+    assert.equal(third.removed, 1);
+    assert.equal(readFileSync(join(scratch, "skills/_canonical/core/alpha/SKILL.md"), "utf8"), "# alpha v2\n");
+    assert.equal(existsSync(join(scratch, "skills/_canonical/stale-cat")), false, "empty stale dirs pruned");
+
+    // Symlink target is refused without modifying outside folder
+    const outside = mkdtempSync(join(tmpdir(), "mirror-outside-"));
+    try {
+      writeFileSync(join(outside, "keep.txt"), "precious\n");
+      cleanScratchTree(join(scratch, "packages/daemon/assets/skills/rigs"));
+      symlinkSync(outside, join(scratch, "packages/daemon/assets/skills/rigs"));
+      assert.throws(() => mirror.syncMirrors(scratch), /symlink/i);
+      assert.equal(readFileSync(join(outside, "keep.txt"), "utf8"), "precious\n");
+    } finally {
+      cleanScratchTree(outside);
+    }
+  } finally {
+    cleanScratchTree(scratch);
+  }
+});
+
+test("main --sync invokes syncMirrors with the configured repoRoot", async () => {
+  const mirror = await import("./mirror-skills.mjs");
+  let seenRoot = null;
+  await mirror.main(["--sync"], {
+    repoRoot: "/virtual/repo",
+    syncMirrors: (root) => {
+      seenRoot = root;
+      return { copied: 0, removed: 0 };
+    },
+  });
+  assert.equal(seenRoot, "/virtual/repo");
 });

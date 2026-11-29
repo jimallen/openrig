@@ -44,6 +44,11 @@ demo/proof/
 # (scripts/generate-context-packs.mjs), never committed or edited in place.
 packages/daemon/context-packs/
 
+# Build-time skill mirrors derived by scripts/mirror-skills.mjs --sync
+# (canonical sources: packages/daemon/specs/agents/shared/skills/ and skills/rigs/).
+skills/_canonical/
+packages/daemon/assets/skills/rigs/
+
 # Internal build receipts; never commit
 /.evidence/
 

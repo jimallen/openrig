@@ -153,7 +153,7 @@ test('the shipped roots are derived from the CLI manifest and the build scripts,
     'LICENSE', 'docs/reference', 'packages/cli/scripts', 'packages/cli/src', 'packages/daemon/assets',
     'packages/daemon/context-packs-src', 'packages/daemon/policies', 'packages/daemon/specs', 'packages/daemon/specs/agents/shared/skills',
     'packages/daemon/src', 'packages/tui/src', 'packages/ui/index.html', 'packages/ui/public', 'packages/ui/src',
-    'scripts/generate-context-packs.mjs',
+    'scripts/generate-context-packs.mjs', 'skills/rigs',
   ]);
   const inputs = (over) => ({ manifest: { files: [] }, buildScript: '', prepareScript: '', generatorScript: '', tracked: () => false, ...over });
   // A files entry nothing places, a copy from a folder the script never named, and an untracked folder no build step makes

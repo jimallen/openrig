@@ -1,31 +1,39 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
-  lstatSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   buildInternalLeakMessage,
   scanInternalLeaks,
 } from "./internal-leak-scanner.mjs";
 
 // Mirror canonical skills from packages/daemon/specs/agents/shared/skills/
-// to <repo-root>/skills/_canonical/. Hand-authored files at <repo-root>/skills/
-// (README, CHANGELOG, LICENSE, plugin manifests) live alongside _canonical/
-// and are NEVER touched by the mirror — strict-ownership lets us add new
-// top-level files without coupling the script to the destination shape.
+// to <repo-root>/skills/_canonical/, and the global rigs skill from
+// skills/rigs/ to packages/daemon/assets/skills/rigs/ at build time.
+// Hand-authored files at <repo-root>/skills/ (README, CHANGELOG, LICENSE, rigs/)
+// are NEVER touched by the canonical mirror.
 
 export const SOURCE_DIR = "packages/daemon/specs/agents/shared/skills/";
 export const TARGET_DIR = "skills/_canonical/";
+export const RIGS_SOURCE_DIR = "skills/rigs/";
+export const RIGS_TARGET_DIR = "packages/daemon/assets/skills/rigs/";
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 export const EXCLUDES = [
   "feedback.md",
@@ -400,7 +408,112 @@ export function applyMode(exec = execFileSync) {
   return runRsync({ dryRun: false }, exec);
 }
 
+function stripTrailingSlashes(p) {
+  return p.length > 1 ? p.replace(/\/+$/, "") : p;
+}
+
+function assertRealDirectory(dirPath, label) {
+  const clean = stripTrailingSlashes(dirPath);
+  const stat = lstatSync(clean, { throwIfNoEntry: false });
+  if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`${label} must be a real directory: ${clean}`);
+  }
+}
+
+function ensureRealTargetDirectory(targetDir) {
+  const clean = stripTrailingSlashes(targetDir);
+  const stat = lstatSync(clean, { throwIfNoEntry: false });
+  if (!stat) {
+    mkdirSync(clean, { recursive: true });
+    return;
+  }
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`Mirror target must be a real directory (not a symlink): ${clean}`);
+  }
+}
+
+function syncFileIfChanged(srcPath, dstPath) {
+  const dstEntry = lstatSync(dstPath, { throwIfNoEntry: false });
+  if (dstEntry?.isSymbolicLink()) {
+    throw new Error(`Refusing to overwrite symlink inside mirror target: ${dstPath}`);
+  }
+  const srcBytes = readFileSync(srcPath);
+  const srcMode = statSync(srcPath).mode & 0o777;
+  const sameBytes = dstEntry?.isFile() && readFileSync(dstPath).equals(srcBytes);
+  const sameMode = dstEntry?.isFile() && (dstEntry.mode & 0o777) === srcMode;
+  if (sameBytes && sameMode) return false;
+  mkdirSync(dirname(dstPath), { recursive: true });
+  if (!sameBytes) copyFileSync(srcPath, dstPath);
+  chmodSync(dstPath, srcMode);
+  return true;
+}
+
+export function syncMirrorPair(sourceDir, targetDir) {
+  assertRealDirectory(sourceDir, "Mirror source");
+  ensureRealTargetDirectory(targetDir);
+
+  const expected = new Map();
+  for (const srcPath of walkFiles(sourceDir)) {
+    const rel = relative(sourceDir, srcPath).replaceAll("\\", "/");
+    if (!isExcludedPath(rel)) expected.set(rel, srcPath);
+  }
+
+  let copied = 0;
+  for (const [rel, srcPath] of expected) {
+    if (syncFileIfChanged(srcPath, join(targetDir, rel))) copied += 1;
+  }
+
+  let removed = 0;
+  for (const existingPath of walkFiles(targetDir)) {
+    const rel = relative(targetDir, existingPath).replaceAll("\\", "/");
+    if (!expected.has(rel)) {
+      unlinkSync(existingPath);
+      removed += 1;
+    }
+  }
+
+  pruneEmptySubdirs(targetDir);
+  return { copied, removed };
+}
+
+function pruneEmptySubdirs(rootDir) {
+  const entries = readdirSync(rootDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isSymbolicLink() || !entry.isDirectory()) continue;
+    const child = join(rootDir, entry.name);
+    pruneEmptySubdirs(child);
+    if (readdirSync(child).length === 0) {
+      rmdirSync(child);
+    }
+  }
+}
+
+export function syncMirrors(repoRoot = REPO_ROOT) {
+  const canonical = syncMirrorPair(
+    join(repoRoot, SOURCE_DIR),
+    join(repoRoot, TARGET_DIR),
+  );
+  const rigs = syncMirrorPair(
+    join(repoRoot, RIGS_SOURCE_DIR),
+    join(repoRoot, RIGS_TARGET_DIR),
+  );
+  return {
+    copied: canonical.copied + rigs.copied,
+    removed: canonical.removed + rigs.removed,
+    canonical,
+    rigs,
+  };
+}
+
 export async function main(argv = process.argv.slice(2), dependencies = {}) {
+  const isSync = argv.includes("--sync");
+  if (isSync) {
+    const sync = dependencies.syncMirrors ?? syncMirrors;
+    const repoRoot = dependencies.repoRoot ?? REPO_ROOT;
+    sync(repoRoot);
+    return;
+  }
+
   const isCheck = argv.includes("--check");
 
   if (isCheck) {

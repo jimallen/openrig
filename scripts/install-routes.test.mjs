@@ -40,7 +40,7 @@ test("every live install route for @openrig/cli runs under umask 022, as the doc
   const { tracked, scanned, routes } = installRoutes();
   assert.ok(scanned > 1000, `the census ran over the real tree (${scanned} of ${tracked} tracked files)`);
   // Positive control: the docs' own routes are found, so a zero below is a true absence, not a filter that matched nothing.
-  for (const at of ["README.md", "docs/reference/getting-started.md", "skills/rigs/SKILL.md", "packages/daemon/assets/skills/rigs/SKILL.md"]) {
+  for (const at of ["README.md", "docs/reference/getting-started.md", "skills/rigs/SKILL.md"]) {
     assert.ok(routes.some((r) => r.at.startsWith(`${at}:`) && r.umasked), `${at} gives the umask 022 install`);
   }
   assert.deepEqual(routes.filter((r) => !r.umasked).map((r) => r.at), []);

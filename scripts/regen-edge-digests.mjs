@@ -20,11 +20,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildEdgeDigests } from "../packages/daemon/scripts/gen-control-plane-json.mjs";
+import { syncMirrors } from "./mirror-skills.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const layoutPath = join(repoRoot, "scripts/skill-edge-layout.generated.json");
 const outPath = join(repoRoot, "scripts/skill-edge-digests.generated.json");
 
+syncMirrors(repoRoot);
 const layout = JSON.parse(readFileSync(layoutPath, "utf8"));
 const digests = buildEdgeDigests({ repoRoot, layout });
 writeFileSync(outPath, `${JSON.stringify(digests, null, 2)}\n`);

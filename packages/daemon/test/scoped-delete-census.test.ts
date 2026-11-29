@@ -164,7 +164,6 @@ const OTHER_LANGUAGE_REST: Record<string, string> = {
   "local/bin/rig-here": "deletes nothing; copies the spec into its own tempfile.mkdtemp, runs rig and tmux, then execs rig-herdr",
   "packages/daemon/context-packs-src/world-public/verify-world.sh": "rm -rf only its own probe <context root>/world-public-verify-$$, installed by this run (the root must be non-empty and the probe absent before it)",
   "packages/daemon/specs/agents/shared/skills/process/systematic-debugging/find-polluter.sh": "deletes nothing",
-  "skills/_canonical/process/systematic-debugging/find-polluter.sh": "deletes nothing",
   "packages/ui/index.html": "its one inline script sets the theme class; deletes nothing",
   "packages/ui/twin/index.html": "a module script reference only",
   "scripts/bootstrap-product-factory-vps.sh": "deletes nothing",
@@ -198,7 +197,7 @@ function censusRest(): { unprovable: Record<string, number>; provable: string[];
 
 const RULE1 = "used as a value or destructured, so its later calls are not traced; listed (CoS ruling 1, fail closed)";
 const RULE2 = "its command word is not a literal, so it is listed (CoS ruling 2)";
-const UPGRADE = ["skills/_canonical/core/openrig-upgrade/scripts", "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts"];
+const UPGRADE = ["packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts"];
 /** Recursive deletes the parser cannot prove in the rest of the repository, keyed from the repository root. */
 const LISTED_REST: Record<string, { count: number; why: string }> = {
   "demo/scripts/common.ts|runCommand|command": { count: 1, why: `the demo's command runner: runs the commands the demo scripts name; ${RULE2}` },

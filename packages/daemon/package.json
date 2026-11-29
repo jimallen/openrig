@@ -134,7 +134,8 @@
     }
   },
   "scripts": {
-    "build": "tsc && node scripts/copy-workflow-specs.mjs",
+    "build": "tsc && node scripts/copy-workflow-specs.mjs && node ../../scripts/mirror-skills.mjs --sync",
+    "pretest": "node ../../scripts/mirror-skills.mjs --sync",
     "gen:control-plane-json": "node scripts/gen-control-plane-json.mjs",
     "test": "vitest run",
     "eval": "node --import tsx scripts/run-evals.mjs",
