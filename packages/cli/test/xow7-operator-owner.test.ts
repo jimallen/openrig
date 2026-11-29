@@ -1,5 +1,5 @@
 import http from "node:http";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { DaemonClient, remoteDaemonClient } from "../src/client.js";
 
 it("only sends an operator bearer to a connection owned by the current user", async () => {
@@ -53,4 +53,18 @@ it("reports a write as unknown when a later redirect fails the ownership check",
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
+});
+
+it("refuses caller bearer on an opaque injected fetch", async () => {
+  const opaque = vi.fn<typeof fetch>();
+  const client = new DaemonClient("http://127.0.0.1:1", { fetchImpl: opaque });
+  await expect(client.get("/operator-probe", { headers: { Authorization: "Bearer synthetic-operator-token" } })).rejects.toThrow();
+  expect(opaque).not.toHaveBeenCalled();
+});
+
+it("refuses a caller-supplied seat credential on an opaque injected fetch", async () => {
+  const opaque = vi.fn<typeof fetch>();
+  const client = new DaemonClient("http://127.0.0.1:1", { fetchImpl: opaque });
+  await expect(client.get("/operator-probe", { headers: { "X-OpenRig-Seat-Credential": `orseat1_${"A".repeat(43)}` } })).rejects.toThrow();
+  expect(opaque).not.toHaveBeenCalled();
 });

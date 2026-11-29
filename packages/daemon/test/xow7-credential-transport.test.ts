@@ -65,7 +65,7 @@ it("the daemon's configured host client refuses a local socket with unproved own
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://localhost.:${address.port}`, bearer_env: "TOKEN" }, "/probe", {
+    const result = await remoteJsonRequest({ id: "alias", transport: "http", url: `http://127.0.0.1:${address.port}`, bearer_env: "TOKEN" }, "/probe", {
       credentialFiles: NO_CREDENTIAL_FILES, env: { TOKEN: "synthetic-remote-token" }, method: "GET", timeoutMs: 1000,
     });
     expect(result).toMatchObject({ ok: false, kind: "network" });
