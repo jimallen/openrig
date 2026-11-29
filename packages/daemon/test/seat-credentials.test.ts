@@ -212,6 +212,20 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     expect(w.creds.resolve(other.credential.reveal())).toMatchObject({ kind: "seat", seat: otherSeat });
   });
 
+  it("prunes only credentials revoked more than 30 days ago", () => {
+    const w = world();
+    const expired = w.creds.mint(w.a, "gen-a", "launch")!;
+    const recent = w.creds.mint(w.b, "gen-b", "launch")!;
+    w.register(w.a, "a@rig-c", "gen-a");
+    w.register(w.b, "b@rig-c", "gen-b");
+    w.creds.revoke(w.a, "operator");
+    w.creds.revoke(w.b, "operator");
+    w.db.prepare("UPDATE seat_credentials SET revoked_at = datetime('now', '-31 days') WHERE id = ?").run(expired.id);
+    expect(w.store.pruneExpiredRevocations()).toBe(1);
+    expect(w.creds.resolve(expired.credential.reveal())).toEqual({ kind: "unknown" });
+    expect(w.creds.resolve(recent.credential.reveal())).toEqual({ kind: "revoked" });
+  });
+
   it("the store keeps a digest, never the value", () => {
     const w = world();
     const minted = w.creds.mint(w.a, "gen-1", "launch")!;
