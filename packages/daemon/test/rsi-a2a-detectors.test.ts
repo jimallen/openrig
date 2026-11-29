@@ -111,6 +111,25 @@ it("A2a facts match complete original rows, counts and order in one snapshot", (
   } finally { facts.readonlyHandle().close(); }
 });
 
+it("A2a snapshot keeps event and job reads consistent across a concurrent commit", () => {
+  const f = fixture();
+  f.startupFailed("first", "2031-03-01 00:00:00");
+  f.job("parked-owner-consumer", "one@rig");
+  const facts = new SqliteRsiA2aFacts(f.dbPath);
+  try {
+    facts.inSnapshot(() => {
+      expect(facts.eventCount("node.startup_failed", "2031-01-01 00:00:00")).toBe(1);
+      f.startupFailed("second", "2031-03-02 00:00:00");
+      f.job("parked-owner-consumer", "two@rig");
+      expect([...facts.eventRows("node.startup_failed", "2031-01-01 00:00:00", 10)]).toHaveLength(1);
+      expect(facts.activeJobs("parked-owner-consumer")).toBe(1);
+      expect([...facts.jobRows("parked-owner-consumer", 10)]).toHaveLength(1);
+    });
+    expect(facts.eventCount("node.startup_failed", "2031-01-01 00:00:00")).toBe(2);
+    expect(facts.activeJobs("parked-owner-consumer")).toBe(2);
+  } finally { facts.readonlyHandle().close(); }
+});
+
 describe("the closed class normalisers", () => {
   it("map each D1 startup-failure message to its class, with Codex's non-interactive resume as its own class", () => {
     expect(classifyStartupFailure(CODEX_RESUME)).toBe("codex-resume-not-interactive");
