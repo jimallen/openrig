@@ -113,6 +113,16 @@ describe("web UI default off (ui.enabled)", () => {
     expect((await app.request("/assets/app.js")).status).toBe(200);
   });
 
+  it("lets remote browsers load the page and assets but not tokenless API reads", async () => {
+    const app = createApp(fixture({ terminalBearerToken: TOKEN, webUiEnabled: true }));
+    const peer = { incoming: { socket: { remoteAddress: "100.64.0.9" } }, outgoing: {} };
+    const page = await app.request("/", {}, peer);
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain(TOKEN);
+    expect((await app.request("/assets/app.js", {}, peer)).status).toBe(200);
+    expect((await app.request("/api/rigs", {}, peer)).status).toBe(401);
+  });
+
   it("answers health, API and HTTP terminal routes the same with the UI off and on", async () => {
     const off = createApp(fixture({ terminalBearerToken: TOKEN }));
     const on = createApp(fixture({ terminalBearerToken: TOKEN, webUiEnabled: true }));
