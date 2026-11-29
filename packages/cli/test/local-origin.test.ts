@@ -65,6 +65,22 @@ describe("direct endpoint attribution", () => {
     expect(requests.filter(r=>r.url.endsWith("/healthz"))).toHaveLength(1);
     expect(requests.at(-1)?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops@vm-origin");
   });
+  it("authenticates the locality health probe only for an owned home endpoint", async () => {
+    seed("vm-origin");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-origin-token");
+    const requests: Array<{ url: string; authorization: string | null }> = [];
+    const fetchImpl: typeof fetch = async (url, init) => {
+      requests.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization") });
+      return new Response(JSON.stringify(String(url).endsWith("/healthz") ? { selfHostId: "vm-origin" } : { ok: true }));
+    };
+    const options = { fetchImpl, connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
+    await new DaemonClient("http://127.0.0.1:12345", options).post("/write", {});
+    expect(requests[0]?.authorization).toBe("Bearer fixture-origin-token");
+    requests.length = 0;
+    await new DaemonClient("http://foreign.example:12345", options).post("/write", {});
+    expect(requests.every((request) => request.authorization === null)).toBe(true);
+  });
+
   it("proven-local direct endpoint preserves bare addressing", async () => {
     seed("vm-origin"); const {factory,requests}=client("vm-origin"); await factory("http://alias:7433").post("/write",{});
     expect(requests.at(-1)?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops");
