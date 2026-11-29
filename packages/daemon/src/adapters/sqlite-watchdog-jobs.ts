@@ -1,6 +1,5 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import { createHash } from "node:crypto";
 import { WatchdogJobsError, type WatchdogJob, type WatchdogPolicyName, type WatchdogJobState, type RegisterWatchdogJobInput, type EnsureAutoRegistrationInput } from "../domain/watchdog-jobs-repository.js";
 import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
 import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
@@ -100,11 +99,6 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   }
 
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
-
-  deliveryOccurrenceId(job: WatchdogJob, occupantGeneration: string | null, basis: { kind: "last-fire" } | { kind: "text"; value: string }): string {
-    const value = basis.kind === "last-fire" ? job.lastFireAtText : basis.value;
-    return createHash("sha256").update(JSON.stringify([job.jobId, occupantGeneration, value])).digest("hex");
-  }
 
   scheduleOf(jobId: string): ReturnType<WatchdogJobs["scheduleOf"]> {
     return this.db.transaction(() => {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { instantOf } from "./time-values.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
@@ -567,9 +568,9 @@ export class WatchdogPolicyEngine {
         message: outcome.message,
         ...(continuityAction ? { continuityAction } : {}),
       },
-      { jobId: job.jobId, policy: job.policy, occurrenceId: this.jobsRepo.deliveryOccurrenceId(job, occupantGeneration,
-        outcome.conditionReceipt !== undefined ? { kind: "text", value: outcome.conditionReceipt }
-          : job.policy === "periodic-reminder" ? { kind: "last-fire" } : { kind: "text", value: outcome.message }) },
+      { jobId: job.jobId, policy: job.policy, occurrenceId: createHash("sha256").update(JSON.stringify([
+        job.jobId, occupantGeneration, outcome.conditionReceipt ?? (job.policy === "periodic-reminder" ? job.lastFireAtText : outcome.message),
+      ])).digest("hex") },
     );
     if (
       isContextUsageThreshold &&

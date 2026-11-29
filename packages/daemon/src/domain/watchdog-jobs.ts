@@ -27,5 +27,4 @@ export interface WatchdogJobs {
   conditionReceiptOf(jobId: string): string | null;
   hasConditionReceipts(): boolean;
   activePeriodicReminders(): Array<{ jobId: string; specYaml: string }>;
-  deliveryOccurrenceId(job: WatchdogJob, occupantGeneration: string | null, basis: { kind: "last-fire" } | { kind: "text"; value: string }): string;
 }
