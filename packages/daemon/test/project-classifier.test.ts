@@ -72,8 +72,8 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     expect(captured.some((e) => e.type === "project.classified")).toBe(true);
   });
 
-  // workspaces-pocg.16 battery Q7: nothing pinned that the classifier refuses a provenance outside the four spellings.
-  it("classify refuses an identity provenance that is not one of the four spellings, before touching the lease or the stream, and accepts each of the four", () => {
+  // workspaces-pocg.16 battery Q7: the classifier refuses a provenance outside the domain's spellings.
+  it("classify refuses an unknown identity provenance before touching the lease or the stream, and accepts relay provenance", () => {
     seedStreamItem("stream-1");
     leaseMgr.acquire("alice@rig");
     const leaseId = leaseMgr.getActiveLease()?.leaseId ?? "none";
@@ -85,6 +85,15 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
     }
     expect(classifier.getByStreamItemId("stream-1")).toBeNull();
     expect(attempt("relay:v1")().identityProvenance).toBe("relay:v1");
+  });
+
+  it("classify records a seat credential provenance", () => {
+    seedStreamItem("stream-1");
+    leaseMgr.acquire("alice@rig");
+    const leaseId = leaseMgr.getActiveLease()?.leaseId ?? "none";
+    const result = classifier.classify({ streamItemId: "stream-1", classifierSession: "alice@rig", leaseId, identityProvenance: "seat-credential:v1" });
+    expect(result.identityProvenance).toBe("seat-credential:v1");
+    expect(classifier.getByStreamItemId("stream-1")?.identityProvenance).toBe("seat-credential:v1");
   });
 
   it("classify without active lease throws no_active_lease", () => {
