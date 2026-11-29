@@ -72,7 +72,14 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     for (const name of ["auth.json", "models.json"]) writeFileSync(join(runtimeDir, name), `secret-${name}`);
     const { app, db } = await bootOver(userHome, false, { PI_CODING_AGENT_DIR: runtimeDir });
     try {
-      for (const name of ["auth.json", "models.json"]) expect(await answer(app, `runtime-pi/${name}`)).toBe("403 path_protected");
+      for (const name of ["auth.json", "models.json"]) {
+        const rel = `runtime-pi/${name}`;
+        expect(await answer(app, rel)).toBe("403 path_protected");
+        const asset = await app.request(`/api/files/asset?root=user&path=${encodeURIComponent(rel)}`);
+        expect(asset.status).toBe(403);
+      }
+      symlinkSync(join(runtimeDir, "auth.json"), join(userHome, "linked-pi-auth"));
+      expect(await answer(app, "linked-pi-auth")).toBe("403 path_protected");
       expect(await answer(app, "plain.md")).toBe("200 ");
       vi.stubEnv("PI_CODING_AGENT_DIR", "relative/pi");
       const res = await app.request("/api/files/read?root=user&path=plain.md");
