@@ -162,13 +162,13 @@ describe("real request constructors against the real route table on a real liste
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
     for (const base of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
-      const res = await new CliDaemonClient(base, { headers: { authorization: `Bearer ${token}` } }).get<unknown[]>("/api/ps?includeArchived=true");
+      const res = await new CliDaemonClient(base).get<unknown[]>("/api/ps?includeArchived=true", { headers: { authorization: `Bearer ${token}` } });
       expect(res.status, base).toBe(200);
     }
   });
 
   it("records whether Node fetch honours an explicit Host header (needed to present an unlisted name without DNS)", async () => {
-    const res = await new CliDaemonClient(`http://127.0.0.1:${port}`, { headers: { Host: "unlisted.example" } }).get<{ code?: string; error?: string }>("/api/ps");
+    const res = await new CliDaemonClient(`http://127.0.0.1:${port}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example", authorization: `Bearer ${token}` } });
     console.log(`CLI-HOST-OVERRIDE status=${res.status} code=${(res.data as { code?: string })?.code ?? "-"}`);
     if (res.status === 403) {
       expect(res.data.code).toBe("untrusted_host");
@@ -179,7 +179,7 @@ describe("real request constructors against the real route table on a real liste
   it("TUI client read path carries the refusal sentence; normal reads pass", async () => {
     const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { authorization: `Bearer ${token}` } } as never);
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
-    const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } } as never);
+    const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example", authorization: `Bearer ${token}` } } as never);
     const err = await named.healthFindings(5).then(() => null, (e: Error) => e.message);
     console.log(`TUI-READ-REFUSAL ${err ?? "no refusal (Host override not honoured)"}`);
     if (err) expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
