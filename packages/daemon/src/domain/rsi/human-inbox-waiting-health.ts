@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../gateway/destination-resolver.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
-import { parseSqliteUtcMs } from "../sqlite-time.js";
+import { parseSqliteUtcMs, registerStoredInstantMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 
 /**
@@ -49,9 +49,10 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
 
 /** Open rows that wait on the inbox: `pending` addressed to it, or `blocked` on it. SELECT only. */
 export function sqliteInboxWaitingRows(db: Database.Database): () => InboxWaitingRow[] {
+  registerStoredInstantMs(db);
   const stmt = db.prepare(
     "SELECT qitem_id, CASE WHEN state = 'pending' THEN ts_created ELSE ts_updated END AS since FROM queue_items " +
-    "WHERE (state = 'pending' AND destination_session = ?) OR (state = 'blocked' AND blocked_on = ?) ORDER BY ts_created ASC, qitem_id ASC",
+    "WHERE (state = 'pending' AND destination_session = ?) OR (state = 'blocked' AND blocked_on = ?) ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC",
   );
   return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as Array<{ qitem_id: QitemId; since: string }>)
     .map((r) => ({ qitemId: r.qitem_id, since: r.since }));

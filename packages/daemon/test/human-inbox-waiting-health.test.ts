@@ -69,6 +69,20 @@ describe("which rows wait on the inbox", () => {
     const since = Object.fromEntries(sqliteInboxWaitingRows(db)().map((r) => [r.qitemId, r.since]));
     expect(since).toEqual({ "q-pending": "2031-03-01T00:00:00.000Z", "q-blocked": "2031-03-04T00:00:00.000Z" });
   });
+
+  it("orders waiting rows by stored instant across mixed ISO-Z and SQLite-text spellings, unreadable first (3gvk)", () => {
+    const db = freshDb();
+    // Mixed spellings on the same UTC day: SQLite-text 10:00:00 is later than ISO 09:59:59.000Z,
+    // even though ' ' (0x20) < 'T' (0x54) puts SQLite-text earlier in raw lexicographic order.
+    insert(db, "q-later-sqlite", { state: "pending", created: "2031-03-04 10:00:00" });
+    insert(db, "q-earlier-iso", { state: "pending", created: "2031-03-04T09:59:59.000Z" });
+    insert(db, "q-unreadable", { state: "pending", created: "not-a-time" });
+    expect(sqliteInboxWaitingRows(db)().map((r) => r.qitemId)).toEqual([
+      "q-unreadable",
+      "q-earlier-iso",
+      "q-later-sqlite",
+    ]);
+  });
 });
 
 describe("rig health says when an item to Jim has waited over 24 hours", () => {
