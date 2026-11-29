@@ -89,7 +89,8 @@ describe("queue routes", () => {
     const response = await app.request(`/api/queue/${item.qitemId}`);
     expect(response.status).toBe(200);
     const result: unknown = await response.json();
-    expect(result).toMatchObject({ wakeReturnNotice: expect.stringContaining("no authenticated origin") });
+    if (typeof result !== "object" || result === null || !("wakeReturnNotice" in result)) throw new Error("queue show omitted wakeReturnNotice");
+    expect(result.wakeReturnNotice).toContain("no authenticated origin");
   });
 
   it("does not duplicate a foreign wake notice when the pump retries after recording it", async () => {
