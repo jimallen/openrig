@@ -76,6 +76,7 @@ describe("Chatroom CLI", () => {
   let canceledHistoryResponses = 0;
   // History requests to drop by destroying the socket, as a restarting daemon would.
   let historyDrops = 0;
+  let watchAuthorization: string | undefined;
 
   beforeEach(() => { historyFailure = null; historyDelayMs = 0; canceledHistoryResponses = 0; historyDrops = 0; });
 
@@ -146,6 +147,7 @@ describe("Chatroom CLI", () => {
         }
 
         if (url.includes("/chat/watch")) {
+          watchAuthorization = req.headers.authorization;
           res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "Connection": "keep-alive" });
           res.write(`data: ${JSON.stringify({ id: "msg-1", sender: "alice", kind: "message", body: "streamed", createdAt: "2026-03-31T10:00:00Z" })}\n\n`);
           setTimeout(() => res.end(), 50);
@@ -208,6 +210,16 @@ describe("Chatroom CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "topic", "my-rig", "standup"]);
     });
     expect(logs.join("\n")).toContain("--- topic: standup ---");
+  });
+
+  it("chatroom watch presents the home bearer to the verified local daemon", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-watch-token");
+    watchAuthorization = undefined;
+    try {
+      const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "chatroom", "watch", "my-rig"]); });
+      expect(logs.join("\n")).toContain("[alice] streamed");
+      expect(watchAuthorization).toBe("Bearer fixture-watch-token");
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it("chatroom watch prints streamed messages", async () => {
