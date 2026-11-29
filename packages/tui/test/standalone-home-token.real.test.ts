@@ -26,10 +26,15 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
     while (authenticatedReads === 0 && child.exitCode === null && Date.now() < deadline) await new Promise((done) => setTimeout(done, 50));
     expect(authenticatedReads).toBeGreaterThan(0);
   } finally {
-    if (child.exitCode === null) {
+    if (child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise<void>((done) => child.once("exit", () => done()));
       child.stdin.write("q");
-      await Promise.race([new Promise<void>((done) => child.once("exit", () => done())), new Promise<void>((done) => setTimeout(done, 3000))]);
-      if (child.exitCode === null) child.kill("SIGTERM");
+      await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGTERM");
+        await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
+      }
+      if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await exited; }
     }
     await new Promise<void>((done) => server.close(() => done()));
     rmSync(root, { recursive: true, force: true });
