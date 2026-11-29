@@ -50,13 +50,15 @@ export function readCodexComposer(screen: string): ComposerRead {
     // An immediate continuation could be draft text, including text resembling a footer.
     const next = lines[start + 1];
     if (next !== undefined && next.trim() !== "") return { kind: "unreadable" };
-    // Codex's empty layout is the placeholder, blank lines, then nothing or ONE block: the footer, whose first line holds ` · `. Anything
+    // Codex's empty layout is the placeholder, blank lines, then nothing or ONE block: the footer, whose first line holds ` · `. The
+    // 200-line history read can omit that line and leave only the shortcut footer. Anything
     // else below is draft text under a first line that reads like the placeholder: a first line without ` · ` (workspaces-09uy F1), or a
     // second block after a blank line, which makes the first one draft text however footer-like it looks (F1b).
     const rest = lines.slice(start + 1);
     const top = rest.findIndex((line) => line.trim() !== "");
     if (top < 0) return { kind: "empty" };
     const block = rest.slice(top);
+    if (block.length === 1 && block[0]!.trim() === "? for shortcuts") return { kind: "empty" };
     return block[0]!.includes(" · ") && block.every((line) => line.trim() !== "") ? { kind: "empty" } : { kind: "unreadable" };
   }
   const block = [first];

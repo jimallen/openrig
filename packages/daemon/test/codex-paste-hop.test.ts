@@ -14,6 +14,22 @@ const screen = (composer: string) => `› Reply with ONE\n  [openrig-msg old:012
 const EMPTY = screen("› Ask Codex to do anything");
 
 describe("reading the composer", () => {
+  it("uzux: the captured 200-line read without the model footer is an empty composer", () => {
+    const capture = readFileSync(new URL("./fixtures/codex-screen200-uzux.txt", import.meta.url), "utf8");
+    expect(readCodexComposer(capture)).toEqual({ kind: "empty" });
+  });
+  it("uzux control: the paired ordinary read is an empty composer", () => {
+    const capture = readFileSync(new URL("./fixtures/codex-screen-plain-uzux.txt", import.meta.url), "utf8");
+    expect(readCodexComposer(capture)).toEqual({ kind: "empty" });
+  });
+  it.each([
+    ["an immediate shortcut-shaped continuation", "› Ask Codex to do anything\n  ? for shortcuts\n"],
+    ["a shortcut-shaped line followed by draft text", "› Ask Codex to do anything\n\n  ? for shortcuts\n  my draft\n"],
+    ["a shortcut-shaped line followed by another block", "› Ask Codex to do anything\n\n  ? for shortcuts\n\n  more of my draft\n"],
+    ["a shortcut-shaped line with extra text", "› Ask Codex to do anything\n\n  ? for shortcuts and my draft\n"],
+  ])("uzux control: %s stays unreadable", (_label, capture) => {
+    expect(readCodexComposer(capture)).toEqual({ kind: "unreadable" });
+  });
   it("the placeholder is empty, whatever the history above it", () => {
     expect(readCodexComposer(EMPTY)).toEqual({ kind: "empty" });
   });
@@ -86,6 +102,18 @@ function hop(opts: { status?: string | null; state?: string; composer?: string; 
 const message = (body: string): SeatMessage => ({ ids: [messageId("m-1")], seat: "dev@rig", body, messageClass: "content", lane: 2 });
 
 describe("one attempt", () => {
+  it("uzux: a captured shortcut-only footer reaches the seat through the Codex hop", async () => {
+    const capture = readFileSync(new URL("./fixtures/codex-screen200-uzux.txt", import.meta.url), "utf8");
+    const sent: string[] = [];
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+      ? { state: "live", cols: 200, status: { state: "idle" } } : { text: capture }) as T) };
+    const candidate = new CodexPasteHop(client, {
+      submitText: (_seat, text) => { sent.push(text); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => { throw new Error("unexpected Enter-only path"); },
+    });
+    await expect(candidate.attempt(message(SHORT))).resolves.toEqual({ kind: "sent" });
+    expect(sent).toEqual([SHORT]);
+  });
   it("an empty composer gets the paste and the Enter, one call", async () => {
     const h = hop({});
     await expect(h.hop.attempt(message(SHORT))).resolves.toEqual({ kind: "sent" });
