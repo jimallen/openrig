@@ -24,7 +24,7 @@ it("adds the index to a copied private database without changing stored rows", (
   const dir = mkTemp(join(tmpdir(), "queue-created-index-"));
   const originalPath = join(dir, "private.db"), copyPath = join(dir, "copy.db");
   const original = createDb(originalPath);
-  migrate(original, ALL_MIGRATIONS.filter((migration) => migration.name !== "136_queue_items_created_index.sql"));
+  migrate(original, ALL_MIGRATIONS.filter((migration) => migration.name !== "138_queue_items_created_index.sql"));
   original.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01 12:00:00','2026-01-01 12:00:00','s@r','d@r','pending','test')").run();
   const before = original.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all();
   original.pragma("wal_checkpoint(TRUNCATE)");

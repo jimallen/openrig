@@ -137,7 +137,7 @@ import { outboxRedeliveryOfSchema } from "./migrations/134_outbox_redelivery_of.
 import { outboxTargetNodeSchema } from "./migrations/135_outbox_target_node.js";
 import { outboxFarBindingSchema } from "./migrations/136_outbox_far_binding.js";
 import { seatCredentialsSchema } from "./migrations/137_seat_credentials.js";
-import { queueItemsCreatedIndexSchema } from "./migrations/136_queue_items_created_index.js";
+import { queueItemsCreatedIndexSchema } from "./migrations/138_queue_items_created_index.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
 import { seatMessageSchema } from "./migrations/122_seat_message.js";
 

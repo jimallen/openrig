@@ -97,7 +97,7 @@ describe("bounded queue creation-time reads", () => {
   it("keeps the original read on an older schema without the index", () => {
     const old = createDb();
     try {
-      migrate(old, ALL_MIGRATIONS.filter((migration) => migration.name !== "136_queue_items_created_index.sql"));
+      migrate(old, ALL_MIGRATIONS.filter((migration) => migration.name !== "138_queue_items_created_index.sql"));
       const legacy = new QueueRepository(old, new EventBus(old, new SqliteRigEventLog(old)), sqliteQueuePorts(old));
       old.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
       expect(legacy.list({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);
