@@ -178,6 +178,30 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     }
   }, 7000);
 
+  it("bounds a hung ps and names the failed inspection", async () => {
+    const pidFile = path.join(dir, "hung-ps-pid");
+    stub("ps", `echo $$ > "${pidFile}"\nexec /bin/sleep 30`);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let watchdogFired = false;
+    try {
+      const result = await Promise.race([
+        darwinLsofCwds({ platform: "darwin", uid: 501, run: systemCommandRunner(dir) })(),
+        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4500); }),
+      ]);
+      watchdogFired = result === null;
+      expect(result?.ok).toBe(false);
+      if (result && !result.ok) expect(result.reason).toContain("ps could not run (inspection-timeout)");
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (watchdogFired) {
+        try {
+          const pid = Number(readFileSync(pidFile, "utf8").trim());
+          if (Number.isSafeInteger(pid) && pid > 1) process.kill(pid, "SIGKILL");
+        } catch { /* The timed-out child has already exited. */ }
+      }
+    }
+  }, 7000);
+
   it("an exit status is read as a status, and a command missing from the search path cannot run", async () => {
     stub("lsof", "echo 'lsof: bad' >&2\nexit 2");
     expect(await systemCommandRunner(dir)("lsof", [])).toEqual({ code: 2, stdout: "", stderr: "lsof: bad\n", error: null });
