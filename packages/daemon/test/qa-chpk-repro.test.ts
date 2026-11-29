@@ -1,0 +1,50 @@
+import { expect, it } from "vitest";
+import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
+import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
+import { createPlacementNameRestorer } from "../src/adapters/hc-placement-names.js";
+import type { AppLayout, AppPort } from "../src/domain/terminal/herdr-app-port.js";
+
+// Model the app behavior documented in hc-placement.ts: a carried unknown tab id makes a new numbered tab.
+// This fake is not evidence of what the live app actually did.
+class FakeApp implements AppPort {
+  tabs = ["cos", "build", "verify"].map(name => ({ id: `rig:eztrack/${name}`, name, terminals: [] as { terminal: string; pane: string }[] }));
+  async layout(): Promise<AppLayout> { return { spaces: [{ id: "rig:eztrack", name: "rig:eztrack", tabs: this.tabs }] }; }
+  place(labels: Record<string, string>, address: string) {
+    const id = labels["herdr.tab"];
+    if (!id) return;
+    let tab = this.tabs.find(t => t.id === id);
+    if (!tab) { tab = { id, name: String(this.tabs.length + 1), terminals: [] }; this.tabs.push(tab); }
+    tab.terminals.push({ terminal: address, pane: `p-${address}` });
+  }
+  async renameSpace(): Promise<void> {}
+  async renameTab(id: string, name: string): Promise<void> { const tab = this.tabs.find(t => t.id === id); if (tab) tab.name = name; }
+  async openSpace(): Promise<never> { throw new Error("not used"); }
+  async openTab(): Promise<never> { throw new Error("not used"); }
+  async splitPane(): Promise<never> { throw new Error("not used"); }
+  async selectTab(): Promise<never> { throw new Error("not used"); }
+  async parkTerminal(): Promise<never> { throw new Error("not used"); }
+}
+class FakeCore extends HcClient {
+  constructor(private readonly app: FakeApp, private readonly oldTab: string) { super("/not-used"); }
+  override async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+    if (method === "terminal.get") return { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab } } as HcTerminal as T;
+    if (method === "terminal.run") { this.app.place(params.labels as Record<string, string>, "new"); return { address: "new" } as T; }
+    throw new Error(`unexpected ${method}`);
+  }
+}
+async function restore(oldTab: string) {
+  const app = new FakeApp();
+  const host = new HcHost(new FakeCore(app, oldTab), { daemonEnv: { SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app) });
+  const result = await host.createSession("verify-qa@eztrack", "/w", { OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "verify-qa@eztrack" });
+  expect(result.ok).toBe(true);
+  return app;
+}
+it("workspaces-chpk control: a still-present tab does not make a new one", async () => {
+  const app = await restore("rig:eztrack/verify");
+  expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
+  expect(app.tabs[2]?.terminals.map(t => t.terminal)).toEqual(["new"]);
+});
+it("workspaces-chpk: a stale carried tab must not recreate an extra numbered tab", async () => {
+  const app = await restore("rig:eztrack/retired");
+  expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
+});
