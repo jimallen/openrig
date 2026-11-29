@@ -25,6 +25,7 @@ import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { Instant } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
+import type { PreviewSessionRow } from "./restore-plan-preview.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {
@@ -103,6 +104,10 @@ export interface SessionRecords {
   bind(seat: NodeId, fields: BindingFields): Binding;
   /** Every session row of the rig, oldest first (by creation time), whatever its status. */
   sessionsOfRig(rig: RigId): Session[];
+  /** Live rows for the selected seats in the restore-preview base query order. */
+  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewSessionRow[];
+  /** Each current occupant generation in this rig. */
+  currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }>;
   /** The seat's NEWEST session row (by id alone), whatever its status; null for a seat that never ran. */
   latestSessionOf(seat: NodeId): LatestNodeSession | null;
   /** Per seat of the rig, its newest session row (by creation time, then id) when that row is live (running, idle or unknown). */
@@ -220,6 +225,8 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
   bind: () => { throw new SessionRecordsUnavailableError("bind"); },
   sessionsOfRig: () => { throw new SessionRecordsUnavailableError("sessionsOfRig"); },
+  previewSessionsOfNodes: () => { throw new SessionRecordsUnavailableError("previewSessionsOfNodes"); },
+  currentGenerationsOfRig: () => { throw new SessionRecordsUnavailableError("currentGenerationsOfRig"); },
   latestSessionOf: () => { throw new SessionRecordsUnavailableError("latestSessionOf"); },
   latestLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("latestLiveSessionsOfRig"); },
   olderLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("olderLiveSessionsOfRig"); },

@@ -15,6 +15,9 @@ import { SessionRecordsUnavailableError, UNAVAILABLE_SESSION_RECORDS } from "../
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { freshOccupantRelations, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
+import { collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
 
@@ -75,6 +78,56 @@ const ids = (xs: Array<{ sessionId: string }>): string[] => xs.map((x) => x.sess
 describe("session reads: the port and the registry's copy answer alike, and both answer what is expected", () => {
   let w: World;
   beforeEach(() => { w = world(createFullTestDb()); });
+
+  it("preview sessions preserve every selected row in base query order while excluding other seats", () => {
+    w.db.prepare(`UPDATE sessions SET restore_policy = 'fresh', resume_type = 'native', resume_token = 'token-a',
+      resume_provenance = 'hook', resume_last_verified = '2024-01-02', resume_last_probe_status = 'resumable',
+      startup_status = 'completed', startup_completed_at = '2024-01-03', fresh_start = 1 WHERE id = 'a1'`).run();
+    const rig = new RigRepository(w.db).getRig(w.rigA)!;
+    const selected = [w.seat("s1"), w.seat("s3")];
+    const selectedRig = { ...rig, nodes: rig.nodes.filter((node) => selected.includes(node.id)) };
+    const legacy = collectPreviewSessionRows(w.db, selectedRig, null);
+    expect(legacy.map((row) => row.id).sort()).toEqual(["a1", "a2", "c1", "c2"]);
+    expect(w.records.previewSessionsOfNodes(selected)).toEqual(legacy);
+    expect(w.records.previewSessionsOfNodes([])).toEqual([]);
+  });
+
+  it("current generations preserve the base query's rows and exclude older generations and other rigs", () => {
+    const insert = w.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?, ?, ?, ?, 'launched')");
+    insert.run("t-old", w.seat("s1"), 1, "generation-old");
+    insert.run("t-current", w.seat("s1"), 2, "generation-current");
+    insert.run("t-other-seat", w.seat("s3"), 1, "generation-other-seat");
+    insert.run("t-other-rig", w.seat("t1"), 1, "generation-other-rig");
+    const legacy = w.db.prepare(`SELECT t.node_id AS nodeId, t.generation_uuid AS generation
+      FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
+      WHERE n.rig_id = ? AND t.generation_ordinal =
+        (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)`).all(w.rigA);
+    expect(legacy).toEqual(expect.arrayContaining([
+      { nodeId: w.seat("s1"), generation: "generation-current" },
+      { nodeId: w.seat("s3"), generation: "generation-other-seat" },
+    ]));
+    expect(legacy).toHaveLength(2);
+    expect(w.records.currentGenerationsOfRig(w.rigA)).toEqual(legacy);
+  });
+
+  it("fresh occupant relations preserve stale, contradictory and damaged events", () => {
+    const insert = w.db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?, ?, ?, ?, 'launched')");
+    insert.run("a-old", w.seat("s1"), 1, "a-old-generation");
+    insert.run("a-current", w.seat("s1"), 2, "a-current-generation");
+    insert.run("c-current", w.seat("s3"), 1, "c-current-generation");
+    insert.run("b-current", w.seat("s2"), 1, "b-current-generation");
+    const event = w.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'seat.fresh_launched', ?)");
+    const launch = (seat: NodeId, generation: string, sessionId: string) => JSON.stringify({ nodeId: seat, newGeneration: generation, sessionId });
+    event.run(w.rigA, w.seat("s1"), launch(w.seat("s1"), "a-old-generation", "old"));
+    event.run(w.rigA, w.seat("s1"), launch(w.seat("s1"), "a-current-generation", "a1"));
+    event.run(w.rigA, w.seat("s3"), launch(w.seat("s3"), "c-current-generation", "c1"));
+    event.run(w.rigA, w.seat("s3"), launch(w.seat("s3"), "c-current-generation", "c2"));
+    event.run(w.rigA, w.seat("s2"), "{damaged");
+    const events = new SqliteRigEventLog(w.db);
+    const legacy = readFreshOccupantRelations(w.db, events, w.rigA);
+    expect(legacy).toEqual({ [w.seat("s1")]: "a1", [w.seat("s3")]: null, [w.seat("s2")]: null });
+    expect(freshOccupantRelations(w.records.currentGenerationsOfRig(w.rigA), events, w.rigA)).toEqual(legacy);
+  });
 
   it("sessionsOfRig: every row of the rig's seats, oldest first, none of another rig", () => {
     const viaPort = w.records.sessionsOfRig(w.rigA).map((s) => s.id);

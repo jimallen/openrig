@@ -24,6 +24,8 @@ import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, 
 import type { Instant } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
+import type { PreviewSessionRow } from "../domain/restore-plan-preview.js";
+
 const ulid = mintSessionRowId;
 
 /** The occupant_tenures row as SQLite holds it. */
@@ -431,6 +433,28 @@ export class SqliteSessionRecords implements SessionRecords {
       )
       .all(rig) as SessionRow[];
     return rows.map((r) => rowToSession(r));
+  }
+
+  previewSessionsOfNodes(seats: readonly NodeId[]): PreviewSessionRow[] {
+    if (seats.length === 0) return [];
+    const placeholders = seats.map(() => "?").join(",");
+    const rows = this.db.prepare(
+      `SELECT id, node_id, restore_policy, resume_type, resume_token, resume_provenance, resume_last_verified, resume_last_probe_status, startup_status, startup_completed_at, fresh_start, status, intentionally_stopped FROM sessions WHERE node_id IN (${placeholders})`
+    ).all(...seats) as Array<{ id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
+    return rows.map((r) => ({ nodeId: r.node_id, restorePolicy: r.restore_policy, resumeType: r.resume_type,
+      resumeToken: r.resume_token, resumeProvenance: r.resume_provenance, resumeLastVerified: r.resume_last_verified,
+      resumeLastProbeStatus: r.resume_last_probe_status, startupStatus: r.startup_status, startupCompletedAt: r.startup_completed_at,
+      freshStart: r.fresh_start === 1, id: r.id, status: r.status,
+      ...(r.status === "exited" && r.intentionally_stopped === 1 ? { intentionallyStopped: true } : {}) }));
+  }
+
+  currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }> {
+    return this.db.prepare(`
+      SELECT t.node_id AS nodeId, t.generation_uuid AS generation
+      FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
+      WHERE n.rig_id = ? AND t.generation_ordinal =
+        (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
+    `).all(rig) as Array<{ nodeId: NodeId; generation: string }>;
   }
 
   latestSessionOf(seat: NodeId): LatestNodeSession | null {

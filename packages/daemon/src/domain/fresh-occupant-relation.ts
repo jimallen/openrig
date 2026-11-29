@@ -16,6 +16,11 @@ export function readFreshOccupantRelations(db: Database.Database, events: RigEve
     WHERE n.rig_id = ? AND t.generation_ordinal =
       (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
   `).all(rigId) as Array<{ nodeId: NodeId; generation: string }>;
+  return freshOccupantRelations(generations, events, rigId);
+}
+
+/** Relate current occupant generations to the recorded fresh launches. */
+export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: NodeId; generation: string }>, events: RigEventLog, rigId: RigId): Record<string, string | null> {
   const current = new Map(generations.map((row) => [row.nodeId, row.generation]));
   const launches = events.freshLaunchEvents(rigId);
   const relation: Record<string, string | null> = {};

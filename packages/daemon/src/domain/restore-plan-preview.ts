@@ -171,17 +171,13 @@ function runtimePromptFor(runtime: string | null, tokenState: ResumeTokenState):
   return undefined;
 }
 
-/** Gather the session rows the preview forecasts from — the snapshot's
- *  captured sessions when one exists, otherwise the live rows an
- *  auto-rehydrate capture WOULD snapshot (read-only SELECT; the capture
- *  itself is a mutation and is never performed here). */
-export function collectPreviewSessionRows(
-  db: Database.Database,
-  rig: RigWithRelations,
-  snapshot: Snapshot | null,
-): PreviewSessionRow[] {
-  if (snapshot) {
-    return (snapshot.data.sessions ?? []).map((s) => ({
+/** Preview rows through the session aggregate; snapshots retain their captured rows. */
+export function previewSessionRows(records: Pick<import("./session-records.js").SessionRecords, "previewSessionsOfNodes">, rig: RigWithRelations, snapshot: Snapshot | null): PreviewSessionRow[] {
+  return snapshot ? previewSnapshotRows(snapshot) : records.previewSessionsOfNodes(rig.nodes.map((node) => node.id));
+}
+
+function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {
+  return (snapshot.data.sessions ?? []).map((s) => ({
       nodeId: s.nodeId,
       restorePolicy: s.restorePolicy ?? null,
       resumeType: s.resumeType ?? null,
@@ -196,7 +192,18 @@ export function collectPreviewSessionRows(
       id: s.id,
       status: s.status ?? null,
     }));
-  }
+ }
+
+/** Gather the session rows the preview forecasts from — the snapshot's
+ *  captured sessions when one exists, otherwise the live rows an
+ *  auto-rehydrate capture WOULD snapshot (read-only SELECT; the capture
+ *  itself is a mutation and is never performed here). */
+export function collectPreviewSessionRows(
+  db: Database.Database,
+  rig: RigWithRelations,
+  snapshot: Snapshot | null,
+): PreviewSessionRow[] {
+  if (snapshot) return previewSnapshotRows(snapshot);
   const nodeIds = rig.nodes.map((n) => n.id);
   if (nodeIds.length === 0) return [];
   const placeholders = nodeIds.map(() => "?").join(",");

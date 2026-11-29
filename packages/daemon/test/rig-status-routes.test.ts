@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -70,6 +71,26 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
     expect(Array.isArray(body.nodes)).toBe(true);
     // The read-only contract: no session was created / killed / replaced.
     expect(countSessions(db)).toBe(before);
+  });
+
+  it("launch-plan reads the registry connection even when the separately injected records are split", async () => {
+    const other = createFullTestDb();
+    try {
+      const rig = repo.createRig("split-plan");
+      const node = repo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev@split-plan"));
+      forceSessionStatus(sessionRegistry, session.id, "running");
+      const split = createTestApp(db, { appDeps: { sessionRecords: new SqliteSessionRecords(other) } }).app;
+      const request = (target: Hono) => target.request(`/api/rigs/${rig.id}/launch-plan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const baseline = await request(app);
+      const actual = await request(split);
+      expect(baseline.status).toBe(200);
+      expect(actual.status).toBe(200);
+      const expected = await baseline.json();
+      const result = await actual.json();
+      expect(expected.nodes[0].hasHistory).toBe(true);
+      expect(result.nodes).toEqual(expected.nodes);
+    } finally { other.close(); }
   });
 
   it("POST /api/rigs/:id/launch-plan → 404 for an unknown rig", async () => {
