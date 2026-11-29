@@ -13,6 +13,11 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_ACTING_ROUTES, type SeatActingRoute } from "../src/domain/seat-identity/seat-acting-routes.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -42,6 +47,8 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const rig = rigRepo.createRig("rig").id;
   const me = rigRepo.addNode(rig, mintLogicalId("me")).id;
   const other = rigRepo.addNode(rig, mintLogicalId("other")).id;
+  const foreignRig = rigRepo.createRig("foreign").id;
+  const outsider = rigRepo.addNode(foreignRig, mintLogicalId("outsider")).id;
   const staleSeat = rigRepo.addNode(rig, mintLogicalId("stale")).id;
   const revokedSeat = rigRepo.addNode(rig, mintLogicalId("revoked")).id;
   const records = new SqliteSessionRecords(db);
@@ -53,11 +60,16 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   };
   const mine = launch(me, "me@rig", "g-me");
   const theirs = launch(other, "other@rig", "g-other");
+  const foreign = launch(outsider, "outsider@foreign", "g-foreign");
   const stale = launch(staleSeat, "stale@rig", "g-stale-1");
   launch(staleSeat, "stale@rig", "g-stale-2");
   const revoked = launch(revokedSeat, "revoked@rig", "g-revoked");
   creds.revoke(revokedSeat, "operator");
-  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token" });
+  const messages = new MessageStore(db);
+  const queuedMessages = new SqliteQueuedMessages(db);
+  const outboxHandler = new OutboxHandler(db);
+  const directory = new DbSeatDirectory(db, records);
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
     const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
@@ -66,7 +78,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
     return { status: res.status, error, text };
   };
-  return { call, mine, theirs, stale, revoked, app, db };
+  return { call, mine, theirs, foreign, stale, revoked, app, db, messages, directory };
 }
 
 const REFUSED = { status: 403, error: "seat_credential_required" };
@@ -107,6 +119,31 @@ describe.each(BODY_ACTOR_ROUTES)("headerless credential on %s", (route) => {
     const response = await w.call(route, { Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs });
     expect(response.status).toBe(403);
   });
+});
+
+it("a headerless credential claims its own work and records credential provenance", async () => {
+  const w = world(new Set(["queue.claim"]));
+  const created = await w.app.request("/api/queue/create", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "other@rig" }, body: JSON.stringify({ destinationSession: "me@rig", body: "work", nudge: false }) });
+  const item = await created.json() as { qitemId: string };
+  const claimed = await w.app.request(`/api/queue/${item.qitemId}/claim`, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.mine }, body: JSON.stringify({ destinationSession: "me@rig" }) });
+  expect(claimed.status).toBe(200);
+  expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "seat-credential:v1" });
+});
+
+it.each(["/api/projects/lease/acquire", "/api/projects/lease/heartbeat", "/api/projects/project", "/api/projects/attempts/begin"])("headerless credentials cannot impersonate a classifier at %s", async (path) => {
+  const w = world(new Set(["projects.classify"]));
+  const response = await w.app.request(path, { method: "POST", headers: { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.theirs }, body: JSON.stringify({ classifierSession: "me@rig", leaseId: "lease", streamItemId: "item" }) });
+  expect(response.status).toBe(403);
+});
+
+it.each(["transport.cancel-message", "transport.cancel-redeliveries", "seat.queued-body"] as const)("headerless outsider cannot use the plain-shell privilege on %s", async (route) => {
+  const w = world(new Set([route]));
+  w.messages.accept({ id: messageId("held-f1"), seat: "me@rig", sender: "other@rig", body: "private body" }, targetNodeAtAdmission(w.directory, "me@rig"));
+  const headers = { "content-type": "application/json", Authorization: "Bearer operator-test-token", "X-OpenRig-Seat-Credential": w.foreign };
+  const path = route === "transport.cancel-message" ? "/api/transport/cancel-message/me@rig/held-f1" : route === "transport.cancel-redeliveries" ? "/api/transport/cancel-redeliveries/me@rig" : "/api/seat/queued/me@rig?id=held-f1";
+  const response = await w.app.request(path, { method: route === "seat.queued-body" ? "GET" : "POST", headers, ...(route === "seat.queued-body" ? {} : { body: JSON.stringify({ reason: "r" }) }) });
+  expect(response.status).toBe(403);
+  expect(await response.text()).not.toContain("private body");
 });
 
 describe.each([...SEAT_ACTING_ROUTES])("workspaces-8en0 enforcement on %s", (route) => {
