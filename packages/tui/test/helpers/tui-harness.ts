@@ -418,7 +418,7 @@ export function claimHarnessSliceQitem(dbPath: string, scaffoldRoot: string): vo
       if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${packets.length}`);
       if (packets[0]!.state !== "pending") throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem: the slice queue item is ${packets[0]!.state}, not pending`);
       db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(CLAIMED_SLICE_QITEM_AT, packets[0]!.qitem_id);
-    })();
+    }).immediate();
   } finally { db.close(); }
 }
 

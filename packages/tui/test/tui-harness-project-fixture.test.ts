@@ -4,6 +4,7 @@
 // harness never opening a database or path outside its own scaffold; out of scope, same-uid races on the scaffold, and a hostile fixture
 // committed in the repo.
 import Database from "better-sqlite3";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -300,6 +301,31 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
       { qitem_id: "qitem-other", state: "pending", claimed_at: null },
     ]);
   });
+
+  it("waits for a concurrent writer before claiming the fixture item", async () => {
+    const db = makeDb(root, [["qitem-1", HARNESS_QITEM_SUMMARY, "pending"], ["other", "other", "pending"]]);
+    const script = `const Database = require("better-sqlite3");
+      const db = new Database(process.argv[1]);
+      db.exec("BEGIN IMMEDIATE; UPDATE queue_items SET state = state WHERE qitem_id = 'other'");
+      process.stdout.write("locked\\n");
+      setTimeout(() => { db.exec("COMMIT"); db.close(); }, 700);`;
+    const child = spawn(process.execPath, ["-e", script, db], { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] });
+    const exited = new Promise<number | null>((resolve) => { child.once("exit", resolve); });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stdout.once("data", () => resolve());
+        child.once("error", reject);
+        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+      });
+      claimHarnessSliceQitem(db, root);
+      const code = await exited;
+      expect(code).toBe(0);
+      expect(read(db)).toEqual([
+        { qitem_id: "other", state: "pending", claimed_at: null },
+        { qitem_id: "qitem-1", state: "in-progress", claimed_at: CLAIMED_SLICE_QITEM_AT },
+      ]);
+    } finally { if (child.exitCode === null) child.kill(); }
+  }, 10000);
 
   it("refuses unless exactly one slice qitem exists, and writes nothing", () => {
     const none = makeDb(root, [["qitem-other", "some other item", "pending"]]);
