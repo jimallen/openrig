@@ -1125,6 +1125,9 @@ export function queueRoutes(): Hono {
       ...item,
       destinationClass: repo.classifyDestinationOf(item.destinationSession).class,
       ownerNotificationLevel: repo.transitionLog.latestOwnerNotificationForQitem(qitemId)?.ownerNotificationLevel ?? null,
+      wakeReturnNotice: repo.transitionLog.listForQitem(qitemId).findLast((transition) =>
+        transition.actorSession === "queue@system" && transition.transitionNote?.startsWith("Wake target replaced:")
+      )?.transitionNote ?? null,
     });
   });
 
