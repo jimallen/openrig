@@ -10,7 +10,7 @@ describe("uxth health response", () => {
       const { app } = createTestApp(db, { terminalBearerToken: "terminal-token", missionControlBearerToken: "operator-token" });
       for (const address of ["127.0.0.1", "100.64.0.9"]) {
         for (const authorization of [undefined, "Bearer wrong"]) {
-          const headers = authorization ? { authorization } : {};
+          const headers: Record<string, string> = authorization ? { authorization } : {};
           const response = await app.request("/healthz", { headers }, peer(address));
           expect(await response.json()).toEqual({ status: "ok" });
         }
