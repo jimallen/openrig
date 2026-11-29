@@ -1,4 +1,4 @@
-import type { DaemonClient } from "../client.js";
+import { homeTerminalHeaderSource, verifiedHomeFetch, type DaemonClient } from "../client.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 
 /**
@@ -195,10 +195,12 @@ export async function followInstance(
     //    snapshot and attach. Events are buffered by the reader until
     //    the snapshot has rendered.
     const sseUrl = `${client.baseUrl}/api/workflow/sse`;
+    const streamFetch = verifiedHomeFetch(io.fetchImpl);
+    const streamHeaders = { Accept: "text/event-stream", ...homeTerminalHeaderSource(client.baseUrl)() };
     let streamRes: Response | null = null;
     try {
-      streamRes = await fetchWithTimeout(io.fetchImpl, sseUrl, {
-        headers: { Accept: "text/event-stream" },
+      streamRes = await fetchWithTimeout(streamFetch, sseUrl, {
+        headers: streamHeaders,
         signal: aborter.signal,
       }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
       if (!streamRes.ok || !streamRes.body) streamRes = null;
@@ -234,8 +236,8 @@ export async function followInstance(
         reconnectsLeft -= 1;
         io.err(`stream dropped — reconnecting (${maxReconnects - reconnectsLeft}/${maxReconnects})`);
         try {
-          const retry = await fetchWithTimeout(io.fetchImpl, sseUrl, {
-            headers: { Accept: "text/event-stream" },
+          const retry = await fetchWithTimeout(streamFetch, sseUrl, {
+            headers: streamHeaders,
             signal: aborter.signal,
           }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
           if (retry.ok && retry.body) {

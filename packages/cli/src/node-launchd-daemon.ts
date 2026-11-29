@@ -2,7 +2,7 @@ import { DAEMON_STATE_POLICY, OPENRIG_CONFIG_POLICY, readOwnFile } from "@openri
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { acquireDaemonStartLock } from "./daemon-start-lock.js";
-import { formatDaemonHostForUrl } from "./client.js";
+import { formatDaemonHostForUrl, homeTerminalHeaderSource, verifiedHomeFetch } from "./client.js";
 import { fetchWithTimeout } from "./fetch-with-timeout.js";
 import { DEFAULT_HOST, type DaemonState, type StartOptions } from "./daemon-lifecycle.js";
 import { createLaunchdStartRoute, LAUNCHD_THROTTLE_SECONDS, launchdDaemonLabel, parseLaunchdDaemonJob, type LaunchdDaemonJob } from "./launchd-daemon-route.js";
@@ -109,7 +109,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
           try {
             let body: unknown;
             const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
-            const res = await fetchWithTimeout(globalThis.fetch, url, {}, { timeoutMs: 1500, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
+            const res = await fetchWithTimeout(verifiedHomeFetch(), url, { headers: homeTerminalHeaderSource(url)() }, { timeoutMs: 1500, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
             if (res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid && alive(state.pid)) return state;
           } catch { /* startup is still in progress; do not accept an unverified daemon */ }
         }
