@@ -27,6 +27,7 @@ import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPee
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
 import { isHookCheckedPostRoute } from "../domain/hook-checked-post-routes.js";
+import { isPairingPollRoute } from "../domain/pairing-poll-route.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import { promises as dns } from "node:dns";
@@ -186,7 +187,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  *  method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
   const verb = method.toUpperCase();
-  if (verb === "GET" && /^\/api\/hosts\/pair-request\/[^/]+\/?$/.test(path)) return "pairing-poll";
+  if (verb === "GET" && isPairingPollRoute(path)) return "pairing-poll";
   if (READ_METHODS.has(verb)) return "read";
   const route = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (verb !== "POST") return "write";
