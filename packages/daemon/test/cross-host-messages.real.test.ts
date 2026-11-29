@@ -1,5 +1,5 @@
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
-import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4h on two real daemons: createDaemon with its real routes and pump on each side, a private core, the real relay, and a stub
 // agent. "Old" is a real older build, exported from git at OLD_BUILD (the S4a tip: the pump, no accept route and no capability), run from its own
 // source on the same database, so a mixed pair is two builds, not a flag.
@@ -207,12 +207,12 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const s = seat(far); const lead = sender(near);
     await start(far); await start(near);
     await s.launch();
-    const send = { id: "m1", seat: s.name, body: "the text", class: "content", origin: { host: "laptop", sender: `${lead}@laptop` } };
+    const send = { id: "m1", seat: s.name, body: "the text", class: "content", origin: { host: "laptop", sender: `${lead}@laptop` }, targetNodeId: s.nodeId };
     const farId = crossHostMessageId("laptop", "m1");
-    expect(http(far, "/api/messages/accept", send).status).toBe(200);
+    expect(http(far, "/api/messages/accept-bound", send).status).toBe(200);
     await state(far, farId, "received");
-    expect(http(far, "/api/messages/accept", send).status).toBe(200);
-    const conflict = http(far, "/api/messages/accept", { ...send, body: "another" });
+    expect(http(far, "/api/messages/accept-bound", send).status).toBe(200);
+    const conflict = http(far, "/api/messages/accept-bound", { ...send, body: "another" });
     expect(conflict.status).toBe(409);
     expect(conflict.json["code"]).toBe("delivery_identity_conflict");
     await wait(800);
@@ -237,7 +237,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(agentCopies(far, farId).length).toBe(1);
   }, 120_000 * MAX_LOAD_SCALE);
 
-  it("the far daemon down: the row is held, and it goes when the far daemon is back, once", async () => {
+  it("the far daemon down: admission fails, and an explicit retry after recovery delivers once", async () => {
     const { near, far } = await pair();
     const s = seat(far); const lead = sender(near);
     const farChild = await start(far); await start(near);
@@ -245,10 +245,12 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(rigSend(near, s.name, "warm", lead, ["--id", "warm"]).out).toMatch(/Held by sparky|Delivered to/);  // capability read while it answered
     await kill(farChild);
     const run = rigSend(near, s.name, "while down", lead, ["--id", "m3"]);
-    expect(run.out).toContain("Accepted for");
-    await until(() => near.read("m3"), (r) => r?.message_pause_reason === "gate_unavailable", "the pause", 30_000);
-    expect(near.read("m3")).toMatchObject({ message_state: "attempting" });
+    expect(run.status).not.toBe(0);
+    expect(run.out).toContain("sparky");
+    expect(run.out).toContain("not accepted");
+    expect(near.read("m3")).toBeUndefined();
     await start(far);
+    expect(rigSend(near, s.name, "while down", lead, ["--id", "m3"]).status).toBe(0);
     await state(near, "m3", "received", 60_000);
     const farId = crossHostMessageId(nearId(near), "m3");
     await state(far, farId, "received");
@@ -265,6 +267,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(http(far, "/api/messages/takes?seat=x").status).toBe(404);
     const run = rigSend(near, s.name, "to the old build", lead, ["--id", "m4"]);
     expect(run.out).toContain("at most once");
+    expect(run.out).toContain("far_unbound");
     expect(run.status).toBe(0);
     expect(near.count()).toBe(0);
     await until(() => far.read("m4"), Boolean, "today's row at the far end");
@@ -307,8 +310,9 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await kill(newFar);
     const oldFar = await start(far, { build: oldPackage });
     expect(http(far, "/healthz").json).not.toHaveProperty("messaging");
-    const stuck = http(near, "/api/messages/send-far", { host: "sparky", session: s.name, text: "mid flight", deliveryId: "m6", waitMs: 0 }, lead);
-    expect(stuck.json).toMatchObject({ outcome: "accepted", messageId: "m6" });  // the capability read while it was new is under its 30 s
+    // Represent a row whose node was captured while the receiver was new, then persisted before the downgrade.
+    near.withDb((db) => new MessageStore(db).accept({ id: messageId("m6"), seat: farSeatName("sparky", s.name), sender: lead, body: "mid flight", messageClass: "content" }, targetNode.node(s.nodeId)));
+    expect(near.read("m6")?.target_node_id).toBe(s.nodeId);
     await until(() => near.read("m6"), (r) => r?.message_pause_reason === "gate_unavailable" || r?.message_last_refusal !== null, "held", 45_000);
     expect(near.read("m6")?.message_state).not.toBe("received");
     await kill(oldFar);

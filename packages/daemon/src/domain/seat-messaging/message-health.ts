@@ -66,6 +66,15 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
         continue;
       }
       // A far seat that lost its gate: only that host can change it, and the row can be cancelled here by id.
+      if (seat.farBindingMode === "far_unbound") {
+        const detail = seat.pauseReason === "far_unbound" ? "the receiver now supports binding, so the row is held rather than rebound" : "compatibility delivery continues without remote node verification";
+        rows.push(notice(`${seat.open} message(s) to ${seat.seat} are far_unbound (oldest ${seat.headId}); ${detail}.`));
+        continue;
+      }
+      if (seat.pauseReason === "far_unbound") {
+        rows.push(notice(`${seat.open} message(s) to ${seat.seat} have no captured remote node (oldest ${seat.headId}). They cannot be safely rebound; cancel the row by id or inspect whether it was already received.`));
+        continue;
+      }
       if (seat.pauseReason === "far_not_gated") {
         rows.push(notice(`${seat.open} message(s) to ${seat.seat} wait: that seat has no gate on its host now (oldest ${seat.headId}). They are tried again every so often, and can be cancelled by id.`));
         continue;

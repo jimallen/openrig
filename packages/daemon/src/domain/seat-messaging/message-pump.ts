@@ -1,5 +1,6 @@
+import { parseFarSeat } from "./far-seat.js";
 import type { NodeId } from "../node-id.js";
-import { targetNodeAtAdmission } from "./target-node.js";
+import { targetNodeAtAdmission, type TargetNode } from "./target-node.js";
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
 import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
@@ -83,8 +84,8 @@ export class MessagePump {
   }
 
   /** Commits the message (invariant 1) and starts a pass, so a first attempt does not wait for the timer. Idempotent on the id. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }): MessageId {
-    const accepted = this.deps.store.accept(input, targetNodeAtAdmission(this.deps.directory, input.seat));
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): MessageId {
+    const accepted = this.deps.store.accept(input, target ?? targetNodeAtAdmission(this.deps.directory, input.seat));
     void this.ask(input.seat);
     return messageId(accepted.id);
   }
@@ -268,6 +269,12 @@ export class MessagePump {
     const bounded = this.expireBounded(message);
     if (bounded !== undefined) return bounded;
     if (this.endIfNoLongerWanted(message)) return "next";
+    // A pre-binding source row may be settled from a proven remote receipt above,
+    // but it cannot be rebound to whichever node happens to exist now.
+    if (parseFarSeat(message.seat) && message.targetNode.kind !== "node" && !message.farBindingMode) {
+      this.deps.store.recordHopPause(message.id, "far_unbound", this.clock() + this.timing.pauseRecheckMs);
+      return "stop";
+    }
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
     if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
     // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.
@@ -377,6 +384,11 @@ export class MessagePump {
     const rows: StoredMessage[] = [];
     for (const member of this.deps.store.groupOf(head)) {
       if (member.id === head.id) { rows.push(member); continue; }
+      // A far group may have been admitted across a node replacement or on different
+      // compatibility modes. Never send another row under the head's binding.
+      if (parseFarSeat(head.seat) && (member.farBindingMode !== head.farBindingMode
+        || member.targetNode.kind !== head.targetNode.kind
+        || (member.targetNode.kind === "node" && head.targetNode.kind === "node" && member.targetNode.nodeId !== head.targetNode.nodeId))) continue;
       const lookup = await this.readGate(gate, member);
       if (lookup.kind === "unavailable") {
         this.deps.store.recordGateUnavailable(head.id, this.clock() + this.timing.pauseRecheckMs);
@@ -433,6 +445,7 @@ export class MessagePump {
     return {
       ids: [head.id, ...rest.map((row) => row.id)], seat: head.seat, body: rows.map(text).join("\n"), bodies: rows.map(text),
       occupantGeneration: head.occupantGeneration, messageClass: head.messageClass, lane: head.lane, urgency: head.urgency,
+      ...(head.farBindingMode ? { farBindingMode: head.farBindingMode } : {}),
     };
   }
 

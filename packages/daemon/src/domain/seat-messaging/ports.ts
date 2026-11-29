@@ -60,6 +60,7 @@ export interface SeatMessage {
   readonly urgency?: SeatMessageUrgency;
   readonly occupantGeneration?: string | null;
   readonly expectedNodeId?: NodeId;
+  readonly farBindingMode?: "far_unbound";
   /** A long message goes one numbered part per turn: the first (from 1) still to arrive. Absent: the first. */
   readonly part?: number;
 }
@@ -106,7 +107,7 @@ export interface SeatGate {
 export type LastHopResult =
   /** `carried`: the ids this attempt put in the text, when that is fewer than it was given. The rest were not attempted. */
   | { readonly kind: "sent"; readonly carried?: readonly MessageId[] }
-  | { readonly kind: "paused"; readonly reason: "busy" | "blocked" | "guard_held" | "seat_stopped" | "draft" | "agent_absent" | "screen_unreadable" | "long_no_socket" | "far_not_gated" | "runner_held" | "runner_starting" | "target_ambiguous";
+  | { readonly kind: "paused"; readonly reason: "busy" | "blocked" | "guard_held" | "seat_stopped" | "draft" | "agent_absent" | "screen_unreadable" | "long_no_socket" | "far_not_gated" | "far_unbound" | "runner_held" | "runner_starting" | "target_ambiguous";
       /** `long_no_socket` only: why the socket did not take it (an eligibility refusal, or `socket_wrote_nothing`), kept on the row (workspaces-7w59). */
       readonly socketRefusal?: string }
   /** The seat is gone for good, by the word of whoever owns it. */

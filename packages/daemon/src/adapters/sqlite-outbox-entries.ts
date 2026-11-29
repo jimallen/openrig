@@ -49,6 +49,8 @@ interface OutboxEntryRow {
   occupant_generation?: string | null;
   target_node_id?: string | null;
   target_node_recorded?: number;
+  far_binding_mode?: string | null;
+  far_requested_seat?: string | null;
   message_previous_occupant?: string | null;
   message_state?: string | null;
 }
@@ -70,7 +72,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean } | undefined;
+  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean } | undefined;
   private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
   private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
   private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
@@ -82,12 +84,13 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
    *  statement) never prepares them, and a writer reads them before its first write. */
-  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean } {
+  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean } {
     return this.columns ??= {
       identityProvenance: this.hasColumn("identity_provenance"),
       outcomeLabels: this.hasColumn("ack_evidence"),
       seatMessages: this.hasColumn("message_id"),
       targetNode: this.hasColumn("target_node_recorded"),
+      farBinding: this.hasColumn("far_binding_mode"),
     };
   }
 
@@ -115,6 +118,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   record(input: OutboxRecordInput, target: TargetNode): OutboxEntry {
+    if (input.requireTargetNode && target.kind !== "node") throw new Error("A protected row requires a target node");
     const id = input.outboxId ?? newOutboxId();
     const existing = this.getByIdRaw(id);
     if (existing) return this.rowToEntry(existing);
@@ -124,11 +128,15 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     const stamped = input.origin === "manual-record" ? [...(callerTags ?? []), OUTBOX_ORIGIN_MANUAL_RECORD_TAG] : callerTags;
     const tags = stamped ? JSON.stringify(stamped) : null;
     const urgency = input.urgency ?? "routine";
-    const targetColumns = this.hasTargetNodeColumns ? ", target_node_id, target_node_recorded" : "";
-    const targetPlaceholders = this.hasTargetNodeColumns ? ", ?, ?" : "";
+    if ((input.requireTargetNode || input.farRequestedSeat) && !this.hasTargetNodeColumns) throw new Error("Cannot persist the target node on this database");
+    if (input.farRequestedSeat && !this.columnFlags().farBinding) throw new Error("Cannot persist the far request on this database");
+    const targetColumns = (this.hasTargetNodeColumns ? ", target_node_id, target_node_recorded" : "") + (this.columnFlags().farBinding ? ", far_binding_mode, far_requested_seat" : "");
+    const targetPlaceholders = (this.hasTargetNodeColumns ? ", ?, ?" : "") + (this.columnFlags().farBinding ? ", ?, ?" : "");
     const targetValues: Array<string | number | null> = this.hasTargetNodeColumns
       ? [target.kind === "node" ? target.nodeId : null, target.kind === "unrecorded" ? 0 : 1]
       : [];
+    if (input.farBindingMode && !this.columnFlags().farBinding) throw new Error("Cannot record the far_unbound compatibility mode on this database");
+    if (this.columnFlags().farBinding) targetValues.push(input.farBindingMode ?? null, input.farRequestedSeat ?? null);
 
     if (this.hasIdentityProvenanceColumn) {
       this.db
@@ -790,6 +798,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       deliveredAt: storedInstantOrNull(row.delivered_at),
       deliveredAtText: row.delivered_at,
       auditPointer: row.audit_pointer,
+      ...(row.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
+      ...(row.far_requested_seat ? { farRequestedSeat: row.far_requested_seat } : {}),
       targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
       previousOccupant: row.message_previous_occupant ?? null,
       ...(row.guard_binding !== undefined ? {
@@ -825,6 +835,7 @@ interface MessageRow {
   target_node_id?: string | null;
   target_node_recorded?: number;
   guard_binding?: string | null;
+  far_binding_mode?: string | null;
   audit_pointer: string | null;
   message_group: string | null;
   message_previous_occupant: string | null;
@@ -834,7 +845,7 @@ interface MessageRow {
   message_parts_done: number | null;
 }
 
-const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held", "target_ambiguous"];
+const PAUSE_REASONS: readonly string[] = ["busy", "blocked", "guard_held", "seat_stopped", "draft", "agent_absent", "screen_unreadable", "long_no_socket", "far_not_gated", "far_unbound", "runner_held", "runner_starting", "far_held", "far_no_state", "gate_unavailable", "lane_held", "target_ambiguous"];
 
 function pauseReasonOf(raw: string | null): MessagePauseReason | null {
   return raw !== null && PAUSE_REASONS.includes(raw) ? raw as MessagePauseReason : null;
@@ -866,6 +877,7 @@ function toMessage(row: MessageRow): StoredMessage {
     occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, redeliveryOf: row.message_redelivery_of, pumpOwned: row.message_pump_owned === 1,
     targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
     guardNodeId,
+    ...(row.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class), urgency: urgencyOf(row.urgency),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
@@ -887,7 +899,10 @@ export class MessageStore implements SeatMessages {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
-      if (existing && (existing.senderSession !== input.sender || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body))) {
+      if (existing && (existing.senderSession !== input.sender || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body)
+        || (target.kind === "node" && existing.targetNode.kind === "node" && existing.targetNode.nodeId !== target.nodeId)
+        || (input.requireTargetNode && (target.kind !== "node" || existing.targetNode.kind !== "node" || existing.targetNode.nodeId !== target.nodeId))
+        || (input.farRequestedSeat !== undefined && (existing.farRequestedSeat !== input.farRequestedSeat || existing.farBindingMode !== input.farBindingMode)))) {
         throw new OutboxHandlerError("delivery_identity_conflict", "The message id already names different content or target identity.");
       }
       if (existing && existing.deliveryState !== "pending" && existing.deliveryState !== "retained") {
@@ -897,6 +912,7 @@ export class MessageStore implements SeatMessages {
       this.outbox.record({
         outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
         urgency: input.urgency, tags: input.tags, auditPointer: input.auditPointer, identityProvenance: input.identityProvenance,
+        farBindingMode: input.farBindingMode, farRequestedSeat: input.farRequestedSeat, requireTargetNode: input.requireTargetNode,
         ...(input.messageClass ? { messageClass: input.messageClass } : {}),
       }, target);
       this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
@@ -1227,7 +1243,8 @@ export class MessageStore implements SeatMessages {
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
       // ones behind it, and their age must not reset when it arrives.
       return { seat: r.seat, open: r.open, headId: head.id, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
-        pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state };
+        pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state,
+        ...(head.farBindingMode ? { farBindingMode: head.farBindingMode } : {}) };
     });
   }
 

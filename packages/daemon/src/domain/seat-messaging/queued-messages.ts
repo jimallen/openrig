@@ -9,6 +9,7 @@ import { mayAccessSeatMessages } from "./redelivery-cancel.js";
 
 /** One open row as the store holds it. `recordedAt` is the row's dispatch time, as the store stamped it. */
 export interface QueuedRow {
+  farBindingMode?: "far_unbound";
   id: string;
   sender: string;
   recordedAt: string;

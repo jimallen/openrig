@@ -1,4 +1,7 @@
+import { parseFarSeat } from "./far-seat.js";
+export { farSeatName, parseFarSeat } from "./far-seat.js";
 import { createHash } from "node:crypto";
+import { nodeId as mintNodeId, type NodeId } from "../node-id.js";
 import { instantOf } from "../time-values.js";
 import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/hosts-registry-reader.js";
@@ -24,21 +27,11 @@ export const MESSAGE_NOT_FOUND = "message_not_found";
 /** The far `/accept`'s two final answers, at the head of its error text, because that text is all a remote failure carries. */
 export const SEAT_UNRESOLVED = "seat_unresolved";
 export const SEAT_NOT_GATED = "seat_not_gated";
+export const TARGET_REPLACED = "target_replaced";
 
 const FAR_REQUEST_TIMEOUT_MS = 10_000;
 const CAPABILITY_TTL_MS = 30_000;
-const FAR_SEAT = /^far:([^:]+):(.+)$/;
 const CROSS_HOST_ID_PREFIX = `${SEAT_MESSAGE_ID_PREFIX}xh-`;
-
-/** The local row's destination. Never a seat's own name, and never `member@rig@host`, since a rig can share a host's name. */
-export function farSeatName(hostId: string, seat: string): string {
-  return `far:${hostId}:${seat}`;
-}
-
-export function parseFarSeat(seat: string): { hostId: string; seat: string } | null {
-  const match = FAR_SEAT.exec(seat);
-  return match ? { hostId: match[1]!, seat: match[2]! } : null;
-}
 
 /** The far row's id: a pure function of (origin host, id), like `deriveCrossHostSuccessorId`, so a repeat lands on one row, two origins never meet,
  *  and a caller's text never becomes an id. It sits under a prefix `/outbox/record` and `rig send --id` already refuse. */
@@ -51,12 +44,13 @@ export function isCrossHostMessageId(id: string): boolean {
 }
 
 export type FarCapability = "capable" | "legacy" | "unknown";
+export type FarBoundTarget = { readonly kind: "bound"; readonly seat: string; readonly nodeId: NodeId } | { readonly kind: "legacy" } | { readonly kind: "unavailable" } | { readonly kind: "no" };
 export type FarSeatAnswer = { readonly kind: "takes"; readonly seat: string } | { readonly kind: "no" } | { readonly kind: "unreachable" };
 /** `unreported`: the far row exists, on a build that does not say how it stands. */
 export type FarRowState = "received" | "undeliverable" | "open" | "unreported" | "absent" | "unavailable";
 /** `urgency` is the sender's (workspaces-45hp): it crosses as the far pump's own word, and a far build older than it takes the message as routine. */
-export interface FarDelivery { readonly id: MessageId; readonly seat: string; readonly body: string; readonly messageClass: string; readonly sender: string; readonly urgency?: SeatMessageUrgency }
-export type FarAcceptAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly code?: typeof SEAT_UNRESOLVED | typeof SEAT_NOT_GATED };
+export interface FarDelivery { readonly id: MessageId; readonly seat: string; readonly body: string; readonly messageClass: string; readonly sender: string; readonly urgency?: SeatMessageUrgency; readonly targetNodeId?: NodeId }
+export type FarAcceptAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly code?: typeof SEAT_UNRESOLVED | typeof SEAT_NOT_GATED | typeof TARGET_REPLACED };
 
 export interface FarDaemonsDeps {
   selfHost: () => string | null;
@@ -117,6 +111,24 @@ export class FarDaemons {
     return answer?.takes === true && typeof answer.seat === "string" ? { kind: "takes", seat: answer.seat } : { kind: "no" };
   }
 
+  /** The binding endpoint did not exist on older receivers. A 404 there selects the explicitly unbound compatibility path. */
+  async boundTarget(hostId: string, seat: string): Promise<FarBoundTarget> {
+    const host = this.httpHost(hostId);
+    if (!host) {
+      const registry = (this.deps.loadRegistry ?? (() => loadHostRegistry(this.deps.credentialFiles, this.deps.hostRegistryPath())))();
+      if (registry.ok) {
+        const resolved = resolveHost(registry.registry, hostId);
+        if (resolved.ok && resolved.host.transport === "ssh") return { kind: "legacy" };
+      }
+      return { kind: "unavailable" };
+    }
+    const res = await this.request(host, `/api/messages/accept-bound?seat=${encodeURIComponent(seat)}`, "GET");
+    if (!res.ok) return { kind: res.kind === "http" && res.status === 404 ? "legacy" : "unavailable" };
+    const answer = res.payload as { seat?: unknown; nodeId?: unknown } | null | undefined;
+    return typeof answer?.seat === "string" && typeof answer.nodeId === "string" && answer.nodeId.length > 0
+      ? { kind: "bound", seat: answer.seat, nodeId: mintNodeId(answer.nodeId) } : { kind: "no" };
+  }
+
   async rowState(hostId: string, farId: string): Promise<FarRowState> {
     const host = this.httpHost(hostId);
     if (!host) return "unavailable";
@@ -132,13 +144,14 @@ export class FarDaemons {
     const host = this.httpHost(hostId);
     const self = this.selfHost;
     if (!host || !self) return { ok: false, reason: `no http route to ${hostId}, or this host has no id yet` };
-    const res = await this.request(host, "/api/messages/accept", "POST", {
+    const res = await this.request(host, delivery.targetNodeId ? "/api/messages/accept-bound" : "/api/messages/accept", "POST", {
       id: delivery.id, seat: delivery.seat, body: delivery.body, class: delivery.messageClass, origin: { host: self, sender: originSender(delivery.sender, self) },
+      ...(delivery.targetNodeId ? { targetNodeId: delivery.targetNodeId } : {}),
       ...(delivery.urgency === "urgent" ? { urgency: "urgent" } : {}),
     });
     if (res.ok) return { ok: true };
     const reason = `${res.kind}${res.status === undefined ? "" : ` ${res.status}`}: ${res.detail}`;
-    const code = res.kind !== "http" ? undefined : res.status === 404 && res.detail.startsWith(`${SEAT_UNRESOLVED}:`) ? SEAT_UNRESOLVED : res.status === 409 && res.detail.startsWith(`${SEAT_NOT_GATED}:`) ? SEAT_NOT_GATED : undefined;
+    const code = res.kind !== "http" ? undefined : res.status === 404 && res.detail.startsWith(`${SEAT_UNRESOLVED}:`) ? SEAT_UNRESOLVED : res.status === 409 && res.detail.startsWith(`${SEAT_NOT_GATED}:`) ? SEAT_NOT_GATED : res.status === 409 && res.detail.startsWith(`${TARGET_REPLACED}:`) ? TARGET_REPLACED : undefined;
     return { ok: false, reason, ...(code ? { code } : {}) };
   }
 }
@@ -177,11 +190,22 @@ export class RemoteDaemonHop implements LastHop {
   async attempt(message: SeatMessage): Promise<LastHopResult> {
     const parsed = parseFarSeat(message.seat);
     if (!parsed) return { kind: "refused", reason: `${message.seat} is not a far seat` };
+    if (!this.far.selfHost) return { kind: "refused", reason: "this host has no id yet" };
+    // A source-only row that predates remote bindings cannot acquire today's node as its original target.
+    if (!message.expectedNodeId && message.farBindingMode !== "far_unbound") return { kind: "paused", reason: "far_unbound" };
+    if (!message.expectedNodeId && message.farBindingMode === "far_unbound") {
+      const current = await this.far.boundTarget(parsed.hostId, parsed.seat);
+      if (current.kind === "bound") return { kind: "paused", reason: "far_unbound" };
+      if (current.kind === "no") return { kind: "paused", reason: "far_not_gated" };
+      if (current.kind === "unavailable") return { kind: "refused", reason: `${parsed.hostId} did not answer the binding check` };
+    }
     const id = message.ids[0];
     const answer = await this.far.accept(parsed.hostId, {
       id, seat: parsed.seat, body: message.body, messageClass: message.messageClass, sender: this.senderOf(id) ?? "unknown", ...(message.urgency ? { urgency: message.urgency } : {}),
+      ...(message.expectedNodeId ? { targetNodeId: message.expectedNodeId } : {}),
     });
     if (answer.ok) return { kind: "sent" };
+    if (answer.code === TARGET_REPLACED) return { kind: "target_replaced", reason: `${parsed.seat} on ${parsed.hostId} no longer has the bound node` };
     if (answer.code === SEAT_UNRESOLVED) return { kind: "gone", reason: `${parsed.seat} is not a seat on ${parsed.hostId}: ${answer.reason}` };  // decision 37
     if (answer.code === SEAT_NOT_GATED) return { kind: "paused", reason: "far_not_gated" };
     return { kind: "refused", reason: answer.reason };

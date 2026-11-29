@@ -941,7 +941,7 @@ async function sendThroughLocalDaemon(
   text: string,
   opts: { id?: string; urgent?: boolean; json?: boolean },
   deps: SendDeps,
-): Promise<{ kind: "done" } | { kind: "direct"; reason?: string }> {
+): Promise<{ kind: "done" } | { kind: "direct"; reason?: string; binding?: "far_unbound" }> {
   let res: { status: number; data: Record<string, unknown> };
   try {
     const client = deps.clientFactory(await resolveLocalDaemonUrl(deps));
@@ -960,7 +960,7 @@ async function sendThroughLocalDaemon(
     return { kind: "direct" };
   }
   const data = res.data ?? {};
-  if (data["outcome"] === "far_legacy") return { kind: "direct", reason: String(data["reason"] ?? "the far daemon has no accept route") };
+  if (data["outcome"] === "far_legacy") return { kind: "direct", reason: String(data["reason"] ?? "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
   if (res.status === 404 && data["outcome"] === undefined) return { kind: "direct" };
   if (opts.json) {
     console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: res.status < 400, status: res.status, data } }));
@@ -974,6 +974,7 @@ async function sendThroughLocalDaemon(
     return { kind: "done" };
   }
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
+  if (data["binding"] === "far_unbound") console.error("far_unbound: the remote daemon could not verify the destination node.");
   const id = String(data["messageId"] ?? "");
   console.log(data["outcome"] === "received"
     ? `Delivered to ${session} on ${host.id} (${id}): its gate recorded it.`
@@ -1032,6 +1033,7 @@ async function runHttpHostSend(
   const local = plain ? await sendThroughLocalDaemon(host, session, outboundText, opts, deps) : { kind: "direct" as const };
   if (local.kind === "done") return;
   const atMostOnce = local.kind === "direct" ? local.reason : undefined;
+  const binding = local.kind === "direct" ? local.binding : undefined;
 
   // workspaces-o9o.16: enveloped text states its origin as the far daemon's accept takes it (this host's own id, and the seat or `unknown`), so
   // the far end names this host and says whether a reply works from there. A far daemon that predates the field ignores it.
@@ -1061,11 +1063,13 @@ async function runHttpHostSend(
       ...(opts.verify ? { effectCheck: { checked: false, why: "cross-host http — the pane-effect check does not run cross-host" } } : {}),
       ...(!result.ok && hint ? { hint } : {}),
       ...(atMostOnce ? { guarantee: "at_most_once", guaranteeReason: atMostOnce } : {}),
+      ...(binding ? { binding } : {}),
     }));
     if (!result.ok) process.exitCode = 1;
     return;
   }
 
+  if (binding === "far_unbound") console.error("far_unbound: the remote daemon could not verify the destination node.");
   if (atMostOnce) console.log(`Advisory: sent at most once, not carried until it arrives: ${atMostOnce}.`);
   if (!result.ok) {
     emitRemoteHttpFailure(host.id, hostDisplayTarget(host), shown, false, hint);

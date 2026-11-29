@@ -44,6 +44,7 @@ export interface StoredMessage {
   readonly occupantGeneration: string | null;
   /** The identity recorded when this message was admitted. */
   readonly targetNode: TargetNode;
+  readonly farBindingMode?: "far_unbound";
   /** An older typing-guard binding may identify a legacy row's node. */
   readonly guardNodeId: import("../node-id.js").NodeId | null;
   /** The queue item or job this message stands for, when it has one. */
@@ -77,7 +78,7 @@ export interface StoredMessage {
   readonly partsDone: number;
 }
 
-export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "auditPointer" | "identityProvenance"> {
+export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "auditPointer" | "identityProvenance" | "farBindingMode" | "farRequestedSeat" | "requireTargetNode"> {
   /** Absent: routine. Only the sender names it (workspaces-mn5k). */
   urgency?: SeatMessageUrgency;
   id: MessageId;
@@ -96,6 +97,7 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
 export type MessageOutcome = "received" | "undeliverable" | "open" | "unknown";
 
 export interface OpenSeatSummary {
+  farBindingMode?: "far_unbound";
   seat: string;
   open: number;
   /** The seat's head: the message the pump attempts next, which the pause, refusal and attempt fields describe. */

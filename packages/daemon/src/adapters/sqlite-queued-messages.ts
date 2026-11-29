@@ -16,6 +16,7 @@ interface Row {
   previous_occupant: string | null;
   redelivery_of: string | null;
   body: string;
+  far_binding_mode: string | null;
 }
 
 /**
@@ -32,7 +33,8 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
     return this.db.transaction((): { rows: QueuedRow[]; total: number } => {
       const ids = openMessageIdsFor(this.db, [seat]);
       if (ids.length === 0) return { rows: [], total: 0 };
-      const rows = this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, ts_dispatched AS recorded_at, message_state AS state, attempts,
+      const hasFarBinding = (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "far_binding_mode");
+      const rows = this.db.prepare(`SELECT ${hasFarBinding ? "far_binding_mode" : "NULL AS far_binding_mode"}, outbox_id AS id, sender_session AS sender, ts_dispatched AS recorded_at, message_state AS state, attempts,
           lane, message_pause_reason AS pause_reason, message_last_refusal AS last_refusal, next_attempt_at, message_previous_occupant AS previous_occupant, message_redelivery_of AS redelivery_of, body
         FROM outbox_entries WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY ${DELIVERY_ORDER} LIMIT ?`)
         .all(JSON.stringify(ids), limit) as Row[];
@@ -40,6 +42,7 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
         total: ids.length,
         rows: rows.map((r) => ({
           id: r.id, sender: r.sender, recordedAt: r.recorded_at, state: r.state === "accepted" ? "accepted" : "attempting", attempts: r.attempts,
+          ...(r.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
           lane: r.lane ?? 2, pauseReason: r.pause_reason, lastRefusal: r.last_refusal, nextAttemptAt: r.next_attempt_at, previousOccupant: r.previous_occupant, redeliveryOf: r.redelivery_of, body: r.body,
         })),
       };

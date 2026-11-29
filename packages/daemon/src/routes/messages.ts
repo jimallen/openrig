@@ -1,6 +1,8 @@
 import { Hono, type Context } from "hono";
+import { targetNode } from "../domain/seat-messaging/target-node.js";
+import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX, type OutboxCustody } from "../domain/outbox-handler.js";
-import { crossHostMessageId, farSeatName, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
+import { crossHostMessageId, farSeatName, parseFarSeat, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
@@ -29,6 +31,7 @@ interface AcceptBody {
   origin?: { host?: unknown; sender?: unknown } | null;
   /** The sender's urgency (workspaces-45hp), in the pump's own words. Absent: routine, as from a build older than it. */
   urgency?: unknown;
+  targetNodeId?: unknown;
 }
 
 /** A refusal of the request as formed, or null. */
@@ -69,29 +72,67 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     return c.json(name && transport.messageHandOff?.takes(name) ? { takes: true, seat: name } : { takes: false });
   });
 
+  /** Resolve the destination-owned node before a far sender accepts a durable row. */
+  router.get("/accept-bound", async (c) => {
+    const transport = transportOf(c);
+    const handOff = transport.messageHandOff;
+    const requested = c.req.query("seat");
+    if (!requested || !handOff) return c.json({ takes: false });
+    const resolved = await transport.resolveSessions({ session: requested });
+    if (!resolved.ok || !resolved.sessions[0]) return c.json({ takes: false });
+    const seat = resolved.sessions[0].sessionName;
+    if (!handOff.takes(seat)) return c.json({ takes: false });
+    try {
+      const target = handOff.targetAtAdmission(seat);
+      return target.kind === "node" ? c.json({ seat, nodeId: target.nodeId }) : c.json({ takes: false });
+    } catch { return c.json({ takes: false }); }
+  });
+
   /** Idempotent on (origin host, id): a repeat answers the same and changes nothing, even after the message arrived. */
-  router.post("/accept", async (c) => {
+  const acceptMessage = async (c: Context) => {
+    const bound = c.req.path.endsWith("/accept-bound");
     const transport = transportOf(c);
     const handOff = transport.messageHandOff;
     if (!handOff) return c.json({ error: "This daemon's message pump is off.", code: "messaging_off" }, 503);
     const body = await c.req.json<AcceptBody>().catch(() => ({} as AcceptBody));
     const refusal = refusedAccept(body);
     if (refusal) return c.json({ error: refusal, code: "invalid_accept" }, 400);
+    if (bound && (typeof body.targetNodeId !== "string" || !body.targetNodeId)) return c.json({ error: "targetNodeId is required", code: "invalid_accept" }, 400);
     const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string }; urgency?: "urgent" | "routine" };
+    const id = crossHostMessageId(accept.origin.host, accept.id);
+    const existing = (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id);
+    if (existing) {
+      const sameNode = !bound || (existing.targetNode.kind === "node" && existing.targetNode.nodeId === body.targetNodeId);
+      if (existing.senderSession !== accept.origin.sender || existing.destinationSession !== accept.seat
+        || existing.body !== arrivedText(c, id, accept, opts?.hosts) || existing.messageClass !== accept.class || !sameNode) {
+        return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
+      }
+      return c.json({ ok: true, id });
+    }
+    if (!bound) {
+      return c.json({ error: "far_unbound: a first remote acceptance requires the original target node", code: "far_unbound" }, 409);
+    }
     const resolved = await transport.resolveSessions({ session: accept.seat });
     // Only a seat that is not there is final (decision 37): an ambiguous name keeps its plain text, so the origin keeps trying.
     if (!resolved.ok) return resolved.code === "ambiguous" ? c.json({ error: resolved.error, code: SEAT_UNRESOLVED }, 409) : c.json({ error: `${SEAT_UNRESOLVED}: ${resolved.error}`, code: SEAT_UNRESOLVED }, 404);
     const seat = resolved.sessions[0]!.sessionName;
     if (!handOff.takes(seat)) return c.json({ error: `${SEAT_NOT_GATED}: ${seat} has no gate, so nothing could confirm a message to it.`, code: SEAT_NOT_GATED }, 409);
-    const id = crossHostMessageId(accept.origin.host, accept.id);
+    if (bound) {
+      let current;
+      try { current = handOff.targetAtAdmission(seat); } catch { return c.json({ error: "Destination identity is ambiguous", code: "seat_identity_ambiguous" }, 409); }
+      if (current.kind !== "node" || current.nodeId !== body.targetNodeId) return c.json({ error: "target_replaced: Destination node has changed", code: "target_replaced" }, 409);
+    }
     const result = await transport.send(seat, arrivedText(c, id, accept, opts?.hosts), {
       deliveryId: id, actorSession: accept.origin.sender, messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
       ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
+      ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
     });
     if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") return c.json({ ok: true, id });
     if (result.reason === "delivery_identity_conflict") return c.json({ error: result.error, code: result.reason }, 409);
     return c.json({ error: result.error ?? "The message was not accepted.", code: result.reason ?? "not_accepted" }, result.reason === "message_too_large" ? 413 : 400);
-  });
+  };
+  router.post("/accept", acceptMessage);
+  router.post("/accept-bound", acceptMessage);
 
   /** The sender's daemon asks for the row whose id it derived. State only: the text stays on the row. */
   router.get("/:id", (c) => {
@@ -113,29 +154,52 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
     const urgentRefusal = refusedUrgent(body.urgent);
     if (urgentRefusal) return c.json(urgentRefusal, 400);
-    const legacy = (reason: string) => c.json({ outcome: "far_legacy", reason });
+    const legacy = (reason: string, unbound = false) => c.json({ outcome: "far_legacy", reason, ...(unbound ? { binding: "far_unbound" } : {}) });
     const far = opts?.far;
     if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");
     if (!isPumpableText(text) || Buffer.byteLength(text) > MESSAGE_MAX_BYTES) return legacy("this text cannot be carried by the pump");
-    const capability = await far.capability(host);
-    if (capability !== "capable") return legacy(`${host} ${capability === "legacy" ? "has no accept route" : "is not answering"}`);
-    const answer = await far.seatAnswer(host, session);
-    if (answer.kind === "no") return legacy(`${session} on ${host} has no gate`);
-    // Down now, known capable: the row is held and the pump goes on.
-    const seat = farSeatName(host, answer.kind === "takes" ? answer.seat : session);
-    const id = typeof body.deliveryId === "string" ? body.deliveryId : mintMessageId();
     const sender = transportSenderSession(c);
+    const old = typeof body.deliveryId === "string" ? (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(body.deliveryId) : undefined;
+    if (old) {
+      const address = parseFarSeat(old.destinationSession);
+      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || old.senderSession !== (sender ?? "unknown")) {
+        return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
+      }
+      const state = (c.get("seatMessages" as never) as SeatMessages).outcomeOf(messageId(old.outboxId));
+      if (state === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
+      if (state === "unknown") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
+      return c.json({ outcome: state === "received" ? "received" : "accepted", messageId: old.outboxId, host,
+        ...(old.farBindingMode ? { binding: old.farBindingMode } : {}) });
+    }
+    const answer = await far.boundTarget(host, session);
+    if (answer.kind === "unavailable") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
+    if (answer.kind === "no") return c.json({ ok: false, reason: "far_target_unavailable", error: `The destination ${session} on ${host} has no uniquely bound, gated node; the message was not accepted.` }, 409);
+    if (answer.kind === "legacy") {
+      const capability = await far.capability(host);
+      if (capability === "unknown") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
+      if (capability === "legacy") return legacy(`${host} has no accept route (far_unbound)`, true);
+    }
+    const legacyAnswer = answer.kind === "legacy" ? await far.seatAnswer(host, session) : null;
+    if (legacyAnswer?.kind === "unreachable") return c.json({ ok: false, reason: "far_unreachable", error: `The destination host ${host} is not answering; the message was not accepted.` }, 503);
+    if (legacyAnswer?.kind === "no") return legacy(`${session} on ${host} has no gate (far_unbound)`, true);
+    const remoteSeat = answer.kind === "bound" ? answer.seat : legacyAnswer?.kind === "takes" ? legacyAnswer.seat : session;
+    const seat = farSeatName(host, remoteSeat);
+    const id = typeof body.deliveryId === "string" ? body.deliveryId : mintMessageId();
     const accepted = handOff.accept({
       id: messageId(id), seat, body: text, sender: sender ?? "unknown", identityProvenance: sender ? "transport:v1" : "origin-unknown:v1", messageClass: "content", lane: 2,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
-    });
+      farRequestedSeat: session,
+      ...(answer.kind === "bound" ? { requireTargetNode: true } : {}),
+      ...(answer.kind === "legacy" ? { farBindingMode: "far_unbound" as const } : {}),
+    }, answer.kind === "bound" ? targetNode.node(answer.nodeId) : targetNode.noLocalNode());
     if (accepted.kind === "conflict") return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
     if (accepted.kind === "ambiguous") return c.json({ ok: false, reason: "seat_identity_ambiguous", error: accepted.reason }, 409);
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;
     const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
-    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host });
-    return c.json({ outcome: (c.get("seatMessages" as never) as SeatMessages).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host });
+    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
+    return c.json({ outcome: (c.get("seatMessages" as never) as SeatMessages).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,
+      ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
   });
 
   return router;

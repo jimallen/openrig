@@ -1,4 +1,4 @@
-import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -207,7 +207,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       labelled("w1");
     });
     it("a far seat's row on this daemon: not stopped by the missing local occupant, and not labelled here", async () => {
-      store.accept({ id: messageId("f1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "body of f1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), "far:h2:dev-impl@r"));
+      store.accept({ id: messageId("f1"), seat: "far:h2:dev-impl@r", sender: "lead@r", body: "body of f1" }, targetNode.node(mintNodeId("far-node")));
       const farPump = new MessagePump({ store, directory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), held, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       await farPump.tick();
       newOccupant();

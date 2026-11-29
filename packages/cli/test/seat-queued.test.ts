@@ -59,6 +59,12 @@ describe("rig seat queued", () => {
     expect(JSON.parse(out.join("\n"))).toEqual(reply);
   });
 
+  it("names mixed-version rows as far_unbound in the plain listing", async () => {
+    const item = { ...LISTING.items[0]!, farBindingMode: "far_unbound" };
+    await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });
+    expect(out.join("\n")).toContain("far_unbound (remote node not verified)");
+  });
+
   it("a paused row shows why its socket refused it too (workspaces-7w59 b)", async () => {
     const item = { ...LISTING.items[0]!, pauseReason: "long_no_socket", lastRefusal: "socket_missing" };
     await run(["seat", "queued", "dev@my-rig"], { status: 200, data: { ...LISTING, total: 1, items: [item] } });

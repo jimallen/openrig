@@ -7,6 +7,8 @@ export interface QueuedItemView {
   recordedAt: string;
   state: string;
   attempts: number;
+  /** Present when a mixed-version receiver cannot verify the remote node. */
+  farBindingMode?: "far_unbound";
   pauseReason?: string | null;
   lastRefusal?: string | null;
   /** workspaces-7w59 (d): the daemon's reading of `lastRefusal`; absent from an older daemon. */
@@ -26,11 +28,12 @@ export interface QueuedListingView {
 }
 
 function why(item: QueuedItemView): string {
+  const binding = item.farBindingMode === "far_unbound" ? ", far_unbound (remote node not verified)" : "";
   // workspaces-7w59: a long message with no socket also says why the socket would not take it.
-  if (item.pauseReason === "long_no_socket" && item.lastRefusal) return `, paused: ${item.pauseReason} (socket: ${item.lastRefusal})${item.endpointLost ? ", endpoint lost" : ""}`;
-  if (item.pauseReason) return `, paused: ${item.pauseReason}`;
-  if (item.lastRefusal) return `, last refused: ${item.lastRefusal}`;
-  return "";
+  if (item.pauseReason === "long_no_socket" && item.lastRefusal) return `${binding}, paused: ${item.pauseReason} (socket: ${item.lastRefusal})${item.endpointLost ? ", endpoint lost" : ""}`;
+  if (item.pauseReason) return `${binding}, paused: ${item.pauseReason}`;
+  if (item.lastRefusal) return `${binding}, last refused: ${item.lastRefusal}`;
+  return binding;
 }
 
 function label(item: QueuedItemView): string {

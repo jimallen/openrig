@@ -157,6 +157,8 @@ export const SEAT_MESSAGE_STATES = ["accepted", "attempting", "received", "undel
 export type SeatMessageState = (typeof SEAT_MESSAGE_STATES)[number];
 
 export interface OutboxEntry {
+  farBindingMode?: "far_unbound";
+  farRequestedSeat?: string;
   outboxId: string;
   senderSession: string;
   destinationSession: string;
@@ -210,6 +212,11 @@ export interface OutboxEntry {
 export const OUTBOX_ORIGIN_MANUAL_RECORD_TAG = "origin:manual-record";
 
 export interface OutboxRecordInput {
+  /** Refuse admission if the schema cannot persist the bound node. */
+  requireTargetNode?: boolean;
+  /** Internal: this row deliberately uses the mixed-version unbound compatibility path. */
+  farBindingMode?: "far_unbound";
+  farRequestedSeat?: string;
   outboxId?: string;
   senderSession: string;
   destinationSession: string;

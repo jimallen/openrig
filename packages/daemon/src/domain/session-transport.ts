@@ -1,5 +1,5 @@
 import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
-import { TargetNodeAdmissionError, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
 import { storedInstantOf } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./codex-pane-patterns.js";
@@ -1045,6 +1045,8 @@ export function isPumpableText(text: string): boolean {
 }
 
 export interface SendOpts {
+  /** Internal: a bound far accept persists this node even if the seat changes while committing. */
+  admissionNodeId?: NodeId;
   /** Internal: a replay may type only into the node whose identity it checked. */
   expectedNodeId?: NodeId;
   /** Internal managed lifecycle prerequisite; never accepted from HTTP send options. */
@@ -1808,7 +1810,8 @@ export class SessionTransport {
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
         ...(opts?.urgency ? { urgency: opts.urgency } : {}),
-      });
+        ...(opts?.admissionNodeId ? { requireTargetNode: true } : {}),
+      }, opts?.admissionNodeId ? targetNode.node(opts.admissionNodeId) : undefined);
     } catch (error) {
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
     }

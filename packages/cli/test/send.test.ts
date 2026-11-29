@@ -768,6 +768,21 @@ describe("Send CLI", () => {
       expect(JSON.parse(out.stdout.trim())).toMatchObject({ guarantee: "at_most_once", guaranteeReason: "old" });
     });
 
+    it("marks a pre-pump receiver on stderr while preserving the direct send", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old receiver", binding: "far_unbound" } }));
+      const out = await send(w.deps);
+      expect(w.far().map((p) => p.path)).toEqual(["/api/transport/send"]);
+      expect(out.stdout).toContain("Sent to dev@rig");
+      expect(out.stderr).toContain("far_unbound");
+    });
+
+    it("marks a pre-pump receiver explicitly in JSON", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old receiver", binding: "far_unbound" } }));
+      const out = await send(w.deps, "--json");
+      expect(w.far().map((p) => p.path)).toEqual(["/api/transport/send"]);
+      expect(JSON.parse(out.stdout.trim())).toMatchObject({ binding: "far_unbound" });
+    });
+
     it("a local daemon with no such route (an older build) runs today's path, with no advisory", async () => {
       const w = wired(() => { throw new DaemonResponseError(404, "404 Not Found"); });
       const out = await send(w.deps);
