@@ -189,7 +189,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     }
   });
 
-  it("F2 legacy unknown: an old retry timestamp cannot shorten the held-send bound", async () => {
+  it.each([["legacy", "delivery_outcome_unknown"], ["missing deadline", "delivery_outcome_unknown:bounded"]])("F2 %s: an old or missing deadline cannot shorten the held-send bound", async (kind, reason) => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
@@ -198,7 +198,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
       holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
       const p = pump();
       await p.ask(SEAT);
-      db.prepare("UPDATE outbox_entries SET message_last_refusal = 'delivery_outcome_unknown', next_attempt_at = ? WHERE outbox_id = 'u1'").run(new Date(now).toISOString());
+      db.prepare("UPDATE outbox_entries SET message_last_refusal = ?, next_attempt_at = ? WHERE outbox_id = 'u1'").run(reason, kind === "legacy" ? new Date(now).toISOString() : null);
       await p.ask(SEAT);
       vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1);
       now = Date.now();
