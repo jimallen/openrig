@@ -228,7 +228,8 @@ export class HcLifecycle {
         no_parent: true, no_notify: true, outlive_parent: true,
       });
     } catch (err) {
-      fresh.giveBack();
+      // The predecessor is already gone, and a lost run reply can mean the successor started.
+      // Keep its credential and the predecessor's revocation; a later retry rotates them again.
       // A finished record named by its old address while a newer terminal already holds the seat's name: nothing is started.
       if (err instanceof HcError && err.kind === "name_taken") return { ok: false, code: "pane_superseded", message: `${seat}: ${target} is no longer the seat's terminal (the name is held by a live one)` };
       const result = (await refusedLaunch(this.client, err, seat)) ?? failure(err, seat);
