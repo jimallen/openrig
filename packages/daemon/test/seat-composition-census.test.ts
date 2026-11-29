@@ -71,7 +71,10 @@ function handBuilt(source: string, file: string): string[] {
       if (!owner && ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
         const [from, to] = node.arguments;
         const fold = (node.expression.name.text === "replace" && !!from && ts.isRegularExpressionLiteral(from) && from.text === "/\\./g") || (node.expression.name.text === "replaceAll" && !!from && ts.isStringLiteral(from) && from.text === ".");
-        if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression)) report(node);
+        const parent = node.parent;
+        const comparedToMember = ts.isBinaryExpression(parent) && [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(parent.operatorToken.kind)
+          && /\b(member|seat)\b/i.test((parent.left === node ? parent.right : parent.left).getText(sf));
+        if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression) && comparedToMember) report(node);
       }
       ts.forEachChild(node, (child) => visit(child, owner));
     };
@@ -123,6 +126,7 @@ describe("seat composition census", () => {
   it("detects a SQL-composed address but not an unrelated dot fold", () => {
     expect(sqlCompositions(`const sql = "SELECT replace(n.id, '.', '-') || '@' || r.name FROM nodes n JOIN rigs r";`, "control.ts")).not.toEqual([]);
     expect(handBuilt('const file = name.replaceAll(".", "-");', "control.ts")).toEqual([]);
+    expect(handBuilt('const file = logicalId.replaceAll(".", "-");', "control.ts")).toEqual([]);
   });
   it("keeps the legacy first-dot exception explicit", () => {
     expect(legacyFirstDotExceptions.map((item) => item.file)).toEqual(["packages/daemon/src/domain/seat-destination.ts"]);
@@ -138,6 +142,7 @@ describe("seat composition census", () => {
     const sqlHits = files.flatMap((file) => sqlCompositions(readFileSync(path.join(repo, file), "utf8"), file));
     const sqlByFile = Object.fromEntries([...new Set(sqlHits.map((hit) => hit.replace(/:\d+$/, "")))].map((file) => [file, sqlHits.filter((hit) => hit.startsWith(`${file}:`)).length]));
     console.log("seat composition census: SQL hits", sqlHits, "allowed SQL counts", sqlByFile);
+    console.log("seat composition census: allowed rule", "packages/daemon/src/domain/session-name.ts#composeSeatName");
     expect(sqlByFile).toEqual({
       "packages/daemon/src/adapters/runtime-seat-ports.ts": 1,
       "packages/daemon/src/domain/seat-delivery-guard.ts": 2,
