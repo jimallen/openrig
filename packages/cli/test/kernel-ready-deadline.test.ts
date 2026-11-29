@@ -1,8 +1,24 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import http from "node:http";
 import { waitForKernelReady } from "../src/daemon-lifecycle.js";
 
 describe("waitForKernelReady deadline bounds", () => {
+  it("presents the home token to the owned daemon for the kernel status read", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-kernel-token");
+    const server = http.createServer((req, res) => {
+      if (req.headers.authorization !== "Bearer test-kernel-token") { res.writeHead(401).end(); return; }
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ kernel_state: "ready" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const port = (server.address() as { port: number }).port;
+      expect((await waitForKernelReady(`http://127.0.0.1:${port}`, 3000, 20)).ok).toBe(true);
+    } finally {
+      server.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("bounds slow headers to the wait deadline", async () => {
     const server = http.createServer((_req, res) => {
       // Delay sending headers beyond the client wait deadline
