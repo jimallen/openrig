@@ -5149,6 +5149,17 @@ describe("RestoreOrchestrator", () => {
       return { rig, nodeId: node.id, sessionName };
     }
 
+    it("uses the newest completion after the latest restore attempt", async () => {
+      const seeded = seedFailedAttempt({ restoreOutcome: "failed" });
+      eventBus.emit({
+        type: "restore.completed", rigId: seeded.rig.id, snapshotId: "snap-recon",
+        result: { snapshotId: "snap-recon", preRestoreSnapshotId: null, rigResult: "fully_restored",
+          nodes: [{ nodeId: seeded.nodeId, logicalId: mintLogicalId("worker"), status: "resumed" }], warnings: [] },
+      });
+      const result = await createOrchestrator({ tmux: mockTmuxForReconciler() }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
+      expect(result).toMatchObject({ ok: false, code: "outcome_not_upgradable" });
+    });
+
     it.each([
       ["OpenAI Codex (v0.155.1)\n› continue", true],
       ["Update available!", false],

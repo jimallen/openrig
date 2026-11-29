@@ -54,6 +54,12 @@ describe("the activity store names a question dialog", () => {
     expect(latest().dialog).toBeUndefined();
   });
 
+  it("retains a question behind several more recent notifications in the activity scan", () => {
+    hook("PermissionRequest", "AskUserQuestion");
+    for (let i = 0; i < 5; i += 1) { now += 1_000; hook("Notification", "permission_prompt"); }
+    expect(latest()).toMatchObject({ state: "needs_input", reason: "question_dialog", dialog: "question" });
+  });
+
   it("the Notification that follows an open question keeps the reason, its own subtype, and needs_input", () => {
     hook("PermissionRequest", "AskUserQuestion"); now += 6_500;
     hook("Notification", "permission_prompt");

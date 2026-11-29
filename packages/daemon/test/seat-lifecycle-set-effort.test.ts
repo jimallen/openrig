@@ -100,6 +100,13 @@ describe("SeatLifecycleService.setEffort", () => {
     expect(rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!.effortChoice).toBe("high");
   });
 
+  it("reports the newest of multiple requested effort changes", async () => {
+    const { sessionName } = seat("dev.impl");
+    await service.setEffort({ seatRef: sessionName, effort: "low", reason: "first" });
+    await service.setEffort({ seatRef: sessionName, effort: "high", reason: "second" });
+    expect(await service.effortReport(sessionName)).toMatchObject({ ok: true, requested: { value: "high", reason: "second" } });
+  });
+
   it("the same choice again is changed: false and mints no event", async () => {
     const { sessionName } = seat("dev.impl");
     await service.setEffort({ seatRef: sessionName, effort: "high", reason: "first" });

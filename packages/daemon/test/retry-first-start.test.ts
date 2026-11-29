@@ -71,6 +71,14 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
 }
 
 describe("explicit first-start retry after projection failure", () => {
+  it("refuses retry when the latest failure for a session is not a projection failure", async () => {
+    const f = await failedAdd();
+    f.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)")
+      .run(f.rig.id, f.node.id, JSON.stringify({ sessionId: f.firstSession.id, error: "Native launch failed" }));
+    expect((await f.request()).status).toBe(409);
+    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
+  });
+
   // A seat's saved effort choice (rig seat set-effort reaches a never-started seat) is what its first
   // start sends; without one, the authored value just resolved, exactly as before.
   it("a first start sends the seat's saved effort choice, and keeps the authored value apart", async () => {

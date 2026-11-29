@@ -19,7 +19,7 @@ import type { HarnessLaunchResult, NodeBinding } from "../src/domain/runtime-ada
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
-import { accountLineNames, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
+import { accountLineNames, CodexInPlaceRestart, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
@@ -296,11 +296,24 @@ function world(options: WorldOptions = {}) {
   });
   const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
-  return { db, service, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
+  const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), db, sessionRecords: new SqliteSessionRecords(db),
+    seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: codex as never });
+  return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
     setRows: (next: NativeProcessRow[]) => { rows = next; },
     failTable: () => { tableUnavailable = true; },
     print: (text: string) => { paneLines.push(...text.split("\n").filter(Boolean)); } };
 }
+
+describe("restart event selection", () => {
+  it("records the newest started sequence rather than a newer finished event", () => {
+    const w = world();
+    const insert = w.db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)");
+    insert.run(w.node.id, "seat.restart_in_place_started", "{}");
+    const started = Number(insert.run(w.node.id, "seat.restart_in_place_started", "{}").lastInsertRowid);
+    insert.run(w.node.id, "seat.restart_in_place_finished", "{}");
+    expect(w.restarter.latestStartedSeq(w.node.id)).toBe(started);
+  });
+});
 
 function state(activity: string, needs = 0): ArbitratedSeatState {
   return { seatNodeId: mintNodeId("n"), activity: activity as never, needsInput: { count: needs, reason: needs ? "approval prompt" : null },

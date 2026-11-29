@@ -182,6 +182,13 @@ describe("SnapshotCapture", () => {
     });
   });
 
+  it("captures the newest of multiple materialized topology rosters", () => {
+    const { rig, n1, n2 } = seedRig();
+    eventBus.emit({ type: "topology.roster_recorded", rigId: rig.id, intendedNodeIds: [n1.id], source: "materialized_topology" });
+    eventBus.emit({ type: "topology.roster_recorded", rigId: rig.id, intendedNodeIds: [n2.id], source: "materialized_topology" });
+    expect(capture.captureSnapshot(rig.id, "manual").data.topologyRoster?.intendedNodeIds).toEqual([n2.id]);
+  });
+
   it("uses the latest durable materialized topology roster instead of all historical nodes", () => {
     const { rig, n1, n2 } = seedRig();
     eventBus.emit({
