@@ -14,8 +14,7 @@
 // - the PDA token file (pda-runtime-adapter.ts resolvePdaTokenFile: OPENRIG_PDA_TOKEN_FILE, and ~/.pi-durable/token);
 // - Pi's logins, auth.json and models.json: in the operator's Pi login folder (pi.operator_login_dir), which pi-operator-login.ts links
 //   into each Pi seat, and in Pi's default folder (~/.pi/agent, `pi --help`: PI_CODING_AGENT_DIR "default: ~/.pi/agent").
-// Only the login files and the saved logins folder are listed, not the homes: the skill and plugin readers serve skills/ and plugins/
-// from those same homes. The conversation folders beside them (~/.codex/sessions, ~/.claude/projects) are workspaces-9rda.
+// Login files, saved logins and conversation folders are listed, not the homes: skills and plugins use other folders in those homes.
 import * as path from "node:path";
 import { CODEX_SAVED_LOGINS_FOLDER, SEAT_CREDENTIAL_LINKS } from "./credential-file.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
@@ -67,7 +66,7 @@ function absolute(location: keyof UserLoginLocations, value: string): string {
   return path.normalize(value);
 }
 
-/** The login files and the saved logins folder at each location. A relative (or empty) location throws RelativeUserLoginLocationError. */
+/** Runtime login files, saved logins and conversation folders; relative or empty locations throw RelativeUserLoginLocationError. */
 export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
   const userHome = absolute("userHome", locations.userHome);
   const codexHomes = locations.codexHomes.map((home) => absolute("codexHomes", home));
@@ -84,6 +83,10 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
       ...locations.pdaTokenFiles.map((file) => absolute("pdaTokenFiles", file)),
       ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => path.join(dir, name))),
     ])],
-    folders: [...new Set(codexHomes.map((home) => path.join(home, CODEX_SAVED_LOGINS_FOLDER)))],
+    folders: [...new Set([
+      ...codexHomes.map((home) => path.join(home, CODEX_SAVED_LOGINS_FOLDER)),
+      ...codexHomes.map((home) => path.join(home, "sessions")),
+      ...claudeHomes.map((home) => path.join(home, "projects")),
+    ])],
   };
 }

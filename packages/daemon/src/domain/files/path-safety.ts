@@ -290,7 +290,7 @@ function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: Pr
   if (hit) {
     throw new FilePathSafetyError(
       "path_protected",
-      options.refusalMessage ?? `'${relativePath}' under root '${rootName}' is one of this daemon's credential files; the file routes never serve or write it.`,
+      options.refusalMessage ?? `'${relativePath}' under root '${rootName}' is a protected path; the file routes never serve or write it.`,
       { rootName, relativePath },
     );
   }

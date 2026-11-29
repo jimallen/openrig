@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
-import { mkdtempSync, writeFileSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type Database from "better-sqlite3";
@@ -21,6 +21,9 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
+import { filesRoutes } from "../src/routes/files.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { userLoginPaths } from "../src/domain/user-login-paths.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { vi } from "vitest";
@@ -98,6 +101,33 @@ describe("transcript routes", () => {
     expect(body.session).toBe("dev-impl@my-rig");
     expect(body.content).toContain("line2"); // ANSI stripped
     expect(body.content).not.toContain("\x1b[");
+  });
+
+  it("keeps the dedicated transcript route working while generic file access refuses a provider conversation", async () => {
+    const { store } = seedRigWithTranscript("dedicated route remains available\n");
+    const codexHome = join(tmpDir, ".codex");
+    mkdirSync(join(codexHome, "sessions"), { recursive: true });
+    writeFileSync(join(codexHome, "sessions", "record.jsonl"), "private provider conversation\n");
+    const protectedPaths = userLoginPaths({ codexHome, claudeHomes: [join(tmpDir, ".claude")], pdaTokenFile: join(tmpDir, "token"), piOperatorLoginDir: null });
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("rigRepo" as never, rigRepo);
+      c.set("sessionRegistry" as never, sessionRegistry);
+      c.set("transcriptStore" as never, store);
+      c.set("db" as never, db);
+      c.set("filesAllowlist" as never, [{ name: "home", canonicalPath: tmpDir }]);
+      c.set("fileIo" as never, createNodeFileIo());
+      c.set("protectedPaths" as never, protectedPaths);
+      await next();
+    });
+    app.route("/api/files", filesRoutes());
+    app.route("/api/transcripts", transcriptRoutes());
+    const refused = await app.request("/api/files/read?root=home&path=.codex%2Fsessions%2Frecord.jsonl");
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: "path_protected" });
+    const transcript = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=10");
+    expect(transcript.status).toBe(200);
+    expect(await transcript.json()).toMatchObject({ content: expect.stringContaining("dedicated route remains available") });
   });
 
   it("GET /tail reports live transcript ingest metadata for a fresh capture", async () => {

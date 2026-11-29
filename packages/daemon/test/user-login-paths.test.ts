@@ -23,7 +23,7 @@ const at: UserLoginLocations = {
 };
 
 describe("workspaces-oqgv: userLoginPaths", () => {
-  it("lists each runtime's login files at the locations given, Claude's config in HOME and Pi's default folder, once each, and the saved Codex logins folder", () => {
+  it("lists runtime login files, saved logins and conversation folders once each", () => {
     expect(userLoginPaths({ ...at, claudeHomes: [...at.claudeHomes, "/u/.claude/"] })).toEqual({
       files: [
         "/u/.codex/auth.json", "/u/.codex/config.toml",
@@ -32,7 +32,7 @@ describe("workspaces-oqgv: userLoginPaths", () => {
         "/u/.pi-durable/token",
         "/op/pi-agent/auth.json", "/op/pi-agent/models.json", "/u/.pi/agent/auth.json", "/u/.pi/agent/models.json",
       ],
-      folders: ["/u/.codex/auth-profiles"],
+      folders: ["/u/.codex/auth-profiles", "/u/.codex/sessions", "/u/.claude/projects", "/seats/impl/projects"],
     });
   });
 
@@ -43,7 +43,7 @@ describe("workspaces-oqgv: userLoginPaths", () => {
       "/elsewhere/claude/.credentials.json", "/elsewhere/claude/.claude.json", "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/u/.claude.json",
       "/pda/t", "/u/.pi-durable/token",
     ]));
-    expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles"]);
+    expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles", "/elsewhere/codex/sessions", "/u/.codex/sessions", "/elsewhere/claude/projects", "/u/.claude/projects"]);
   });
 
   it("names every shared file the seat credential links point at, and only those", () => {

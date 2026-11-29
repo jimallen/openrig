@@ -7,6 +7,7 @@ import { filesRoutes } from "../../daemon/src/routes/files.js";
 import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import type { FileIo } from "../../daemon/src/domain/files/files-ports.js";
 import { instanceCredentialPaths, type ProtectedPaths } from "../../daemon/src/local-reading-surface.js";
+import { userLoginPaths } from "../../daemon/src/domain/user-login-paths.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState, emptySnapshot, computeExplorerRows } from "../src/state.js";
@@ -27,7 +28,9 @@ beforeEach(() => {
   symlinkSync(join(home, "outside.md"), join(root, "escape.md"));
   symlinkSync(join(root, "docs/chapter.md"), join(root, "alias.md"));
   // workspaces-lxf5 R5: the file routes refuse to serve without the instance's protected paths (a daemon wires them in createApp).
-  const protectedPaths = instanceCredentialPaths(join(home, "instance-home"), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(home, ".rigged") });
+  const instancePaths = instanceCredentialPaths(join(home, "instance-home"), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(home, ".rigged") });
+  const userPaths = userLoginPaths({ codexHome: join(root, ".codex"), claudeHomes: [join(root, ".claude")], pdaTokenFile: join(home, "token"), piOperatorLoginDir: null });
+  const protectedPaths = { files: [...instancePaths.files, ...userPaths.files], folders: [...instancePaths.folders, ...userPaths.folders] };
   const app = new Hono<{ Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
   app.use("*", async (c, next) => { c.set("filesAllowlist", [{ name: "project", canonicalPath: root }]); c.set("fileIo", createNodeFileIo()); c.set("protectedPaths", protectedPaths); await next(); });
   app.route("/api/files", filesRoutes());
@@ -53,6 +56,15 @@ function back() { view.dispatch(resolveEscapeAction({ type: "key", key: "escape"
 function open(target: { root: string; path: string; anchor?: string }) { view.dispatch({ type: "file-open", target }); }
 
 describe("current-file reading through real routes and TUI state", () => {
+  it("shows path_protected for a runtime conversation under a readable root", async () => {
+    const rel = ".codex/sessions/2026/record.jsonl";
+    mkdirSync(join(root, ".codex/sessions/2026"), { recursive: true });
+    writeFileSync(join(root, rel), "private conversation");
+    open({ root: "project", path: rel }); await refresh();
+    expect(snap.fileRead!.result).toMatchObject({ error: "path_protected" });
+    expect(draw().lines.join("\n")).toContain("path_protected");
+    expect(draw().lines.join("\n")).not.toContain("private conversation");
+  });
   it.each([[140, 42], [80, 24]])("previews actual purpose, opens detail/source and preserves the caller at %ix%i", async (cols, rows) => {
     view.dispatch({ type: "jump", section: "specs" }); await refresh();
     view.dispatch({ type: "filter", text: "story" });

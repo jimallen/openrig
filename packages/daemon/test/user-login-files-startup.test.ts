@@ -38,6 +38,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     const instance = join(userHome, "instance");
     mkdirSync(instance);
     vi.stubEnv("OPENRIG_HOME", instance);
+    vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     vi.resetModules();
     vi.stubEnv("HOME", userHome);
     if (configured) {
@@ -49,7 +50,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${realpathSync(userHome)}`);
     const { createDaemon } = await import("../src/startup.js");
-    return createDaemon({ dbPath: join(instance, "openrig.sqlite") });
+    return createDaemon({ dbPath: join(instance, "openrig.sqlite"), tmuxExec: async () => "" });
   }
 
   /** The answer to a read, as "<status> served" when the body carries a secret, else "<status> <error code>". */
@@ -67,6 +68,51 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
 
   // With a location configured, the default one keeps its login (a ~/.codex/auth.json left from before CODEX_HOME is still a login), so
   // the configured row also reads every default.
+  it.each([
+    ["default", false, [".codex/sessions/2026/record.jsonl", ".claude/projects/work/record.jsonl"]],
+    ["configured", true, ["codex-home/sessions/2026/record.jsonl", "claude-home/projects/work/record.jsonl"]],
+  ])("protects %s runtime conversation folders under a HOME allowlist", async (_name, configured, files) => {
+    const userHome = mkdtempSync(join(tmpdir(), "oqgv-startup-userhome-"));
+    scratch.push(userHome);
+    for (const rel of files) {
+      mkdirSync(dirname(join(userHome, rel)), { recursive: true });
+      writeFileSync(join(userHome, rel), `secret-${rel}\n`);
+    }
+    const { app, db } = await bootOver(userHome, configured);
+    try {
+      for (const rel of files) {
+        expect(await answer(app, rel), rel).toBe("403 path_protected");
+        for (const [route, target] of [["list", dirname(rel)], ["asset", rel]]) {
+          const response = await app.request(`/api/files/${route}?root=user&path=${encodeURIComponent(target)}`);
+          expect(response.status, `${route} ${target}`).toBe(403);
+          expect(await response.json()).toMatchObject({ error: "path_protected" });
+        }
+      }
+      expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  });
+
+  it("protects a seat Claude home added after startup", () => withUserHome(async (userHome) => {
+    const seatHome = join(userHome, "seat-conversation-home");
+    const rel = "seat-conversation-home/projects/work/record.jsonl";
+    mkdirSync(dirname(join(userHome, rel)), { recursive: true });
+    writeFileSync(join(userHome, rel), "secret-seat-conversation\n");
+    const { app, db } = await bootOver(userHome, false);
+    try {
+      expect(await answer(app, rel)).toBe("200 served");
+      const repo = new RigRepository(db);
+      repo.addNode(repo.createRig("conversation").id, logicalId("dev.impl"), { claudeConfigDir: seatHome });
+      expect(await answer(app, rel)).toBe("403 path_protected");
+      expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  }));
+
   it.each([
     ["the default locations", false, logins.defaults],
     ["the configured locations (CODEX_HOME, CLAUDE_CONFIG_DIR, OPENRIG_PDA_TOKEN_FILE, pi.operator_login_dir), and the defaults beside them", true, [...logins.defaults, ...logins.configured]],
