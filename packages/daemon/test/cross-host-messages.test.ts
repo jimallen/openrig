@@ -662,7 +662,7 @@ describe("the sender's daemon", () => {
     await sendFar({ deliveryId: "warm", waitMs: 2000 });
     const newFar = farSide.app;
     const oldFar = new Hono();
-    oldFar.get("/healthz", (c) => c.json({ status: "ok" }));
+    oldFar.get("/healthz", (c) => c.json({ status: "ok", pid: 123 }));
     let current = oldFar;
     near = side({ gated: false, far: daemons(bridge(() => current)) });
     const target = farSide.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
@@ -772,7 +772,7 @@ describe("the sender's daemon", () => {
 
   it("answers far_legacy, and commits nothing, when the far daemon has no capability", async () => {
     const oldFar = new Hono();
-    oldFar.get("/healthz", (c) => c.json({ status: "ok" }));
+    oldFar.get("/healthz", (c) => c.json({ status: "ok", pid: 123 }));
     const local = side({ gated: false, far: daemons(bridge(() => oldFar)) });
     const res = await sendFar({ deliveryId: "m7" }, local.app);
     expect(await res.json()).toMatchObject({ outcome: "far_legacy", binding: "far_unbound" });
@@ -786,6 +786,25 @@ describe("the sender's daemon", () => {
     const response = await sendFar({ deliveryId: "m8" }, local.app);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ reason: "far_unreachable", error: expect.stringContaining("sparky") });
+    expect(rowCount(local.db)).toBe(0);
+    near.pump.stop();
+  });
+
+  it("refuses a send when the far health response is status-only, without falling back to legacy", async () => {
+    const restricted = new Hono();
+    restricted.get("/healthz", (c) => c.json({ status: "ok" }));
+    const local = side({ gated: false, far: daemons(bridge(() => restricted)) });
+    const res = await sendFar({ deliveryId: "status-only" }, local.app);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("capability") });
+    expect(rowCount(local.db)).toBe(0);
+    near.pump.stop();
+  });
+
+  it("refuses when capability has never been read and the far daemon is down, and commits nothing", async () => {
+    farDown = true;
+    const local = side({ gated: false, far: daemons(bridge(() => farSide.app)) });
+    expect((await sendFar({ deliveryId: "m8" }, local.app)).status).toBe(503);
     expect(rowCount(local.db)).toBe(0);
     near.pump.stop();
   });
