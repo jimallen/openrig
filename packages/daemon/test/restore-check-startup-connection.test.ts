@@ -8,7 +8,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 it("the real daemon restore-check reads startup facts from its own store", async () => {
   const previous = process.env.OPENRIG_NO_KERNEL;
   process.env.OPENRIG_NO_KERNEL = "1";
-  const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: async (cmd) => { if (cmd.includes("has-session")) throw new Error("can't find session"); return ""; } });
+  const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: (cmd) => cmd.includes("has-session") ? Promise.reject(new Error("can't find session")) : Promise.resolve("") });
   try {
     const rig = daemon.deps.rigRepo.createRig("bundle-wiring");
     expect(daemon.deps.restoreOrchestrator.startupStore.rigNames.nameOf(rig.id)).toBe("bundle-wiring");

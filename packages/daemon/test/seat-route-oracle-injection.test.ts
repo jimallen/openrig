@@ -1,3 +1,4 @@
+import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { refusingSeatInventory, seatInventoryMiddleware, seatWriterMiddleware } from "./helpers/seat-inventory.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
@@ -112,7 +113,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = {};
     const invalidator = { invalidateRetiringOccupant: vi.fn() };
     const context: Record<string, unknown> = {
-      seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "occupantInvalidator"), "SeatLifecycleService keeps it as occupantInvalidator").toBe(invalidator);
@@ -122,7 +123,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = {};
     const writer = new InMemorySeats();
     const context: Record<string, unknown> = {
-      seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {},
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {},
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "seatWriter")).toBe(writer);
