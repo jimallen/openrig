@@ -76,7 +76,7 @@ function span(record: HealthRecord) {
 /** The shape of a refused anchor: named by its index in the file, with the detector its fingerprint names. */
 const refusedOf = (index: number, reason: string, fingerprint: string, ref: string) =>
   ({ index, detectorId: fingerprint.split("/")[0], fingerprint, ref, reason });
-const records = (...sources: ConstructorParameters<typeof HealthProjectionService>[0][]) => new HealthProjectionService(sources.flat() as never).records();
+const records = (...sources: ConstructorParameters<typeof HealthProjectionService>[0][]) => new HealthProjectionService(sources.flat()).records();
 
 /** A deterministic millisecond clock: every reading advances by one. */
 const tickingClock = () => { let t = 0; return () => t++; };
@@ -621,7 +621,7 @@ describe("registration", () => {
   it("gives every new source its own read-only handle", () => {
     const f = fixture();
     const adapters = [new SqliteRsiA2aFacts(f.dbPath), new SqliteRsiA2aFacts(f.dbPath), new SqliteRsiA2aFacts(f.dbPath)];
-    const sources = [f.d1({}, adapters[0]!), f.d2({}, adapters[1]!), f.d3({}, adapters[2]!)];
+    const sources = [f.d1({}, adapters[0]), f.d2({}, adapters[1]), f.d3({}, adapters[2])];
     for (const [index, source] of sources.entries()) {
       source.read();
       const facts = adapters[index]!;

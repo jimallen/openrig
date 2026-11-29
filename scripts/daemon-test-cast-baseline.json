@@ -356,7 +356,7 @@
   "test/rigspec-routes.test.ts": 3,
   "test/rigspec-schema.test.ts": 4,
   "test/role-orientation.test.ts": 1,
-  "test/rsi-a2a-detectors.test.ts": 3,
+  "test/rsi-a2a-detectors.test.ts": 2,
   "test/rsi-a2b-fixture.ts": 1,
   "test/rsi-health-finding-wake.test.ts": 5,
   "test/rsi-integration-seams.test.ts": 1,
