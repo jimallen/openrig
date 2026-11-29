@@ -220,11 +220,18 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
   return async (c, next) => {
     const peer = requestPeer(c);
     const action = requestAction(c.req.method, c.req.path);
+    const headerBearer = presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held);
+    // Browser WebSockets cannot set Authorization. Only this exact upgrade route can present its existing query token;
+    // the terminal route's own guard still verifies the terminal credential before upgrading.
+    const terminalUpgrade = c.req.method === "GET" && /^\/api\/terminal\/[^/]+$/.test(c.req.path)
+      && c.req.header("Upgrade")?.toLowerCase() === "websocket";
+    const queryToken = terminalUpgrade ? c.req.query("token") : undefined;
+    const queryBearer = queryToken ? presentedBearer(`Bearer ${queryToken}`, held) : "absent";
     const verdict = writeVerdict({
       action,
       peer,
       heldTokens: held.length,
-      bearer: peer === "in-process" ? "absent" : presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held),
+      bearer: peer === "in-process" ? "absent" : queryBearer === "matches" ? queryBearer : headerBearer,
     });
     if (verdict.allow) {
       await next();
