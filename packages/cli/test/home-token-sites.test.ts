@@ -19,6 +19,8 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 
+// These tests inject an in-memory transport; its protector is a fake, never a network boundary.
+const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
 const TOKEN = "synthetic-glpc-home-terminal-value";
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
 // Not loopback, not this host's tailnet address, not the recorded host, or a home host at a port its daemon does not serve.
@@ -30,6 +32,7 @@ const SERVED = ["http://127.0.0.1:7433", "http://100.64.7.8:7444", "http://192.0
 function harness() {
   const seen: Array<{ path: string; method: string; token: boolean }> = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
+    ...fakeProtection,
     homeAddresses: HOME,
     fetchImpl: (u, init) => {
       const href = typeof u === "string" ? u : u instanceof URL ? u.href : u.url;
@@ -107,7 +110,7 @@ describe("workspaces-glpc with workspaces-1tob: a hosts.yaml remote client never
       seen.push({ method: init?.method ?? "GET", auth: new Headers(init?.headers).get("authorization") });
       return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
     };
-    const client = remote ? remoteDaemonClient((u) => new DaemonClient(u, { homeAddresses: HOME, fetchImpl }), url) : new DaemonClient(url, { homeAddresses: HOME, fetchImpl });
+    const client = remote ? remoteDaemonClient((u) => new DaemonClient(u, { ...fakeProtection, homeAddresses: HOME, fetchImpl }), url) : new DaemonClient(url, { ...fakeProtection, homeAddresses: HOME, fetchImpl });
     return { seen, client };
   }
 

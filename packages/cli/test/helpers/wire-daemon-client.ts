@@ -2,6 +2,9 @@
 // so a test that wants to know whether a verb sent the token reads what left a REAL client, not the options a fake was called with.
 import { DaemonClient } from "../../src/client.js";
 
+/** Test-only in-memory transport; no real socket is involved. */
+export const fakeTransportProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
+
 /** One request as it left the client: its method, path (query aside), parsed JSON body, query string, and Authorization header. */
 export interface WireRequest {
   method: string;
@@ -32,5 +35,5 @@ export function wireDaemonClient(url: string, respond: WireResponder): { client:
     const answer = await respond(request);
     return new Response(JSON.stringify(answer.data), { status: answer.status, headers: { "content-type": "application/json" } });
   };
-  return { client: new DaemonClient(url, { fetchImpl, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } }), seen };
+  return { client: new DaemonClient(url, { ...fakeTransportProtection, fetchImpl, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } }), seen };
 }

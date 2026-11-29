@@ -1,3 +1,4 @@
+import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // workspaces-omm9: every /api/transcripts route sits behind the daemon's terminal guard (daemon/src/routes/transcripts.ts), but
 // `rig transcript` (local) and `rig restore-packet write --source-session` sent no token, so a daemon with a terminal token (every
 // daemon that listens beyond loopback) refused them even when the CLI held the right one. Each row runs the real command through a
@@ -41,6 +42,7 @@ function daemon() {
   app.get("/api/transcripts/:session/full", (c) => c.json({ content: JSONL, cwd: "/work/x" }));
   const seen: Array<{ path: string; auth: string | null; status: number }> = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
+    ...fakeTransportProtection,
     homeAddresses: HOME,
     fetchImpl: async (u, init) => {
       const href = typeof u === "string" ? u : u instanceof URL ? u.href : u.url;

@@ -6,7 +6,7 @@ import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
-import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
+import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { verifiedHomeFetch } from "./verified-home-fetch.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
@@ -204,6 +204,8 @@ interface DaemonClientOptions {
    *  home's daemon.json: homeDaemonAddresses). */
   homeAddresses?: HomeDaemonAddresses;
   connectionOwnership?: ConnectionOwnership;
+  /** A caller-supplied transport protector must enforce ownership before forwarding credentials. */
+  protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
 }
 
 /** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
@@ -277,6 +279,8 @@ export class DaemonClient {
   private homeAddresses?: HomeDaemonAddresses;
   private homeTokenAllowed?: boolean;
   private connectionOwnership: ConnectionOwnership = localConnectionOwnership;
+  private protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
+  private injectedOwnership = false;
 
   /** workspaces-annq (CoS ruling 2026-11-27): whether this client's address is one this home's daemon serves, so the home's terminal
    *  token may go there (homeTokenMaySendTo). Decided once per client. */
@@ -332,6 +336,8 @@ export class DaemonClient {
     this.timeoutMs = options?.timeoutMs ?? 5_000;
     this.homeAddresses = options?.homeAddresses;
     this.connectionOwnership = options?.connectionOwnership ?? localConnectionOwnership;
+    this.injectedOwnership = options?.connectionOwnership !== undefined;
+    this.protectFetch = options?.protectFetch;
   }
 
   async get<T = unknown>(path: string, options?: DaemonRequestOptions): Promise<DaemonResponse<T>> {
@@ -414,9 +420,20 @@ export class DaemonClient {
     init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...await this.identity } };
     let responseStatus: number | undefined;
     try {
+      let transport = this.fetchImpl;
+      if (homeTokenAdded) {
+        if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
+          transport = this.protectFetch && this.injectedOwnership
+            ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
+            : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+        } else {
+          const headers = new Headers(init.headers);
+          headers.delete("authorization");
+          init = { ...init, headers };
+        }
+      }
       const response = await fetchWithTimeout(
-        homeTokenAdded && this.fetchImpl === globalThis.fetch && isLoopbackAddress(new URL(this.baseUrl).hostname)
-          ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership) : this.fetchImpl,
+        transport,
         `${this.baseUrl}${path}`,
         init,
         {

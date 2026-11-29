@@ -3,7 +3,6 @@ import https from "node:https";
 import { connect, isIP, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
 import { Readable } from "node:stream";
-import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
 
@@ -12,7 +11,7 @@ export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: Con
   return async (input, init = {}) => {
     let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
-    if (!headers.has("authorization") || !isLoopbackAddress(url.hostname)) return fallback(input, init);
+    if (!headers.has("authorization")) return fallback(input, init);
     if (input instanceof Request && input.body !== null && init.body === undefined) throw new TypeError("A protected Request body must be supplied explicitly");
     let options: RequestInit = { ...init, method: (init.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(),
       signal: init.signal ?? (input instanceof Request ? input.signal : undefined) };
@@ -36,7 +35,7 @@ export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: Con
       }
       await response.body?.cancel();
       url = next;
-      if (!headers.has("authorization") || !isLoopbackAddress(url.hostname)) return fallback(url, { ...options, headers });
+      if (!headers.has("authorization")) return fallback(url, { ...options, headers });
     }
   };
 }

@@ -1,3 +1,4 @@
+import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 import {it,expect,vi,afterEach} from 'vitest';
 import {compactCommand} from '../src/commands/compact.js';
 import {DaemonClient} from '../src/client.js';
@@ -20,7 +21,7 @@ it('state and cancel reach an authenticated daemon; a missing bearer stays rejec
   c.set('sessionTransport' as never,{resolveSessions:async()=>({ok:true,sessions:['writer@demo']})} as never);await next();
  });
  app.route('/api/compaction',compactionRoutes({bearerToken:'synthetic-compaction-test-token'}));
- const client=new DaemonClient('http://fixture',{fetchImpl:async(url,init)=>{
+ const client=new DaemonClient('http://fixture',{...fakeTransportProtection,fetchImpl:async(url,init)=>{
   const response=await app.request(new Request(String(url),init));
   records.push({path:new URL(String(url)).pathname,status:response.status,authorized:new Headers(init?.headers).has('Authorization')});return response;
  },homeAddresses:{tailnetAddress:null,recordedHost:'fixture',port:80}}); // the daemon this home records, http://fixture at :80 (workspaces-glpc)

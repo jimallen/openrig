@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient, homeDaemonAddresses, remoteDaemonClient } from "../src/client.js";
 import { tailnetAddressAmong } from "@openrig/daemon/terminal-token-destination";
 
+// These tests inject an in-memory transport; its protector is a fake, never a network boundary.
+const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
 const TOKEN = "synthetic-annq-terminal-test-value";
 /** This home's daemon serves 100.64.7.8 (this host's tailnet address, for these rows). */
 const HOME_TAILNET = { tailnetAddress: "100.64.7.8", recordedHost: null, port: 7433 };
@@ -28,7 +30,7 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
   it("POST, PUT, DELETE and GET all carry the terminal token", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
+    const client = new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET });
     await client.post("/api/queue/create", {});
     await client.put("/api/rig-mode/bindings/rig/x", {});
     await client.delete("/api/rigs/r1");
@@ -44,7 +46,7 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
   it("never replaces an Authorization the caller set (the operator bearer)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
+    const client = new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET });
     await client.post("/api/mission-control/action", {}, { headers: { authorization: "Bearer operator-value" } });
     expect(seen).toEqual([{ method: "POST", authorization: "Bearer operator-value" }]);
   });
@@ -52,7 +54,7 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
   it("never replaces an Authorization the caller set on a GET either (workspaces-1tob)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET });
+    const client = new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET });
     await client.get("/api/transcripts/s/tail", { headers: { authorization: "Bearer caller-value" } });
     expect(seen).toEqual([{ method: "GET", authorization: "Bearer caller-value" }]);
   });
@@ -60,8 +62,8 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
   it("a GET to an address this home's daemon does not serve carries no token (workspaces-1tob)", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    await new DaemonClient("http://203.0.113.9:7433", { fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
-    await new DaemonClient("http://100.64.7.8:7434", { fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
+    await new DaemonClient("http://203.0.113.9:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
+    await new DaemonClient("http://100.64.7.8:7434", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).get("/api/transcripts/s/tail");
     expect(seen).toEqual([{ method: "GET", authorization: null }, { method: "GET", authorization: null }]);
   });
 
@@ -79,7 +81,7 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
       vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
       vi.stubEnv("OPENRIG_HOME", home);
       const { seen, fetchImpl } = recording();
-      await new DaemonClient("http://100.64.7.8:7433", { fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
+      await new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
       expect(seen).toEqual([{ method: "POST", authorization: null }]);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
@@ -95,7 +97,7 @@ describe("workspaces-annq: the home's terminal token goes only to an address thi
   async function sent(url: string, homeAddresses: { tailnetAddress: string | null; recordedHost: string | null; port: number | null } = home): Promise<string | null> {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    await new DaemonClient(url, { fetchImpl, homeAddresses }).post("/api/queue/create", {});
+    await new DaemonClient(url, { ...fakeProtection, fetchImpl, homeAddresses }).post("/api/queue/create", {});
     return seen[0]!.authorization;
   }
 
@@ -103,7 +105,7 @@ describe("workspaces-annq: the home's terminal token goes only to an address thi
     vi.stubEnv("OPENRIG_URL", "http://203.0.113.9:7433");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    await new DaemonClient(undefined, { fetchImpl, homeAddresses: home }).post("/api/queue/create", {});
+    await new DaemonClient(undefined, { ...fakeProtection, fetchImpl, homeAddresses: home }).post("/api/queue/create", {});
     expect(seen).toEqual([{ method: "POST", authorization: null }]);
   });
 
@@ -140,7 +142,7 @@ describe("workspaces-annq: the home's terminal token goes only to an address thi
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.4:7445");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const { seen, fetchImpl } = recording();
-    await new DaemonClient(undefined, { fetchImpl, homeAddresses: recorded }).post("/api/queue/create", {});
+    await new DaemonClient(undefined, { ...fakeProtection, fetchImpl, homeAddresses: recorded }).post("/api/queue/create", {});
     expect(seen).toEqual([{ method: "POST", authorization: null }]);
   });
 });

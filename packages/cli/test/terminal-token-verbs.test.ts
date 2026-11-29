@@ -20,6 +20,8 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 
+// These tests inject an in-memory transport; its protector is a fake, never a network boundary.
+const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
 const TOKEN = "synthetic-ulss-terminal-test-value";
 
 /** The daemon's guarded routers behind a real DaemonClient; `seen` records each request's path, status and whether it carried a token. */
@@ -36,7 +38,7 @@ function daemon() {
   app.all("/api/seat/*", (c) => c.json({ ok: true }));
   const seen: Array<{ path: string; status: number; authorized: boolean }> = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
-  const client = new DaemonClient("http://fixture", { fetchImpl: async (url, init) => {
+  const client = new DaemonClient("http://fixture", { ...fakeProtection, fetchImpl: async (url, init) => {
     const response = await app.request(new Request(href(url), init));
     seen.push({ path: new URL(href(url)).pathname, status: response.status, authorized: new Headers(init?.headers).has("Authorization") });
     return response;
