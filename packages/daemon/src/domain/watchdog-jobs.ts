@@ -13,8 +13,10 @@ export interface WatchdogJobs {
   listAll(): WatchdogJob[];
   listActive(): WatchdogJob[];
   recordEvaluation(jobId: string, evaluatedAt: Instant, fired: boolean): void;
-  updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: Instant | null): void;
-  setActionable(jobId: string, newActionable: boolean, evaluatedAt: Instant, preserveLastActionableAt?: Instant | null): void;
+  /** An undefined evaluation time retains the stored value, including unreadable text. */
+  updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: Instant | null | undefined): void;
+  /** "preserve" retains an existing first-actionable time or stamps a new one when absent. */
+  setActionable(jobId: string, newActionable: boolean, evaluatedAt: Instant, preserveLastActionableAt?: Instant | null | "preserve"): void;
   recordWatchedFileBinding(jobId: string, watchedFilePath: string, occupantGeneration: string): void;
   recordThresholdFire(jobId: string, occupantGeneration: string, firedAt: Instant): void;
   recordConditionReceipt(jobId: string, receipt: string): void;

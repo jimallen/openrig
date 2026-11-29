@@ -565,7 +565,7 @@ describe("context-usage-threshold registration", () => {
     };
   }
 
-  it("derives a transcript path from recorded context usage", async () => {
+  it.each(["2026-08-28T09:00:00.000Z", "2026-08-28T11:00:00+02:00"])("derives a transcript path after boot %s", async (boot) => {
     const derived = join(tmp, "derived.jsonl");
     writeFileSync(derived, "1234");
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
@@ -574,8 +574,8 @@ describe("context-usage-threshold registration", () => {
     db.prepare(
       `INSERT INTO occupant_tenures
         (id, node_id, generation_ordinal, generation_uuid, kind, boot_at)
-       VALUES ('tenure-1', 'node-1', 1, 'gen-1', 'initial', '2026-08-28T09:00:00.000Z')`,
-    ).run();
+       VALUES ('tenure-1', 'node-1', 1, 'gen-1', 'initial', ?)`,
+    ).run(boot);
     db.prepare(
       `INSERT INTO context_usage
         (node_id, session_name, availability, transcript_path, sampled_at)

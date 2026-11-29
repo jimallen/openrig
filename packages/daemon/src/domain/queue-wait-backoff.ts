@@ -78,7 +78,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
   });
   if (prior && old && prior.targetSession === input.owner) {
     jobs.updateSchedule(prior.jobId, specYaml, unchanged ? prior.intervalSeconds : input.initialSeconds,
-      unchanged ? prior.lastEvaluationAt : instantOf(new Date()));
+      unchanged ? undefined : instantOf(new Date()));
     return jobs.getByIdOrThrow(prior.jobId);
   }
   const job = jobs.register({ policy: "periodic-reminder", specYaml,

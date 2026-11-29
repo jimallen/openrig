@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "../src/db/connection.js";
@@ -12,6 +12,8 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { makeHealthFindingWakePolicy, scanFindingState } from "../src/domain/rsi/health-finding-wake.js";
 import { nextDueAt } from "../src/domain/watchdog-due.js";
+import { armQueueWait } from "../src/domain/queue-wait-backoff.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 
 describe("watchdog job persistence port", () => {
   it("refuses a health wake's watchdog port when it belongs to another connection", () => {
@@ -51,6 +53,45 @@ describe("watchdog job persistence port", () => {
       expect(read.lastEvaluationMatchesLastFire).toBe(false);
       expect(nextDueAt(read)).toBeNull();
     } finally { db.close(); }
+  });
+
+  it.each(["not-a-time", "2026-01-01 00:00:00"])("preserves a stored evaluation spelling %s on unchanged rearm", (stored) => {
+    const db = createDb();
+    try {
+      migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
+      const jobs = new SqliteWatchdogJobs(db);
+      const transitions = { lastMeaningfulOf: () => null };
+      const input = { qitemId: qitemId("qitem-20261126-aaaa"), blocker: null, initialSeconds: 60, maxSeconds: 600,
+        message: "resume", owner: "a@rig", actor: "ops@kernel" };
+      const job = armQueueWait(transitions, jobs, input);
+      db.prepare("UPDATE watchdog_jobs SET last_evaluation_at = ? WHERE job_id = ?").run(stored, job.jobId);
+      armQueueWait(transitions, jobs, { ...input, previousJobId: job.jobId });
+      const after = jobs.getByIdOrThrow(job.jobId);
+      expect(after.lastEvaluationAtText).toBe(stored);
+      if (stored === "not-a-time") expect(after.lastEvaluationUnreadable).toBe(true);
+    } finally { db.close(); }
+  });
+
+  it("validates a bad policy before waiting for a competing write lock", () => {
+    const dir = mkdtempSync(join(tmpdir(), "watchdog-validation-lock-"));
+    const path = join(dir, "state.db");
+    const db = createDb(path);
+    const other = createDb(path);
+    try {
+      migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema]);
+      db.pragma("busy_timeout = 0");
+      const jobs = new SqliteWatchdogJobs(db);
+      other.exec("BEGIN IMMEDIATE");
+      expect(() => jobs.register({ policy: "bad-policy", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }))
+        .toThrow(expect.objectContaining({ code: "policy_unknown" }));
+    } finally { if (other.inTransaction) other.exec("ROLLBACK"); other.close(); db.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("keeps concrete database handles out of the orphaned-job source and snapshot factory", () => {
+    const source = readFileSync(new URL("../src/domain/rsi/orphaned-job-source.ts", import.meta.url), "utf8");
+    const registry = readFileSync(new URL("../src/domain/rsi/registry.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("Database.Database");
+    expect(registry).not.toContain("Parameters<OutboxQuestionsOf>[0]");
   });
 
   it("reserves the write before reading an auto-registration snapshot", () => {

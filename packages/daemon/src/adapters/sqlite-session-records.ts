@@ -21,7 +21,7 @@ import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/
 import { observeWatchdogRegistration } from "../domain/watchdog-registration-observation.js";
 import { UNPROVEN_RESUME_STATUS, decideResumeAttempt, decideResumeTokenWrite, equalValueRestampPermitted, resumeAttemptTarget, type ResumeTokenWrite, type ResumeWriteProvenance, type StoredResume, type StoredResumeFact } from "../domain/resume-token-policy.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan, TenureFact } from "../domain/resume-identity.js";
-import { storedInstantOf, type Instant } from "../domain/time-values.js";
+import { storedInstantOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
 import type { PreviewStoredSession } from "../domain/session-records.js";
@@ -612,13 +612,13 @@ export class SqliteSessionRecords implements SessionRecords {
     return rows.length === 1 ? rows[0]!.nodeId : null;
   }
 
-  private tenureBootRow(seat: NodeId, generation: string): { boot_at: string } | undefined {
-    return this.db.prepare("SELECT boot_at FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1").get(seat, generation) as { boot_at: string } | undefined;
+  private tenureBootRow(seat: NodeId, generation: string): { boot_at: string; normalized: string | null } | undefined {
+    return this.db.prepare("SELECT boot_at, strftime('%Y-%m-%dT%H:%M:%fZ', boot_at) AS normalized FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1").get(seat, generation) as { boot_at: string; normalized: string | null } | undefined;
   }
 
-  tenureBootOf(seat: NodeId, generation: string): Instant | null {
+  tenureBootOf(seat: NodeId, generation: string): StoredTime | null {
     const row = this.tenureBootRow(seat, generation);
-    return row ? storedInstantOf(row.boot_at) : null;
+    return row ? { at: row.normalized ? storedInstantOf(row.normalized) : null, text: row.boot_at } : null;
   }
 
   generationRegisteredOn(seat: NodeId, generation: string): boolean {

@@ -23,7 +23,7 @@ import type { Binding, BindingFields, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
-import type { Instant } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
 import type { StoredTime } from "./time-values.js";
 
@@ -158,8 +158,8 @@ export interface SessionRecords {
   /** True only when this exact generation is registered on this exact seat (current or not). Throws on a ledger fault, so a caller keeps its distinct
    *  resolver-error answer. */
   generationRegisteredOn(seat: NodeId, generation: string): boolean;
-  /** The recorded boot time for an exact seat generation, or null when absent. */
-  tenureBootOf(seat: NodeId, generation: string): Instant | null;
+  /** The boot time and its stored spelling for an exact generation; null means no tenure, while an unreadable time has at: null. */
+  tenureBootOf(seat: NodeId, generation: string): StoredTime | null;
   /** Mint the seat's next occupant tenure. A boot whose native session id the seat already recorded CONTINUES that tenure (the existing one is returned, no
    *  new generation). Otherwise the next ordinal (highest + 1) is written with `reservedGeneration` or a fresh one; a launch that resumed its predecessor's
    *  conversation (`continuesConversation`) records that conversation. A write that is its own atomic step (a savepoint under a caller's transaction, so a

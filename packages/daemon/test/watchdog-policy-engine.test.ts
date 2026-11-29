@@ -281,7 +281,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
 
   // R1 fix (guard blocker 1): port the POC active-wake regression.
   // POC source: tests/watchdog-active-wake-interval.test.sh
-  it("active-wake throttle: re-delivery suppressed during wake window; fires when window elapses", async () => {
+  it.each(["not-a-time", "1970-01-01 00:00:30"])("active-wake throttle preserves first actionable spelling %s", async (storedActionable) => {
     const tmp = mkdtempSync(join(tmpdir(), "wd-actwake-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     try {
@@ -315,6 +315,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       const afterFire = jobsRepo.getByIdOrThrow(job.jobId);
       expect(afterFire.actionable).toBe(true);
       expect(afterFire.lastFireAt).toBe("1970-01-01T00:00:30.000Z");
+      db.prepare("UPDATE watchdog_jobs SET last_actionable_at = ? WHERE job_id = ?").run(storedActionable, job.jobId);
 
       // Tick 3 at +30s after fire (60s mark): pool still actionable but
       // wake window (600s) not elapsed → quiet skip(active_wake_not_due).
@@ -327,6 +328,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       expect(jobsRepo.getByIdOrThrow(job.jobId).lastFireAt).toBe("1970-01-01T00:00:30.000Z");
       // actionable still true.
       expect(jobsRepo.getByIdOrThrow(job.jobId).actionable).toBe(true);
+      expect(jobsRepo.getByIdOrThrow(job.jobId).lastActionableAtText).toBe(storedActionable);
 
       // Tick 4 at 630_000ms (>= last_fire + 600_000ms): wake window
       // elapsed → fires again.
@@ -337,6 +339,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       expect(deliveryCalls.length).toBe(2);
       const after2ndFire = jobsRepo.getByIdOrThrow(job.jobId);
       expect(after2ndFire.lastFireAt).toBe("1970-01-01T00:10:30.000Z");
+      expect(after2ndFire.lastActionableAtText).toBe(storedActionable);
 
       // Tick 5: pool empties → quiet skip resets actionable.
       rmSync(join(tmp, "ready.md"));

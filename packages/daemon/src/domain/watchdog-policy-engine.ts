@@ -469,7 +469,7 @@ export class WatchdogPolicyEngine {
         // touch last_fire_at, keep actionable=true and preserve
         // last_actionable_at.
         this.jobsRepo.recordEvaluation(job.jobId, evaluatedAt, false);
-        this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, job.lastActionableAt);
+        this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
         return {
           job: this.jobsRepo.getByIdOrThrow(job.jobId),
           outcome: { action: "skip", reason: "active_wake_not_due" },
@@ -608,7 +608,7 @@ export class WatchdogPolicyEngine {
     if (outcome.conditionReceipt !== undefined && (delivery.status === "ok" || delivery.status === "unconfirmed")) {
       this.jobsRepo.recordConditionReceipt(job.jobId, outcome.conditionReceipt);
     }
-    this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, job.lastActionableAt);
+    this.jobsRepo.setActionable(job.jobId, true, evaluatedAt, "preserve");
     this.eventBus.emit({
       type: "watchdog.evaluation_fired",
       jobId: job.jobId,

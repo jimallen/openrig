@@ -130,15 +130,15 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   }
 
   register(input: RegisterWatchdogJobInput): WatchdogJob {
+    assertKnownWatchdogPolicy(input);
+    validateCadences(input);
+    assertWatchdogTarget(input);
+    const isContextUsageThreshold = input.policy === "context-usage-threshold";
+    if (isContextUsageThreshold && !this.hasContextUsageColumns) {
+      throw new WatchdogJobsError("context_usage_schema_missing", "context-usage-threshold requires migration 074_context_usage_watchdog");
+    }
+    assertWatchdogContextRegistration(input);
     return this.db.transaction(() => {
-      assertKnownWatchdogPolicy(input);
-      validateCadences(input);
-      assertWatchdogTarget(input);
-      const isContextUsageThreshold = input.policy === "context-usage-threshold";
-      if (isContextUsageThreshold && !this.hasContextUsageColumns) {
-        throw new WatchdogJobsError("context_usage_schema_missing", "context-usage-threshold requires migration 074_context_usage_watchdog");
-      }
-      assertWatchdogContextRegistration(input);
       if (isContextUsageThreshold && input.requiresJobId) {
         assertWatchdogRequirement(input.requiresJobId, this.getById(input.requiresJobId) !== null);
       }
@@ -242,8 +242,8 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     input: EnsureAutoRegistrationInput,
     historicalTargetSessions: string[] = [input.targetSession],
   ): WatchdogJob {
+    validateCadences(input);
     return this.db.transaction(() => {
-      validateCadences(input);
       const existing = this.findAutoRegistration(
         input.policy,
         input.targetSession,
@@ -379,7 +379,11 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
   }
 
   /** Preserve job identity while its owner adjusts a durable reminder schedule. */
-  updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: string | null): void {
+  updateSchedule(jobId: string, specYaml: string, intervalSeconds: number, lastEvaluationAt: string | null | undefined): void {
+    if (lastEvaluationAt === undefined) {
+      this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ? WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, jobId);
+      return;
+    }
     this.db.prepare(`UPDATE watchdog_jobs SET spec_yaml = ?, interval_seconds = ?, last_evaluation_at = ?
       WHERE job_id = ? AND state = 'active'`).run(specYaml, intervalSeconds, lastEvaluationAt, jobId);
   }
@@ -406,6 +410,10 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
           `UPDATE watchdog_jobs SET actionable = 0, last_actionable_at = NULL WHERE job_id = ?`,
         )
         .run(jobId);
+      return;
+    }
+    if (preserveLastActionableAt === "preserve") {
+      this.db.prepare(`UPDATE watchdog_jobs SET actionable = 1, last_actionable_at = COALESCE(last_actionable_at, ?) WHERE job_id = ?`).run(evaluatedAt, jobId);
       return;
     }
     const stamp = preserveLastActionableAt ?? evaluatedAt;
