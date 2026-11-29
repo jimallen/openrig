@@ -29,7 +29,7 @@ const DATABASE_FILES = [
 
 /** Each credential the census found, as a path relative to the instance home. */
 /** A file in each seat runtime home: a Codex seat's CODEX_HOME, and a Pi and an OMP seat's own login. */
-const SEAT_HOME_FILES = ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agent/auth.json", "state/omp/sec@rig/agent/models.json"] as const;
+const SEAT_HOME_FILES = ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agent/auth.json", "state/omp/sec@rig/agent/models.json", "state/pda/ops@rig/outbox.log"] as const;
 
 /** Each credential the census found, as a path relative to the instance home. */
 const CREDENTIALS = ["terminal-token", "activity-hook-token", "activity-endpoint.json", "secrets/host-peer.token", ...DATABASE_FILES, ...SEAT_HOME_FILES] as const;

@@ -5,7 +5,8 @@
 // - the folder of paired host tokens (routes/hosts.ts);
 // - the seat runtime homes, whole (review F2 census): each Codex seat's CODEX_HOME (codex-seat-home.ts; its auth.json is the seat's
 //   login), and each Pi and OMP seat's state (<seat>/agent/auth.json and models.json may be the seat's own login, pi-operator-login.ts;
-//   <seat>/sessions holds the conversation);
+//   <seat>/sessions holds the conversation), and each PDA seat's runner state (lxf5 re-run N1: <seat>/outbox.log's enq records carry
+//   the message bodies sent to the PDA agent, pda-runner-protocol.ts PdaOutboxRecord; the PDA token itself is ~/.pi-durable/token);
 // - the daemon database with its SQLite sidecars (workspaces-lxf5 review F2): `sessions.resume_token` (migration 006) lets its holder
 //   resume a seat's conversation. Both the home's default database and the one the daemon actually opens (OPENRIG_DB / db.path may
 //   put it outside the home) are listed;
@@ -29,6 +30,9 @@ export const CODEX_SEATS_FOLDER = "codex-seats";
 /** Under the home: the Pi and OMP seats' state roots (startup.ts; the layout is pi-runner-protocol.ts piSeatPaths). */
 export const PI_STATE_FOLDER = path.join("state", "pi");
 export const OMP_STATE_FOLDER = path.join("state", "omp");
+
+/** Under the home: the PDA seats' runner state root (startup.ts; the layout is pda-runner-protocol.ts pdaSeatPaths). */
+export const PDA_STATE_FOLDER = path.join("state", "pda");
 
 /** A database file and every sidecar SQLite keeps beside it. */
 function databaseFiles(dbPath: string): string[] {
@@ -77,7 +81,7 @@ export function instanceCredentialPaths(home: string, locations: InstanceCredent
       ...[...databases].flatMap(databaseFiles),
     ],
     folders: [
-      ...[HOST_TOKENS_FOLDER, CODEX_SEATS_FOLDER, PI_STATE_FOLDER, OMP_STATE_FOLDER].map((name) => path.join(openrigHome, name)),
+      ...[HOST_TOKENS_FOLDER, CODEX_SEATS_FOLDER, PI_STATE_FOLDER, OMP_STATE_FOLDER, PDA_STATE_FOLDER].map((name) => path.join(openrigHome, name)),
       ...transcripts,
     ],
   };

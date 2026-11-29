@@ -285,7 +285,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
-import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { OMP_STATE_FOLDER, PDA_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
@@ -970,7 +970,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       exists: (p: string) => fs.existsSync(p),
       lstat: (p: string) => { try { return { isFile: fs.lstatSync(p).isFile() }; } catch { return null; } },
     },
-    stateRoot: nodePath.join(OPENRIG_HOME, "state", "pda"),
+    stateRoot: nodePath.join(OPENRIG_HOME, PDA_STATE_FOLDER),
     runnerEntryPath: nodePath.resolve(import.meta.dirname, "./adapters/pda-runner.js"),
     tokenFile: () => resolvePdaTokenFile(process.env, daemonHome),
     usageFactsEnabled: pdaUsageFactsEnabled,

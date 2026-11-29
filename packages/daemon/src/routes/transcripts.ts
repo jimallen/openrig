@@ -239,6 +239,10 @@ export function transcriptRoutes(): Hono {
   // A future slice may layer a coherent transcript-read auth policy
   // across tail/grep/full; that work is out of scope for M2c-Daemon and
   // tracked as a Product Lab follow-up signal.
+  //
+  // Residual R6 (workspaces-lxf5, transcripts readable): workspaces-70be closed the file-route path to the transcripts folders
+  // (domain/instance-credential-paths.ts). These transcript routes still serve a session's output, redacted, to any loopback
+  // caller; that open read class is workspaces-uxth.
   router.get("/:session/full", async (c) => {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
     const db = c.get("db" as never) as Database.Database;

@@ -24,7 +24,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     writeFileSync(join(home, "openrig.sqlite"), "secret-stale-home-database");
     writeFileSync(join(home, "lxf5-ordinary.md"), "# ordinary\n");
     // A seat's own login in each seat runtime home, at the paths startup.ts and codex-seat-home.ts give them.
-    for (const seatFile of ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agent/auth.json", "state/omp/sec@rig/agent/auth.json"]) {
+    for (const seatFile of ["codex-seats/impl@rig/auth.json", "state/pi/qa@rig/agent/auth.json", "state/omp/sec@rig/agent/auth.json", "state/pda/ops@rig/outbox.log"]) {
       mkdirSync(dirname(join(home, seatFile)), { recursive: true });
       writeFileSync(join(home, seatFile), `secret-${seatFile}`);
     }
@@ -49,6 +49,7 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
         ["home", "codex-seats/impl@rig/auth.json"],
         ["home", "state/pi/qa@rig/agent/auth.json"],
         ["home", "state/omp/sec@rig/agent/auth.json"],
+        ["home", "state/pda/ops@rig/outbox.log"],
         ["data", "custom.sqlite"],
         // The daemon opened its database in WAL mode, so these two exist on disk while it runs.
         ["data", "custom.sqlite-wal"],
