@@ -186,8 +186,8 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("shows credential readiness in compact JSON and both human tables", async () => {
     servedNodes = [{ ...NODES[0], seatCredentialReady: true }, { ...NODES[1], seatCredentialReady: false }];
-    const rows = JSON.parse((await run("--json")).join(""));
-    expect(rows.map((row: { seatCredentialReady: boolean | null }) => row.seatCredentialReady)).toEqual([true, false]);
+    const rows = JSON.parse((await run("--json")).join("")) as Array<{ seatCredentialReady: boolean | null }>;
+    expect(rows.map((row) => row.seatCredentialReady)).toEqual([true, false]);
     for (const args of [[], ["--full"]]) {
       const text = (await run(...args)).join("\n");
       expect(text).toMatch(/CREDENTIAL/);
