@@ -821,7 +821,7 @@ describe("SeatHandoverService", () => {
       const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
       const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0", source: "fresh", operator: "orch-lead@seat-rig" });
       expect(result.ok).toBe(true);
-      const env = respawnPane.mock.calls[0]![2]!.env as Record<string, string>;
+      const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
       expect(env[SEAT_CREDENTIAL_ENV]).toMatch(/^orseat1_/);
       expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toMatchObject({ kind: "seat", seat: node.id, generation: env.OPENRIG_OCCUPANT_GENERATION });
       expect(creds.resolve(predecessor!.credential.reveal())).toEqual({ kind: "stale" });
@@ -834,7 +834,7 @@ describe("SeatHandoverService", () => {
       vi.spyOn(eventBus, "persistWithinTransaction").mockImplementationOnce(() => { throw new Error("injected commit failure"); });
       const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
       expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0-fail", source: "fresh" })).toMatchObject({ ok: false, code: "handover_commit_failed" });
-      const env = respawnPane.mock.calls[0]![2]!.env as Record<string, string>;
+      const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
       expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "unknown" });
       expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
     });
@@ -853,7 +853,7 @@ describe("SeatHandoverService", () => {
     });
 
     expect(result).toMatchObject({ ok: false, code: "handover_commit_failed" });
-    const env = respawnPane.mock.calls[0]![2]!.env as Record<string, string>;
+    const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
     const reserved = env.OPENRIG_OCCUPANT_GENERATION;
     expect(reserved).toMatch(/^[0-9a-f-]{36}$/i);
     expect(sessionRegistry.isOccupantGenerationRegistered(node.id, reserved)).toBe(false);

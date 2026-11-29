@@ -409,7 +409,7 @@ export class DaemonClient {
     const timeoutMs = options?.timeoutMs ?? this.timeoutMs;
     if (options?.signal) init = { ...init, signal: options.signal };
     if (options?.headers) {
-      init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...options.headers } };
+      init = { ...init, headers: { ...(init.headers ?? {}), ...options.headers } };
     }
     // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds, and
     // its terminal-guarded routes (transcripts, transport, messages, compaction, startup, previews) refuse a GET without one too. A
@@ -424,13 +424,13 @@ export class DaemonClient {
     }
     // workspaces-8en0: the seat's credential goes where the home token may go, and nowhere else (remoteDaemonClient, another host).
     if (!this.remoteTarget && this.mayCarryHomeToken()) {
-      init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...seatCredentialHeaders() } };
+      init = { ...init, headers: { ...(init.headers ?? {}), ...seatCredentialHeaders() } };
     }
     // P18 sender-provenance: stamp the seat-derived identity header LAST, so the transport — never a
     // caller-supplied header or a request body — decides the caller identity the channel of record records.
     // Known remote or unproved direct endpoints carry origin; proven local requests remain bare.
     this.identity ??= this.identityHeaders();
-    init = { ...init, headers: { ...(init.headers as Record<string, string> ?? {}), ...await this.identity } };
+    init = { ...init, headers: { ...(init.headers ?? {}), ...await this.identity } };
     let responseStatus: number | undefined;
     try {
       let transport = this.fetchImpl;

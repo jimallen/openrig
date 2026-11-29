@@ -519,7 +519,6 @@
   "test/watchdog-policy-engine.test.ts": 3,
   "test/watchdog-routes.test.ts": 4,
   "test/web-ui-default-off.test.ts": 1,
-  "test/whoami-routes.test.ts": 2,
   "test/whoami-service.test.ts": 5,
   "test/workflow-deadline-read-surfaces.test.ts": 2,
   "test/workflow-deadline.test.ts": 1,

@@ -439,7 +439,7 @@ describe("NodeLauncher", () => {
     const credentialsOn = (enforcementEnabled = false) => new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records: new SqliteSessionRecords(db), enforcementEnabled });
     const launcherCapturing = (seatCredentials: SeatCredentials, result: TmuxResult = { ok: true }) => {
       const seen: { env?: Record<string, string> } = {};
-      const launcher = createLauncher(mockTmuxAdapter({ createSession: async (_name, _cwd, env) => { seen.env = env; return result; } }),
+      const launcher = createLauncher(mockTmuxAdapter({ createSession: (_name, _cwd, env) => { seen.env = env; return Promise.resolve(result); } }),
         undefined, undefined, undefined, testLaunchGenerations(db, sessionRegistry), undefined, seatCredentials);
       return { launcher, seen };
     };

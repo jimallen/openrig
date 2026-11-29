@@ -40,7 +40,7 @@ console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? 
     const command = prepared.command([]);
     expect(command).not.toContain(CRED);
     expect(command).toContain('"OPENRIG_SEAT_CREDENTIAL=${OPENRIG_SEAT_CREDENTIAL-}"');
-    const out = JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", OPENRIG_SEAT_CREDENTIAL: CRED } }));
+    const out: unknown = JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", OPENRIG_SEAT_CREDENTIAL: CRED } }));
     expect(out).toEqual({ credential: CRED });
   });
 });

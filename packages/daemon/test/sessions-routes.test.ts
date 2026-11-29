@@ -465,9 +465,9 @@ describe("Session routes", () => {
     records.registerSession(missing.id, mintSessionName("dev-missing@credential-rig"), { reservedGeneration: "missing-generation" });
     const response = await app.request(`/api/rigs/${rig.id}/nodes`);
     expect(response.status).toBe(200);
-    const rows = await response.json();
-    expect(rows.find((row: { nodeId: string }) => row.nodeId === ready.id)).toMatchObject({ seatCredentialReady: true });
-    expect(rows.find((row: { nodeId: string }) => row.nodeId === missing.id)).toMatchObject({ seatCredentialReady: false });
+    const rows = await response.json() as Array<{ nodeId: string; seatCredentialReady: boolean }>;
+    expect(rows.find((row) => row.nodeId === ready.id)).toMatchObject({ seatCredentialReady: true });
+    expect(rows.find((row) => row.nodeId === missing.id)).toMatchObject({ seatCredentialReady: false });
   });
   it("GET /api/rigs/:rigId/nodes -> node inventory array", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);

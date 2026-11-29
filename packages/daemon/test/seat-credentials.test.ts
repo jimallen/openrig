@@ -243,6 +243,8 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const rows = w.db.prepare("SELECT * FROM seat_credentials").all();
     expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal());
     expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal().slice(SEAT_CREDENTIAL_PREFIX.length));
-    expect(rows).toEqual([expect.objectContaining({ digest: expect.stringMatching(/^[0-9a-f]{64}$/), launch_kind: "launch", generation: "gen-1" })]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ launch_kind: "launch", generation: "gen-1" });
+    expect((rows[0] as { digest: string }).digest).toMatch(/^[0-9a-f]{64}$/);
   });
 });

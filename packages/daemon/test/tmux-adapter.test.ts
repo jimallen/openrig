@@ -1262,12 +1262,12 @@ describe("TmuxAdapter", () => {
       const CRED = `orseat1_${"r".repeat(43)}`;
       const issuer = () => {
         const giveBack = vi.fn();
-        const issue = vi.fn((_seat: string) => ({ ok: true as const, value: CRED, giveBack }));
+        const issue = vi.fn(() => ({ ok: true as const, value: CRED, giveBack }));
         return { issue, giveBack };
       };
       const fileOps = () => {
         const written: string[] = [];
-        return { written, ops: { writeFile: vi.fn(async (_f: string, text: string) => { written.push(text); }), unlink: vi.fn(async () => {}), tmpName: () => "/tmp/seat-env", bufferName: () => "b" } };
+        return { written, ops: { writeFile: vi.fn((_f: string, text: string) => { written.push(text); return Promise.resolve(); }), unlink: vi.fn(() => Promise.resolve()), tmpName: () => "/tmp/seat-env", bufferName: () => "b" } };
       };
 
       it("refuses before respawning when revocation cannot be recorded", async () => {
@@ -1293,9 +1293,9 @@ describe("TmuxAdapter", () => {
       });
 
       it("a respawn that fails gives the fresh credential back, so the running program keeps acting", async () => {
-        const exec = vi.fn<ExecFn>(async (cmd: string) => {
-          if (cmd.startsWith("tmux respawn-pane")) throw new Error("pane %3 still active");
-          return cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "";
+        const exec = vi.fn<ExecFn>((cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) return Promise.reject(new Error("pane %3 still active"));
+          return Promise.resolve(cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
         const { issue, giveBack } = issuer();
@@ -1305,9 +1305,9 @@ describe("TmuxAdapter", () => {
       });
 
       it("keeps the predecessor revoked when the respawn command's outcome is unknown", async () => {
-        const exec = vi.fn<ExecFn>(async (cmd: string) => {
-          if (cmd.startsWith("tmux respawn-pane")) throw new Error("connection lost after write");
-          return cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "";
+        const exec = vi.fn<ExecFn>((cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) return Promise.reject(new Error("connection lost after write"));
+          return Promise.resolve(cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
         const { issue, giveBack } = issuer();
@@ -1327,9 +1327,9 @@ describe("TmuxAdapter", () => {
       });
 
       it("does not respawn when the old session environment cannot be saved", async () => {
-        const exec = vi.fn<ExecFn>(async (cmd: string) => {
-          if (cmd.startsWith("tmux show-environment -t")) throw new Error("unreadable");
-          return "";
+        const exec = vi.fn<ExecFn>((cmd: string) => {
+          if (cmd.startsWith("tmux show-environment -t")) return Promise.reject(new Error("unreadable"));
+          return Promise.resolve("");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
         adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
@@ -1338,9 +1338,9 @@ describe("TmuxAdapter", () => {
       });
 
       it("restores an absent session credential if a credential-less respawn fails", async () => {
-        const exec = vi.fn<ExecFn>(async (cmd: string) => {
-          if (cmd.startsWith("tmux respawn-pane")) throw new Error("pane still active");
-          return "";
+        const exec = vi.fn<ExecFn>((cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) return Promise.reject(new Error("pane still active"));
+          return Promise.resolve("");
         });
         const adapter = new TmuxAdapter(exec, fileOps().ops);
         adapter.issueSeatCredentialsWith({ issue: () => ({ ok: true, value: null, giveBack: () => {} }) });
@@ -1363,7 +1363,7 @@ describe("TmuxAdapter", () => {
       });
 
       it("a respawn with no env names its seat from the session environment", async () => {
-        const exec = vi.fn<ExecFn>(async (cmd: string) => (cmd === "tmux show-environment -t '%3'" || cmd === "tmux show-environment -t %3" ? "OPENRIG_NODE_ID=from-session\n" : cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : ""));
+        const exec = vi.fn<ExecFn>((cmd: string) => Promise.resolve(cmd === "tmux show-environment -t '%3'" || cmd === "tmux show-environment -t %3" ? "OPENRIG_NODE_ID=from-session\n" : cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : ""));
         const adapter = new TmuxAdapter(exec, fileOps().ops);
         const { issue } = issuer();
         adapter.issueSeatCredentialsWith({ issue });
