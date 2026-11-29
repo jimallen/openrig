@@ -1,9 +1,46 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 
 const file = "src/domain/seat/seat-inventory-facts.ts";
+// InventoryEventRow, RestoreEventRow, StartupContextRow, InventoryEdgeRow and SeatRecordColumns are pre-existing separate read shapes owned by workspaces-0kpl.
+const inventoryNames = [
+  "node_id", "rig_id", "rig_name", "logical_id", "pod_id", "pod_namespace", "role", "runtime", "model", "codex_config_profile",
+  "agent_ref", "profile", "cwd", "restore_policy", "resolved_spec_name", "resolved_spec_version", "resolved_spec_hash",
+  "occupant_lifecycle", "continuity_outcome", "handover_result", "previous_occupant", "handover_at", "session_id", "session_name",
+  "session_created_at", "session_status", "intentionally_stopped", "startup_status", "resume_type", "resume_token", "session_code_mode",
+  "session_claude_config_dir", "startup_completed_at", "binding_attachment_type", "binding_id", "binding_tmux_pane", "binding_terminal_address",
+];
+const portNames = [
+  "sharesConnectionWith", "inSnapshot", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
+  "restoreEvents", "orientedSeats", "latestStartupFailure", "latestHeldEvent", "restoreReceiptsAfter", "latestSessionCodeMode",
+  "latestSessionClaudeConfigDir", "nodeIdOf", "nodeIdsOfRig", "binding", "startupContext", "seatRecordColumns", "recentEvents", "edgesOf",
+  "assignedWorkBySession",
+];
+
+type PortCensus = { inventory: string[]; port: string[]; columnFields: string[] };
+function census(source: string): PortCensus {
+  const sf = ts.createSourceFile("seat-inventory-facts.ts", source, ts.ScriptTarget.Latest, true);
+  const inventory = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "InventoryRow");
+  const port = sf.statements.find((n): n is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(n) && n.name.text === "SeatInventoryFacts");
+  const names = (node: ts.InterfaceDeclaration | undefined): string[] => node?.members.map((member) => member.name?.getText(sf) ?? "<unnamed>") ?? [];
+  const columnFields: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if ((ts.isPropertySignature(node) || ts.isMethodSignature(node)) && node.name) {
+      const name = node.name.getText(sf).replace(/^['"]|['"]$/g, "");
+      if (/^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name)) columnFields.push(name);
+    }
+    ts.forEachChild(node, visit);
+  };
+  if (port) visit(port);
+  return { inventory: names(inventory), port: names(port), columnFields };
+}
 function rowLeak(source: string): boolean {
-  return /\bBindingRow\b|binding\s*\([^)]*\)\s*:\s*[^;]*\bBindingRow\b/.test(source);
+  if (/\bBindingRow\b/.test(source)) return true;
+  if (!source.includes("interface SeatInventoryFacts")) return false;
+  const result = census(source);
+  return JSON.stringify(result.inventory) !== JSON.stringify(inventoryNames)
+    || JSON.stringify(result.port) !== JSON.stringify(portNames) || result.columnFields.length !== 0;
 }
 
 describe("seat inventory binding port census", () => {
@@ -11,8 +48,25 @@ describe("seat inventory binding port census", () => {
     expect(rowLeak("binding(node: NodeId): BindingRow | null;")).toBe(true);
     expect(rowLeak("binding(node: NodeId): Binding | null;")).toBe(false);
   });
+  it("refuses an inline database-shaped binding accessor", () => {
+    const source = readFileSync(file, "utf8").replace("  binding(node: NodeId): Binding | null;", "  binding(node: NodeId): Binding | null;\n  bindingRow?(node: NodeId): { node_id: NodeId };");
+    expect(rowLeak(source)).toBe(true);
+  });
+  it("refuses a new accessor returning a legacy named row type", () => {
+    const source = readFileSync(file, "utf8").replace("  binding(node: NodeId): Binding | null;", "  binding(node: NodeId): Binding | null;\n  bindingRow?(node: NodeId): InventoryEventRow;");
+    expect(rowLeak(source)).toBe(true);
+  });
+  it("refuses an added InventoryRow column", () => {
+    const source = readFileSync(file, "utf8").replace("export interface InventoryRow {", "export interface InventoryRow {\n  extra_column: string;");
+    expect(rowLeak(source)).toBe(true);
+  });
   it("exports a binding value, without the persistence row or migration detail", () => {
     const source = readFileSync(file, "utf8");
+    const result = census(source);
+    console.log(`seat inventory port census: ${result.port.length} port members, ${result.inventory.length} InventoryRow members; column-field hits:`, result.columnFields);
+    expect(result.port).toEqual(portNames);
+    expect(result.inventory).toEqual(inventoryNames);
+    expect(result.columnFields).toEqual([]);
     expect(rowLeak(source)).toBe(false);
     expect(source).toContain("binding(node: NodeId): Binding | null;");
     expect(source).not.toContain("migration 121");
