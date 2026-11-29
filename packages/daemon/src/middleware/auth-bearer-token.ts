@@ -15,11 +15,7 @@
 //
 // Mounted on /api/mission-control/* write verbs at minimum (POST
 // /action, POST /notifications/test). Reads (GET /views, /audit, etc.)
-// MAY be gated under the same token at operator option (Phase B
-// driver default: gate writes only; reads remain open behind tailnet
-// bind for the headed-browser-from-phone case where the operator
-// hasn't typed the token into mobile yet — the bearer is for write
-// integrity, not view confidentiality).
+// are also protected by the global listener read gate (workspaces-uxth).
 
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 import { isTailnetAddress, tailnetAddressAmong } from "../domain/tailnet-address.js";
@@ -183,7 +179,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** The anti-corruption step for the write rule: an HTTP method and path become a domain action. A trailing slash is folded first, so the
  *  gate never decides by it (the router then decides whether that path exists). Only POST to the pairing request route is it; a POST to a
  *  hook-checked activity route (domain/hook-checked-post-routes.ts) is a hook-checked write (workspaces-lxf5); a POST to a route of the
- *  daemon's read-only list (domain/read-only-post-routes.ts) is an open read or a credential read (workspaces-annq review F2); any other
+ *  daemon's read-only list (domain/read-only-post-routes.ts) is a read or a credential read; any other
  *  method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
   const verb = method.toUpperCase();
@@ -212,7 +208,7 @@ export function presentedBearer(header: string | undefined, held: readonly strin
 /**
  * workspaces-annq review F1: the global write gate on /api/*. A write carried by any listener (loopback since workspaces-lxf5, and the
  * tailnet, at startup or once the late listener opens) needs a bearer matching a token this daemon holds (the terminal token, or the
- * operator token when one is configured); with no token held it is refused. Reads, in-process requests, the pairing bootstrap and a
+ * operator token when one is configured); with no token held it is refused. In-process requests, the pairing bootstrap and a
  * loopback hook-checked write (its handler checks the hook token) pass (domain/remote-write-policy.ts). Route guards still apply after
  * it: an operator route still needs the operator token itself.
  */
