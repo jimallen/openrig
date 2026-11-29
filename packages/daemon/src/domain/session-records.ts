@@ -25,7 +25,6 @@ import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
-import type { StoredTime } from "./time-values.js";
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {

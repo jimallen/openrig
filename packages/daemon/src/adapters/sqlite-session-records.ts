@@ -25,7 +25,6 @@ import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-valu
 import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 
 import type { PreviewStoredSession } from "../domain/session-records.js";
-import { storedTimeOf } from "../domain/time-values.js";
 
 const ulid = mintSessionRowId;
 

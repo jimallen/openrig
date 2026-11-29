@@ -20,6 +20,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { SeatReader } from "../domain/seat/seat-reader.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "../domain/latest-session-name-match.js";
+import { registerStoredInstantMs } from "../domain/sqlite-time.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -84,6 +85,7 @@ export class SqliteSeatReader implements SeatReader {
     if (!occupantGeneration) return null;
     if (!this.records) throw new Error("SqliteSeatReader: session records are not wired");
     const records = this.records;
+    registerStoredInstantMs(this.db);
     return this.db.transaction(() => {
       const rows = this.db.prepare(
         `SELECT session.node_id, usage.transcript_path, usage.sampled_at
@@ -94,10 +96,10 @@ export class SqliteSeatReader implements SeatReader {
             AND usage.sampled_at IS NOT NULL
           ORDER BY session.id DESC`,
       ).iterate(targetSession, targetSession) as IterableIterator<{ node_id: NodeId; transcript_path: string; sampled_at: string }>;
-      const afterBoot = this.db.prepare("SELECT julianday(?) >= julianday(?) AS valid");
+      const afterBoot = this.db.prepare("SELECT stored_instant_ms(?) >= ? AS valid");
       for (const row of rows) {
         const boot = records.tenureBootOf(row.node_id, occupantGeneration);
-        if (boot && (afterBoot.get(row.sampled_at, boot.text) as { valid: number | null }).valid === 1) return row.transcript_path;
+        if (boot?.at && (afterBoot.get(row.sampled_at, Date.parse(boot.at)) as { valid: number | null }).valid === 1) return row.transcript_path;
       }
       return null;
     })();

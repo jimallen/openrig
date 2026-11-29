@@ -78,6 +78,33 @@ describe("context-usage-threshold watchdog", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
 
+  it("does not select a transcript for an impossible stored boot date", () => {
+    db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run("2026-02-30 12:00:00", "gen-1");
+    db.prepare("INSERT INTO context_usage (node_id, session_name, availability, transcript_path, sampled_at) VALUES (?, ?, 'known', ?, ?)")
+      .run("node-1", "target@rig", transcript, "2026-03-03T12:00:00.000Z");
+    const reader = new SqliteSeatReader(db, new SqliteSessionRecords(db));
+    expect(reader.transcriptOfOccupant("target@rig", "gen-1")).toBeNull();
+  });
+
+  it("does not select a transcript for an impossible sample timestamp", () => {
+    db.prepare("INSERT INTO context_usage (node_id, session_name, availability, transcript_path, sampled_at) VALUES (?, ?, 'known', ?, ?)")
+      .run("node-1", "target@rig", transcript, "2026-09-31 12:00:00");
+    const reader = new SqliteSeatReader(db, new SqliteSessionRecords(db));
+    expect(reader.transcriptOfOccupant("target@rig", "gen-1")).toBeNull();
+  });
+
+  it.each([
+    ["2026-08-28T09:00:00.000Z", true],
+    ["2026-08-28 09:00:00", true],
+    ["2026-08-28T11:00:00+02:00", false],
+  ])("uses the stored-time contract for boot %s", (boot, selected) => {
+    db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run(boot, "gen-1");
+    db.prepare("INSERT INTO context_usage (node_id, session_name, availability, transcript_path, sampled_at) VALUES (?, ?, 'known', ?, ?)")
+      .run("node-1", "target@rig", transcript, "2026-08-28T09:00:01.000Z");
+    const reader = new SqliteSeatReader(db, new SqliteSessionRecords(db));
+    expect(reader.transcriptOfOccupant("target@rig", "gen-1")).toBe(selected ? transcript : null);
+  });
+
   function engine() {
     return new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources,
       jobsRepo: repo,
@@ -565,7 +592,7 @@ describe("context-usage-threshold registration", () => {
     };
   }
 
-  it.each(["2026-08-28T09:00:00.000Z", "2026-08-28T11:00:00+02:00"])("derives a transcript path after boot %s", async (boot) => {
+  it.each(["2026-08-28T09:00:00.000Z", "2026-08-28 09:00:00"])("derives a transcript path after boot %s", async (boot) => {
     const derived = join(tmp, "derived.jsonl");
     writeFileSync(derived, "1234");
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
