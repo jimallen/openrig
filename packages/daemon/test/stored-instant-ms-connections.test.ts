@@ -64,6 +64,8 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       "db/connection.ts:1",
       "domain/crash/crash-cart-discovery.ts:1",
       "domain/rsi/telemetry-source.ts:1",
+      // The ownership adapter opens the sibling .owner lock database, not the daemon database, solely to hold an exclusive lock.
+      "adapters/sqlite-database-ownership.ts:1",
       // Codex's own state and log databases: another schema, which no daemon query that orders by a stored instant reads.
       "domain/codex-thread-id.ts:2",
       "domain/context-usage-store.ts:1",
