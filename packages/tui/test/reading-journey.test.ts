@@ -27,7 +27,7 @@ beforeEach(() => {
   symlinkSync(join(home, "outside.md"), join(root, "escape.md"));
   symlinkSync(join(root, "docs/chapter.md"), join(root, "alias.md"));
   // workspaces-lxf5 R5: the file routes refuse to serve without the instance's protected paths (a daemon wires them in createApp).
-  const protectedPaths = instanceCredentialPaths(join(home, "instance-home"), null);
+  const protectedPaths = instanceCredentialPaths(join(home, "instance-home"), { dbPath: null, transcriptsRoots: [] });
   const app = new Hono<{ Variables: { filesAllowlist: { name: string; canonicalPath: string }[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
   app.use("*", async (c, next) => { c.set("filesAllowlist", [{ name: "project", canonicalPath: root }]); c.set("fileIo", createNodeFileIo()); c.set("protectedPaths", protectedPaths); await next(); });
   app.route("/api/files", filesRoutes());

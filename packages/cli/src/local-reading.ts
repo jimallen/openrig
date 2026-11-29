@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
 import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths } from "@openrig/daemon/local-reading";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
-import { getOpenRigHome } from "./openrig-compat.js";
+import { getCompatibleOpenRigPath, getOpenRigHome } from "./openrig-compat.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 
@@ -14,9 +14,13 @@ export function localRead(request: LocalRequest) {
   const io = createNodeFileIo();
   // workspaces-lxf5 R5: the instance's credential files and its database are refused here as by the daemon's file routes, so a root
   // that holds OPENRIG_HOME never puts a token on the TUI's screen. A launch record the credential rule refuses names no database; the
-  // home's default database is refused either way.
+  // home's default database is refused either way. workspaces-70be: so are the pane transcripts, in the folder the daemon's store
+  // writes to (transcripts.path, the value `rig daemon start` hands it) and the compatible state path it falls back to.
   const db = resolveLocalDaemonDbPath();
-  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(getOpenRigHome(), db.ok ? db.path : null));
+  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(getOpenRigHome(), {
+    dbPath: db.ok ? db.path : null,
+    transcriptsRoots: [config.transcripts.path, getCompatibleOpenRigPath("transcripts")],
+  }));
   const roots = safety.allowlist;
   if (request.op === "roots") {
     const targets = [

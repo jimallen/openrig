@@ -286,6 +286,7 @@ import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-refer
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
@@ -761,11 +762,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const runtimeSessionEnv: Record<string, Record<string, string | undefined>> = {
     omp: collectAllowlistedProviderAuthEnv(startupSettings.recoveryProviderAuthEnvAllowlistRaw, process.env, "omp"),
   };
+  // workspaces-70be: the transcripts folders are resolved once here and given to the store, to history and to the file routes'
+  // protected list, so the folder the file routes refuse is the one the store writes to.
+  const compatibleTranscriptsRoot = hostEnvironment.statePath(TRANSCRIPTS_FOLDER);
+  const transcriptsRoot = transcriptsPath ?? compatibleTranscriptsRoot;
   const transcriptStore = new TranscriptStore({
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
     enabled: transcriptsEnabled,
-    transcriptsRoot: transcriptsPath ?? hostEnvironment.statePath("transcripts"),
+    transcriptsRoot,
   });
 
   // Shared launch identity/activity env — used by NodeLauncher at launch AND
@@ -1835,8 +1840,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatInventory,
     seatWriter,
     fileIo,
-    // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root.
-    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, dbPath),
+    // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
+    // workspaces-70be: with every folder the transcripts are written to or read from.
+    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, { dbPath, transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot] }),
     authStatusCommand,
     sessionRecords,
     launchGenerations,
@@ -2012,9 +2018,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const chatRepoForAsk = new ChatRepository(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,
-        transcriptsRoot: transcriptStore.enabled
-          ? (transcriptsPath ?? getCompatibleOpenRigPath("transcripts"))
-          : getCompatibleOpenRigPath("transcripts"),
+        transcriptsRoot: transcriptStore.enabled ? transcriptsRoot : compatibleTranscriptsRoot,
         exec: execDep,
         // Seats on their own Claude config home keep their conversations under <home>/projects.
         seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots(),

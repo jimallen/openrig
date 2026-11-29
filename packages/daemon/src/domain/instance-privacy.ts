@@ -149,6 +149,9 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
 /** The daemon database's file name under the home when none is configured (daemon-db-path.ts, settings-store.ts db.path). */
 export const DEFAULT_DB_FILE = "openrig.sqlite";
 
+/** The pane transcripts folder's name under the home when none is configured (settings-store.ts transcripts.path, startup.ts). */
+export const TRANSCRIPTS_FOLDER = "transcripts";
+
 /** The files SQLite keeps beside a database, and the ownership lock and its journal (workspaces-s4jl). The file routes refuse each
  *  of them too (instance-credential-paths.ts). */
 export const DB_SIDECARS: readonly string[] = ["-wal", "-shm", "-journal", ...DATABASE_OWNER_LOCK_SIDECARS];

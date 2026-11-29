@@ -73,4 +73,72 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
       if (ownership.kind === "owned") ownership.release();
     }
   });
+
+  // workspaces-70be (lxf5 residual R6): a pane transcript holds a seat's full terminal output, secrets included. The folder the
+  // transcript store writes to is refused: the configured one (OPENRIG_TRANSCRIPTS_PATH / transcripts.path, here outside the home)
+  // and the home's default, each for a read and a list; an ordinary file under each root still reads.
+  it("70be: the configured transcripts root and the home's default answer 403 path_protected for a read and a list", async () => {
+    const home = process.env["OPENRIG_HOME"]!;
+    const outside = mkdtempSync(join(tmpdir(), "70be-startup-transcripts-"));
+    scratch.push(outside);
+    const transcripts = join(outside, "panes");
+    for (const file of [join(transcripts, "rig", "impl.log"), join(home, "transcripts", "rig", "qa.log")]) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "secret-pane-output\n");
+    }
+    writeFileSync(join(home, "70be-ordinary.md"), "# ordinary\n");
+    writeFileSync(join(outside, "plain.md"), "# plain\n");
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", transcripts);
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `home:${realpathSync(home)},outside:${realpathSync(outside)}`);
+
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db } = await createDaemon({ dbPath: join(outside, "openrig.sqlite") });
+    try {
+      const get = (op: "read" | "list", root: string, path: string) => app.request(`/api/files/${op}?root=${root}&path=${encodeURIComponent(path)}`);
+      for (const [op, root, path] of [
+        ["read", "outside", "panes/rig/impl.log"], ["list", "outside", "panes"], ["list", "outside", "panes/rig"],
+        ["read", "home", "transcripts/rig/qa.log"], ["list", "home", "transcripts"],
+      ] as const) {
+        const res = await get(op, root, path);
+        const text = await res.text();
+        expect(res.status, `${op} ${root}/${path}`).toBe(403);
+        expect(JSON.parse(text), `${op} ${root}/${path}`).toMatchObject({ error: "path_protected" });
+        expect(text).not.toContain("secret-");
+      }
+      expect((await get("read", "home", "70be-ordinary.md")).status).toBe(200);
+      expect((await get("read", "outside", "plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
+
+  // workspaces-70be: with no configured path, the store writes to the compatible state path, which is the legacy ~/.rigged/transcripts
+  // when that exists and the home's own folder does not (openrig-compat.ts getCompatibleOpenRigPath). That folder is refused too.
+  it("70be: the legacy transcripts root the store falls back to answers 403 path_protected", async () => {
+    const home = process.env["OPENRIG_HOME"]!;
+    const userHome = mkdtempSync(join(tmpdir(), "70be-startup-userhome-"));
+    scratch.push(userHome);
+    const legacyLog = join(userHome, ".rigged", "transcripts", "rig", "impl.log");
+    mkdirSync(dirname(legacyLog), { recursive: true });
+    writeFileSync(legacyLog, "secret-legacy-pane-output\n");
+    writeFileSync(join(userHome, "plain.md"), "# plain\n");
+    rmSync(join(home, "transcripts"), { recursive: true, force: true });
+    vi.stubEnv("HOME", userHome);
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "");
+    vi.stubEnv("RIGGED_TRANSCRIPTS_PATH", "");
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `user:${realpathSync(userHome)}`);
+
+    const { createDaemon } = await import("../src/startup.js");
+    const { app, db } = await createDaemon({ dbPath: join(userHome, "openrig.sqlite") });
+    try {
+      const res = await app.request(`/api/files/read?root=user&path=${encodeURIComponent(".rigged/transcripts/rig/impl.log")}`);
+      const text = await res.text();
+      expect(res.status).toBe(403);
+      expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
+      expect(text).not.toContain("secret-");
+      expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
+    } finally {
+      db.close();
+    }
+  });
 });

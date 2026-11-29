@@ -62,3 +62,24 @@ it("workspaces-lxf5 F2: refuses the home's database and the configured one (OPEN
   for (const name of databaseFiles) expect(() => read(name), name).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect(read("data/plain.md").content).toContain("# plain");
 });
+
+it("workspaces-70be: refuses the configured transcripts root (OPENRIG_TRANSCRIPTS_PATH) and the home's default for a read and a list; a file beside them reads", () => {
+  const instance = path.join(home, "instance");
+  const panes = path.join(home, "panes");
+  for (const file of [path.join(instance, "transcripts", "rig", "qa.log"), path.join(panes, "rig", "impl.log")]) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "secret-pane-output\n");
+  }
+  fs.writeFileSync(path.join(home, "plain.md"), "# plain\n");
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", panes);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  const protectedCode = expect.objectContaining({ code: "path_protected" });
+  for (const name of ["panes/rig/impl.log", "instance/transcripts/rig/qa.log"]) {
+    expect(() => localRead({ op: "read", root: "all", path: name }), name).toThrow(protectedCode);
+  }
+  for (const folder of ["panes", "instance/transcripts"]) {
+    expect(() => localRead({ op: "list", root: "all", path: folder }), folder).toThrow(protectedCode);
+  }
+  expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
+});

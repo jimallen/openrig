@@ -63,7 +63,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   const io = () => createNodeFileIo();
-  const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home, null));
+  const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] }));
   const homeRoot = (): AllowlistRoot[] => [{ name: "home", canonicalPath: realpathSync(home) }];
 
   it.each(CREDENTIALS)("%s, under a root that is the instance home, is refused for a read and for a write", (name) => {
@@ -91,7 +91,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
   it("a protected file named through a linked alias of the home is still refused (each protected path is compared by its real path)", () => {
     const alias = join(dir, "home-alias");
     symlinkSync(home, alias);
-    const safety = new PathSafety(homeRoot(), io().reader, instanceCredentialPaths(alias, null));
+    const safety = new PathSafety(homeRoot(), io().reader, instanceCredentialPaths(alias, { dbPath: null, transcriptsRoots: [] }));
     expect(codeOf(() => safety.resolveFile("home", "terminal-token"))).toBe("path_protected");
   });
 
@@ -102,13 +102,40 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     const names = ["custom.sqlite", "custom.sqlite-wal", "custom.sqlite-shm", "custom.sqlite-journal", "custom.sqlite.owner", "custom.sqlite.owner-journal"];
     for (const name of names) writeFileSync(join(data, name), `secret-${name}`);
     const all: AllowlistRoot[] = [{ name: "all", canonicalPath: realpathSync(dir) }];
-    const configured = new PathSafety(all, io().reader, instanceCredentialPaths(home, join(data, "custom.sqlite")));
+    const configured = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: join(data, "custom.sqlite"), transcriptsRoots: [] }));
     for (const name of names) expect(codeOf(() => configured.resolveFile("all", `data/${name}`)), name).toBe("path_protected");
     expect(codeOf(() => configured.resolveFile("all", "openrig-home/openrig.sqlite-wal"))).toBe("path_protected");
     for (const none of [null, ":memory:", ""]) {
-      const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, none));
+      const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: none, transcriptsRoots: [] }));
       expect(codeOf(() => unnamed.resolveFile("all", "data/custom.sqlite")), String(none)).toBe("resolved");
     }
+  });
+
+  // workspaces-70be (lxf5 residual R6): a pane transcript holds a seat's full terminal output. The home's default transcripts folder
+  // is refused with no folder named; each folder the caller names (a configured transcripts.path, the legacy fallback) is refused as
+  // a folder, for a read, a write and a listing, and a file beside it still resolves.
+  it("70be: the home's transcripts folder and each named transcripts root are refused; a file beside them resolves", () => {
+    const configured = join(dir, "panes");
+    const legacy = join(dir, "legacy", ".rigged", "transcripts");
+    for (const file of [join(home, "transcripts", "rig", "qa.log"), join(configured, "rig", "impl.log"), join(legacy, "rig", "sec.log")]) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "secret-pane-output\n");
+    }
+    writeFileSync(join(dir, "beside.md"), "# beside\n");
+    const all: AllowlistRoot[] = [{ name: "all", canonicalPath: realpathSync(dir) }];
+    const named = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [configured, legacy] }));
+    for (const rel of ["openrig-home/transcripts/rig/qa.log", "panes/rig/impl.log", "legacy/.rigged/transcripts/rig/sec.log"]) {
+      expect(codeOf(() => named.resolveFile("all", rel)), rel).toBe("path_protected");
+      expect(codeOf(() => named.resolvePath("all", rel)), rel).toBe("path_protected");
+    }
+    for (const folder of ["openrig-home/transcripts", "panes", "panes/rig", "legacy/.rigged/transcripts"]) {
+      expect(codeOf(() => named.resolvePath("all", folder)), folder).toBe("path_protected");
+    }
+    expect(named.resolveFile("all", "beside.md")).toBe(join(realpathSync(dir), "beside.md"));
+    // With no root named only the home's default is refused: the named rows above die on a dropped root.
+    const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [""] }));
+    expect(codeOf(() => unnamed.resolveFile("all", "openrig-home/transcripts/rig/qa.log"))).toBe("path_protected");
+    expect(codeOf(() => unnamed.resolveFile("all", "panes/rig/impl.log"))).toBe("resolved");
   });
 
   it("positive control: an ordinary file beside them, and one under another root, still resolve", () => {
@@ -136,10 +163,23 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       app.route("/api/files", filesRoutes());
       return app;
     };
+
+    it("70be: GET /api/files/list and /api/files/read refuse the transcripts folder under a root that is the instance home", async () => {
+      mkdirSync(join(home, "transcripts", "rig"), { recursive: true });
+      writeFileSync(join(home, "transcripts", "rig", "qa.log"), "secret-pane-output\n");
+      const app = filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] }));
+      for (const url of ["/api/files/list?root=home&path=transcripts", `/api/files/read?root=home&path=${encodeURIComponent("transcripts/rig/qa.log")}`]) {
+        const res = await app.request(url);
+        const text = await res.text();
+        expect(res.status, url).toBe(403);
+        expect(JSON.parse(text), url).toMatchObject({ error: "path_protected" });
+        expect(text).not.toContain("secret-");
+      }
+    });
     const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
     it("GET /api/files/read and /asset refuse the terminal token with 403 path_protected; the ordinary file reads", async () => {
-      const app = filesApp(instanceCredentialPaths(home, null));
+      const app = filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] }));
       for (const route of ["read", "asset"]) {
         const res = await app.request(`/api/files/${route}?root=home&path=terminal-token`);
         expect(res.status).toBe(403);
@@ -151,7 +191,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     });
 
     it.each(DATABASE_FILES)("GET /api/files/read refuses %s with 403 path_protected and serves none of it", async (name) => {
-      const res = await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/read?root=home&path=${name}`);
+      const res = await filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] })).request(`/api/files/read?root=home&path=${name}`);
       expect(res.status).toBe(403);
       const text = await res.text();
       expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
@@ -159,7 +199,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     });
 
     it.each(SEAT_HOME_FILES)("GET /api/files/read refuses %s with 403 path_protected and serves none of it", async (name) => {
-      const res = await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/read?root=home&path=${encodeURIComponent(name)}`);
+      const res = await filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] })).request(`/api/files/read?root=home&path=${encodeURIComponent(name)}`);
       expect(res.status).toBe(403);
       const text = await res.text();
       expect(JSON.parse(text)).toMatchObject({ error: "path_protected" });
@@ -167,16 +207,16 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     });
 
     it.each(["codex-seats", "state/pi", "state/omp"])("GET /api/files/list refuses the seat runtime folder %s with 403", async (folder) => {
-      expect((await filesApp(instanceCredentialPaths(home, null)).request(`/api/files/list?root=home&path=${folder}`)).status).toBe(403);
+      expect((await filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] })).request(`/api/files/list?root=home&path=${folder}`)).status).toBe(403);
     });
 
     it("GET /api/files/list refuses the host tokens folder with 403", async () => {
-      const res = await filesApp(instanceCredentialPaths(home, null)).request("/api/files/list?root=home&path=secrets");
+      const res = await filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] })).request("/api/files/list?root=home&path=secrets");
       expect(res.status).toBe(403);
     });
 
     it("POST /api/files/write refuses the activity hook token with 403 and leaves it unchanged", async () => {
-      const app = filesApp(instanceCredentialPaths(home, null));
+      const app = filesApp(instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] }));
       const res = await app.request("/api/files/write", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -191,7 +231,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     it("through the full app (createApp wires the protected paths into every request), the token is refused and the ordinary file reads", async () => {
       const db = createFullTestDb();
       try {
-        const { app } = createTestApp(db, { protectedPaths: instanceCredentialPaths(home, null), appDeps: { filesAllowlist: homeRoot() } });
+        const { app } = createTestApp(db, { protectedPaths: instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [] }), appDeps: { filesAllowlist: homeRoot() } });
         const refused = await app.request("/api/files/read?root=home&path=terminal-token");
         expect(refused.status).toBe(403);
         expect(await refused.json()).toMatchObject({ error: "path_protected" });
@@ -216,7 +256,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       app.use("*", async (c, next) => {
         c.set("skillLibraryDiscoveryService", service);
         c.set("fileIo", io());
-        c.set("protectedPaths", instanceCredentialPaths(skillDir, null));
+        c.set("protectedPaths", instanceCredentialPaths(skillDir, { dbPath: null, transcriptsRoots: [] }));
         await next();
       });
       app.route("/api/skills", skillsRoutes());
@@ -239,7 +279,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       app.use("*", async (c, next) => {
         c.set("pluginDiscoveryService", service);
         c.set("fileIo", io());
-        c.set("protectedPaths", instanceCredentialPaths(pluginDir, null));
+        c.set("protectedPaths", instanceCredentialPaths(pluginDir, { dbPath: null, transcriptsRoots: [] }));
         await next();
       });
       app.route("/api/plugins", pluginsRoutes());
