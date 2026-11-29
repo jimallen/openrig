@@ -84,3 +84,13 @@ it("refuses a mixed-case Codex login in a directory listing", () => {
   const listing = localRead({ op: "list", root: "all", path: ".codex" }) as { entries: Array<{ label: string; error?: string }> };
   expect(listing.entries.find((entry) => entry.label === "AUTH.JSON")?.error).toEqual(expect.stringMatching(/user login.*not served/i));
 });
+
+it.each([
+  ".CLAUDE/PROJECTS/p/t.jsonl",
+  ".codex/SESSIONS/x.jsonl",
+])("refuses a case-variant runtime conversation folder: %s", (name) => {
+  write(name);
+  write("ordinary.md");
+  expectUserLoginRefused(name);
+  expect(read("ordinary.md")).toMatchObject({ content: "private fixture" });
+});
