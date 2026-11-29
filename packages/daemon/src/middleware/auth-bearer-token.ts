@@ -181,6 +181,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  *  method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
   const verb = method.toUpperCase();
+  if (verb === "GET" && /^\/api\/hosts\/pair-request\/[^/]+\/?$/.test(path)) return "pairing-poll";
   if (READ_METHODS.has(verb)) return "read";
   const route = path.length > 1 ? path.replace(/\/+$/, "") : path;
   if (verb !== "POST") return "write";
@@ -213,8 +214,9 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
   const held = opts.tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
   return async (c, next) => {
     const peer = requestPeer(c);
+    const action = requestAction(c.req.method, c.req.path);
     const verdict = writeVerdict({
-      action: requestAction(c.req.method, c.req.path),
+      action,
       peer,
       heldTokens: held.length,
       bearer: peer === "in-process" ? "absent" : presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held),
@@ -226,7 +228,7 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
     const reason = verdict.reason === "no_token_held"
       ? "this daemon holds no token, so writes are refused"
       : verdict.reason === "missing_bearer" ? "missing Authorization header" : "bearer token does not match a token this daemon holds";
-    return c.json(unauthorizedBody(reason, "write"), 401);
+    return c.json(unauthorizedBody(reason, action === "read" ? "read" : "write"), 401);
   };
 }
 

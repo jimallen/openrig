@@ -41,7 +41,9 @@ export type RequestAction =
   | "hook-checked-write"
   /** Another host asks to pair: the one write it can make before it holds any token of this daemon. It creates a human-approved
    *  gate and the operator token is issued on one approved poll (routes/hosts.ts); a daemon with no operator token refuses it. */
-  | "pairing-request";
+  | "pairing-request"
+  /** The exact unauthenticated pairing poll, needed before a peer receives a token. */
+  | "pairing-poll";
 
 export interface WriteRequest {
   action: RequestAction;
@@ -59,7 +61,7 @@ export type WriteVerdict =
  *  beyond loopback passes; any other write, and any credential read, from loopback or beyond, needs a token this daemon holds, and none
  *  held refuses it (fail closed). */
 export function writeVerdict(request: WriteRequest): WriteVerdict {
-  if (request.action === "read" || request.action === "pairing-request") return { allow: true };
+  if (request.action === "pairing-poll" || request.action === "pairing-request") return { allow: true };
   if (request.peer === "in-process") return { allow: true };
   if (request.action === "hook-checked-write" && request.peer === "loopback") return { allow: true };
   if (request.heldTokens === 0) return { allow: false, reason: "no_token_held" };
