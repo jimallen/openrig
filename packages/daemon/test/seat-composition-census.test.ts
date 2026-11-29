@@ -26,7 +26,9 @@ function handBuilt(source: string, file: string): string[] {
     if (n.expression.name.text === "replaceAll" && from && ts.isStringLiteral(from) && from.text === "." && to && ts.isStringLiteral(to) && to.text === "-") return true;
     if (n.expression.name.text !== "join" || !from || !ts.isStringLiteral(from) || from.text !== "-") return false;
     const split = n.expression.expression;
-    return ts.isCallExpression(split) && ts.isPropertyAccessExpression(split.expression) && split.expression.name.text === "split" && split.arguments.length === 1 && ts.isStringLiteral(split.arguments[0]!) && split.arguments[0]!.text === ".";
+    if (!ts.isCallExpression(split) || !ts.isPropertyAccessExpression(split.expression) || split.expression.name.text !== "split" || split.arguments.length !== 1) return false;
+    const [argument] = split.arguments;
+    return !!argument && ts.isStringLiteral(argument) && argument.text === ".";
   };
   const logicalName = /^(?:logical_?id|logicalId)$/i;
   const scan = (scope: ts.Node): void => {
