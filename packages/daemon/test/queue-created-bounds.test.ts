@@ -19,6 +19,13 @@ describe("bounded queue creation-time reads", () => {
   });
   afterEach(() => db.close());
 
+  it("uses the migrated creation index through the queue read hint", () => {
+    const index = db.prepare("PRAGMA index_info('idx_queue_items_ts_created')").all() as Array<{name:string}>;
+    expect(index.map((row) => row.name)).toEqual(["ts_created"]);
+    db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
+    expect(repo.list({limit:1}).map((row) => row.qitemId)).toEqual(["q"]);
+  });
+
   it.each((["same-day", "spread", "damaged", "sign-led"] as const).flatMap((scenario) =>
     (["default", "active-first", "attention"] as const).map((site) => [scenario, site] as const)))
   ("matches the unbounded ordering with %s times for %s", (scenario, site) => {
