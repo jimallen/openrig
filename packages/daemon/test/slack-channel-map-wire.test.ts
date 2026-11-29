@@ -108,6 +108,35 @@ describe("#192 channel map through the real Slack wire", () => {
   const ask = (sourceSession: string, extra: Record<string, unknown> = {}) =>
     repo.create({ sourceSession, destinationSession: human, summary: "Merge it?", body: "Approve or hold?", nudge: false, ...extra });
 
+  it("passes its injected local attachment reader through the real wire to upload", async () => {
+    const secrets = join(home, "fake.env");
+    writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-token\n", { mode: 0o600 });
+    saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets }, home);
+    const imagePath = join(home, "proof.png");
+    const readLocalImage = vi.fn((p: string) => p === imagePath ? { bytes: new Uint8Array([1, 2, 3]), filename: "proof.png" } : null);
+    const urls: string[] = [];
+    let uploaded: number[] = [];
+    wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
+      registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, readLocalImage,
+      transport: async (url, init) => {
+        urls.push(url);
+        if (url.endsWith("files.getUploadURLExternal")) return reply({ ok: true, upload_url: "https://files.slack.invalid/put/proof", file_id: "F-PROOF" });
+        if (url === "https://files.slack.invalid/put/proof") { uploaded = Array.from(new Uint8Array(await new Response(init?.body).arrayBuffer())); return new Response("ok"); }
+        if (url.endsWith("files.completeUploadExternal")) return reply({ ok: true });
+        return reply({ ok: true, ts: "123.456" });
+      },
+    });
+    stops.push(() => wire.stop());
+    wire.startServices?.();
+    const item = await ask("impl@my-rig", { evidenceRef: imagePath });
+    const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === item.qitemId);
+    expect(alert).toBeDefined();
+    expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(urls.some((url) => url.endsWith("files.completeUploadExternal"))).toBe(true));
+    expect(readLocalImage).toHaveBeenCalledWith(imagePath);
+    expect(uploaded).toEqual([1, 2, 3]);
+  });
+
   it("a seat entry posts to its channel, a rig entry covers the rig's other seats, everything else uses the default", async () => {
     rewire(MAP);
     const pr = await ask("pr@my-rig");
