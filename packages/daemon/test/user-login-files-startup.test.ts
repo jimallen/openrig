@@ -82,7 +82,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     try {
       for (const rel of files) {
         expect(await answer(app, rel), rel).toBe("403 path_protected");
-        for (const [route, target] of [["list", dirname(rel)], ["asset", rel]]) {
+        for (const [route, target] of [["list", dirname(rel)], ["asset", rel]] as const) {
           const response = await app.request(`/api/files/${route}?root=user&path=${encodeURIComponent(target)}`);
           expect(response.status, `${route} ${target}`).toBe(403);
           expect(await response.json()).toMatchObject({ error: "path_protected" });
