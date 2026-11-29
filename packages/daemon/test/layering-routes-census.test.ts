@@ -114,8 +114,8 @@ describe("no domain or adapter file imports src/routes (workspaces-pocg.16)", ()
     });
   });
 
-  it("IdentityProvenance is the domain's: exactly the four spellings the queue, the stream and the classifier record, and the guard accepts those and nothing else", () => {
-    expect([...IDENTITY_PROVENANCES]).toEqual(["transport:v1", "relay:v1", "claimed:v1", "origin-unknown:v1"]);
+  it("IdentityProvenance is the domain's: exactly the five spellings the queue, the stream and the classifier record, and the guard accepts those and nothing else", () => {
+    expect([...IDENTITY_PROVENANCES]).toEqual(["transport:v1", "relay:v1", "claimed:v1", "origin-unknown:v1", "seat-credential:v1"]);
     for (const value of IDENTITY_PROVENANCES) expect(isIdentityProvenance(value)).toBe(true);
     for (const value of ["transport", "relay:v2", "", "CLAIMED:V1", null, undefined, 1, {}]) expect(isIdentityProvenance(value)).toBe(false);
   });
