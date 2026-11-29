@@ -234,6 +234,27 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
     }
   });
 
+  it("F2 control: an unknown urgent head is not expired after losing the no-spool path", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2031-03-04T10:00:00.000Z"));
+      now = Date.now();
+      accept("u1", "urgent");
+      holdUrgent = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
+      let noSpool = true;
+      const p = pump((hop) => ({ goesWithoutSpool: () => noSpool, attempt: (m) => hop.attempt(m) }));
+      await p.ask(SEAT);
+      noSpool = false;
+      vi.advanceTimersByTime(HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      now = Date.now();
+      await p.ask(SEAT);
+      expect(typedIds()).toEqual(["u1"]);
+      expect(new OutboxHandler(db).getById("u1")?.deliveryState).toBe("pending");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("F2 control: an unknown routine send holds a later urgent message until the gate records it", async () => {
     accept("r1");
     holdRoutine = () => Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "connection still held" });
