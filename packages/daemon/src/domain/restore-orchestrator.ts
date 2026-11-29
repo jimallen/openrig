@@ -1,3 +1,4 @@
+import { StartupStoreMismatchError } from "./startup-store-mismatch.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
@@ -273,6 +274,12 @@ export class RestoreOrchestrator {
     this.settings = deps.settings;
     if (deps.db !== deps.rigRepo.db) {
       throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
+    }
+    if (!deps.startupRecords.sharesConnectionWith(deps.db)) {
+      throw new StartupStoreMismatchError("RestoreOrchestrator", "startupRecords");
+    }
+    if (!deps.rigNames.sharesConnectionWith(deps.db)) {
+      throw new StartupStoreMismatchError("RestoreOrchestrator", "rigNames");
     }
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");

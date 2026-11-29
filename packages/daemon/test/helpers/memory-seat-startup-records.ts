@@ -4,6 +4,7 @@ import type { StartupRigNames } from "../../src/domain/rig-ref.js";
 
 /** In-memory startup facts for domain decisions; tests may seed each question independently. */
 export class MemorySeatStartupRecords implements SeatStartupRecords {
+  sharesConnectionWith(): boolean { return false; }
   own: NodeStartupSnapshot | null = null;
   launch: SavedLaunchContext = { kind: "missing" };
   snapshots: StartupSnapshotRecord[] = [];
@@ -16,6 +17,7 @@ export class MemorySeatStartupRecords implements SeatStartupRecords {
 }
 
 export const memoryStartupRigNames: StartupRigNames = {
+  sharesConnectionWith: () => false,
   nameOf: () => undefined,
   refs: { findRigById: () => null, findUnarchivedRigsByName: () => [] },
 };

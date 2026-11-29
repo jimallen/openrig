@@ -27,6 +27,8 @@ export type NamedStartupSnapshot =
 
 /** Persisted facts for a seat's startup choices; policy and runtime decisions remain in the domain. */
 export interface SeatStartupRecords {
+  /** Transitional composition guard: readers must belong to the same store as the restore. */
+  sharesConnectionWith(connection: unknown): boolean;
   ownSnapshot(nodeId: NodeId): NodeStartupSnapshot | null;
   launchContext(nodeId: NodeId): SavedLaunchContext;
   hasContext(nodeId: NodeId): boolean;

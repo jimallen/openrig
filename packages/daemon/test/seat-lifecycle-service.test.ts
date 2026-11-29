@@ -1,3 +1,4 @@
+import { StartupStoreMismatchError } from "../src/domain/startup-store-mismatch.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // S5 (OPR.0.5.4.5) — seat-lifecycle verb surface: set-model / stop / clean.
 // RED-first pins for the three KI-5.3-9 gaps. The gap-3 defect (a dead managed
@@ -116,6 +117,18 @@ describe("SeatLifecycleService", () => {
 
   afterEach(() => {
     db.close();
+  });
+
+  it.each(["startupRecords", "rigNames"] as const)("rejects foreign %s while accepting local startup readers", (field) => {
+    const other = createFullTestDb();
+    try {
+      const local = testSeatStartupPorts(db);
+      const foreign = testSeatStartupPorts(other);
+      const make = (ports: typeof local) => new SeatLifecycleService({ ...ports, seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: tmux.adapter });
+      expect(() => make(local)).not.toThrow();
+      expect(() => make({ ...local, [field]: foreign[field] })).toThrow(`${field} must share the same db handle`);
+      expect(() => make({ ...local, [field]: foreign[field] })).toThrow(StartupStoreMismatchError);
+    } finally { other.close(); }
   });
 
   /** One live managed seat: node + running session + binding + live tmux. */

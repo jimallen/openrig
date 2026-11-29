@@ -1,3 +1,4 @@
+import { StartupStoreMismatchError } from "../domain/startup-store-mismatch.js";
 import type { SeatStartupRecords } from "../domain/seat-startup-records.js";
 import type { StartupRigNames } from "../domain/rig-ref.js";
 import type { EventBus } from "../domain/event-bus.js";
@@ -214,6 +215,8 @@ export function createRestoreCheckService(
 ): RestoreCheckService {
   const rigDb = rigRepo.db;
   if (opts?.runtimeAdapters && (!opts.startupRecords || !opts.rigNames)) throw new Error("restore-check: startup records and rig names are required for restore parity");
+  if (opts?.startupRecords && !opts.startupRecords.sharesConnectionWith(rigRepo.db)) throw new StartupStoreMismatchError("restore-check", "startupRecords");
+  if (opts?.rigNames && !opts.rigNames.sharesConnectionWith(rigRepo.db)) throw new StartupStoreMismatchError("restore-check", "rigNames");
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
   const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");

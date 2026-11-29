@@ -1,3 +1,4 @@
+import { StartupStoreMismatchError } from "../src/domain/startup-store-mismatch.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -193,10 +194,11 @@ describe("RestoreOrchestrator", () => {
     omp?: OmpResumeAdapter;
     listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
     serviceOrchestrator?: import("../src/domain/service-orchestrator.js").ServiceOrchestrator;
+    startupPorts?: ReturnType<typeof testSeatStartupPorts>;
   }) {
     const tmux = opts?.tmux ?? mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
-    return new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    return new RestoreOrchestrator({ ...testSeatStartupPorts(db), ...opts?.startupPorts, seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: opts?.claude ?? mockClaudeResume(),
@@ -561,6 +563,17 @@ describe("RestoreOrchestrator", () => {
     expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
     expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
     expect(tmux.createSession).not.toHaveBeenCalled();
+  });
+
+  it.each(["startupRecords", "rigNames"] as const)("rejects foreign %s while accepting local startup readers", (field) => {
+    const otherDb = setupDb();
+    try {
+      const local = testSeatStartupPorts(db);
+      const foreign = testSeatStartupPorts(otherDb);
+      expect(() => createOrchestrator({ startupPorts: local })).not.toThrow();
+      expect(() => createOrchestrator({ startupPorts: { ...local, [field]: foreign[field] } })).toThrow(`${field} must share the same db handle`);
+      expect(() => createOrchestrator({ startupPorts: { ...local, [field]: foreign[field] } })).toThrow(StartupStoreMismatchError);
+    } finally { otherDb.close(); }
   });
 
   it("constructor throws on mismatched db handles", () => {
