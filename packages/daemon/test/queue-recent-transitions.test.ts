@@ -195,19 +195,33 @@ describe("RECENT queue transition projection", () => {
         (transition_id, qitem_id, ts, state, actor_session${archive ? ", archived_at" : ""})
         VALUES (?, ?, ?, ?, 'owner@rig-a'${archive ? ", '2026-09-01'" : ""})`).run(id, qitem, ts, state);
     };
-    add(1, "a", "2099-01-01", "pending", true);
-    add(2, "b", "2020-01-01", "pending");
-    add(3, "a", "2023-01-01", "blocked");
-    add(4, "b", "2025-01-01", "in-progress", true);
-    add(5, "a", "2022-01-01", "in-progress");
-    add(6, "a", "2030-01-01", "in-progress");
+    add(1, "a", "2099-01-01T00:00:00.000Z", "pending", true);
+    add(2, "b", "2020-01-01T00:00:00.000Z", "pending");
+    add(3, "a", "2023-01-01T00:00:00.000Z", "blocked");
+    add(4, "b", "2025-01-01T00:00:00.000Z", "in-progress", true);
+    add(5, "a", "2022-01-01T00:00:00.000Z", "in-progress");
+    add(6, "a", "2030-01-01T00:00:00.000Z", "in-progress");
     // Same-state terminal events are still qualifying under the existing allowlist.
-    add(7, "c", "2026-01-01", "failed", true);
-    add(8, "c", "2026-01-01", "failed");
+    add(7, "c", "2026-01-01T00:00:00.000Z", "failed", true);
+    add(8, "c", "2026-01-01T00:00:00.000Z", "failed");
 
     expect(repo.listRecentTransitions("rig-a").map((row) => [row.transitionId, row.change])).toEqual([
       [5, "resumed"], [3, "blocked"], [4, "claimed"], [7, "failed"], [8, "failed"],
     ]);
+  });
+
+  it("keeps date-only transition text visible and marks its instant unreadable", () => {
+    item("damaged", "rig-a", "failed");
+    item("readable", "rig-a", "failed");
+    const insert = db.prepare("INSERT INTO queue_transitions (qitem_id,ts,state,actor_session) VALUES (?,?,'failed','owner@rig-a')");
+    insert.run("damaged", "2099-01-01");
+    insert.run("readable", "2026-01-01T00:00:00.000Z");
+    const rows = repo.listRecentTransitions("rig-a");
+    expect(rows.map((row) => [row.qitemId, row.ts, row.tsText])).toEqual([
+      ["damaged", null, "2099-01-01"],
+      ["readable", "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"],
+    ]);
+    expect(repo.listRecentTransitions("rig-a", 1).map((row) => row.qitemId)).toEqual(["readable"]);
   });
 
   it("returns only the newest 20 qualifying transitions and refuses an unscoped read", async () => {

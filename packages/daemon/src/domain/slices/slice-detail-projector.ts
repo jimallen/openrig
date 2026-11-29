@@ -20,6 +20,7 @@
 // step.id; otherwise null (UI groups under "Untagged").
 
 import * as fs from "node:fs";
+import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
 import type Database from "better-sqlite3";
 import type { SliceIndexer, SliceRecord, SliceProofPacket } from "./slice-indexer.js";
@@ -488,7 +489,7 @@ export class SliceDetailProjector {
       });
     }
 
-    events.sort((a, b) => a.ts.localeCompare(b.ts));
+    events.sort((a, b) => compareStoredInstants(a.ts, b.ts, "asc"));
     return events;
   }
 

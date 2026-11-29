@@ -119,6 +119,30 @@ function text(lines: ReturnType<typeof executionContentLines>): string {
   return lines.map((line) => line.text).join("\n");
 }
 
+it("selects the latest story event per actor by instant even when served out of order", () => {
+  const detail: NonNullable<FleetSnapshot["sliceDetail"]> = { name:"01-slice",status:"active",rawStatus:null,qitemIds:[],commitRefs:[],lastActivityAt:null,
+    decisions:{rows:[]},story:{events:[
+      {ts:"2026-05-04 10:00:00",kind:"transition.done",actorSession:"same@rig",qitemId:"q1",summary:"later",phase:null},
+      {ts:"2026-05-04T09:00:00.000Z",kind:"transition.pending",actorSession:"same@rig",qitemId:"q1",summary:"earlier",phase:null},
+      {ts:"2099-01-01",kind:"transition.unreadable",actorSession:"same@rig",qitemId:"q1",summary:"unknown",phase:null},
+    ]}};
+  const body = text(executionContentLines(executionFixture(),executionScopes(),[],"slice:OPR.0.5.8.1",120,false,detail,undefined,"UTC"));
+  expect(body).toContain("transition.done");
+  expect(body).not.toContain("transition.pending");
+  expect(body).not.toContain("transition.unreadable");
+});
+
+it("ranks the latest actors by instant before applying the displayed limit", () => {
+  const detail: NonNullable<FleetSnapshot["sliceDetail"]> = { name:"01-slice",status:"active",rawStatus:null,qitemIds:[],commitRefs:[],lastActivityAt:null,
+    decisions:{rows:[]},story:{events:[
+      {ts:"2026-05-04 12:00:00",kind:"transition.done",actorSession:"latest@rig",qitemId:"q1",summary:"later",phase:null},
+      ...["09","10","11"].map((hour) => ({ts:`2026-05-04T${hour}:00:00.000Z`,kind:"transition.pending",actorSession:`actor-${hour}@rig`,qitemId:"q1",summary:"earlier",phase:null})),
+    ]}};
+  const body = text(executionContentLines(executionFixture(),executionScopes(),[],"slice:OPR.0.5.8.1",120,false,detail,undefined,"UTC"));
+  expect(body).toContain("latest@rig");
+  expect(body).not.toContain("actor-09@rig");
+});
+
 function executionKeys(lines: ReturnType<typeof executionContentLines>): string[] {
   const keys: string[] = [];
   for (const line of lines) {

@@ -1,4 +1,5 @@
 import { displayTime, hostTimeZone } from "../time.js";
+import { compareStoredInstants } from "@openrig/daemon/stored-time";
 import { workflowOverview, workflowDetail } from "./workflow-model.js";
 // MISSION EXECUTION STORY — a pure presentation model over two shipped projections:
 // the scopes store (declared slice state, proof pairing) and the daemon's derived
@@ -634,10 +635,13 @@ function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = h
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
   const gaps = unavailableRows(detail, { story_phase_tags: "phase tags", workflow_spec: "workflow spec", story_transitions: "transitions", story_action_log: "operator actions" }, width);
   const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
-  for (const event of detail.story.events) if (event.actorSession) latest.set(event.actorSession, event);
+  for (const event of detail.story.events) if (event.actorSession) {
+    const previous = latest.get(event.actorSession);
+    if (!previous || compareStoredInstants(event.ts, previous.ts, "desc") <= 0) latest.set(event.actorSession, event);
+  }
   if (latest.size === 0) return [cardField("actors", "none in the served slice event history"), ...gaps];
   const limit = width < 70 ? 1 : 3;
-  const shown = [...latest.entries()].sort((a, b) => b[1].ts.localeCompare(a[1].ts)).slice(0, limit);
+  const shown = [...latest.entries()].sort((a, b) => compareStoredInstants(a[1].ts, b[1].ts, "desc") || a[0].localeCompare(b[0])).slice(0, limit);
   return [
     ...shown.flatMap(([actor, event]) => [
       ...wrappedCardField("actor", actor, width),
