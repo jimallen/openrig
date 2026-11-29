@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { localRead } from "../src/local-reading.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
@@ -11,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv("HOME", home);
   vi.stubEnv("OPENRIG_HOME", path.join(home, "instance"));
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
-  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_PI_OPERATOR_LOGIN_DIR"]) vi.stubEnv(key, undefined);
+  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PDA_TOKEN_FILE", "OPENRIG_PI_OPERATOR_LOGIN_DIR", "PI_CODING_AGENT_DIR"]) vi.stubEnv(key, undefined);
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 const write = (name: string) => { const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "private fixture"); };
@@ -36,6 +37,28 @@ it.each([
   write("ordinary.md");
   for (const name of [...defaults, ...overrides]) expect(() => read(name), name).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect(read("ordinary.md")).toMatchObject({ content: "private fixture" });
+});
+
+it("protects Pi runtime override and leaves ordinary files readable", () => {
+  vi.stubEnv("PI_CODING_AGENT_DIR", path.join(home, "runtime-pi"));
+  for (const name of ["runtime-pi/auth.json", "runtime-pi/models.json", "ordinary.md"]) write(name);
+  for (const name of ["runtime-pi/auth.json", "runtime-pi/models.json"]) expectUserLoginRefused(name);
+  expect(read("ordinary.md")).toMatchObject({ content: "private fixture" });
+});
+
+it.each(["tilde", "file-url"])("protects a %s Pi runtime override and a symlink", (form) => {
+  const dir = path.join(home, "runtime-pi");
+  vi.stubEnv("PI_CODING_AGENT_DIR", form === "tilde" ? "~/runtime-pi" : pathToFileURL(dir).href);
+  write("runtime-pi/auth.json");
+  fs.symlinkSync(path.join(dir, "auth.json"), path.join(home, "alias-pi"));
+  expectUserLoginRefused("runtime-pi/auth.json");
+  expectUserLoginRefused("alias-pi");
+});
+
+it("fails closed and names an unplaceable Pi override", () => {
+  vi.stubEnv("PI_CODING_AGENT_DIR", "relative/pi");
+  write("ordinary.md");
+  expect(() => read("ordinary.md")).toThrow("PI_CODING_AGENT_DIR");
 });
 
 it.each([".credentials.json", ".claude.json"])("refuses %s in any unknown seat home and through a benign symlink", (name) => {
