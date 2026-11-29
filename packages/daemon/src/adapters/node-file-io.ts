@@ -60,7 +60,7 @@ function snapshotAt(target: string): FileSnapshot | null {
 export class NodeFileReader implements FileReader {
   realPath(target: string): string | undefined {
     try {
-      return fs.realpathSync(target);
+      return fs.realpathSync.native(target);
     } catch {
       return undefined;
     }

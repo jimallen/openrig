@@ -64,7 +64,8 @@ export class RelativeInstanceLocationError extends Error {
 
 function absolute(location: RelativeInstanceLocationError["location"], value: string): string {
   if (!path.isAbsolute(value)) throw new RelativeInstanceLocationError(location, value);
-  return path.normalize(value);
+  // Preserve symlink/.. ordering so the filesystem resolves the path it actually opens.
+  return value;
 }
 
 /**
@@ -73,12 +74,12 @@ function absolute(location: RelativeInstanceLocationError["location"], value: st
  */
 export function instanceCredentialPaths(home: string, locations: InstanceCredentialLocations): ProtectedPaths {
   // The home is a location like the others: every token file and default below is named under it (70be F7).
-  const openrigHome = absolute("openrigHome", home);
+  const openrigHome = path.normalize(absolute("openrigHome", home));
   const { dbPath, transcriptsRoots, legacyRiggedHome } = locations;
   const databases = new Set([path.join(openrigHome, DEFAULT_DB_FILE)]);
   if (dbPath !== null && dbPath.length > 0 && dbPath !== ":memory:") databases.add(absolute("dbPath", dbPath));
   const transcripts = new Set([path.join(openrigHome, TRANSCRIPTS_FOLDER), path.join(absolute("legacyRiggedHome", legacyRiggedHome), TRANSCRIPTS_FOLDER)]);
-  for (const root of transcriptsRoots) if (root.length > 0) transcripts.add(absolute("transcriptsRoots", root));
+  for (const root of transcriptsRoots) if (root.length > 0) transcripts.add(path.normalize(absolute("transcriptsRoots", root)));
   return {
     files: [
       ...[TERMINAL_TOKEN_FILE, ACTIVITY_HOOK_TOKEN_FILE, ACTIVITY_ENDPOINT_FILE].map((name) => path.join(openrigHome, name)),

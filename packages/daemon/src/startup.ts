@@ -796,7 +796,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The home and the database by absolute path: a relative one meant this process's working directory, as it does to every other
   // reader of OPENRIG_HOME here (relative only when the launch folder was gone before daemon-cwd-anchor could rebase it).
   const instancePaths = instanceCredentialPaths(nodePath.resolve(OPENRIG_HOME), {
-    dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
+    dbPath: dbPath === ":memory:" ? null : nodePath.isAbsolute(dbPath) ? dbPath : `${process.cwd()}${nodePath.sep}${dbPath}`,
     transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
     legacyRiggedHome: getLegacyRiggedHome(),
   });
