@@ -5449,9 +5449,6 @@
   "packages/daemon/src/domain/seat-startup-source.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
     }
   },
   "packages/daemon/src/domain/seat-structural-activity-service.ts": {
