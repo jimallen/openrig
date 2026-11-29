@@ -3,6 +3,11 @@
 // route, plus the controls the CoS asked for: a plain shell (no session header) and a foreign-qualified sender are unchanged, and so is a
 // route the setting does not name. Driven through the full app, so the server middleware and each route's own call are what is tested.
 import { afterEach, describe, expect, it } from "vitest";
+import { serve } from "@hono/node-server";
+import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
 import type Database from "better-sqlite3";
 import { createTestApp } from "./helpers/test-app.js";
 import { createDb } from "../src/db/connection.js";
@@ -120,6 +125,29 @@ describe.each(BODY_ACTOR_ROUTES)("headerless credential on %s", (route) => {
     expect(response.status).toBe(403);
   });
 });
+
+it("the real CLI cannot absorb or deny another seat's inbox when only its credential remains", async () => {
+  const w = world(new Set(["inbox.absorb", "inbox.deny"]));
+  const root = mkdtempSync(join(tmpdir(), "8en0-cli-f1-"));
+  const server = serve({ fetch: w.app.fetch, hostname: "127.0.0.1", port: 0 });
+  await new Promise<void>((resolveListen) => server.once("listening", resolveListen));
+  try {
+    const port = (server.address() as { port: number }).port;
+    for (const verb of ["inbox-absorb", "inbox-deny"]) {
+      const id = `f1-${verb}`;
+      const dropped = await w.app.request("/api/queue/inbox/drop", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "me@rig" }, body: JSON.stringify({ inboxId: id, destinationSession: "me@rig", body: "work" }) });
+      expect(dropped.status).toBe(201);
+      const args = [resolve("../cli/dist/index.js"), "queue", verb, id, "--receiver", "me@rig", "--json", ...(verb === "inbox-deny" ? ["--reason", "test"] : [])];
+      const result = await new Promise<{ code: number | null; output: string }>((done) => execFile(process.execPath, args, { timeout: 15000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: join(root, ".openrig"), OPENRIG_URL: `http://127.0.0.1:${port}`, OPENRIG_TERMINAL_BEARER_TOKEN: "operator-test-token", OPENRIG_SEAT_CREDENTIAL: w.theirs } }, (error, stdout, stderr) => done({ code: error && "code" in error && typeof error.code === "number" ? error.code : error ? null : 0, output: stdout + stderr })));
+      expect(result.code).not.toBe(0);
+      expect(result.output).toContain("seat_credential_mismatch");
+      expect(w.db.prepare("SELECT state FROM inbox_entries WHERE inbox_id = ?").get(id)).toEqual({ state: "pending" });
+    }
+  } finally {
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    rmSync(root, { recursive: true, force: true });
+  }
+}, 40000);
 
 it("a headerless credential claims its own work and records credential provenance", async () => {
   const w = world(new Set(["queue.claim"]));
