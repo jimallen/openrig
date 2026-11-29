@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
 import { createPlacementNameRestorer, restorePlacementNames } from "../src/adapters/hc-placement-names.js";
-import { isAppOwnedLabel, placementNamesOf, withoutAppOwnedLabels } from "../src/adapters/hc-placement-carry.js";
+import { isAppOwnedLabel, placementNamesOf, reconcileCarriedTab, withoutAppOwnedLabels } from "../src/adapters/hc-placement-carry.js";
 import type { AppLayout, AppPort } from "../src/adapters/hc-placement.js";
 
 /**
@@ -49,6 +49,23 @@ class FakeApp implements AppPort {
 const madeAgain = (over: { space?: string; tab?: string; extraTabs?: FakeTab[]; others?: string[] } = {}): FakeSpace[] => [
   { id: "rig:eztrack", name: over.space ?? "eztrack", tabs: [{ id: "rig:eztrack/cos", name: over.tab ?? "1", terminals: [ADDRESS, ...(over.others ?? [])] }, ...(over.extraTabs ?? [])] },
 ];
+
+describe("carried tab against the current app layout", () => {
+  const labels = { "herdr.space": "rig:eztrack", "herdr.tab": "rig:eztrack/cos", other: "kept" };
+  it("keeps a present tab and drops only a missing tab", async () => {
+    const present = createPlacementNameRestorer(new FakeApp([madeAgain()]));
+    expect(await reconcileCarriedTab(labels, present)).toEqual({ labels, dropped: false });
+    const missing = createPlacementNameRestorer(new FakeApp([[]]));
+    expect(await reconcileCarriedTab(labels, missing)).toEqual({ labels: { "herdr.space": "rig:eztrack", other: "kept" }, dropped: true });
+  });
+  it("keeps the carry if the app is unavailable or its layout never answers", async () => {
+    const unavailable = createPlacementNameRestorer(new FakeApp([[]], new HerdrAppUnavailableError("no window")));
+    expect(await reconcileCarriedTab(labels, unavailable)).toEqual({ labels, dropped: false });
+    const hung = new FakeApp([[]]);
+    vi.spyOn(hung, "layout").mockImplementation(() => new Promise<AppLayout>(() => {}));
+    expect(await reconcileCarriedTab(labels, createPlacementNameRestorer(hung, { timeoutMs: 5 }))).toEqual({ labels, dropped: false });
+  });
+});
 
 describe("restorePlacementNames (OF-281)", () => {
   it("names the space and the tab the app made again, by id, with the old names", async () => {

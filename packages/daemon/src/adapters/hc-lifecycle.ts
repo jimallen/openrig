@@ -3,7 +3,7 @@ import { hcExactTerminalRef, sessionEnvFromLabels, sessionEnvLabels, SESSION_ENV
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
 import { refusedLaunch } from "./hc-launch-refusal.js";
 import { SPACE_LABEL, TAB_LABEL } from "./hc-placement.js";
-import { placementNamesOf, withoutAppOwnedLabels } from "./hc-placement-carry.js";
+import { placementNamesOf, reconcileCarriedTab, withoutAppOwnedLabels } from "./hc-placement-carry.js";
 import type { PlacementNameRestorer } from "./hc-placement-names.js";
 import { SEAT_LABEL, hcTerminalName, isSeatTerminal, seatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
@@ -202,6 +202,8 @@ export class HcLifecycle {
       fresh.giveBack();
       return { ok: false, code: "invalid_env", message: (err as Error).message };
     }
+    // Read the layout before killing the old terminal: that kill can remove its otherwise valid one-seat tab.
+    const placement = await reconcileCarriedTab(withoutAppOwnedLabels(withoutLaunchEnvLabels(before.labels)), this.options.placementNames);
     if (before.state === "live") {
       try {
         const killed = await this.kill(seat, before, check);
@@ -227,7 +229,7 @@ export class HcLifecycle {
         // identity, which the next respawn reads back). The app's other labels (`herdr.seen`, `herdr.pinned`, `where`...) are the app's: not carried (OF-281).
         // The launch-env labels are written again from this launch's env (as createSession writes them), never carried: a value the
         // previous program was launched with (a seat's own CLAUDE_CONFIG_DIR, since cleared) must not outlive it.
-        labels: { ...withoutAppOwnedLabels(withoutLaunchEnvLabels(before.labels)), ...sessionEnvLabels(seatEnv), [SEAT_LABEL]: seat },
+        labels: { ...placement.labels, ...sessionEnvLabels(seatEnv), [SEAT_LABEL]: seat },
         no_parent: true, no_notify: true, outlive_parent: true,
       });
     } catch (err) {
@@ -243,7 +245,7 @@ export class HcLifecycle {
     if (fresh.credentialMissing) warnings.push("The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled.");
     // OF-281: the app drops a one-pane tab when its terminal ends (8 ms after the kill is already too late) and names the tab it makes again by position.
     const names = this.options.placementNames ? placementNamesOf(before.labels) : null;
-    if (this.options.placementNames && names && typeof started?.address === "string" && (before.labels[SPACE_LABEL] !== undefined || before.labels[TAB_LABEL] !== undefined)) {
+    if (this.options.placementNames && !placement.dropped && names && typeof started?.address === "string" && (before.labels[SPACE_LABEL] !== undefined || before.labels[TAB_LABEL] !== undefined)) {
       try {
         warnings.push(...await this.options.placementNames(seat, started.address, names));
       } catch (err) {

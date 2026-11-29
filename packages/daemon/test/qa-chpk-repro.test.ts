@@ -25,9 +25,9 @@ class FakeApp implements AppPort {
   async parkTerminal(): Promise<never> { throw new Error("not used"); }
 }
 class FakeCore extends HcClient {
-  constructor(private readonly app: FakeApp, private readonly oldTab: string) { super("/not-used"); }
+  constructor(private readonly app: FakeApp, private readonly oldTab: string, private readonly where?: string) { super("/not-used"); }
   override async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-    if (method === "terminal.get") return { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab } } as HcTerminal as T;
+    if (method === "terminal.get") return { address: "old", name: hcTerminalName("verify-qa@eztrack"), state: "finished", labels: { "herdr.space": "rig:eztrack", "herdr.tab": this.oldTab, ...(this.where ? { where: this.where } : {}) } } as HcTerminal as T;
     if (method === "terminal.run") { this.app.place(params.labels as Record<string, string>, "new"); return { address: "new" } as T; }
     throw new Error(`unexpected ${method}`);
   }
@@ -46,5 +46,11 @@ it("workspaces-chpk control: a still-present tab does not make a new one", async
 });
 it("workspaces-chpk: a stale carried tab must not recreate an extra numbered tab", async () => {
   const app = await restore("rig:eztrack/retired");
+  expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
+});
+it("does not restore a retired tab's saved name after dropping that tab", async () => {
+  const app = new FakeApp();
+  const host = new HcHost(new FakeCore(app, "rig:eztrack/retired", "rig:eztrack / retired"), { daemonEnv: { SHELL: "/bin/sh" }, placementNames: createPlacementNameRestorer(app, { timeoutMs: 20, intervalMs: 1 }) });
+  expect(await host.createSession("verify-qa@eztrack", "/w", { OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "verify-qa@eztrack" })).toEqual({ ok: true });
   expect(app.tabs.map(t => t.name)).toEqual(["cos", "build", "verify"]);
 });

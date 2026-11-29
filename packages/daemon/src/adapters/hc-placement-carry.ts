@@ -1,11 +1,26 @@
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
 import { SPACE_LABEL, TAB_LABEL } from "./hc-placement.js";
+import type { PlacementNameRestorer } from "./hc-placement-names.js";
 
 /** The labels that place a terminal in the app (hc-placement.ts) and nothing else. Other `herdr.*` keys are the app's own bookkeeping
  *  (`herdr.seen` is written by the app and its meaning is unmeasured), and the old terminal's identity and session labels are the old
  *  terminal's: none of them is carried. */
 export const CARRIED_PLACEMENT_LABELS: readonly string[] = [SPACE_LABEL, TAB_LABEL];
+
+/** Drop a tab only when the current app layout proves it absent. An unavailable layout preserves the carry. */
+export async function reconcileCarriedTab(labels: Record<string, string>, placement?: PlacementNameRestorer): Promise<{ labels: Record<string, string>; dropped: boolean }> {
+  const tab = labels[TAB_LABEL];
+  if (!tab || !placement?.hasTab) return { labels, dropped: false };
+  try {
+    if (await placement.hasTab(tab) !== false) return { labels, dropped: false };
+    const kept = { ...labels };
+    delete kept[TAB_LABEL];
+    return { labels: kept, dropped: true };
+  } catch {
+    return { labels, dropped: false };
+  }
+}
 
 /**
  * OF-280. The placement a new terminal for an existing seat inherits: the `herdr.space` and `herdr.tab` labels of the seat's most recent terminal.

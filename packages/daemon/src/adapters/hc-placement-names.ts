@@ -94,11 +94,26 @@ export async function restorePlacementNames(app: AppPort, address: string, names
 }
 
 /** What the host and the lifecycle call after `terminal.run`: the warnings to carry back (none for a rename, none for no app). Never throws. */
-export type PlacementNameRestorer = (seat: string, address: string, names: PlacementNames) => Promise<string[]>;
+export type PlacementNameRestorer = ((seat: string, address: string, names: PlacementNames) => Promise<string[]>) & {
+  /** A definite answer only when the app's current layout could be read. */
+  hasTab?: (id: string) => Promise<boolean | null>;
+};
 
 export function createPlacementNameRestorer(app: AppPort, options: PlacementNameOptions = {}): PlacementNameRestorer {
-  return async (seat, address, names) => {
+  const restore: PlacementNameRestorer = async (seat, address, names) => {
     const outcome = await restorePlacementNames(app, address, names, options).catch((err): PlacementNameOutcome => ({ kind: "failed", reason: err instanceof Error ? err.message : String(err) }));
     return outcome.kind === "failed" ? [`${seat}: its Herdr space and tab names were not restored (${outcome.reason.slice(0, 200)})`] : [];
   };
+  restore.hasTab = async (id) => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const layout = await Promise.race([app.layout(), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), options.timeoutMs ?? DEFAULT_TIMEOUT_MS); })]);
+      return layout === null ? null : layout.spaces.some((space) => space.tabs.some((tab) => tab.id === id));
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return restore;
 }

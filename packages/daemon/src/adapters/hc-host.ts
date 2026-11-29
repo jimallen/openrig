@@ -2,7 +2,7 @@ import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTe
 import { SEAT_LABEL, hcTerminalName, seatEnvironment, type SeatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
 import { sessionEnvLabels } from "./hc-identity.js";
 import { refusedLaunch } from "./hc-launch-refusal.js";
-import { carriedPlacement } from "./hc-placement-carry.js";
+import { carriedPlacement, reconcileCarriedTab } from "./hc-placement-carry.js";
 import type { PlacementNameRestorer } from "./hc-placement-names.js";
 import type { SeatLaunchHints, SessionProbe, TmuxResult } from "./tmux.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
@@ -40,15 +40,16 @@ export class HcHost {
     // OF-280: the seat's previous terminal (the core keeps a finished one readable under the seat's name) placed it in the app;
     // its `herdr.space` and `herdr.tab` labels follow to the new one (a restart in place carries all the old labels). Read before the run: the name is free by then.
     const previous = await carriedPlacement(this.client, name);
+    const placement = await reconcileCarriedTab(previous.labels, this.options.placementNames);
     const warnings = [...seat.warnings, ...previous.warnings];
     try {
       const started = await this.client.call<{ address?: string }>("terminal.run", {
-        argv, env: seat.env, name: hcTerminalName(name), labels: { ...previous.labels, ...sessionEnvLabels(env ?? {}), [SEAT_LABEL]: name },
+        argv, env: seat.env, name: hcTerminalName(name), labels: { ...placement.labels, ...sessionEnvLabels(env ?? {}), [SEAT_LABEL]: name },
         ...(cwd != null ? { cwd } : {}), no_parent: true, no_notify: true, outlive_parent: true,
       });
       this.options.launches?.remember(name, { ...(cwd != null ? { cwd } : {}), env: env ?? {}, ...(hints ? { hints } : {}) });
       // OF-281: the app drops a one-pane tab when its terminal ends and names the tab it makes again by position; give the names back. Best-effort, bounded.
-      if (this.options.placementNames && previous.names && typeof started?.address === "string") {
+      if (this.options.placementNames && !placement.dropped && previous.names && typeof started?.address === "string") {
         try {
           warnings.push(...await this.options.placementNames(name, started.address, previous.names));
         } catch (err) {
