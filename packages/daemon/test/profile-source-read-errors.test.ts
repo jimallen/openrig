@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, chmodSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { makeProfileReadFile } from "../src/domain/context-packs/profile-source-resolver.js";
+import { makeProfileReadFile, SourceAbsentError, SourceResolutionError } from "../src/domain/context-packs/profile-source-resolver.js";
 /** Library atoms through the node context-pack shelf (as the daemon wires it), tree atoms through the node profile shelf. */
 const nodeSources = () => ({ library: createLibraryProfileSource(createNodeContextPackShelf()), tree: createNodeProfileSourceShelf() });
 let root: string;
@@ -15,6 +15,8 @@ function read(ref: string) { return makeProfileReadFile({ sources: nodeSources()
 it("reports a directory source as unreadable rather than a dangling symlink", () => {
   mkdirSync(join(root, "notes.md"));
   expect(() => read("notes.md")).toThrow(/is unreadable/);
+  expect(() => read("notes.md")).toThrow(SourceResolutionError);
+  expect(() => read("notes.md")).not.toThrow(SourceAbsentError);
   try { read("notes.md"); } catch (error) { expect(String(error)).not.toContain("DANGLING"); }
 });
 it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("reports an unreadable regular source without claiming its target is missing", () => {
@@ -24,6 +26,8 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("reports an 
 it.skipIf(process.platform === "win32")("reports a looping symlink as unreadable rather than absent target", () => {
   symlinkSync("notes.md", join(root, "notes.md"));
   expect(() => read("notes.md")).toThrow(/is unreadable/);
+  expect(() => read("notes.md")).toThrow(SourceResolutionError);
+  expect(() => read("notes.md")).not.toThrow(SourceAbsentError);
 });
 it.skipIf(process.platform === "win32")("keeps the precise dangling-link diagnosis for an absent target", () => {
   symlinkSync("missing.md", join(root, "notes.md"));

@@ -90,6 +90,15 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
 });
 
 describe("P16 — domain-internal safety injections (the recurred class, pinned at the wire)", () => {
+  it("shares the library service's context-pack shelf with the library profile source", () => {
+    expect(deps.contextPackLibrary).toBeDefined();
+    expect(deps.libraryProfileSource).toBeDefined();
+    const libraryShelf: unknown = Reflect.get(deps.contextPackLibrary!, "shelf");
+    const profileShelf: unknown = Reflect.get(deps.libraryProfileSource!, "shelf");
+    expect(libraryShelf).toBeDefined();
+    expect(profileShelf).toBe(libraryShelf);
+  });
+
   it("QueueRepository.validateRig is the topology gate, not the permissive default (recurrence #1)", async () => {
     // behavioral probe through the composed object: an unknown-rig destination must refuse.
     await expect(
