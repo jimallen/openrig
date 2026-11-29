@@ -28,6 +28,12 @@ describe("legacy closure overdue history", () => {
       expect(transitions.hasLegacyClosureOverdue(qitemId(id), before), id).toBe(answer);
     }
   });
+  it("does not match a valid payload whose different identifier merely contains the requested one", () => {
+    const { db, transitions } = fixture();
+    db.prepare("INSERT INTO events VALUES (?, ?, ?)").run("qitem.closure_overdue", '{"qitemId":"before-a_b-after"}', "2026-01-01 10:00:00");
+    expect(transitions.hasLegacyClosureOverdue(qitemId("a_b"), "2026-01-01T09:00:00Z")).toBe(false);
+    expect(transitions.hasLegacyClosureOverdue(qitemId("before-a_b-after"), "2026-01-01T09:00:00Z")).toBe(true);
+  });
   it("reads only the adapter's own connection and reports its connection identity", () => {
     const a = fixture(); const b = fixture();
     a.db.prepare("INSERT INTO events VALUES (?, ?, ?)").run("qitem.closure_overdue", '{"qitemId":"one"}', "2026-01-01 10:00:00");
