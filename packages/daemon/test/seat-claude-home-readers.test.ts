@@ -72,7 +72,9 @@ describe("a session records the Claude home it was launched with", () => {
 describe("startup wires each reader of a seat's Claude files to the seat's launched home", () => {
   const startup = readFileSync(path.join(import.meta.dirname, "../src/startup.ts"), "utf8");
   it.each([
-    ["the readers, over the daemon's own selection", "seatClaudeHomeReaders(db, process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), \".claude\"))"],
+    // workspaces-oqgv: the daemon's own selection is named once, since the protected paths list it too.
+    ["the daemon's own selection", "const daemonClaudeHome = process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(os.homedir(), \".claude\");"],
+    ["the readers, over the daemon's own selection", "seatClaudeHomeReaders(db, daemonClaudeHome)"],
     ["the self-report rung's sessions/ dir", "nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), \"sessions\")"],
     ["the continuity transcript lookup", "const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);"],
     ["the shutdown capture and resume probe", "seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId)"],

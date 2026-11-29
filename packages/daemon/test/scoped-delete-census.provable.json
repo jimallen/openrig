@@ -789,6 +789,8 @@
     "daemon/test/up-route.test.ts": 4,
     "daemon/test/usage-cost-view.test.ts": 1,
     "daemon/test/usage-samples-wiring.test.ts": 1,
+    "daemon/test/user-login-files-startup.test.ts": 1,
+    "daemon/test/user-login-paths.test.ts": 1,
     "daemon/test/user-settings-routes.test.ts": 1,
     "daemon/test/user-settings-store.test.ts": 1,
     "daemon/test/vendored-file-guard.test.ts": 3,
