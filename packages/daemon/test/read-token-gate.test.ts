@@ -32,6 +32,15 @@ describe("uxth: bearer required for listener reads", () => {
     }
   });
 
+  it("accepts a held query credential only on a terminal WebSocket upgrade", async () => {
+    const a = app();
+    const remote = peer("100.64.0.9");
+    expect((await a.request(`/api/terminal/dev@rig?token=${token}`, {}, remote)).status).toBe(401);
+    expect((await a.request(`/api/queue?token=${token}`, { headers: { upgrade: "websocket" } }, remote)).status).toBe(401);
+    expect((await a.request(`/api/terminal/dev@rig?token=wrong`, { headers: { upgrade: "websocket" } }, remote)).status).toBe(401);
+    expect((await a.request(`/api/terminal/dev@rig?token=${token}`, { headers: { upgrade: "websocket" } }, remote)).status).toBe(200);
+  });
+
   it("retains in-process reads", async () => {
     expect((await app().request("/api/queue")).status).toBe(200);
   });
