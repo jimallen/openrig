@@ -3,11 +3,20 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigStore } from "./config-store.js";
-import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths } from "@openrig/daemon/local-reading";
+import { PathSafety, createNodeFileIo, readAllowedFile, FilePathSafetyError, instanceCredentialPaths, TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
 import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 import { getCompatibleOpenRigPath, getOpenRigHome } from "./openrig-compat.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
+
+/** workspaces-70be review F001: a relative location means the folder `rig daemon start` was run from (daemon-lifecycle.ts rebases it
+ *  there), which this reader cannot know. Resolving it here would protect a folder under the reader's own working directory and leave
+ *  the daemon's readable, so every local read is refused instead, naming the key to set. */
+function placed(key: string, value: string): string {
+  if (path.isAbsolute(value)) return value;
+  throw new Error(`Local reading refused: ${key} is the relative path "${value}", which names a folder under wherever the daemon was `
+    + `started, so this reader cannot tell which files to protect. Set ${key} to an absolute path (rig config set ${key} <path>).`);
+}
 
 export function localRead(request: LocalRequest) {
   const config = new ConfigStore().resolve();
@@ -17,9 +26,13 @@ export function localRead(request: LocalRequest) {
   // home's default database is refused either way. workspaces-70be: so are the pane transcripts, in the folder the daemon's store
   // writes to (transcripts.path, the value `rig daemon start` hands it) and the compatible state path it falls back to.
   const db = resolveLocalDaemonDbPath();
-  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(getOpenRigHome(), {
-    dbPath: db.ok ? db.path : null,
-    transcriptsRoots: [config.transcripts.path, getCompatibleOpenRigPath("transcripts")],
+  const home = placed("OPENRIG_HOME", getOpenRigHome());
+  const safety = PathSafety.fromRaw(config.files.allowlist, io.reader, instanceCredentialPaths(home, {
+    dbPath: !db.ok || db.path === ":memory:" ? null : placed("db.path", db.path),
+    transcriptsRoots: [
+      ...(config.transcripts.path ? [placed("transcripts.path", config.transcripts.path)] : []),
+      placed("OPENRIG_HOME", getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER)),
+    ],
   }));
   const roots = safety.allowlist;
   if (request.op === "roots") {

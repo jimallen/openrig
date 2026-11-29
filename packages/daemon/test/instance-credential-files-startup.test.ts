@@ -142,6 +142,42 @@ describe("workspaces-lxf5 F1: createDaemon wires the instance's credential files
     }
   });
 
+  // workspaces-70be review F001: a relative transcripts path and a relative database mean the daemon process's working directory. Started
+  // from another folder than this test's, the daemon refuses exactly the folder its store writes to and the file it opened.
+  it("70be F001: a relative transcripts path and database, from the daemon's own working directory, answer 403 path_protected", async () => {
+    const startedIn = realpathSync(mkdtempSync(join(tmpdir(), "70be-startup-cwd-")));
+    scratch.push(startedIn);
+    const testCwd = process.cwd();
+    expect(startedIn).not.toBe(testCwd);
+    const paneLog = join(startedIn, "panes-rel", "rig", "impl.log");
+    mkdirSync(dirname(paneLog), { recursive: true });
+    writeFileSync(paneLog, "secret-relative-pane-output\n");
+    writeFileSync(join(startedIn, "plain.md"), "# plain\n");
+    vi.stubEnv("OPENRIG_TRANSCRIPTS_PATH", "panes-rel");
+    vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `started:${startedIn}`);
+    process.chdir(startedIn);
+    try {
+      const { createDaemon } = await import("../src/startup.js");
+      const { app, db } = await createDaemon({ dbPath: "rel.sqlite" });
+      try {
+        expect(existsSync(join(startedIn, "rel.sqlite"))).toBe(true);
+        const get = (op: "read" | "list", path: string) => app.request(`/api/files/${op}?root=started&path=${encodeURIComponent(path)}`);
+        for (const [op, path] of [["read", "panes-rel/rig/impl.log"], ["list", "panes-rel"], ["read", "rel.sqlite"], ["read", "rel.sqlite-wal"]] as const) {
+          const res = await get(op, path);
+          const text = await res.text();
+          expect(res.status, `${op} ${path}`).toBe(403);
+          expect(JSON.parse(text), `${op} ${path}`).toMatchObject({ error: "path_protected" });
+          expect(text).not.toContain("secret-");
+        }
+        expect((await get("read", "plain.md")).status).toBe(200);
+      } finally {
+        db.close();
+      }
+    } finally {
+      process.chdir(testCwd);
+    }
+  });
+
   // workspaces-70be: with transcripts off, history still reads the compatible state path (startup.ts HistoryQuery), so that folder is
   // refused even when a configured path is named: here the legacy ~/.rigged/transcripts, beside a configured folder.
   it("70be: with transcripts disabled, the compatible root history reads is refused beside the configured one", async () => {

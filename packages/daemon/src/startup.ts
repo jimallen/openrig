@@ -762,10 +762,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const runtimeSessionEnv: Record<string, Record<string, string | undefined>> = {
     omp: collectAllowlistedProviderAuthEnv(startupSettings.recoveryProviderAuthEnvAllowlistRaw, process.env, "omp"),
   };
-  // workspaces-70be: the transcripts folders are resolved once here and given to the store, to history and to the file routes'
-  // protected list, so the folder the file routes refuse is the one the store writes to.
-  const compatibleTranscriptsRoot = hostEnvironment.statePath(TRANSCRIPTS_FOLDER);
-  const transcriptsRoot = transcriptsPath ?? compatibleTranscriptsRoot;
+  // workspaces-70be: the transcripts folders are resolved once here, to absolute paths against this process's working directory (the
+  // one a relative path already meant to the store), and given to the store, to history and to the file routes' protected list, so
+  // the folder the file routes refuse is the one the store writes to (review F001).
+  const compatibleTranscriptsRoot = nodePath.resolve(hostEnvironment.statePath(TRANSCRIPTS_FOLDER));
+  const transcriptsRoot = transcriptsPath === undefined ? compatibleTranscriptsRoot : nodePath.resolve(transcriptsPath);
   const transcriptStore = new TranscriptStore({
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
@@ -1842,7 +1843,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     fileIo,
     // workspaces-lxf5 R5: the instance's credential files and its database, refused by the file, plugin and skill routes under every root;
     // workspaces-70be: with every folder the transcripts are written to or read from.
-    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, { dbPath, transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot] }),
+    // The database by the absolute path of the file createDb opened (a relative dbPath meant this process's working directory).
+    protectedPaths: instanceCredentialPaths(OPENRIG_HOME, {
+      dbPath: dbPath === ":memory:" ? null : nodePath.resolve(dbPath),
+      transcriptsRoots: [transcriptsRoot, compatibleTranscriptsRoot],
+    }),
     authStatusCommand,
     sessionRecords,
     launchGenerations,

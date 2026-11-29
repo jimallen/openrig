@@ -98,3 +98,43 @@ it("workspaces-70be: refuses the legacy transcripts root the compatible state pa
   expect(() => localRead({ op: "read", root: "user", path: ".rigged/transcripts/rig/impl.log" })).toThrow(expect.objectContaining({ code: "path_protected" }));
   expect((localRead({ op: "read", root: "user", path: "plain.md" }) as { content?: string }).content).toContain("# plain");
 });
+
+// workspaces-70be review F001: `rig daemon start` run from <p> with a relative transcripts.path or db.path puts the folder under <p>
+// (daemon-lifecycle.ts rebases it there). A reader in another folder <q> cannot know <p>: resolving the value against its own cwd would
+// protect <q>/tx and leave <p>/tx readable. So every local read is refused, naming the key, and nothing under <p> is returned.
+it.each([
+  ["transcripts.path", "OPENRIG_TRANSCRIPTS_PATH", "tx", "tx/rig/impl.log"],
+  ["db.path", "OPENRIG_DB", "custom.sqlite", "custom.sqlite"],
+])("workspaces-70be F001: a relative %s refuses every local read from another folder than the daemon's, naming the key", (key, envName, value, secretRel) => {
+  const startedIn = path.join(home, "p");
+  const readerIn = path.join(home, "q");
+  const instance = path.join(home, "instance");
+  fs.mkdirSync(path.dirname(path.join(startedIn, secretRel)), { recursive: true });
+  fs.mkdirSync(path.join(readerIn, path.dirname(secretRel)), { recursive: true });
+  fs.mkdirSync(instance, { recursive: true });
+  fs.writeFileSync(path.join(startedIn, secretRel), "secret-daemon-folder\n");
+  fs.writeFileSync(path.join(readerIn, secretRel), "decoy-reader-folder\n");
+  fs.writeFileSync(path.join(home, "plain.md"), "# plain\n");
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv(envName, value);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  const before = process.cwd();
+  process.chdir(readerIn);
+  try {
+    for (const request of [
+      { op: "read" as const, root: "all", path: `p/${secretRel}` },
+      { op: "list" as const, root: "all", path: "p" },
+      { op: "read" as const, root: "all", path: "plain.md" },
+      { op: "roots" as const },
+    ]) {
+      let thrown: unknown;
+      let result: unknown;
+      try { result = localRead(request); } catch (error) { thrown = error; }
+      expect(JSON.stringify(result ?? null), `${request.op} ${request.path ?? ""}`).not.toContain("secret-");
+      expect(thrown, `${request.op} ${request.path ?? ""}`).toBeInstanceOf(Error);
+      expect((thrown as Error).message, `${request.op} ${request.path ?? ""}`).toContain(`${key} is the relative path "${value}"`);
+    }
+  } finally {
+    process.chdir(before);
+  }
+});

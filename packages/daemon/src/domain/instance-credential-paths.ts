@@ -35,24 +35,40 @@ function databaseFiles(dbPath: string): string[] {
   return [dbPath, ...DB_SIDECARS.map((suffix) => `${dbPath}${suffix}`)];
 }
 
-/** What the caller knows about where this instance keeps the files it was configured to put elsewhere. */
+/** What the caller knows about where this instance keeps the files it was configured to put elsewhere. Every location is absolute: a
+ *  relative one means a folder this list cannot place (the daemon resolves it against the folder it was started from), so the caller
+ *  resolves it where it knows that folder, or refuses (workspaces-70be review F001). */
 export interface InstanceCredentialLocations {
-  /** The database the daemon opens, or null when the caller cannot name one (or it is in memory). */
+  /** The database the daemon opens (absolute, or ":memory:"), or null when the caller cannot name one. */
   readonly dbPath: string | null;
-  /** Each folder pane transcripts are written to or read from, as the caller resolved it; empty when it cannot name one. */
+  /** Each folder pane transcripts are written to or read from, absolute; an empty name names none. */
   readonly transcriptsRoots: readonly string[];
+}
+
+/** A location named relative to a working directory: refusing it is the invariant that keeps the list from protecting another folder
+ *  than the one the daemon writes to. */
+export class RelativeInstanceLocationError extends Error {
+  constructor(readonly location: "dbPath" | "transcriptsRoots", readonly value: string) {
+    super(`The instance's ${location === "dbPath" ? "database" : "transcripts folder"} must be named by an absolute path, not "${value}"`);
+    this.name = "RelativeInstanceLocationError";
+  }
+}
+
+function absolute(location: RelativeInstanceLocationError["location"], value: string): string {
+  if (!path.isAbsolute(value)) throw new RelativeInstanceLocationError(location, value);
+  return path.normalize(value);
 }
 
 /**
  * The instance's credential files and folders, for the file routes to refuse. The home's default database and default transcripts
- * folder are refused whatever the caller names.
+ * folder are refused whatever the caller names. A relative location throws RelativeInstanceLocationError.
  */
 export function instanceCredentialPaths(openrigHome: string, locations: InstanceCredentialLocations): ProtectedPaths {
   const { dbPath, transcriptsRoots } = locations;
   const databases = new Set([path.join(openrigHome, DEFAULT_DB_FILE)]);
-  if (dbPath !== null && dbPath.length > 0 && dbPath !== ":memory:") databases.add(path.resolve(dbPath));
+  if (dbPath !== null && dbPath.length > 0 && dbPath !== ":memory:") databases.add(absolute("dbPath", dbPath));
   const transcripts = new Set([path.join(openrigHome, TRANSCRIPTS_FOLDER)]);
-  for (const root of transcriptsRoots) if (root.length > 0) transcripts.add(path.resolve(root));
+  for (const root of transcriptsRoots) if (root.length > 0) transcripts.add(absolute("transcriptsRoots", root));
   return {
     files: [
       ...[TERMINAL_TOKEN_FILE, ACTIVITY_HOOK_TOKEN_FILE, ACTIVITY_ENDPOINT_FILE].map((name) => path.join(openrigHome, name)),

@@ -13,7 +13,7 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import type { FileIo } from "../src/domain/files/files-ports.js";
 import { FilePathSafetyError, NO_PROTECTED_PATHS, PathSafety, type AllowlistRoot, type ProtectedPaths } from "../src/domain/files/path-safety.js";
-import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
+import { instanceCredentialPaths, RelativeInstanceLocationError } from "../src/domain/instance-credential-paths.js";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -136,10 +136,29 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     const unnamed = new PathSafety(all, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [""] }));
     expect(codeOf(() => unnamed.resolveFile("all", "openrig-home/transcripts/rig/qa.log"))).toBe("path_protected");
     expect(codeOf(() => unnamed.resolveFile("all", "panes/rig/impl.log"))).toBe("resolved");
-    // An empty name is no folder: it must not become the working directory (path.resolve("") is the cwd).
+    // An empty name is no folder: it names nothing, and must not become the working directory.
     const cwdRoot: AllowlistRoot[] = [{ name: "cwd", canonicalPath: realpathSync(process.cwd()) }];
     const emptyNamed = new PathSafety(cwdRoot, io().reader, instanceCredentialPaths(home, { dbPath: null, transcriptsRoots: [""] }));
     expect(codeOf(() => emptyNamed.resolveFile("cwd", "package.json"))).toBe("resolved");
+  });
+
+  // workspaces-70be review F001: a relative location names a folder under some working directory the list cannot know (the daemon's
+  // start folder), so it is refused rather than resolved against this process's cwd, which is what protected the wrong folder.
+  it("70be F001: a relative database or transcripts root is refused with RelativeInstanceLocationError, never resolved against the cwd", () => {
+    for (const [locations, location, value] of [
+      [{ dbPath: "custom.sqlite", transcriptsRoots: [] }, "dbPath", "custom.sqlite"],
+      [{ dbPath: null, transcriptsRoots: [join(dir, "panes"), "tx"] }, "transcriptsRoots", "tx"],
+      [{ dbPath: null, transcriptsRoots: ["./panes"] }, "transcriptsRoots", "./panes"],
+    ] as const) {
+      let thrown: unknown;
+      try { instanceCredentialPaths(home, locations); } catch (error) { thrown = error; }
+      expect(thrown, value).toBeInstanceOf(RelativeInstanceLocationError);
+      expect(thrown, value).toMatchObject({ location, value });
+    }
+    // Absolute names are listed as given (normalised), with no cwd read.
+    const listed = instanceCredentialPaths(home, { dbPath: join(dir, "data", "..", "custom.sqlite"), transcriptsRoots: [join(dir, "panes", ".")] });
+    expect(listed.files).toContain(join(dir, "custom.sqlite"));
+    expect(listed.folders).toContain(join(dir, "panes"));
   });
 
   it("positive control: an ordinary file beside them, and one under another root, still resolve", () => {
