@@ -73,7 +73,7 @@ function handBuilt(source: string, file: string): string[] {
         const fold = (node.expression.name.text === "replace" && !!from && ts.isRegularExpressionLiteral(from) && from.text === "/\\./g") || (node.expression.name.text === "replaceAll" && !!from && ts.isStringLiteral(from) && from.text === ".");
         const parent = node.parent;
         const comparedToMember = ts.isBinaryExpression(parent) && [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(parent.operatorToken.kind)
-          && /\b(member|seat)\b/i.test((parent.left === node ? parent.right : parent.left).getText(sf));
+          && /\b(member|seat)\b|\bname\.slice\s*\(/i.test((parent.left === node ? parent.right : parent.left).getText(sf));
         if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression) && comparedToMember) report(node);
       }
       ts.forEachChild(node, (child) => visit(child, owner));
@@ -105,6 +105,7 @@ describe("seat composition census", () => {
     const example = 'const x = `${row.logical_id.replace(/\\./g, "-")}@${rig}`;';
     expect(handBuilt(example, "control.ts").length).toBeGreaterThan(0);
     expect(handBuilt('node.logicalId.replaceAll(".", "-") === member', "control.ts")).toHaveLength(1);
+    expect(handBuilt('node.logicalId.replaceAll(".", "-") === name.slice(0, at)', "control.ts")).toHaveLength(1);
     expect(handBuilt('hostname.replace(/\\./g, "-")', "control.ts")).toEqual([]);
   });
   it("detects address shape across split, loop, regex, concatenation and a would-be widened exemption", () => {
