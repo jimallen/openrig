@@ -105,7 +105,7 @@ function sqlCompositions(source: string, file: string): string[] {
       if (quote) {
         if (char === quote && text[i + 1] === quote) i++;
         else if (char === quote) quote = "";
-      } else if (char === "'" || char === '\"') quote = char;
+      } else if (char === "'" || char === '"') quote = char;
       else if (char === ";") statement(i);
     }
     statement(text.length);
