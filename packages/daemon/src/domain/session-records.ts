@@ -159,7 +159,7 @@ export interface SessionRecords {
    *  resolver-error answer. */
   generationRegisteredOn(seat: NodeId, generation: string): boolean;
   /** The recorded boot time for an exact seat generation, or null when absent. */
-  tenureBootOf(seat: NodeId, generation: string): string | null;
+  tenureBootOf(seat: NodeId, generation: string): Instant | null;
   /** Mint the seat's next occupant tenure. A boot whose native session id the seat already recorded CONTINUES that tenure (the existing one is returned, no
    *  new generation). Otherwise the next ordinal (highest + 1) is written with `reservedGeneration` or a fresh one; a launch that resumed its predecessor's
    *  conversation (`continuesConversation`) records that conversation. A write that is its own atomic step (a savepoint under a caller's transaction, so a

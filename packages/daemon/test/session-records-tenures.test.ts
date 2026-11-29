@@ -168,13 +168,16 @@ describe("generationRegisteredOn", () => {
     const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
-    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(first.bootAt);
+    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(new Date(`${first.bootAt.replace(" ", "T")}Z`).toISOString());
     expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.generationRegisteredOn(w.a, "g-2")).toBe(true);
     expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
     expect(w.records.generationRegisteredOn(w.a, "g-b")).toBe(false);
     expect(w.records.generationRegisteredOn(w.b, "g-1")).toBe(false);
     expect(w.records.generationRegisteredOn(w.a, "nope")).toBe(false);
+    w.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE generation_uuid = ?").run("damaged", "g-1");
+    expect(w.records.tenureBootOf(w.a, "g-1")).toBeNull();
+    expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
   });
 
   it("throws on a ledger fault, so a caller keeps its resolver-error answer", () => {
@@ -191,7 +194,7 @@ describe("currentGenerationOfSessionName", () => {
     const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
-    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(first.bootAt);
+    expect(w.records.tenureBootOf(w.a, "g-1")).toBe(new Date(`${first.bootAt.replace(" ", "T")}Z`).toISOString());
     expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.currentGenerationOfSessionName("seat-a")).toBe("g-2");
   });
