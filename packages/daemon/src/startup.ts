@@ -1518,7 +1518,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
-  const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
+  const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   // RSI telemetry detectors read through their own read-only handle; an in-memory database cannot be opened that way.
   // THE ONE RSI source array: the health projection below AND the health-finding wake both consume it.
   // Every RSI source comes from the one registry (domain/rsi/registry.ts); add a source THERE, never here.

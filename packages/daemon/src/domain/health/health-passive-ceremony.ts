@@ -1,16 +1,15 @@
+import type { CeremonyEvidence, CeremonyLineageMember } from "./ceremony-evidence.js";
 import { readdirSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
 import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
-import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import type { OperatingPostureService } from "../rig-mode/operating-posture.js";
 import { readHealthArtifact, healthSelectedContext } from "./health-context.js";
 import { validateMissionComposition } from "../lifecycle-manifest.js";
 import { healthHash, type HealthPolicyStore } from "./health-policy.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
-import { RowColumnReader } from "../unreadable-row.js";
 import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness, healthEpisodeId, type HealthScope, type PassiveCeremony, type CeremonyProgressAssessment } from "./health-projection.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
@@ -22,18 +21,10 @@ const tagged = (tags: string[], prefix: string) => tags.filter((t) => t.startsWi
 
 /** A read-only question generator. Proof files, closures and acceptance receipts
  * are material for the diagnosing agent, never an automatic outcome counter. */
-/** OF-117: a workflow receipt's saved closure evidence; damaged evidence refuses by name (UnreadableRowError) instead of a bare SyntaxError. */
-function readReceiptEvidence(trailId: string, text: string | null): unknown {
-  const columns = new RowColumnReader("workflow_step_trails", trailId);
-  const evidence = columns.json<unknown>("closure_evidence_json", text);
-  columns.refuseIfDamaged();
-  return evidence;
-}
-
 export class PassiveCeremonySource implements HealthObservationSource {
   readonly name = "passive-ceremony";
   readonly detectors = ["process.ceremony-amplification"];
-  constructor(private readonly workspace: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore,
+  constructor(private readonly workspace: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly facts: CeremonyEvidence,
     private readonly now = () => new Date().toISOString(), private readonly checkpoints?: HealthCheckpointSource,
     private readonly posture?: { reader: OperatingPostureService; instanceId: string }) {}
 
@@ -46,23 +37,13 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const start = new Date(Date.parse(now) - p.observationWindowSeconds * 1000).toISOString();
     const touched = this.queue.transitionLog.touchedQitemsInWindow(instantOf(new Date(start)), instantOf(new Date(now)), 2001);
     if (touched.length > 2000) throw new Error("health_passive_queue_window_truncated");
-    type Member = { qitemId: QitemId; handedOffFrom: string | null; tags: string[] };
+    type Member = CeremonyLineageMember;
     const roots = new Map<QitemId, Member>();
     const members = new Map<QitemId, Set<QitemId>>();
     const activity = new Map<QitemId, number>();
     const cached = new Map<QitemId, Member | null>();
-    // Read only linkage metadata; the queue's full row projection derives pickup
-    // and notification state that this bounded source neither needs nor interprets.
-    const lookup = this.queue.db.prepare("SELECT qitem_id AS qitemId, handed_off_from AS handedOffFrom, tags FROM queue_items WHERE qitem_id = ?");
     const get = (id: QitemId): Member | null => {
-      if (!cached.has(id)) {
-        const row = lookup.get(id) as { qitemId: QitemId; handedOffFrom: string | null; tags: string | null } | undefined;
-        // OF-117: a lineage member whose tags are damaged cannot be told from health traffic: refuse by name.
-        const tagColumns = new RowColumnReader("queue_items", id);
-        const memberTags = tagColumns.json<string[]>("tags", row?.tags ?? "[]") ?? [];
-        tagColumns.refuseIfDamaged();
-        cached.set(id, row ? { ...row, tags: memberTags } : null);
-      }
+      if (!cached.has(id)) cached.set(id, this.facts.lineageMember(id));
       return cached.get(id)!;
     };
     for (const item of touched) {
@@ -162,33 +143,8 @@ export class PassiveCeremonySource implements HealthObservationSource {
             : [{ path: this.workspace, state: "unavailable", role: "Scope identity unresolved; inspect operatingPosture.reason" }]);
         const context = contexts.get(scopeKey)!;
         const memberIds = [...new Set(segment.map((t) => t.qitemId))];
-        type Trail = { trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null };
         const windowStartText = episodeStartedAt > start ? episodeStartedAt : start;
-        const windowStart = instantOf(new Date(windowStartText));
-        const windowEnd = storedInstantOf(measuredEnd);
-        const columns = `SELECT trail_id, instance_id, step_id, prior_qitem_id, closure_reason, actor_session, closed_at, closure_evidence_json FROM workflow_step_trails WHERE prior_qitem_id IN (${memberIds.map(() => "?").join(",")})`;
-        const trails: Trail[] = [];
-        if (windowEnd === null) {
-          // Preserve the old text-bound behavior when the saved endpoint itself is unreadable.
-          trails.push(...this.queue.db.prepare(`${columns} AND closed_at >= ? AND closed_at <= ? ORDER BY trail_id LIMIT 201`)
-            .all(...memberIds, windowStartText, measuredEnd) as Trail[]);
-        } else {
-          // Day bounds are a superset for every accepted stored spelling. Count only rows admitted by the exact window.
-          // storedDayCeiling clamps past 9999-12-31 itself (workspaces-laqq).
-          const candidates = this.queue.db.prepare(`${columns} AND closed_at >= ? AND closed_at < ? ORDER BY trail_id`)
-            .iterate(...memberIds, storedDayFloor(windowStart), storedDayCeiling(windowEnd)) as Iterable<Trail>;
-          for (const trail of candidates) {
-            const at = storedInstantOf(trail.closed_at);
-            const inside = at === null
-              ? trail.closed_at >= windowStartText && trail.closed_at <= measuredEnd
-              : at >= windowStart && at <= windowEnd;
-            if (!inside) continue;
-            trails.push(trail);
-            if (trails.length > 200) break;
-          }
-        }
-        if (trails.length > 200) throw new Error("health_passive_workflow_receipts_truncated");
-        const workflowReceipts = trails.map((t) => ({ trailId: t.trail_id, instanceId: t.instance_id, stepId: t.step_id, qitemId: t.prior_qitem_id, closureReason: t.closure_reason, actor: t.actor_session, at: t.closed_at, evidence: readReceiptEvidence(t.trail_id, t.closure_evidence_json) }));
+        const workflowReceipts = this.facts.workflowReceipts(memberIds, windowStartText, measuredEnd);
         const transitionIds = segment.map((t) => t.transitionId);
         const basis = healthHash({ lineageId, scope, transitions: segment.map(adaptQueueTransitionEvidence), context, workflowReceipts });
         const id = healthEpisodeId(detector, scope, episodeStartedAt, episodeKey);

@@ -1,5 +1,5 @@
 // workspaces-pocg.10 A3: the health cluster lives in domain/health/. Pins the move: no health-* file stays at the domain
-// root, the folder holds exactly the 8 moved files, no old-path specifier remains anywhere in src, test or scripts, and no moved
+// root, the folder holds the 8 moved files and the ceremony evidence port, no old-path specifier remains anywhere in src, test or scripts, and no moved
 // file is a re-export stub left to keep an old path alive.
 import fs from "node:fs";
 import path from "node:path";
@@ -24,8 +24,8 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 describe("workspaces-pocg.10 A3: the health cluster is in domain/health/", () => {
-  it("holds exactly the 8 moved files, and no health-* file stays at the domain root", () => {
-    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual(MOVED);
+  it("holds the moved files and ceremony evidence port, and no health-* file stays at the domain root", () => {
+    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual([...MOVED, "ceremony-evidence"].sort());
     expect(fs.readdirSync(domain).filter((f) => /^health-.*\.ts$/.test(f))).toEqual([]);
   });
 

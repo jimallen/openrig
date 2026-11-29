@@ -1,3 +1,4 @@
+import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
 import { mkdtempSync, writeFileSync, rmSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,7 +45,7 @@ async function setup() {
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(db, new SqliteWorkflowInstances(db), modes, createNodeFileIo().reader, () => home);
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
   const checkpoints = new HealthCheckpointSource(home, queue, policy, () => now, home);
-  const passive = new PassiveCeremonySource(home, queue, policy, () => now, checkpoints, { reader: posture, instanceId: "fixture" });
+  const passive = new PassiveCeremonySource(home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });
   const projection = new HealthProjectionService(passive, () => policy.read(), r => posture.forHealth(r));
   const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now,
     authority: r => healthAuthority(home, checkpoints, r), resolveEvidence: path => readHealthArtifact(home, path) });
