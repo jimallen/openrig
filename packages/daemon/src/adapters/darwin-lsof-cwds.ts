@@ -9,7 +9,7 @@
 // unread fact.
 //
 // It runs lsof and ps from the system directories (SYSTEM_PATH, never the daemon's own PATH, which on stu may lack /usr/sbin), with LC_ALL=C. It
-// reads names only, never a descriptor's contents, and never signals a process.
+// reads names only, never a descriptor's contents; it terminates only its own timed-out probes, never surveyed processes.
 import { execFile } from "node:child_process";
 import type { ProcessCwds } from "../domain/worktree-sweep.js";
 
