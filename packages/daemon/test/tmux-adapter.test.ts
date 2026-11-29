@@ -1304,6 +1304,18 @@ describe("TmuxAdapter", () => {
         expect(giveBack).toHaveBeenCalledTimes(1);
       });
 
+      it("keeps the predecessor revoked when the respawn command's outcome is unknown", async () => {
+        const exec = vi.fn<ExecFn>(async (cmd: string) => {
+          if (cmd.startsWith("tmux respawn-pane")) throw new Error("connection lost after write");
+          return cmd === "tmux show-environment -g" ? "PATH=/usr/bin\n" : "";
+        });
+        const adapter = new TmuxAdapter(exec, fileOps().ops);
+        const { issue, giveBack } = issuer();
+        adapter.issueSeatCredentialsWith({ issue });
+        expect((await adapter.respawnPane("%3", "codex", { env: { OPENRIG_NODE_ID: "n" } })).ok).toBe(false);
+        expect(giveBack).not.toHaveBeenCalled();
+      });
+
       it("a credential-less respawn removes the predecessor's credential before starting", async () => {
         const exec = execWithGlobal("PATH=/usr/bin\n");
         const adapter = new TmuxAdapter(exec, fileOps().ops);
