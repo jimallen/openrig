@@ -1,5 +1,4 @@
-/** Raw stored sample time. Transitional exception to the StoredTime rule: the
- * existing health summary parses this text as before; migration is workspaces-ywab. */
-export interface ContextSampledTime { readonly text: string }
-export interface ContextUsageSample { usedPercentage: number | null; sampledAt: ContextSampledTime | null }
+import type { StoredTime } from "./time-values.js";
+
+export interface ContextUsageSample { usedPercentage: number | null; sampledAt: StoredTime | null }
 export interface ContextUsageSamples { allCurrent(): ContextUsageSample[] }

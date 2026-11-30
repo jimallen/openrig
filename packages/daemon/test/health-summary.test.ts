@@ -8,7 +8,7 @@ import { SqliteContextUsageSamples } from "../src/adapters/sqlite-context-usage-
 // pure functions over already-shipped tables; tests build a small
 // fixture DB and assert the rolled-up counts.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -115,11 +115,39 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       expect(new SqliteContextUsageSamples(db).allCurrent()).toEqual([]);
     });
 
-    it("keeps invalid nonempty sample text fresh and accepts an offset", () => {
+    it.each(["not-a-date", "2026-02-30T00:00:00.000Z", "2025-12-31T21:58:00-02:00"])(
+      "does not count unreadable stored sample time %s as fresh", (sampledAt) => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+        try {
+          insertContextUsage("unreadable", 30, sampledAt);
+          expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+            .toEqual({ fresh: 0, stale: 0, none: 1 });
+        } finally { vi.useRealTimers(); }
+      },
+    );
+
+    it("reads SQLite datetime text as UTC when calculating freshness", () => {
+      const previousTz = process.env.TZ;
+      process.env.TZ = "America/Los_Angeles";
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      try {
+        insertContextUsage("sqlite-utc", 30, "2025-12-31 23:54:00");
+        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+          .toEqual({ fresh: 0, stale: 1, none: 0 });
+      } finally {
+        vi.useRealTimers();
+        if (previousTz === undefined) delete process.env.TZ;
+        else process.env.TZ = previousTz;
+      }
+    });
+
+    it("classifies invalid sample text and offsets as having no readable time", () => {
       insertContextUsage("invalid", 30, "not-a-date");
       insertContextUsage("offset", 30, "2000-01-01T00:00:00+03:00");
       const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
-      expect(out.byFreshness).toEqual({ fresh: 1, stale: 1, none: 0 });
+      expect(out.byFreshness).toEqual({ fresh: 0, stale: 0, none: 2 });
     });
 
     it("classifies samples older than 300s as stale", () => {
@@ -131,6 +159,16 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       expect(out.byFreshness["stale"]).toBe(1);
       expect(out.byFreshness["none"]).toBe(1);
       expect(out.stale).toBe(1);
+    });
+
+    it("keeps the five-minute boundary fresh", () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      try {
+        insertContextUsage("boundary", 50, "2025-12-31T23:55:00.000Z");
+        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+          .toEqual({ fresh: 1, stale: 0, none: 0 });
+      } finally { vi.useRealTimers(); }
     });
   });
 });

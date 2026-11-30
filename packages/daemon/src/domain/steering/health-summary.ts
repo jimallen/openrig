@@ -81,9 +81,9 @@ export function computeContextHealthSummary(deps: { samples: ContextUsageSamples
     byUrgency[urgencyKey] = (byUrgency[urgencyKey] ?? 0) + 1;
 
     let freshnessKey: keyof typeof byFreshness;
-    if (!sample.sampledAt?.text) freshnessKey = "none";
+    if (!sample.sampledAt?.at) freshnessKey = "none";
     else {
-      const ageS = (now - new Date(sample.sampledAt.text).getTime()) / 1000;
+      const ageS = (now - Date.parse(sample.sampledAt.at)) / 1000;
       if (ageS > FRESHNESS_THRESHOLD_S) { freshnessKey = "stale"; stale++; }
       else freshnessKey = "fresh";
     }

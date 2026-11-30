@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
 import { computeContextHealthSummary } from "../src/domain/steering/health-summary.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 describe("pocg.9.24 review fixes", () => {
   it("the SQLite project index excludes a distinct slice from another mission", () => {
@@ -25,14 +26,14 @@ describe("pocg.9.24 review fixes", () => {
     } finally { db.close(); rmSync(root, { recursive: true, force: true }); }
   });
 
-  it("uses the offset when deciding freshness at the five-minute boundary", () => {
+  it("does not treat an offset spelling as a readable stored instant", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     try {
       const summary = computeContextHealthSummary({ samples: { allCurrent: () => [
-        { usedPercentage: 50, sampledAt: { text: "2025-12-31T21:58:00-02:00" } },
+        { usedPercentage: 50, sampledAt: storedTimeOf("2025-12-31T21:58:00-02:00") },
       ] } });
-      expect(summary.byFreshness).toEqual({ fresh: 1, stale: 0, none: 0 });
+      expect(summary.byFreshness).toEqual({ fresh: 0, stale: 0, none: 1 });
     } finally { vi.useRealTimers(); }
   });
 });
