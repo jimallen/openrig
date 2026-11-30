@@ -1,9 +1,7 @@
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
-import { getConnInfo } from "@hono/node-server/conninfo";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
-import { isLoopbackAddress } from "./domain/terminal-token-policy.js";
 import { presentedBearer, remoteWriteGateMiddleware, requestPeer } from "./middleware/auth-bearer-token.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
@@ -1089,8 +1087,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     }
 
     const requestedFile = safeResolveUiPath(uiDistDir, requestPath);
-    // workspaces-o9o.78 review F2: the page itself (`/`, /index.html) goes through the same token injection as a client-route deep link,
-    // not out as a plain file.
+    // The index and client-route deep links serve the same unauthenticated page.
     if (requestedFile && requestedFile !== uiIndexPath && fs.existsSync(requestedFile) && fs.statSync(requestedFile).isFile()) {
       return fileResponse(requestedFile);
     }
@@ -1099,27 +1096,10 @@ export function createApp(deps: CreateAppDeps): Hono {
       return c.notFound();
     }
 
-    const indexHtml = fs.readFileSync(uiIndexPath, "utf-8");
-    // workspaces-o9o.78: the page is served without auth, so the terminal token goes only to a page loaded from THIS machine (a loopback
-    // peer). A web UI opened from another device gets no token, and its terminal features answer 401 (docs: the transport-and-transcripts
-    // as-built). An unreadable peer address gets no token either.
-    const tokenScript = deps.terminalBearerToken && requestIsFromLoopback(c)
-      ? `<script>if(!window.localStorage.getItem("openrig.terminalBearerToken"))window.localStorage.setItem("openrig.terminalBearerToken",${JSON.stringify(deps.terminalBearerToken)})</script>`
-      : "";
-    const injected = tokenScript ? indexHtml.replace("</head>", `${tokenScript}</head>`) : indexHtml;
-    return c.html(injected);
+    return c.html(fs.readFileSync(uiIndexPath, "utf-8"));
   });
 
   return app;
-}
-
-/** workspaces-o9o.78: whether the request's peer address is loopback; false when it cannot be read (fail closed). */
-function requestIsFromLoopback(c: Parameters<typeof getConnInfo>[0]): boolean {
-  try {
-    return isLoopbackAddress(getConnInfo(c).remote.address);
-  } catch {
-    return false;
-  }
 }
 
 let _lastListenerOptions: (() => NodeListenerOptions) | null = null;

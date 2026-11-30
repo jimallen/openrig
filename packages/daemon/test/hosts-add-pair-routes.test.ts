@@ -282,6 +282,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
 
     const second = await app.request(`/api/hosts/pair-request/${pairId}`);
     expect(second.status).toBe(404);
+    expect(await second.text()).not.toContain(BEARER);
   });
 
   it("deny → status denied, and the pairing dies (nothing to hand over)", async () => {
