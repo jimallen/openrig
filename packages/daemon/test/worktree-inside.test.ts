@@ -164,11 +164,11 @@ describe.skipIf(process.platform !== "linux")("workspaces-j98a: a repo reached t
       const listing = await inventory.list(repo!);
       expect(listing.trees.map((t) => t.path)).toEqual([tree]);
       const processes = await linuxProcCwds()();
-      expect(processes.ok && processes.cwds.includes(path.join(tree, "..cache"))).toBe(true);
-      expect(processes.ok && processes.processes?.some((p) => p.pid === child.proc!.pid && p.cwd === path.join(tree, "..cache"))).toBe(true);
+      expect(processes.cwds?.includes(path.join(tree, "..cache"))).toBe(true);
+      expect(processes.processes?.some((p) => p.pid === child.proc!.pid && p.cwd === path.join(tree, "..cache"))).toBe(true);
       const row = sweepRepo(repo!, listing, NOBODY_LIVE, processes).rows.find((r) => r.path === tree);
       expect(row?.cls).toBe("LIVE");
-      const cwds = processes.ok ? processes.cwds : [];
+      const cwds = processes.cwds ?? [];
       expect(removalKeepReasons({ ...removalFacts(realpathSync(path.join(link, ".rig-worktrees", "unit-a")), cwds), mainRealPath: main }, POLICY).map((r) => r.code)).toContain("in-use");
     } finally {
       child.proc?.kill("SIGTERM");
