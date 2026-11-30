@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 function columnFields(source: string, extra: Record<string, string> = {}): string[] {
   const entry = resolve("src/domain/seat/seat-inventory-facts.ts");
   const files = new Map([[entry, source], ...Object.entries(extra).map(([name, text]) => [resolve("src/domain/seat", name), text] as const)]);
-  const options: ts.CompilerOptions = { noLib: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
+  const options: ts.CompilerOptions = { module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
   const host = ts.createCompilerHost(options);
   const read = host.readFile.bind(host);
   const exists = host.fileExists.bind(host);
@@ -22,16 +22,17 @@ function columnFields(source: string, extra: Record<string, string> = {}): strin
   for (const exported of checker.getExportsOfModule(module)) {
     const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
     if (!symbol.declarations?.length) throw new Error(`unresolved exported symbol: ${exported.name}`);
-    for (const declaration of symbol.declarations) {
-      function visit(node: ts.Node): void {
-        if (ts.isPropertySignature(node) && node.name) {
-          const name = node.name.getText().replace(/^["']|["']$/g, "");
-          if (/^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name)) found.add(name);
-        }
-        ts.forEachChild(node, visit);
+    const type = checker.getDeclaredTypeOfSymbol(symbol);
+    function inspect(shape: ts.Type): void {
+      if (shape.isUnionOrIntersection()) {
+        for (const constituent of shape.types) inspect(constituent);
       }
-      visit(declaration);
+      for (const property of checker.getPropertiesOfType(shape)) {
+        const name = property.getName();
+        if (/^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name)) found.add(name);
+      }
     }
+    inspect(type);
   }
   return [...found].sort();
 }
@@ -47,6 +48,22 @@ it("detects database-shaped exports and ignores private declarations", () => {
   expect(columnFields('export type { Fact as Other } from "./census-fixture.js";', {
     "census-fixture.ts": "export interface Fact { node_id: string }",
   })).toEqual(["node_id"]);
+});
+
+it("detects an inherited field in the exported shape", () => {
+  expect(columnFields("interface Private { node_id: string }; export interface Fact extends Private { nodeId: string }")).toEqual(["node_id"]);
+});
+
+it("detects an intersection field in the exported shape", () => {
+  expect(columnFields("interface Private { node_id: string }; export type Fact = Private & { nodeId: string }")).toEqual(["node_id"]);
+});
+
+it("detects a picked field in the exported shape", () => {
+  expect(columnFields("interface Private { node_id: string; nodeId: string }; export type Fact = Pick<Private, 'node_id'>")).toEqual(["node_id"]);
+});
+
+it("detects a union field in the exported shape", () => {
+  expect(columnFields("interface Private { node_id: string }; export type Fact = Private | { nodeId: string }")).toEqual(["node_id"]);
 });
 
 it("seat inventory fact exports contain no database-column-named fields", () => {
