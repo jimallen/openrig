@@ -5,22 +5,23 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { execFileSync } from "node:child_process";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 
 const kinds = ["fresh", "fork", "resume", "restore"] as const;
 afterEach(() => vi.unstubAllEnvs());
 
 async function launch(kind: typeof kinds[number], posture?: "floor" | "full_bypass" | "auto") {
-  const tmux = mockShellCommand({
+  const tmux = mockShellCommand(Object.assign(new TmuxAdapter(async () => ""), {
     sendText: vi.fn(async () => ({ ok: true as const })),
     hasSession: vi.fn(async () => true),
     getPaneCommand: vi.fn(async () => "codex"),
     capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
+    capturePaneScreen: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPanePid: vi.fn(async () => null),
     listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-  } as TmuxAdapter);
+  }));
   const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
   const profile = "named profile";
   const binding: NodeBinding = { id: "b1", nodeId: nodeId("n1"), tmuxSession: sessionName("r01-ops"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/seat-dir", codexConfigProfile: profile, ...(posture ? { launchPosture: posture } : {}) };
