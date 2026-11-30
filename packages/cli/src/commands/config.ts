@@ -115,6 +115,8 @@ Keys:
                            background job, once per idle spell; 0 turns it off, the default),
                          seats (comma-separated logical-id prefixes of the seats to watch, e.g. build.impl,build.ux,verify.;
                            empty watches none)
+  seat_tasks.*           command (the host's tracker command that reports a seat's open tasks: a JSON argv array whose first element is an
+                           absolute program path, run without a shell; empty turns it off, the default, and the queue alone then represents a seat)
   simulators.*           size_cap_gb (erase a seat's SHUT DOWN iOS simulator bigger than this many GB; default 20, 0 turns the cap off),
                          claim_dirs (comma-separated absolute dirs whose entries claim simulators: a test guard's lock/queue dirs; a claimed device is never erased)
   retention.*            enabled, transitions_days, watchdog_days, usage_samples_days (default 14),

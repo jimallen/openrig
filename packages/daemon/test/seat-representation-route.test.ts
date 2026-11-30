@@ -1,4 +1,4 @@
-// workspaces-gy8r: the open queue rows that represent a seat (QueueRepository.openIdsFor, real SQL) and GET /api/seat/representation.
+// workspaces-gy8r: the open queue rows that represent a seat (sqliteOpenQueueRows, real SQL) and GET /api/seat/representation.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -8,18 +8,20 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { queueSeatTasks } from "../src/adapters/queue-seat-tasks.js";
+import { queueSeatTasks, sqliteOpenQueueRows, type OpenQueueRows } from "../src/adapters/queue-seat-tasks.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { seatRepresentationReader, taskRef, type SeatRepresentationReader } from "../src/domain/seat-tasks/seat-tasks.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 
-describe("QueueRepository.openIdsFor (workspaces-gy8r)", () => {
+describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
   let db: Database.Database;
   let repo: QueueRepository;
+  let rows: OpenQueueRows;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    rows = sqliteOpenQueueRows(db);
   });
   afterEach(() => db.close());
   const row = (id: string, destination: string, state: string, at: string) =>
@@ -32,9 +34,9 @@ describe("QueueRepository.openIdsFor (workspaces-gy8r)", () => {
     row("q-pending", "build-impl@openrig", "pending", "2026-11-30T10:01:00.000Z");
     row("q-progress", "build-impl@openrig", "in-progress", "2026-11-30T10:02:00.000Z");
     row("q-other", "build-qa@openrig", "pending", "2026-11-30T10:00:00.000Z");
-    expect(repo.openIdsFor("build-impl@openrig", 20)).toEqual(["q-pending", "q-progress", "q-blocked"]);
-    expect(repo.openIdsFor("build-impl@openrig", 1)).toEqual(["q-pending"]);
-    expect(repo.openIdsFor("build-ux@openrig", 20)).toEqual([]);
+    expect(rows.openIdsFor("build-impl@openrig", 20)).toEqual(["q-pending", "q-progress", "q-blocked"]);
+    expect(rows.openIdsFor("build-impl@openrig", 1)).toEqual(["q-pending"]);
+    expect(rows.openIdsFor("build-ux@openrig", 20)).toEqual([]);
     expect(repo.countOpenFor("build-impl@openrig")).toBe(3);
   });
 
@@ -46,7 +48,7 @@ describe("QueueRepository.openIdsFor (workspaces-gy8r)", () => {
         { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" },
         { rigName: "openrig", logicalId: logicalId("verify.qa"), sessionName: "build-qa@openrig" },
       ],
-      sources: () => [queueSeatTasks(repo)],
+      sources: () => [queueSeatTasks(rows)],
     });
     expect((await reader.read()).map((r) => r.representation)).toEqual([
       { state: "represented", tasks: [{ source: "queue", ref: "q-pending" }] },

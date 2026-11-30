@@ -1715,12 +1715,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   // workspaces-gy8r: which open task represents each live seat. Sources: OpenRig's own open queue rows always, and the host's tracker command when
   // `seat_tasks.command` is set (read per call). A source that cannot answer makes a seat UNKNOWN, never unrepresented.
-  const { queueSeatTasks } = await import("./adapters/queue-seat-tasks.js");
+  const { queueSeatTasks, sqliteOpenQueueRows } = await import("./adapters/queue-seat-tasks.js");
   const { commandSeatTasks } = await import("./adapters/command-seat-tasks.js");
   const { parseSeatTasksCommand } = await import("./domain/seat-tasks/seat-tasks-command.js");
   const { seatRepresentationReader } = await import("./domain/seat-tasks/seat-tasks.js");
   const seatTasksCommand = () => parseSeatTasksCommand(openSettingsStore().resolveOne("seat_tasks.command").value);
-  const queueTasks = queueSeatTasks(queueRepoInstance);
+  const queueTasks = queueSeatTasks(sqliteOpenQueueRows(db));
   const commandTasks = commandSeatTasks({ setting: seatTasksCommand });
   const seatRepresentation = seatRepresentationReader({
     seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
