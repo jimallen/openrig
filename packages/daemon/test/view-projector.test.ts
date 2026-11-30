@@ -142,6 +142,32 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     expect(result.rows[0]).toHaveProperty("transition_id");
   });
 
+  it("activity asks the transition port and names a failed read without exposing its details", () => {
+    const calls: unknown[] = [];
+    const transitions = new Proxy(sqliteQueuePorts(db).transitions, {
+      get(target, key, receiver) {
+        if (key === "activityForView") return (opts: unknown) => { calls.push(opts); return [{ transitionId: 7, qitemId: "injected", ts: { at: null, text: "bad time" }, state: "blocked", actorSession: "a@r", transitionNote: null, destinationSession: "b@r", sourceSession: "a@r" }]; };
+        const value: unknown = Reflect.get(target, key, receiver); return value;
+      },
+    });
+    const projected = new ViewProjector(db, transitions, bus, { includeFixtures: true }).show("activity", { rig: "r%_", limit: 3 });
+    expect(calls).toEqual([{ rig: "r%_", includeFixtures: true, limit: 3 }]);
+    expect(projected.rows).toEqual([{ transition_id: 7, qitem_id: "injected", ts: "bad time", state: "blocked", actor_session: "a@r", transition_note: null, destination_session: "b@r", source_session: "a@r" }]);
+    const failed = new Proxy(transitions, { get(target, key, receiver) { if (key === "activityForView") return () => { throw new Error("private /path sqlite detail"); }; const value: unknown = Reflect.get(target, key, receiver); return value; } });
+    expect(new ViewProjector(db, failed, bus).show("activity")).toMatchObject({ rows: [], rowCount: 0, transitionsUnreadable: "the transition history could not be read" });
+  });
+
+  it("activity distinguishes an absent transition table from a broken one", () => {
+    db.exec("DROP TABLE queue_transitions");
+    const absent = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus).show("activity");
+    expect(absent.rows).toEqual([]);
+    expect(absent.transitionsUnreadable).toBeUndefined();
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    const broken = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus).show("activity");
+    expect(broken.rows).toEqual([]);
+    expect(broken.transitionsUnreadable).toBe("the transition history could not be read");
+  });
+
   it("includeFixtures (OPENRIG_VIEW_INCLUDE_FIXTURES=1 at the composition root) includes fixture rigs, and the process environment alone does not", () => {
     process.env.OPENRIG_VIEW_INCLUDE_FIXTURES = "1";
     expect(projector.show("recently-active").rowCount).toBe(3); // control: the environment is not read by the domain

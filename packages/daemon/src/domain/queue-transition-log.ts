@@ -221,7 +221,21 @@ export const CONTINUATION_MARKER = "continuation: ";
  * Append-only transition log (the Queue aggregate's audit trail for queue state evolution). Domain code MUST NOT update
  * or delete rows here. An adapter implements it over the queue's own tables.
  */
+/** Transition and Queue identity facts for the activity view, in newest-first order. */
+export interface QueueActivityRow {
+  transitionId: number;
+  qitemId: QitemId;
+  ts: StoredTime;
+  state: string;
+  actorSession: string;
+  transitionNote: string | null;
+  destinationSession: string;
+  sourceSession: string;
+}
+
 export interface QueueTransitions {
+  /** The activity view; absent transition history is empty, unreadable history throws. */
+  activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[];
   /**
    * Append a transition. Designed to be called inside an outer caller-managed transaction so the transition row is
    * atomic with the queue_items UPDATE that produced it.

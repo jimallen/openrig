@@ -180,6 +180,28 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue activity view facts", () => {
+  it("filters literal rigs and fixtures, orders stored instants and IDs, and distinguishes missing from broken history", () => {
+    const db = database();
+    const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, ?, ?, 'pending', 'body')`);
+    const transition = db.prepare(`INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES (?, ?, 'pending', 'a@rig')`);
+    for (const [id, source, destination, ts] of [
+      ["old", "a@rig%_", "b@else", "2026-01-01T10:00:00.000Z"],
+      ["new", "a@else", "b@rig%_", "2026-01-01 11:00:00"],
+      ["fixture", "a@test-one", "b@rig%_", "2026-01-01T12:00:00.000Z"],
+      ["wildcard", "a@rigZZ", "b@else", "2026-01-01T13:00:00.000Z"],
+    ]) { insert.run(id, T0, T0, source, destination); transition.run(id, ts); }
+    const read = new SqliteQueueTransitions(db);
+    expect(read.activityForView({ rig: "rig%_", includeFixtures: false, limit: 1 }).map(r => r.qitemId)).toEqual(["new"]);
+    expect(read.activityForView({ rig: "rig%_", includeFixtures: true, limit: 10 }).map(r => r.qitemId)).toEqual(["fixture", "new", "old"]);
+    expect(read.activityForView({ rig: "rig%_", includeFixtures: false, limit: 10 })[0]?.ts).toEqual({ at: "2026-01-01T11:00:00.000Z", text: "2026-01-01 11:00:00" });
+    db.exec("DROP TABLE queue_transitions");
+    expect(new SqliteQueueTransitions(db).activityForView({ includeFixtures: false, limit: 10 })).toEqual([]);
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => new SqliteQueueTransitions(db).activityForView({ includeFixtures: false, limit: 10 })).toThrow();
+  });
+});
+
 describe("Queue item posture context", () => {
   it("returns raw tags and destination for exactly the requested item and refuses an unavailable store", () => {
     const db = database();

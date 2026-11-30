@@ -15,6 +15,7 @@ import {
   type FirstQueueTransition,
   type LastQueueTransition,
   type StoryTransition,
+  type QueueActivityRow,
   type QueueTransition,
   type QueueTransitionInput,
   type QueueTransitions,
@@ -88,6 +89,24 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[] {
+    if (!this.hasLiveTable) return [];
+    const fixtureClause = opts.includeFixtures ? "1=1" : `(
+      q.destination_session NOT LIKE '%@test-%' AND q.destination_session NOT LIKE '%@fixture-%' AND
+      q.source_session NOT LIKE '%@test-%' AND q.source_session NOT LIKE '%@fixture-%')`;
+    const rigClause = opts.rig ? `AND (q.destination_session LIKE ? ESCAPE '\\' OR q.source_session LIKE ? ESCAPE '\\')` : "";
+    const rigPattern = opts.rig ? `%@${opts.rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
+    const rows = this.db.prepare(`SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session, t.transition_note,
+      q.destination_session, q.source_session FROM queue_transitions t JOIN queue_items q ON t.qitem_id = q.qitem_id
+      WHERE ${fixtureClause} ${rigClause} ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC LIMIT ?`)
+      .all(...(rigPattern ? [rigPattern, rigPattern] : []), opts.limit) as Array<{
+        transition_id: number; qitem_id: QitemId; ts: string; state: string; actor_session: string;
+        transition_note: string | null; destination_session: string; source_session: string;
+      }>;
+    return rows.map(r => ({ transitionId: r.transition_id, qitemId: r.qitem_id, ts: storedTimeOf(r.ts), state: r.state,
+      actorSession: r.actor_session, transitionNote: r.transition_note, destinationSession: r.destination_session, sourceSession: r.source_session }));
   }
 
   hasLegacyClosureOverdue(qitemId: QitemId, since: string): boolean {

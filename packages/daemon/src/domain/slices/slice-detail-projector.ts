@@ -196,7 +196,13 @@ export interface UnavailablePart {
   message: string;
 }
 
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const UNAVAILABLE_REASON: Record<UnavailablePart["part"], string> = {
+  story_phase_tags: "the workflow step trail could not be read",
+  workflow_spec: "the workflow spec could not be read",
+  decisions: "the action log could not be read",
+  story_transitions: TRANSITIONS_UNREADABLE_REASON,
+  story_action_log: "the action log could not be read",
+};
 
 export interface SliceDetailPayload {
   readiness: ScopeReadiness;
@@ -290,7 +296,7 @@ export class SliceDetailProjector {
     // One rule for every read here: a store that never had the table answers empty from its adapter (an ordinary empty); a read that FAILED on a
     // table that exists (a broken schema, a locked database) throws and is named here.
     const attempt = <T>(part: UnavailablePart["part"], empty: T, read: () => T): T => {
-      try { return read(); } catch (error) { unavailable.push({ part, message: errorText(error) }); return empty; }
+      try { return read(); } catch { unavailable.push({ part, message: UNAVAILABLE_REASON[part] }); return empty; }
     };
     const spec = binding && this.workflowSpecCache
       ? attempt("workflow_spec", null, () => this.getSpec(binding.workflowName, binding.workflowVersion))
@@ -430,9 +436,9 @@ export class SliceDetailProjector {
             detail: { before: a.beforeStateJson, after: a.afterStateJson },
           });
         }
-      } catch (error) {
+      } catch {
         // workspaces-bjuy: the same read as the decisions tab, so the same answer: a log that cannot be read is named, never skipped (a store without the log answers empty, in the adapter).
-        unavailable.push({ part: "story_action_log", message: errorText(error) });
+        unavailable.push({ part: "story_action_log", message: UNAVAILABLE_REASON.story_action_log });
       }
     }
 

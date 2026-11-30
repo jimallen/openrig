@@ -240,6 +240,19 @@ export class ViewProjector {
       };
     }
 
+    if (name === "activity") {
+      try {
+        const rows = this.transitions.activityForView({ rig, includeFixtures: this.includeFixtures, limit }).map(r => ({
+          transition_id: r.transitionId, qitem_id: r.qitemId, ts: r.ts.text, state: r.state,
+          actor_session: r.actorSession, transition_note: r.transitionNote,
+          destination_session: r.destinationSession, source_session: r.sourceSession,
+        }));
+        return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+      } catch {
+        return { viewName: name, generatedAt: this.now().toISOString(), rows: [], rowCount: 0, transitionsUnreadable: TRANSITIONS_UNREADABLE_REASON };
+      }
+    }
+
     let sql: string;
     let params: unknown[] = [];
     switch (name) {
@@ -321,33 +334,6 @@ export class ViewProjector {
         `;
         params = [...rigParams, limit];
         break;
-      case "activity": {
-        // Recent transitions joined with qitem state. Fixture-clause must
-        // reference queue_items columns, so use the prefixed clause.
-        const fixtureClauseQI = fixtureClause === "1=1"
-          ? "1=1"
-          : `(
-              q.destination_session NOT LIKE '%@test-%' AND
-              q.destination_session NOT LIKE '%@fixture-%' AND
-              q.source_session NOT LIKE '%@test-%' AND
-              q.source_session NOT LIKE '%@fixture-%'
-            )`;
-        const rigClauseQI = rig
-          ? `AND (q.destination_session LIKE ? ESCAPE '\\' OR q.source_session LIKE ? ESCAPE '\\')`
-          : "";
-        sql = `
-          SELECT t.transition_id, t.qitem_id, t.ts, t.state, t.actor_session, t.transition_note,
-                 q.destination_session, q.source_session
-          FROM queue_transitions t
-          JOIN queue_items q ON t.qitem_id = q.qitem_id
-          WHERE ${fixtureClauseQI}
-            ${rigClauseQI}
-          ORDER BY stored_instant_ms(t.ts) DESC NULLS LAST, t.transition_id DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
-      }
       default:
         // "execution" is intercepted in show() before this dispatch; reaching
         // here means a name was added to BUILT_IN_VIEW_NAMES without a case.

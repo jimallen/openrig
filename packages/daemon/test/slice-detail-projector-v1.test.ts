@@ -253,14 +253,14 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
 
   // workspaces-pocg.9.16 (supersedes the pocg.9.15 throw): a read that FAILED is named in `unavailable` and its part is served empty, the
   // rest of the page is served. An untagged story is only ever served silently when the trail table is absent or the slice is unbound.
-  it("a trail table that cannot be read serves the page with the story's phase tags marked unavailable, naming the read's error", () => {
+  it("a trail table that cannot be read serves the page with the story's phase tags marked unavailable, naming the unreadable part", () => {
     writeSliceFolder(slicesRoot, "broken-trails", { slice: "broken-trails", "rail-item": "PL-test" });
     insertQitem(db, "q-A", "broken-trails work A");
     bindInstance("inst-broken", ["q-A"], "step-a");
     db.exec("DROP TABLE workflow_step_trails; CREATE TABLE workflow_step_trails (instance_id TEXT, step_id TEXT)");
     const payload = projector.project(indexer.get("broken-trails")!);
     expect(payload.unavailable.map((u) => u.part)).toEqual(["story_phase_tags"]);
-    expect(payload.unavailable[0]?.message).toMatch(/prior_qitem_id/);
+    expect(payload.unavailable[0]?.message).toBe("the workflow step trail could not be read");
     const events = payload.story.events.filter((e) => e.qitemId === "q-A");
     expect(events.length).toBeGreaterThan(0);
     expect(events.every((e) => e.phase === null)).toBe(true);
@@ -275,7 +275,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     db.exec("DROP TABLE workflow_specs; CREATE TABLE workflow_specs (name TEXT)");
     const payload = projector.project(indexer.get("broken-spec")!);
     expect(payload.unavailable.map((u) => u.part)).toEqual(["workflow_spec"]);
-    expect(payload.unavailable[0]?.message).toMatch(/no such column/);
+    expect(payload.unavailable[0]?.message).toBe("the workflow spec could not be read");
     expect(payload.story.phaseDefinitions).toBeNull();
     expect(payload.acceptance.currentStep).toBeNull();
     expect(payload.topology.specGraph).toBeNull();
@@ -309,7 +309,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     db.exec("DROP TABLE mission_control_actions; CREATE TABLE mission_control_actions (action_id TEXT)");
     const payload = projector.project(indexer.get("broken-actions")!);
     expect(payload.unavailable.map((u) => u.part).sort()).toEqual(["decisions", "story_action_log"]);
-    for (const u of payload.unavailable) expect(u.message).toMatch(/no such column/);
+    for (const u of payload.unavailable) expect(u.message).toBe("the action log could not be read");
     expect(payload.decisions.rows).toEqual([]);
     expect(payload.story.events.some((e) => e.kind.startsWith("mission_control."))).toBe(false);
   });
