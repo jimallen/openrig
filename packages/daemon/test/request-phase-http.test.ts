@@ -17,6 +17,8 @@ import { rigsRoutes } from "../src/routes/rigs.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
+function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
+
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 const dirs: string[] = [];
@@ -46,7 +48,7 @@ it("observes actual root handler and SQLite boundaries, response finish, and nor
   const repo = new RigRepository(db);
   repo.createRig("fixture");
   const { rigEdges, archivedRigReconciler } = createTestApp(db);
-  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("rigEdges" as never, rigEdges as never); c.set("archivedRigReconciler" as never, archivedRigReconciler as never); await next(); }); app.route("/api/rigs", rigsRoutes);
+  app.use("*", async (c, next) => { c.set("rigRepo", repo); setContextValue(c, "rigEdges", rigEdges); setContextValue(c, "archivedRigReconciler", archivedRigReconciler); await next(); }); app.route("/api/rigs", rigsRoutes);
   const url = await listen(app, observer);
   const edge = await fetch(url + "/api/rigs/r/edges", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
   expect(edge.status).toBe(400);

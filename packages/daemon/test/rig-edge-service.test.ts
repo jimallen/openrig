@@ -31,6 +31,8 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
+
 const WORK_DIR = existingRigRoot("work");
 
 describe("rig edge add / list", () => {
@@ -206,7 +208,7 @@ describe("rig edge add / list", () => {
     function app(rigEdges: Pick<RigEdgeService, "add"> = service) {
       const { archivedRigReconciler } = createTestApp(db);
       const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords; rigEdges: Pick<RigEdgeService, "add"> } }>();
-      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); c.set("archivedRigReconciler" as never, archivedRigReconciler as never); await next(); });
+      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); setContextValue(c, "archivedRigReconciler", archivedRigReconciler); await next(); });
       a.route("/api/rigs", rigsRoutes);
       return a;
     }

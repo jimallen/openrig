@@ -24,6 +24,8 @@ import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { createTestApp } from "../helpers/test-app.js";
 import { inventoryOver, seatInventoryMiddleware } from "../helpers/seat-inventory.js";
 
+function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
+
 export function buildStallApp(db: Database.Database): Hono {
   const repo = new RigRepository(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -35,8 +37,8 @@ export function buildStallApp(db: Database.Database): Hono {
   const app = new Hono();
   app.use("*", seatInventoryMiddleware(inventory));
   app.use("*", async (c, next) => {
-    c.set("rigEdges" as never, rigEdges as never);
-    c.set("archivedRigReconciler" as never, archivedRigReconciler as never);
+    setContextValue(c, "rigEdges", rigEdges);
+    setContextValue(c, "archivedRigReconciler", archivedRigReconciler);
     c.set("psProjectionService" as never, psService as never);
     c.set("rigRepo" as never, repo as never);
     c.set("eventBus" as never, eventBus as never);
