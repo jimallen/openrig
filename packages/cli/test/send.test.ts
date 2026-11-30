@@ -762,8 +762,14 @@ describe("Send CLI", () => {
       expect(json ? (JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning : out.stderr).toContain("urgency unconfirmed");
     });
     it("q9sc: a direct urgent acknowledgement suppresses the warning", async () => {
-      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old" } }), { ok: true, urgency: "urgent" });
-      expect((await send(w.deps, "--urgent")).stderr).not.toContain("urgency unconfirmed");
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old" } }), { ok: true, messageId: "wanted", urgency: "urgent" });
+      expect((await send(w.deps, "--urgent", "--id", "wanted")).stderr).not.toContain("urgency unconfirmed");
+    });
+    it.each([false, true])("q9sc F1: a different message id is not an acknowledgement (json=%s)", async (json) => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy" } }), { ok: true, messageId: "other", urgency: "urgent" });
+      const out = await send(w.deps, "--urgent", "--id", "wanted", ...(json ? ["--json"] : []));
+      expect(w.far()[0]!.body["deliveryId"]).toBe("wanted");
+      expect(json ? (JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning : out.stderr).toContain("urgency unconfirmed");
     });
     it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
@@ -1070,6 +1076,66 @@ describe("Send CLI", () => {
     expect(argv.indexOf("--urgent")).toBeGreaterThan(-1);
     expect(argv.indexOf("--urgent")).toBeLessThan(argv.indexOf("--"));
     expect(argv.slice(argv.indexOf("--") + 1)).toEqual(["dev-impl@my-rig", "stop now"]);
+  });
+  it.each(["missing", "wrong", "matching"])("q9sc F2: ssh urgency confirmation %s", async (ack) => {
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: (_host, argv) => {
+        expect(argv).toContain("--json");
+        expect(argv[argv.indexOf("--id") + 1]).toBe("expected");
+        const data = ack === "missing" ? { messageId: "expected" } : { messageId: ack === "wrong" ? "other" : "expected", urgency: "urgent" };
+        return Promise.resolve({ ok: true, failedStep: "none", stdout: JSON.stringify(data), stderr: "", remoteExitCode: 0 });
+      },
+    };
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent", "--id", "expected"]); });
+      expect(out.stderr.join("\n").includes("urgency unconfirmed")).toBe(ack !== "matching");
+    } finally { write.mockRestore(); }
+  });
+  it.each(["malformed", "wrong", "matching"])("q9sc F2: ssh JSON and generated id, %s", async (ack) => {
+    let hasExplicitId = false;
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: (_host, argv) => {
+        hasExplicitId = argv.includes("--id");
+        const stdout = ack === "malformed" ? "old remote output" : JSON.stringify({ ...(ack === "wrong" ? {} : { messageId: "remote-generated" }), urgency: "urgent" });
+        return Promise.resolve({ ok: true, failedStep: "none", stdout, stderr: "", remoteExitCode: 0 });
+      },
+    };
+    const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent", "--json"]); });
+    expect(hasExplicitId).toBe(false);
+    const envelope = JSON.parse(out.stdout.join("\n")) as { urgency_warning?: string };
+    expect(Boolean(envelope.urgency_warning)).toBe(ack !== "matching");
+    expect(out.stderr).toEqual([]);
+  });
+  it.each([false, true])("q9sc F2: relay round-trip through remote CLI (daemon confirms=%s)", async (confirms) => {
+    let posted: Record<string, unknown> | undefined;
+    const sent = () => posted;
+    const remoteFactory = () => ({
+      post: (_path: string, body: Record<string, unknown>) => {
+        posted = body;
+        return Promise.resolve({ status: 200, data: { messageId: body["deliveryId"], ...(confirms ? { urgency: "urgent" } : {}) } });
+      },
+    } as unknown as DaemonClient);
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: async (_host, argv) => {
+        const remote = await captureChannels(async () => { await makeCmd(runningDeps(port, remoteFactory)).parseAsync(["node", ...argv]); });
+        expect(remote.exitCode).toBeFalsy();
+        return { ok: true, failedStep: "none", stdout: remote.stdout.join("\n"), stderr: remote.stderr.join("\n"), remoteExitCode: 0 };
+      },
+    };
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent"]); });
+      expect(sent()?.["urgent"]).toBe(true);
+      expect(typeof posted?.["deliveryId"]).toBe("string");
+      expect(out.stderr.join("\n").includes("urgency unconfirmed")).toBe(!confirms);
+    } finally { write.mockRestore(); }
   });
   it("45hp (control): an ssh send without --urgent puts no --urgent in the remote argv", async () => {
     let captured: readonly string[] | null = null;

@@ -899,7 +899,7 @@ async function runCrossHostSend(
       ? `${originSender}@${selfHostId}`
       : originSender;
   if (originTriple) argv.push("--from", originTriple);
-  if (opts.json) argv.push("--json");
+  if (opts.json || opts.urgent) argv.push("--json");
   argv.push("--", session, text);
 
   // A2 (P23): ADDITIVELY set OPENRIG_SESSION_NAME=<origin triple> on the remote command line so the
@@ -912,10 +912,25 @@ async function runCrossHostSend(
     ? { hostId: selfHostId, label: resolveOperatorLabel() } : undefined;
   const result = await runner(host, argv, { ...(originTriple ? { originTriple } : {}), ...(shellOrigin ? { shellOrigin } : {}) });
 
+  let relayUrgencyConfirmed = false;
+  if (opts.urgent && result.ok) {
+    try {
+      const ack: unknown = JSON.parse(result.stdout);
+      relayUrgencyConfirmed = typeof ack === "object" && ack !== null &&
+        typeof (ack as Record<string, unknown>)["messageId"] === "string" &&
+        Boolean((ack as Record<string, unknown>)["messageId"]) &&
+        (opts.id === undefined || (ack as Record<string, unknown>)["messageId"] === opts.id) &&
+        (ack as Record<string, unknown>)["urgency"] === "urgent";
+    } catch {
+      // Older remote CLIs may not provide a structured acknowledgement.
+    }
+  }
+  const relayUrgencyUnconfirmed = opts.urgent === true && result.ok && !relayUrgencyConfirmed;
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host) },
       result,
+      ...(relayUrgencyUnconfirmed ? { urgency_warning: URGENCY_UNCONFIRMED } : {}),
     }));
     if (!result.ok) process.exitCode = 1;
     return;
@@ -923,6 +938,7 @@ async function runCrossHostSend(
 
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
   if (result.ok) {
+    if (relayUrgencyUnconfirmed) console.error(URGENCY_UNCONFIRMED);
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     return;
@@ -1041,8 +1057,9 @@ async function runHttpHostSend(
   // workspaces-o9o.16: enveloped text states its origin as the far daemon's accept takes it (this host's own id, and the seat or `unknown`), so
   // the far end names this host and says whether a reply works from there. A far daemon that predates the field ignores it.
   const origin = !raw && selfHostId ? { host: selfHostId, sender: originSender?.split("@").length === 3 ? originSender : "unknown" } : undefined;
+  const deliveryId = opts.id ?? randomUUID();
   const result = await runRemoteHttpOp(host.id, "POST", "/api/transport/send", {
-    session, text: outboundText, deliveryId: opts.id ?? randomUUID(), verify: opts.verify, force: opts.force, waitForIdleMs,
+    session, text: outboundText, deliveryId, verify: opts.verify, force: opts.force, waitForIdleMs,
     dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null, ...(origin ? { origin } : {}),
     ...(opts.urgent ? { urgent: true } : {}),
   }, deps, { timeoutMs: transportSendBudgetMs(waitForIdleMs) });
@@ -1050,7 +1067,8 @@ async function runHttpHostSend(
   // A send that may have reached the remote is unconfirmed, not unreachable: it may have been delivered, and a
   // resend without checking risks a duplicate.
   const unconfirmed = !result.ok && result.outcomeUnknown === true;
-  const urgencyUnconfirmed = opts.urgent === true && result.ok && (result.data as Record<string, unknown> | undefined)?.["urgency"] !== "urgent";
+  const ack = result.data as Record<string, unknown> | undefined;
+  const urgencyUnconfirmed = opts.urgent === true && result.ok && (ack?.["urgency"] !== "urgent" || ack["messageId"] !== deliveryId);
   const shown = unconfirmed ? { ...result, failedStep: "remote-outcome-unknown" as const } : result;
   const unconfirmedGuidance = {
     consequence: "Delivery UNCONFIRMED — the remote daemon may have received and delivered the message.",
