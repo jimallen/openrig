@@ -148,6 +148,17 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     expect(d.renamePath).not.toHaveBeenCalled();
   });
 
+  it("rechecks the refusal when the target changes to the user's home", async () => {
+    const first = join(scratch, "first");
+    const alias = join(scratch, "moving-alias");
+    mkdirSync(first);
+    symlinkSync(first, alias);
+    const d = deps({ stopDaemon: vi.fn(async () => { unlinkSync(alias); symlinkSync(home, alias); }) });
+    await expect(executeDestroy(plan([{ path: alias, kind: "state_root" }]), d)).rejects.toThrow(/home directory/);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["the home directory as the state root", () => [{ path: home, kind: "state_root" as const }]],
     ["an ancestor of home as the state root", () => [{ path: dirname(home), kind: "state_root" as const }]],
