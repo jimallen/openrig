@@ -7,7 +7,6 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { shellArgv } from "./helpers/shell-argv.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
@@ -28,9 +27,9 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, 'crew-a@r', 'running', '2026-11-10 12:00:00')").run(`s-${rig.id}`, `n-${rig.id}`);
     return rig;
   };
-  const resolutionsOf = (name: string) => bundleInstallContext(db, inventoryOver(db), name, OFFERED).resolutions;
+  const resolutionsOf = (name: string) => new SqliteBundleInstallFacts(db, inventoryOver(db)).contextOf(name, OFFERED).resolutions;
 
-  it("the adapter preserves the legacy installed-team answer and source provenance", () => {
+  it("the adapter answers the installed team with its latest source provenance", () => {
     const rig = runningTeam("workshop");
     db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status, rig_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .run("run-old", "rig_bundle", "/archive/old", "completed", rig.id, "2026-01-01 00:00:00");
@@ -38,7 +37,6 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
       .run("run-new", "rig_bundle", "/archive/new", "completed", rig.id, "2026-01-02 00:00:00");
     const inventory = inventoryOver(db);
     const got = new SqliteBundleInstallFacts(db, inventory).contextOf("workshop", OFFERED);
-    expect(got).toEqual(bundleInstallContext(db, inventory, "workshop", OFFERED));
     expect(got.existing).toEqual([{ rigId: rig.id, name: "workshop", state: "running", source: "/archive/new", version: null }]);
     expect(new SqliteBundleInstallFacts(db, inventory).contextOf("other", OFFERED).existing).toEqual([]);
   });

@@ -220,6 +220,21 @@ describe("bundle reinstall through both public routes", () => {
     expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
   });
 
+  it("a8va: the bootstrap path takes the installed teams from the BundleInstallFacts port, not the database", async () => {
+    // No rig is stored under this name: only the port reports the running team, so a reader of the database finds none.
+    const portRig = { rigId: "rig-from-port", name: "workshop", state: "running" as const, source: "port-source", version: null };
+    const contextOf = vi.fn((rigName: string, offered: { name: string; version: string | null; source: string }) =>
+      ({ offered, existing: [{ ...portRig, name: rigName }], resolutions: ["port-resolution"] }));
+    Object.assign(setup.bootstrapOrchestrator, { bundleInstallFacts: { contextOf } });
+    const archive = await bundle("workshop", "2.0.0");
+    const result = await install("/api/up", archive);
+    expect(contextOf).toHaveBeenCalledOnce();
+    expect(contextOf.mock.calls[0]!.slice(0, 2)).toEqual(["workshop", { name: "workshop", version: "2.0.0", source: archive }]);
+    expect(result.status, JSON.stringify(result.body)).toBe(409);
+    expect(result.body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [portRig] } });
+    expect(fs.existsSync(result.target)).toBe(false);
+  });
+
   it.each([["/api/bundles/install", "workshop"], ["/api/up", "kernel"]])("%s replaces stopped %s, preserves edited files and returns recovery", async (route, name) => {
     const previous = seed(name, false);
     const target = path.join(root, "target");

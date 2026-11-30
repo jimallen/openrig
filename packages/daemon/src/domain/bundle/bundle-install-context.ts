@@ -1,31 +1,16 @@
 import type Database from "better-sqlite3";
 import { RigRepository } from "../rig-repository.js";
-import { makeRunningSessionCounter, setOff, type LifecycleHeld } from "../running-name-guard.js";
+import { setOff } from "../running-name-guard.js";
 import { shellWord } from "../active-occupant.js";
-import type { SeatInventory } from "../node-inventory.js";
 import path from "node:path";
 import type { BundleFileReader } from "./bundle-ports.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
-import { rigAdviceHandle } from "../rig-ref.js";
 import type { RigId } from "../rig-id.js";
 
 export interface BundleInstallContext {
   offered: { name: string; version: string | null; source: string };
   existing: Array<{ rigId: RigId; name: string; state: "running" | "stopped"; source: string | null; version: null }>;
   resolutions: string[];
-}
-
-/** Read the same session predicate as the import guard. A stored rig is not necessarily running. */
-export function bundleInstallContext(
-  db: Database.Database, inventory: SeatInventory, rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld,
-): BundleInstallContext {
-  const running = makeRunningSessionCounter(db, inventory, lifecycleHeld);
-  const rigs = new RigRepository(db);
-  const unarchived = new Set(rigs.findUnarchivedRigsByName(rigName).map(rig => rig.id));
-  return bundleInstallContextFromRows(rigName, offered, rigs.findRigsByName(rigName), unarchived, running,
-    rigId => (db.prepare("SELECT source_ref FROM bootstrap_runs WHERE rig_id = ? ORDER BY created_at DESC LIMIT 1")
-      .get(rigId) as { source_ref: string } | undefined)?.source_ref ?? null,
-    rigId => rigAdviceHandle(rigs, rigId, rigName));
 }
 
 /** Choose relevant installed teams in the domain, retaining the legacy lazy reads. */

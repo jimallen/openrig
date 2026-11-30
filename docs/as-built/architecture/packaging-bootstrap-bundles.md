@@ -202,8 +202,9 @@ instantiation, so local agent references and relative working directories surviv
 of the extraction directory. It checks destination conflicts before copying, preserves
 identical files, and refuses differing files or incompatible destination types.
 
-When an unarchived or running team already has the bundle's rig name (`bundleInstallContext()`
-in `packages/daemon/src/domain/bundle/bundle-install-context.ts`), pod-bundle apply refuses before
+When an unarchived or running team already has the bundle's rig name (the `BundleInstallFacts`
+port, `packages/daemon/src/domain/bundle/bundle-install-facts.ts`, answered by
+`SqliteBundleInstallFacts` in `packages/daemon/src/adapters/`), pod-bundle apply refuses before
 writing if any of them is running. If the target is that team's own install folder (its
 `bundle.yaml` names the offered schema-2 bundle, or `my-bundle` or `github-bundle`, the default
 names before 0.6.7, and it is the folder recorded in `rigs.install_root` when any of those teams

@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { checkRunningNameGuard, makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal } from "../src/domain/running-name-guard.js";
-import { bundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
+import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -93,7 +93,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId)!;
     expect(entry.status).toBe("stopped");
     expect(entry.runningCount).toBe(0);
-    expect(bundleInstallContext(db, inventoryOver(db), RIG, { name: RIG, version: null, source: "x" }).existing[0]!.state).toBe("stopped");
+    expect(new SqliteBundleInstallFacts(db, inventoryOver(db)).contextOf(RIG, { name: RIG, version: null, source: "x" }).existing[0]!.state).toBe("stopped");
     // The rows themselves are untouched: the guard reads the verdict, it never rewrites sessions.status.
     expect((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get() as { c: number }).c).toBe(8);
   });

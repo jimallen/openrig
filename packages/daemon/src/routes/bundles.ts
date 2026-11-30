@@ -1086,7 +1086,6 @@ bundleRoutes.post("/install", async (c) => {
   // The check fails CLOSED on extraction failure (handled above) and
   // fail-OPEN on missing rig name in the bundle (no rig name to compare).
   if (!force && installMeta && rigRepo) {
-    if (!bootstrapOrchestrator.bundleInstallFacts) return c.json({ error: "bundle_install_facts_unavailable" }, 503);
     const context = bootstrapOrchestrator.bundleInstallFacts.contextOf(installMeta.rigName ?? "", {
       name: String(installMeta.bundleManifest.name ?? installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,

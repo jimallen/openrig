@@ -32,7 +32,7 @@ import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { ShellExec } from "./shell-exec.js";
 import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
-import { bundleInstallContext, bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
+import { bundleInstallContextLines, isExistingBundleTarget, type BundleInstallContext } from "./bundle/bundle-install-context.js";
 import { confirmStoppedGenerations } from "./running-name-guard.js";
 
 /** Bootstrap mode */
@@ -92,7 +92,8 @@ import type { NativeRuntime } from "./runtime.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 interface BootstrapOrchestratorDeps {
-  bundleInstallFacts?: BundleInstallFacts;
+  /** The installed teams that bear on a bundle install (a8va): startup.ts hands the SQLite adapter. */
+  bundleInstallFacts: BundleInstallFacts;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
@@ -136,7 +137,7 @@ function actionKey(actionKind: string, subjectType: string | null, subjectName: 
  */
 export class BootstrapOrchestrator {
   private deps: BootstrapOrchestratorDeps;
-  readonly bundleInstallFacts: BundleInstallFacts | undefined;
+  readonly bundleInstallFacts: BundleInstallFacts;
   private activeLocks = new Set<string>();
 
   /** Try to acquire the lock for a sourceRef. Returns false if already locked. */
@@ -239,7 +240,7 @@ export class BootstrapOrchestrator {
 
           try {
             const parsedSpec = parsePodBundleManifest(rawYaml) as Record<string, unknown>;
-            const context = bundleInstallContext(this.deps.db, this.deps.inventory, typeof parsedSpec?.name === "string" ? parsedSpec.name : "", {
+            const context = this.bundleInstallFacts.contextOf(typeof parsedSpec?.name === "string" ? parsedSpec.name : "", {
               name: podSource.manifest.name, version: podSource.manifest.version, source: sourceRef,
             }, lifecycleHeldOf(this.deps.podInstantiator?.["deps"]?.tmuxAdapter));
             // The refusal's own ways forward replace the context's "retry to replace the stopped team" for a crashed team (plan and apply).

@@ -37,6 +37,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 
@@ -168,7 +169,7 @@ describe("bundle contents are routed before any seat launches", () => {
 
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
     return new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db),
+      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
