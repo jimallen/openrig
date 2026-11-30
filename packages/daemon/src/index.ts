@@ -48,7 +48,7 @@ import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js"
 import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
-import { dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
+import { configuredPathConflict, dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
 import { claimDaemonDatabase } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
@@ -296,6 +296,12 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   const dbPath = resolveDaemonDbPath(readOpenRigEnv("OPENRIG_DB", "RIGGED_DB"), OPENRIG_HOME);
   const instanceConfig = openSettingsStore().resolveConfig();
   const instancePrivacy = nodeInstancePrivacy();
+  const transcriptsRoot = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH") || undefined;
+  for (const [name, folder] of [["database", dbPath === ":memory:" ? undefined : path.dirname(dbPath)], ["transcripts", transcriptsRoot]] as const) {
+    if (!folder) continue;
+    const conflict = configuredPathConflict(folder, instancePrivacy);
+    if (conflict) throw new Error(`Configured ${name} folder resolves to ${conflict.lexical} lexically and ${conflict.physical} in operating-system order; choose an unambiguous path`);
+  }
   const initialization = ensureOpenRigInstance({
     home: OPENRIG_HOME,
     fs: nodeInitializationFs(),
@@ -311,7 +317,6 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // workspaces-o9o.36: the instance, and a transcripts root configured outside it, are private to their owner.
   // A home that is the user's home or above it was refused above; here, say when privacy could not be kept, and
   // never block start for it.
-  const transcriptsRoot = readOpenRigEnv("OPENRIG_TRANSCRIPTS_PATH", "RIGGED_TRANSCRIPTS_PATH") || undefined;
   const transcriptsPrivacy = transcriptsRoot ? securePrivateRoot(transcriptsRoot, instancePrivacy) : undefined;
   if (transcriptsPrivacy?.status === "refused") {
     console.error(`[instance-privacy] transcripts path ${transcriptsRoot} is the user's home or above it; its modes were left alone`);

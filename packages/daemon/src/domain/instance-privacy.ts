@@ -102,6 +102,17 @@ export function judgePrivateRoot(root: string, port: InstancePrivacyPort): Priva
   return null;
 }
 
+/** A configured path must identify the same location before and after lexical normalization. */
+export function configuredPathConflict(spelling: string, port: InstancePrivacyPort): { lexical: string; physical: string } | null {
+  const lexical = resolve(spelling);
+  const physical = port.osLocation(spelling);
+  const normalized = port.osLocation(lexical);
+  if (physical.kind === "unknowable" || normalized.kind === "unknowable") {
+    throw new Error(`Cannot compare configured path ${spelling} with lexical path ${lexical}: ${physical.kind === "unknowable" ? physical.reason : normalized.kind === "unknowable" ? normalized.reason : "unknown location"}`);
+  }
+  return physical.path === normalized.path ? null : { lexical, physical: physical.path };
+}
+
 /** The refusal's message, or null when the path may be a private root. */
 export function privateRootRefusal(root: string, port: InstancePrivacyPort): string | null {
   return judgePrivateRoot(root, port)?.message ?? null;

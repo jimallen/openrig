@@ -273,9 +273,83 @@ describe("daemon startServer", () => {
     }
   });
 
+  it.each(["transcripts", "database"] as const)("refuses an ambiguous %s path before starting the daemon, naming both folders", async (kind) => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-ambiguous-"));
+    try {
+      const lexical = path.join(base, "links", "panes");
+      const physical = path.join(base, "actual", "panes");
+      fs.mkdirSync(lexical, { recursive: true });
+      fs.mkdirSync(physical, { recursive: true });
+      fs.mkdirSync(path.join(base, "actual", "nested"));
+      fs.symlinkSync(path.join(base, "actual", "nested"), path.join(base, "links", "jump"));
+      const spelled = `${base}/links/jump/../panes`;
+      const configured = kind === "database" ? `${spelled}/openrig.sqlite` : spelled;
+      expect(fs.realpathSync.native(spelled)).toBe(physical);
+      if (kind === "transcripts") {
+        const { TranscriptStore } = await import("../src/domain/transcript-store.js");
+        const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
+        const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: path.resolve(spelled) });
+        expect(store.getTranscriptPath("rig", "worker@rig")).toBe(path.join(lexical, "rig", "worker@rig.log"));
+      }
+      vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", configured);
+      const { startServer } = await import("../src/index.js");
+      const failure = await startServer(7441).then(() => "started", (error: Error) => error.message);
+      expect(failure).toContain(lexical);
+      expect(failure).toContain(physical);
+      expect(createDaemonMock).not.toHaveBeenCalled();
+      expect(serveMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["transcripts", "database"] as const)("refuses an unresolvable %s path before starting", async (kind) => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-unknown-"));
+    try {
+      fs.mkdirSync(path.join(base, "panes"));
+      fs.symlinkSync(path.join(base, "missing"), path.join(base, "dangling"));
+      const spelled = `${base}/dangling/../panes`;
+      vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", kind === "database" ? `${spelled}/db.sqlite` : spelled);
+      const { startServer } = await import("../src/index.js");
+      await expect(startServer(7441)).rejects.toThrow("Cannot compare configured path");
+      expect(createDaemonMock).not.toHaveBeenCalled();
+      expect(serveMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["transcripts", "database"] as const)("accepts a %s path through an ordinary symlink when both resolutions agree", async (kind) => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-alias-"));
+    try {
+      const target = path.join(base, "target");
+      fs.mkdirSync(target);
+      const alias = path.join(base, "alias");
+      fs.symlinkSync(target, alias);
+      vi.stubEnv(kind === "database" ? "OPENRIG_DB" : "OPENRIG_TRANSCRIPTS_PATH", kind === "database" ? path.join(alias, "db.sqlite") : alias);
+      const { startServer } = await import("../src/index.js");
+      await expect(startServer(7441)).resolves.toBe(serverMock);
+      expect(createDaemonMock).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllEnvs();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   // workspaces-g0ec: the outside-the-home check judged the db path lexically. `<home>/out/../openrig.sqlite` with `out` a link to a
   // folder outside the home reads as inside the home (which is 0700), so the privacy step was skipped; the OS opens the db outside it.
-  it("startServer secures a db whose path reads as inside the home but which the OS opens outside it", async () => {
+  it("startServer refuses a db whose path reads as inside the home but which the OS opens outside it", async () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
@@ -293,9 +367,9 @@ describe("daemon startServer", () => {
       vi.stubEnv("OPENRIG_DB", `${link}/../openrig.sqlite`);
       const { startServer } = await import("../src/index.js");
 
-      await startServer(7441);
-
-      expect(fs.statSync(real).mode & 0o777).toBe(0o600);
+      await expect(startServer(7441)).rejects.toThrow(ext);
+      expect(fs.statSync(real).mode & 0o777).toBe(0o644);
+      expect(createDaemonMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
       if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.unlinkSync(link);
