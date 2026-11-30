@@ -163,7 +163,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
   });
 
   it("synchronized contenders never both win a dead claim", async () => {
-    const rounds = 20;
+    const rounds = 100;
     const contenders = 20;
     const failures: string[] = [];
     for (let round = 0; round < rounds; round++) {
@@ -198,7 +198,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     }
     console.log(`j793 synchronized race: ${rounds} rounds, ${contenders} contenders, ${failures.length} failing round(s)`);
     expect(failures).toEqual([]);
-  }, 120_000);
+  }, 300_000);
 
   // verify-qa FAIL of 33dcd26c0 (fix 1): the reclaim row overwrote <claims>/<port> for a port it had only probed, so it could rewrite a live
   // process's claim. It now makes only its OWN claim stale, and refuses anyone else's.
