@@ -5,8 +5,9 @@ import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "./retention-constants.js";
 
 export { MIN_USAGE_SAMPLES_RETENTION_DAYS };
 
-/** Audited skip reasons preserved on the general watchdog retention window rather than the 24h quiet-skip window
- * (retains historical audited rows written before RSI retirement). */
+/** Audited skip reasons preserved for at least MIN_AUDITED_WATCHDOG_RETENTION_DAYS (8d),
+ * even when the general watchdog window is configured shorter (workspaces-oxsk F2). */
+export const MIN_AUDITED_WATCHDOG_RETENTION_DAYS = 8;
 export const AUDITED_WATCHDOG_SKIP_REASONS = [
   "rsi_source_blind",
   "rsi_wake_budget_exhausted",
@@ -104,6 +105,7 @@ export class RetentionPolicy {
   readonly terminalStates: readonly string[];
   readonly transitionsRetention: RetentionWindow;
   readonly watchdogGeneralRetention: RetentionWindow;
+  readonly watchdogAuditedRetention: RetentionWindow;
   readonly watchdogKeepPerJob: number;
   readonly watchdogQuietSkipRetention: RetentionWindow;
   readonly watchdogAuditedSkipReasons: readonly string[];
@@ -121,6 +123,7 @@ export class RetentionPolicy {
     terminalStates: readonly string[];
     transitionsRetention: RetentionWindow;
     watchdogGeneralRetention: RetentionWindow;
+    watchdogAuditedRetention: RetentionWindow;
     watchdogKeepPerJob: number;
     watchdogQuietSkipRetention: RetentionWindow;
     watchdogAuditedSkipReasons: readonly string[];
@@ -137,6 +140,7 @@ export class RetentionPolicy {
     this.terminalStates = fields.terminalStates;
     this.transitionsRetention = fields.transitionsRetention;
     this.watchdogGeneralRetention = fields.watchdogGeneralRetention;
+    this.watchdogAuditedRetention = fields.watchdogAuditedRetention;
     this.watchdogKeepPerJob = fields.watchdogKeepPerJob;
     this.watchdogQuietSkipRetention = fields.watchdogQuietSkipRetention;
     this.watchdogAuditedSkipReasons = fields.watchdogAuditedSkipReasons;
@@ -218,10 +222,16 @@ export class RetentionPolicy {
       }
     }
 
+    const watchdogAuditedRetention = RetentionWindow.days(
+      Math.max(watchdogGeneralRetention.hours / 24, MIN_AUDITED_WATCHDOG_RETENTION_DAYS),
+      "watchdogAuditedRetentionDays",
+    );
+
     return new RetentionPolicy({
       terminalStates: [...terminalStates],
       transitionsRetention,
       watchdogGeneralRetention,
+      watchdogAuditedRetention,
       watchdogKeepPerJob,
       watchdogQuietSkipRetention,
       watchdogAuditedSkipReasons,
@@ -252,6 +262,7 @@ export interface RetentionCutoffPlan {
   readonly nowIso: Instant;
   readonly transitionsCutoffIso: Instant;
   readonly watchdogGeneralCutoffIso: Instant;
+  readonly watchdogAuditedCutoffIso: Instant;
   readonly watchdogQuietSkipCutoffIso: Instant;
   readonly usageSamplesCutoffIso: Instant;
   readonly ephemeralEventsCutoffIso: Instant;
@@ -302,6 +313,7 @@ export function planRetentionCutoffs(policy: RetentionPolicy, nowIso: string): R
     nowIso: instantOf(nowDate),
     transitionsCutoffIso: atOffset(policy.transitionsRetention),
     watchdogGeneralCutoffIso: atOffset(policy.watchdogGeneralRetention),
+    watchdogAuditedCutoffIso: atOffset(policy.watchdogAuditedRetention),
     watchdogQuietSkipCutoffIso: atOffset(policy.watchdogQuietSkipRetention),
     usageSamplesCutoffIso: atOffset(policy.usageSamplesRetention),
     ephemeralEventsCutoffIso,

@@ -270,16 +270,36 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     let lastId: number | null = null;
     let firstSeen: string | null = null;
     let lastSeen: string | null = null;
-    const stmt = this.db.prepare(
-      `SELECT count(*) AS c, min(rowid) AS first_id, max(rowid) AS last_id,
-              min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
-         FROM watchdog_history
-        WHERE job_id = ? AND evaluated_at < ?`,
-    );
+    const hasAuditedCols = this.hasWatchdogQuietSkipColumns();
+    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
+    const stmt = hasAuditedCols
+      ? this.db.prepare(
+        `SELECT count(*) AS c, min(rowid) AS first_id, max(rowid) AS last_id,
+                min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
+           FROM watchdog_history
+          WHERE job_id = ?
+            AND evaluated_at < ?
+            AND (
+              evaluated_at < ?
+              OR (
+                (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
+                AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0
+              )
+            )`,
+      )
+      : this.db.prepare(
+        `SELECT count(*) AS c, min(rowid) AS first_id, max(rowid) AS last_id,
+                min(evaluated_at) AS first_seen, max(evaluated_at) AS last_seen
+           FROM watchdog_history
+          WHERE job_id = ? AND evaluated_at < ?`,
+      );
     for (const jobId of this.distinctWatchdogJobIds()) {
       const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
       if (bound === null) continue;
-      const row = stmt.get(jobId, bound) as {
+      const auditedBound = hasAuditedCols
+        ? (this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob) ?? "")
+        : "";
+      const row = (hasAuditedCols ? stmt.get(jobId, bound, auditedBound, auditedJson) : stmt.get(jobId, bound)) as {
         c: number; first_id: number | null; last_id: number | null; first_seen: string | null; last_seen: string | null;
       };
       if (row.c === 0) continue;
@@ -450,19 +470,43 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     if (!this.hasTable("watchdog_history")) return { deletedRows: 0 };
     let remaining = plan.policy.batchSize;
     let deletedRows = 0;
-    const delStmt = this.db.prepare(
-      `DELETE FROM watchdog_history
-        WHERE history_id IN (
-          SELECT history_id FROM watchdog_history
-           WHERE job_id = ? AND evaluated_at < ?
-           LIMIT ?
-        )`,
-    );
+    const hasAuditedCols = this.hasWatchdogQuietSkipColumns();
+    const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
+    const delStmt = hasAuditedCols
+      ? this.db.prepare(
+        `DELETE FROM watchdog_history
+          WHERE history_id IN (
+            SELECT history_id FROM watchdog_history
+             WHERE job_id = ?
+               AND evaluated_at < ?
+               AND (
+                 evaluated_at < ?
+                 OR (
+                   (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
+                   AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0
+                 )
+               )
+             LIMIT ?
+          )`,
+      )
+      : this.db.prepare(
+        `DELETE FROM watchdog_history
+          WHERE history_id IN (
+            SELECT history_id FROM watchdog_history
+             WHERE job_id = ? AND evaluated_at < ?
+             LIMIT ?
+          )`,
+      );
     for (const jobId of this.distinctWatchdogJobIds()) {
       if (remaining <= 0) break;
       const bound = this.watchdogJobEffectiveCutoff(jobId, plan.watchdogGeneralCutoffIso, plan.policy.watchdogKeepPerJob);
       if (bound === null) continue;
-      const changes = delStmt.run(jobId, bound, remaining).changes;
+      const auditedBound = hasAuditedCols
+        ? (this.watchdogJobEffectiveCutoff(jobId, plan.watchdogAuditedCutoffIso, plan.policy.watchdogKeepPerJob) ?? "")
+        : "";
+      const changes = (hasAuditedCols
+        ? delStmt.run(jobId, bound, auditedBound, auditedJson, remaining)
+        : delStmt.run(jobId, bound, remaining)).changes;
       deletedRows += changes;
       remaining -= changes;
     }

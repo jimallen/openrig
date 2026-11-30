@@ -5,6 +5,24 @@ import { join } from "node:path";
 export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
 /** Ids a policy may list in `disabledDetectors`. */
 export const DISABLEABLE_DETECTORS: readonly string[] = [...HEALTH_DETECTORS];
+/** Retired RSI detector ids tolerated on read and write by dropping them from the effective `disabledDetectors` set (workspaces-oxsk F1). */
+export const RETIRED_RSI_DETECTORS: readonly string[] = [
+  "rsi.archived-rig-live-session",
+  "rsi.startup-failure-class",
+  "rsi.bootstrap-failure-class",
+  "rsi.orphaned-parked-owner-job",
+  "rsi.slow-op-subthreshold-flood",
+  "rsi.compaction-storm",
+  "rsi.context-high-water",
+  "rsi.provider-weekly-window",
+  "rsi.outbox-unsettled",
+  "rsi.permission-stall",
+  "rsi.retention-lag",
+  "rsi.watchdog-delivery-failure",
+  "rsi.project-report",
+  "rsi.retention-disabled-growth",
+];
+const RETIRED_RSI_DETECTOR_SET = new Set<string>(RETIRED_RSI_DETECTORS);
 export interface HealthPolicy {
   schema: "openrig.health-policy/v0alpha1";
   disabledDetectors: string[];
@@ -43,8 +61,13 @@ function number(value: unknown, min: number, max: number): void {
 export function validateHealthPolicy(value: unknown): HealthPolicy {
   const p = object(value, ["schema", "disabledDetectors", "thresholds", "observationWindowSeconds", "freshnessSeconds", "diagnosis", "human"]);
   if (p.schema !== DEFAULT_HEALTH_POLICY.schema) throw new Error("Unsupported health policy schema");
-  // RSI ids are disableable but never diagnosis targets: the two contexts stay separate.
-  for (const [list, allowed] of [[p.disabledDetectors, DISABLEABLE_DETECTORS], [(p.diagnosis as HealthPolicy["diagnosis"])?.detectors, HEALTH_DETECTORS]] as const) {
+  if (!Array.isArray(p.disabledDetectors)) throw new Error("Unknown or duplicate detector");
+  // Tolerate retired RSI detector ids on read and write by dropping them from the effective set (workspaces-oxsk F1);
+  // any other unknown id (or duplicate active id) is still rejected.
+  const effectiveDisabled = p.disabledDetectors.filter(
+    (x) => typeof x !== "string" || !RETIRED_RSI_DETECTOR_SET.has(x),
+  );
+  for (const [list, allowed] of [[effectiveDisabled, DISABLEABLE_DETECTORS], [(p.diagnosis as HealthPolicy["diagnosis"])?.detectors, HEALTH_DETECTORS]] as const) {
     if (!Array.isArray(list) || list.some((x) => !(allowed as readonly unknown[]).includes(x)) || new Set(list).size !== list.length) throw new Error("Unknown or duplicate detector");
   }
   const t = object(p.thresholds, ["ceremonyTransitions", "ceremonyRatio", "reviewReturns", "redundantWakes"]);
@@ -58,7 +81,9 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
   if (h.address !== null && (typeof h.address !== "string" || !/^[a-z0-9._-]+@external$/.test(h.address))) throw new Error("Human address must be registered @external");
   if (!Array.isArray(h.conditions) || h.conditions.some((c) => c !== "critical" && c !== "established pathology" && c !== "confirmed ceremony")) throw new Error("Unknown human escalation condition");
   if (h.conditions.length && !h.address) throw new Error("Human escalation requires a registered address");
-  return structuredClone(value as HealthPolicy);
+  const normalized = structuredClone(value as HealthPolicy);
+  normalized.disabledDetectors = [...(effectiveDisabled as string[])];
+  return normalized;
 }
 export class HealthPolicyStore {
   readonly path: string;
