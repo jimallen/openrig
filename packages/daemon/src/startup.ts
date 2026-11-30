@@ -1726,6 +1726,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
   });
+  // workspaces-rang: where this host's own Herdr app shows each live seat (Jim, 2026-11-30: each host's own app is the view that must show every seat).
+  // The app is read through `herdr-app ls` (bounded to 5 s, never started), the seats' terminals through this daemon's hc core; either failing makes a
+  // seat UNKNOWN, never unplaced.
+  const { herdrAppSeatView } = await import("./adapters/herdr-app-seat-view.js");
+  const { hcSeatTerminals } = await import("./adapters/hc-seat-terminals.js");
+  const { seatPlacementReader } = await import("./domain/seat-placement/seat-placement.js");
+  const seatPlacement = seatPlacementReader({
+    seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
+    app: herdrAppSeatView(createHerdrAppCli(resolveOnPath("herdr-app", process.env.PATH) ?? "herdr-app", undefined, 5000)),
+    terminals: hcSeatTerminals(hcClient),
+  });
   // workspaces-ja6y: the rig's Chief of Staff is told once when a watched seat has been idle with no work for N minutes (the OF-286 notice path;
   // started post-bind by index.ts). Off until `idle_alert.minutes` and `idle_alert.seats` are set; both are read fresh each pass.
   const { IdleSeatAlertNotifier } = await import("./domain/idle-seat-alert-notice.js");
@@ -2104,6 +2115,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatMessages,
     queuedMessages: new SqliteQueuedMessages(db),
     seatRepresentation,
+    seatPlacement,
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,

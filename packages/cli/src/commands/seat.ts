@@ -12,6 +12,7 @@ import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { formatQueuedListing, type QueuedListingView } from "../lib/queued-listing.js";
 import { formatSeatRepresentation, type SeatRepresentationView } from "../lib/seat-representation-listing.js";
+import { formatSeatPlacement, type SeatPlacementView } from "../lib/seat-placement-listing.js";
 
 export type SeatDeps = StatusDeps;
 
@@ -474,6 +475,30 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
         return;
       }
       const { lines, exitCode } = formatSeatRepresentation(result.data as unknown as SeatRepresentationView, opts.all === true);
+      if (opts.json) console.log(JSON.stringify(result.data));
+      else for (const line of lines) console.log(line);
+      process.exitCode = exitCode;
+    });
+  // workspaces-rang (Jim, 2026-11-30): every seat visible in its tab, in this host's own Herdr app.
+  cmd.command("unplaced").option("--rig <name>", "Only this rig's seats").option("--all", "List placed seats too").option("--json")
+    .description("List the live seats this host's Herdr app does not show in their rig's space; exit 1 when there is one, 2 when the app or the terminal core could not be read")
+    .addHelpText("after", `
+A seat is placed when this host's own Herdr app shows its terminal in a tab of the space named rig:<rig>. A seat of
+another host is checked by that host's daemon, in that host's app. UNKNOWN means the app could not be read (not
+installed, no window open, an unreadable answer) or the terminal core could not say which terminal is the seat's;
+it is never counted as unplaced. Lay a rig out again with rig-here --rig <rig> on this host.
+Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least one unknown.
+`)
+    .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
+      const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
+      if (!daemonStatusGuard(daemon)) return;
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      if (result.status >= 400) {
+        console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unplaced failed (HTTP ${result.status})`);
+        process.exitCode = 2;
+        return;
+      }
+      const { lines, exitCode } = formatSeatPlacement(result.data as unknown as SeatPlacementView, opts.all === true);
       if (opts.json) console.log(JSON.stringify(result.data));
       else for (const line of lines) console.log(line);
       process.exitCode = exitCode;

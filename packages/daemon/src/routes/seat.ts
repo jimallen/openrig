@@ -34,6 +34,7 @@ import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
 import type { SeatRepresentationReader } from "../domain/seat-tasks/seat-tasks.js";
+import type { SeatPlacementReader } from "../domain/seat-placement/seat-placement.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
@@ -141,6 +142,18 @@ seatRoutes.get("/representation", async (c) => {
   const rows = await reader.read(rig === undefined || rig === "" ? undefined : rig);
   return c.json({
     seats: rows.map(({ seat, representation }) => ({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName, ...representation })),
+  });
+});
+
+// workspaces-rang: every live seat (or one rig's, ?rig=<name>) with where this host's Herdr app shows it: placed (space and tab), unplaced (with where
+// else it shows, if anywhere) or unknown (with why). Read-only; the app and the terminal core are each read once per request.
+seatRoutes.get("/placement", async (c) => {
+  const reader = c.get("seatPlacement" as never) as SeatPlacementReader | undefined;
+  if (!reader) return c.json({ error: "Seat placement unavailable" }, 503);
+  const rig = c.req.query("rig");
+  const rows = await reader.read(rig === undefined || rig === "" ? undefined : rig);
+  return c.json({
+    seats: rows.map(({ seat, placement }) => ({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName, ...placement })),
   });
 });
 
