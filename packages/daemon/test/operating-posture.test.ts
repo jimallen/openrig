@@ -49,7 +49,7 @@ async function setup() {
   const rigs = new RigRepository(db), rig = rigs.createRig("demo");
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
-  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), modes, createNodeFileIo().reader, () => home);
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", "projects: [{id: alpha, root: alpha}, {id: beta, root: beta}]\n");
   for (const project of ["alpha", "beta"]) {
@@ -106,6 +106,18 @@ it("uses exact workflow packet phase and normalizes rig aliases; workflow existe
   expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("conflicting projectId") });
 });
 
+it("derives qitem context from injected Queue facts and preserves damaged-tag refusal", async () => {
+  const t = await setup();
+  const lookup = vi.fn(() => ({ destinationSession: "owner@demo", tags: JSON.stringify(["project:beta", "mission:release", "slice:work-1"]) }));
+  Reflect.set(t.service, "items", { postureContextOf: lookup });
+  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ context: { projectId: "beta", missionId: "release" } });
+  expect(lookup).toHaveBeenCalledWith("alpha");
+  lookup.mockReturnValue({ destinationSession: "owner@demo", tags: "{bad" });
+  const damaged = t.service.resolve({ qitemId: "alpha" });
+  expect(damaged.posture).toBe("unknown");
+  expect(damaged.reason).toContain("Saved queue_items row alpha is damaged: tags is not readable JSON");
+});
+
 it("refuses missing, conflicting, ambiguous, unreadable and corrupt sources instead of using the default", async () => {
   const t = await setup();
   for (const ctx of [{}, { rigId: "missing" }, { rigId: " " }, { missionId: "release" }, { projectId: "missing" }, { projectId: "alpha", missionId: "missing" }, { qitemId: "unlinked" }, { qitemId: "missing" }, { qitemId: "alpha", projectId: "beta" }]) {
@@ -150,7 +162,7 @@ it("preserves legacy binding bytes through migration and never infers delegation
   const before = db.prepare("SELECT * FROM operator_context_mode_bindings").all();
   migrate(db, ALL_MIGRATIONS); expect(db.prepare("SELECT * FROM operator_context_mode_bindings").all()).toEqual(before);
   const rig = new RigRepository(db).createRig("legacy");
-  const result = new OperatingPostureService(db, new SqliteWorkflowInstances(db), store, createNodeFileIo().reader, () => "unreadable").resolve({ rigId: rig.id });
+  const result = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, store, createNodeFileIo().reader, () => "unreadable").resolve({ rigId: rig.id });
   expect(result).toMatchObject({ posture: "human-led", source: "product-default" });
 });
 
@@ -275,7 +287,7 @@ it("reads the project catalog from the configured workspace.catalog_path, not on
   // Only the configured catalog declares gamma; its root is relative to the catalog's folder,
   // and the entry carries the optional rigs key other catalog readers accept.
   writeFileSync(catalog, "projects: [{id: gamma, root: ../workspace/gamma, rigs: [openrig-dev]}]\n");
-  const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => workspace, () => catalog);
+  const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => workspace, () => catalog);
   expect(service.resolve({ projectId: "gamma" })).toMatchObject({
     posture: "human-led",
     source: "product-default",
@@ -296,7 +308,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
   const resolveWith = (workspaceConfig: Record<string, string>, projectId: string) => {
     writeFileSync(configPath, JSON.stringify({ workspace: workspaceConfig }));
     const settings = openSettingsStore(configPath);
-    const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, configuredCatalogPath(settings));
+    const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, configuredCatalogPath(settings));
     return service.resolve({ projectId });
   };
 
@@ -333,7 +345,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   };
   const row = (qitemId: string, destinationSession: string, tags: string[]) =>
     queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
-  return { home, db, service: new OperatingPostureService(db, new SqliteWorkflowInstances(db), new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home), seat, row, write };
+  return { home, db, service: new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home), seat, row, write };
 }
 
 it("picks the project the bundle's rig claims for a row that names only its mission", async () => {

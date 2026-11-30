@@ -1549,7 +1549,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
-  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, rigModeStore, fileIo.reader,
+  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });

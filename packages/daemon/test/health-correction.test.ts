@@ -42,7 +42,7 @@ async function setup() {
   await queue.create({ qitemId: mintQitemId("plan"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });
   const now = new Date().toISOString(); db.prepare("UPDATE queue_transitions SET ts = ?").run(now);
   for (let i = 0; i < 23; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('plan',?,'in-progress',?)").run(now, i % 2 ? "system:watchdog" : "owner@rig");
-  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(db, new SqliteWorkflowInstances(db), modes, createNodeFileIo().reader, () => home);
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home);
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
   const checkpoints = new HealthCheckpointSource(home, queue, policy, () => now, home);
   const passive = new PassiveCeremonySource(home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });

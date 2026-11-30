@@ -180,6 +180,25 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue item posture context", () => {
+  it("returns raw tags and destination for exactly the requested item and refuses an unavailable store", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, tags) VALUES (?, ?, ?, 's@r', ?, 'pending', 'body', ?)`);
+    insert.run("raw", T0, T0, "owner@r", "{bad");
+    insert.run("null", T0, T0, "other@r", null);
+    expect(items.postureContextOf(mintQitemId("raw"))).toEqual({ tags: "{bad", destinationSession: "owner@r" });
+    expect(items.postureContextOf(mintQitemId("null"))).toEqual({ tags: null, destinationSession: "other@r" });
+    expect(items.postureContextOf(mintQitemId("missing"))).toBeNull();
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.postureContextOf(mintQitemId("raw"))).toThrow(/no such table/);
+  });
+  it("keeps posture context reads behind the Queue port", () => {
+    const source = readFileSync(new URL("../src/domain/rig-mode/operating-posture.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT tags, destination_session FROM queue_items");
+  });
+});
+
 describe("Queue item story snapshots", () => {
   it("preserves selected facts, raw damaged time and authored or absent summaries across schemas", () => {
     const db = database();

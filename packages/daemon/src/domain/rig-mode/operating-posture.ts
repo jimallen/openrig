@@ -14,6 +14,7 @@ import { type CatalogReader, inferCatalogProject, rigFromSession, selectCatalogP
 import type { SettingsStore } from "../user-settings/settings-store.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { WorkflowInstances } from "../workflow-instances.js";
+import type { QueueItems } from "../queue-items.js";
 
 /** Production wiring for the catalogPath callback: an explicitly configured
  *  workspace.catalog_path (env or config file). When it's only the derived
@@ -70,13 +71,14 @@ function unknown(reason: string, context: OperatingContext | null = null): Opera
 /** One reader over existing mode bindings, queue/workflow identities, and authored work nodes.
  * Preferences never create authorization, rewrite phase, or modify health policy. */
 export class OperatingPostureService {
-  constructor(private readonly db: Database.Database, private readonly workflowInstances: WorkflowInstances, private readonly modes: RigModeStore,
+  constructor(private readonly db: Database.Database, private readonly workflowInstances: WorkflowInstances, private readonly items: Pick<QueueItems, "postureContextOf" | "sharesConnectionWith">, private readonly modes: RigModeStore,
     /** The files context's reader: the catalog and the workspace folder are read through it. */
     private readonly reader: CatalogReader,
     private readonly workspaceRoot: () => string,
     /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
     private readonly catalogPath?: () => string | undefined) {
     // workspaces-pocg.9 U9c-1: the frontier membership read goes through the instance port, which must read the connection the queue and rig reads use.
+    if (!items.sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");
     if (!workflowInstances.sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
   }
 
@@ -104,9 +106,9 @@ export class OperatingPostureService {
     }
     let destination: string | null = null;
     if (ctx.qitemId) {
-      const row = this.db.prepare("SELECT tags, destination_session FROM queue_items WHERE qitem_id = ?").get(ctx.qitemId) as { tags: string | null; destination_session: string } | undefined;
+      const row = this.items.postureContextOf(mintQitemId(ctx.qitemId));
       if (!row) throw new Error("qitem not found: " + ctx.qitemId);
-      destination = row.destination_session;
+      destination = row.destinationSession;
       // OF-117: damaged tags are a named refusal (UnreadableRowError), the posture reads "unknown" with that reason.
       const tagColumns = new RowColumnReader("queue_items", ctx.qitemId);
       const tags: unknown = tagColumns.json("tags", row.tags ?? "[]");
@@ -127,7 +129,7 @@ export class OperatingPostureService {
         merge("rigId", workflow.bound_rig, "workflow:" + workflow.instance_id);
         ctx.phase = { value: workflow.step_id, source: "workflow:" + workflow.instance_id + "/frontier/" + ctx.qitemId };
       }
-      if (row.destination_session.includes("@")) merge("rigId", row.destination_session.slice(row.destination_session.lastIndexOf("@") + 1), "queue:" + ctx.qitemId + "/destination");
+      if (row.destinationSession.includes("@")) merge("rigId", row.destinationSession.slice(row.destinationSession.lastIndexOf("@") + 1), "queue:" + ctx.qitemId + "/destination");
       if (!ctx.projectId && !ctx.missionId) throw new Error("qitem project/mission linkage is missing");
     }
     if (ctx.rigId) {

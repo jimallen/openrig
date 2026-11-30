@@ -283,7 +283,12 @@ const ROWS: Row[] = [
   { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",
     act: (db, other) => {
       type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(other).workflowInstances, partial<P[2]>({}), partial<P[3]>({}), () => "/nonexistent");
+      return new OperatingPostureService(db, on(other).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent");
+    } },
+  { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: items must read the same database connection as db",
+    act: (db, other) => {
+      type P = ConstructorParameters<typeof OperatingPostureService>;
+      return new OperatingPostureService(db, on(db).workflowInstances, on(other).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent");
     } },
   ...(["workflowInstances", "workflowStepTrails", "items"] as const).map((member): Row => ({
     site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,

@@ -59,7 +59,15 @@ export interface QueueStorySnapshot {
   summary: string | null;
 }
 
+/** Raw queue identity facts used to establish operating context. */
+export interface QueuePostureContext {
+  destinationSession: string;
+  tags: string | null;
+}
+
 export interface QueueItems {
+  /** Context facts for an item, or null when it does not exist. */
+  postureContextOf(qitemId: QitemId): QueuePostureContext | null;
   /** Creation snapshots for the selected item IDs; missing IDs are omitted. */
   storySnapshotsOf(qitemIds: QitemId[]): QueueStorySnapshot[];
   /** Distinct source/destination pairs for the selected item IDs; empty input has no pairs. */
