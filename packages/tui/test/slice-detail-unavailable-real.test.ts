@@ -59,8 +59,8 @@ describe.skipIf(!canRunTuiHarness())("the slice detail in the real TUI names a f
   // pocg.9.16 + bjuy: an action log that EXISTS but cannot be read the way the code reads it (no acted_at column) fails both of its reads.
   it("a broken action log: the decision card and the story's operator actions both say UNAVAILABLE, with the daemon's reason", async () => {
     const card = await open({ breakReads: { mission_control_actions: "broken" } });
-    expect(card).toContain("decision: UNAVAILABLE — no such column: acted_at");
-    expect(card).toContain("operator actions: UNAVAILABLE — no such column: acted_at");
+    expect(card).toContain("decision: UNAVAILABLE — the action log could not be read");
+    expect(card).toContain("operator actions: UNAVAILABLE — the action log could not be read");
     expect(card).not.toContain("none in the served slice decision history");
     expect(card).not.toContain("transitions: UNAVAILABLE");
     expect(card).toContain("actor: harness@scratch");
@@ -86,8 +86,7 @@ describe.skipIf(!canRunTuiHarness())("the slice detail in the real TUI names a f
   // workflow_step_trails (its phase tags). The same rule as the other reads: a table that exists and cannot be read is named; an absent table is an ordinary empty.
   it("a bound workflow with a broken trail table: the phase tags say UNAVAILABLE, with the daemon's reason", async () => {
     const card = await open({ boundWorkflow: true, breakReads: { workflow_step_trails: "broken" } });
-    expect(card).toContain("phase tags: UNAVAILABLE");
-    expect(card).toContain("no such column: prior_qitem_id");
+    expect(card).toContain("phase tags: UNAVAILABLE — the workflow step trail could not be read");
     expect(card).toContain("actor: harness@scratch");
   }, ROW_MS);
 

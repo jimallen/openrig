@@ -542,29 +542,29 @@ describe("founder live-QA correction — slice information architecture", () => 
     };
 
     const failed = content([
-      { part: "decisions", message: "no such table: mission_control_actions" },
-      { part: "story_phase_tags", message: "no such column: prior_qitem_id" },
-      { part: "workflow_spec", message: "no such column: spec_json" },
+      { part: "decisions", message: "the action log could not be read" },
+      { part: "story_phase_tags", message: "the workflow step trail could not be read" },
+      { part: "workflow_spec", message: "the workflow spec could not be read" },
       { part: "not_a_known_part", message: "boom from nowhere" },
     ]);
-    expect(failed).toContain("decision: UNAVAILABLE — no such table: mission_control_actions");
-    expect(failed).toContain("workflow spec: UNAVAILABLE — no such column: spec_json");
+    expect(failed).toContain("decision: UNAVAILABLE — the action log could not be read");
+    expect(failed).toContain("workflow spec: UNAVAILABLE — the workflow spec could not be read");
     // a decisions entry shows once, on the RULING card, never among the touched gaps; a part the page has no label for is dropped
-    expect(failed.split("UNAVAILABLE — no such table: mission_control_actions")).toHaveLength(2);
+    expect(failed.split("UNAVAILABLE — the action log could not be read")).toHaveLength(2);
     expect(failed).not.toContain("boom from nowhere");
-    expect(failed).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
+    expect(failed).toContain("phase tags: UNAVAILABLE — the workflow step trail could not be read");
     expect(failed).not.toContain("none in the served slice decision history");
 
     // workspaces-bjuy: the story's own reads (transitions, operator actions) are named the same way
     const story = content([
-      { part: "story_transitions", message: "no such column: ts" },
-      { part: "story_action_log", message: "no such table: mission_control_actions" },
+      { part: "story_transitions", message: "the transition history could not be read" },
+      { part: "story_action_log", message: "the action log could not be read" },
     ]);
-    expect(story).toContain("transitions: UNAVAILABLE — no such column: ts");
-    expect(story).toContain("operator actions: UNAVAILABLE — no such table: mission_control_actions");
+    expect(story).toContain("transitions: UNAVAILABLE — the transition history could not be read");
+    expect(story).toContain("operator actions: UNAVAILABLE — the action log could not be read");
 
     // a story with no events still says why its phase tags are missing
-    expect(content([{ part: "story_phase_tags", message: "no such column: prior_qitem_id" }], [])).toContain("phase tags: UNAVAILABLE — no such column: prior_qitem_id");
+    expect(content([{ part: "story_phase_tags", message: "the workflow step trail could not be read" }], [])).toContain("phase tags: UNAVAILABLE — the workflow step trail could not be read");
 
     for (const answered of [content([]), content(undefined)]) {
       expect(answered).toContain("none in the served slice decision history");
