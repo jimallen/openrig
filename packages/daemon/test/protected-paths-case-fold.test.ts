@@ -80,7 +80,9 @@ describe("workspaces-97wz: protected paths match with case folded, with no optio
   it("the matching survives an allowlist change, and a surface's own refusal wording still applies", () => {
     const worded = new PathSafety(roots, volume, protectedPaths, { refusalMessage: "user login not served" });
     expect(refusal(() => worded.withAllowlist(roots).resolveFile("home", ".CLAUDE.json"))).toMatchObject({ code: "path_protected", message: "user login not served" });
-    expect(refusal(() => safety.withAllowlist(roots).resolveFile("home", ".CLAUDE.json"))?.message).toMatch(/credential files/);
+    // without a surface's wording, the default one (workspaces-9rda) still applies after withAllowlist
+    expect(refusal(() => safety.withAllowlist(roots).resolveFile("home", ".CLAUDE.json"))?.message)
+      .toBe("'.CLAUDE.json' under root 'home' is a protected path; the file routes never serve or write it.");
   });
 
   it("control: a name that only resembles a protected one is still served", () => {
