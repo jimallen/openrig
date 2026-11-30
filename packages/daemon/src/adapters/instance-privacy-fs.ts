@@ -1,5 +1,5 @@
 import { chmodSync, lstatSync, readdirSync, realpathSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import type { InstanceEntryKind, InstancePrivacyPort } from "../domain/instance-privacy.js";
 
@@ -22,11 +22,11 @@ export function nodeInstancePrivacy(opts: { userHome?: string } = {}): InstanceP
     },
     realPath(path) {
       // Resolve the longest part that exists; the rest does not exist yet, so it holds no symlink.
-      let existing = resolve(path);
+      let existing = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
       const missing: string[] = [];
       for (;;) {
         try {
-          return join(realpathSync(existing), ...missing);
+          return join(realpathSync.native(existing), ...missing);
         } catch {
           const parent = dirname(existing);
           if (parent === existing) return resolve(path);

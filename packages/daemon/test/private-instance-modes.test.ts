@@ -10,10 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ensureOpenRigInstance } from "../src/domain/instance-initialization.js";
+import { join, relative } from "node:path";
+import { ensureOpenRigInstance, instanceHomeConflict } from "../src/domain/instance-initialization.js";
 import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
-import { securePrivateDb, securePrivateRoot } from "../src/domain/instance-privacy.js";
+import { openPrivateRoot, privateRootRefusal, securePrivateDb, securePrivateRoot } from "../src/domain/instance-privacy.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
@@ -65,6 +65,31 @@ function start(home: string, workspaceRoot: string, userHome: string) {
 }
 
 describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () => {
+  it("refuses a symlink followed by dot-dot that the OS resolves to the user's home, without chmod", () => {
+    const root = freshRoot();
+    const userHome = join(root, "user-home");
+    const links = join(root, "links");
+    mkdirSync(join(userHome, "nested"), { recursive: true });
+    mkdirSync(links);
+    symlinkSync(join(userHome, "nested"), join(links, "jump"));
+    const named = `${links}/jump/..`;
+    const relativeName = `${relative(process.cwd(), links)}/jump/..`;
+    const modeBefore = mode(userHome);
+    const changed: string[] = [];
+    const port = { ...nodeInstancePrivacy({ userHome }), chmod: (path: string) => { changed.push(path); } };
+    expect.soft(port.realPath(named)).toBe(userHome);
+    expect.soft(port.realPath(relativeName)).toBe(userHome);
+    expect.soft(port.realPath(`${named}/missing/child`)).toBe(join(userHome, "missing", "child"));
+    expect.soft(privateRootRefusal(named, port)).not.toBeNull();
+    expect.soft(instanceHomeConflict(named, port)).toMatchObject({ actual: "user-home", path: named });
+    expect.soft(openPrivateRoot(named, port).status).toBe("refused");
+    expect.soft(securePrivateRoot(named, port).status).toBe("refused");
+    expect.soft(changed).toEqual([]);
+    expect(mode(userHome)).toBe(modeBefore);
+    expect(privateRootRefusal(join(root, "other"), port)).toBeNull();
+    expect(privateRootRefusal(userHome, { ...port, userHome: named })).not.toBeNull();
+  });
+
   it("a fresh instance home and its private roots are 0700 and config.json 0600", () => {
     const root = freshRoot();
     const home = join(root, ".openrig");
