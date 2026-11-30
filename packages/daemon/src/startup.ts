@@ -125,6 +125,7 @@ import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
+import { occupantInvalidatorQueue } from "./adapters/occupant-invalidator-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
@@ -3399,7 +3400,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // (e/Class-B) watchdog store — armed jobs registered by the retiring generation stop at swap.
     watchdog: watchdogJobsRepoInstance,
     // (e/Class-B) queue store — in-progress items claimed by the retiring generation release to pending.
-    queue: queueRepoInstance,
+    queue: occupantInvalidatorQueue(queueRepoInstance),
     log: (msg) => console.warn(msg),
   });
 

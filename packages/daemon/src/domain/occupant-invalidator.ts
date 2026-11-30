@@ -16,6 +16,8 @@ import type { SessionName } from "./session-name.js";
 //     no-op — NEVER a name-scoped drop.
 
 export interface OccupantInvalidator {
+  /** Its durable participants share the handover transaction's connection. */
+  sharesConnectionWith(handle: unknown): boolean;
   invalidateRetiringOccupant(args: {
     retiringSessionName: SessionName;
     successorSessionName: SessionName;
@@ -31,16 +33,21 @@ export interface OccupantInvalidatorDeps {
   /** (e/Class-B) durable watchdog job store — armed jobs registered by the retiring generation are
    *  stopped at swap (a stale wake into the successor's context is the ghost). Optional: absent ⇒ the
    *  watchdog branch is skipped (never a name-scoped fallback). */
-  watchdog?: { dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number };
+  watchdog?: { sharesConnectionWith(handle: unknown): boolean; dropArmedByRegisteringGeneration(generationUuid: string, keepJobIds?: readonly string[]): number };
   /** (e/Class-B) durable queue_items store — in-progress items claimed by the retiring generation are
    *  RELEASED to pending (never dropped: the role work is durable, the successor re-claims). Its current
    *  park timers (blocked rows' wakes) are role work too, so the watchdog drop keeps them. Optional. */
-  queue?: { releaseClaimsByGeneration(generationUuid: string): number; currentParkTimerIds?(): string[] };
+  queue?: { sharesConnectionWith(handle: unknown): boolean; releaseClaimsByGeneration(generationUuid: string): number; currentParkTimerIds?(): string[] };
   log?: (msg: string) => void;
 }
 
 export class DefaultOccupantInvalidator implements OccupantInvalidator {
   constructor(private readonly deps: OccupantInvalidatorDeps) {}
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return (this.deps.watchdog?.sharesConnectionWith(handle) ?? true)
+      && (this.deps.queue?.sharesConnectionWith(handle) ?? true);
+  }
 
   invalidateRetiringOccupant(args: {
     retiringSessionName: SessionName;

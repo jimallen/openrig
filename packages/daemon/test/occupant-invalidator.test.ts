@@ -8,6 +8,19 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // NO generation it stays a LOUD no-op (a name-scoped drop would neutralize the successor's own items).
 
 describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
+  it("checks every present durable participant against the handover connection", () => {
+    const db = {};
+    const other = {};
+    const enforcer = { invalidateOccupant() {} };
+    const contextUsage = { invalidateOccupantSidecar() {} };
+    const watchdog = (handle: unknown) => ({ sharesConnectionWith: (candidate: unknown) => candidate === handle, dropArmedByRegisteringGeneration: () => 0 });
+    const queue = (handle: unknown) => ({ sharesConnectionWith: (candidate: unknown) => candidate === handle, releaseClaimsByGeneration: () => 0 });
+    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage }).sharesConnectionWith(db)).toBe(true);
+    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(db) }).sharesConnectionWith(db)).toBe(true);
+    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(other), queue: queue(db) }).sharesConnectionWith(db)).toBe(false);
+    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(other) }).sharesConnectionWith(db)).toBe(false);
+  });
+
   it("Class-A: hard-deletes the RETIRING occupant's enforcer state + context sidecar (by name)", () => {
     const enforcer = { invalidateOccupant: vi.fn() };
     const contextUsage = { invalidateOccupantSidecar: vi.fn() };
@@ -46,7 +59,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant: () => {} },
       contextUsage: { invalidateOccupantSidecar: () => {} },
-      watchdog: { dropArmedByRegisteringGeneration },
+      watchdog: { sharesConnectionWith: () => true, dropArmedByRegisteringGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     // No queue dep wired, so no park timers are kept.
@@ -70,7 +83,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant: () => {} },
       contextUsage: { invalidateOccupantSidecar: () => {} },
-      queue: { releaseClaimsByGeneration },
+      queue: { sharesConnectionWith: () => true, releaseClaimsByGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     expect(releaseClaimsByGeneration).toHaveBeenCalledWith("gen-retired");

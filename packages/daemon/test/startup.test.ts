@@ -1,3 +1,4 @@
+import * as invalidatorPorts from "../src/adapters/occupant-invalidator-ports.js";
 import type { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
@@ -179,11 +180,17 @@ describe("createDaemon startup composition", () => {
   // pinned separately in seat-handover-service.test.ts). Never lose a live call while deduping.
   it("wires a concrete OccupantInvalidator so the seat-handover re-key invalidation FIRES in production", async () => {
     const tmuxExec: ExecFn = async () => "";
+    const queuePort = vi.spyOn(invalidatorPorts, "occupantInvalidatorQueue");
     const { db, deps } = await createDaemon({ tmuxExec });
     try {
+      expect(queuePort).toHaveBeenCalledOnce();
+      expect(queuePort.mock.results[0]!.value.sharesConnectionWith(db)).toBe(true);
       expect(deps.occupantInvalidator, "AppDeps.occupantInvalidator must be constructed + injected").toBeDefined();
       expect(typeof deps.occupantInvalidator!.invalidateRetiringOccupant).toBe("function");
+      expect(deps.occupantInvalidator!.sharesConnectionWith(db)).toBe(true);
+      expect(deps.occupantInvalidator!.sharesConnectionWith({})).toBe(false);
     } finally {
+      queuePort.mockRestore();
       db.close();
     }
   }, 30000);

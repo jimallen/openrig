@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -9,8 +9,40 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 
 describe("handover persistence connection", () => {
+  it.each(["watchdog", "queue", "both"] as const)("refuses the %s invalidator participant on another handle before any invalidation", (mismatch) => {
+    const db = createFullTestDb();
+    const other = createFullTestDb();
+    try {
+      const records = new SqliteSessionRecords(db);
+      const registry = new SessionRegistry(db, records);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const deps = { rigRepo: new RigRepository(db), sessionRegistry: registry, sessionRecords: records,
+        discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment() };
+      const queueOn = (handle: typeof db) => {
+        const bus = new EventBus(handle, new SqliteRigEventLog(handle));
+        const queue = new QueueRepository(handle, bus, sqliteQueuePorts(handle));
+        return occupantInvalidatorQueue(queue);
+      };
+      const invalidate = vi.fn();
+      const invalidator = (watchdogDb: typeof db, queueDb: typeof db) => new DefaultOccupantInvalidator({
+        enforcer: { invalidateOccupant: invalidate }, contextUsage: { invalidateOccupantSidecar: invalidate },
+        watchdog: new SqliteWatchdogJobs(watchdogDb), queue: queueOn(queueDb),
+      });
+      const make = sqliteSeatHandoverPersistence(db);
+      expect(() => make({ ...deps, occupantInvalidator: invalidator(db, db) })).not.toThrow();
+      expect(() => make({ ...deps, occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant: invalidate }, contextUsage: { invalidateOccupantSidecar: invalidate } }) })).not.toThrow();
+      const candidate = invalidator(mismatch === "queue" ? db : other, mismatch === "watchdog" ? db : other);
+      expect(() => make({ ...deps, occupantInvalidator: candidate })).toThrow("SeatHandoverService: occupantInvalidator must share the same db handle");
+      expect(invalidate).not.toHaveBeenCalled();
+    } finally { other.close(); db.close(); }
+  });
   it("accepts one handle and refuses each collaborator on a different handle", () => {
     const db = createFullTestDb();
     const other = createFullTestDb();

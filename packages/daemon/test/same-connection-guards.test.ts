@@ -35,6 +35,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { assertOutboxPortsShare } from "../src/domain/outbox-ports.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
@@ -161,6 +162,10 @@ const ROWS: Row[] = [
     site: "adapters/sqlite-seat-handover-persistence.ts", text: `SeatHandoverService: ${member} must share the same db handle`,
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  { site: "adapters/sqlite-seat-handover-persistence.ts", text: "SeatHandoverService: occupantInvalidator must share the same db handle",
+    act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({
+      ...on(db), occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: on(other).watchdogJobs }),
+    })) },
   { site: "adapters/sqlite-seat-reader.ts", text: "SqliteSeatReader: session records must share the database connection",
     act: (db, other) => new SqliteSeatReader(db, on(other).sessionRecords) },
 

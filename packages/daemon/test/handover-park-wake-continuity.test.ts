@@ -14,6 +14,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import { diagnoseSeatParked } from "../src/domain/parked-query.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
@@ -56,7 +57,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue,
+      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue: occupantInvalidatorQueue(queue),
     });
   });
   afterEach(() => db.close());

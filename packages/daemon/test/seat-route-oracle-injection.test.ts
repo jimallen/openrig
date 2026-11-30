@@ -83,7 +83,7 @@ describe("Wave-O B1 — production handover construction injects the one activit
   // P16 finding A1 (graduated): the same construction receives the daemon's occupant invalidator (server.ts sets it in the
   // context from deps.occupantInvalidator, which startup.test.ts pins), so a committed handover invalidates the retiring occupant.
   it("POST /api/seat/handover/:seatRef constructs the service WITH the context's occupantInvalidator", async () => {
-    const invalidator = { invalidateRetiringOccupant: vi.fn() };
+    const invalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant: vi.fn() };
     const res = await makeApp({ declareOccupantSwap: vi.fn() }, invalidator).request("/api/seat/handover/dev-impl%40seat-rig", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
     });
@@ -119,7 +119,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const invalidator = { invalidateRetiringOccupant: vi.fn() };
+    const invalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant: vi.fn() };
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {

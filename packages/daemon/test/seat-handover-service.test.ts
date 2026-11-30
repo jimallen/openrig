@@ -30,6 +30,7 @@ import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-obse
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
@@ -124,7 +125,7 @@ describe("SeatHandoverService", () => {
     const other = createFullTestDb();
     try {
       const otherRegistry = new SessionRegistry(other, new SqliteSessionRecords(other));
-      expect(() => newService(tmux(), { invalidateRetiringOccupant }, () => null, {
+      expect(() => newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, {
         launchGenerations: testLaunchGenerations(other, otherRegistry),
       })).toThrow("SeatHandoverService: launchGenerations must share the same db handle");
     } finally {
@@ -140,7 +141,7 @@ describe("SeatHandoverService", () => {
     return { runtime, launchHarness, checkReady } as unknown as RuntimeAdapter;
   }
 
-  function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
+  function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
     return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
@@ -304,7 +305,7 @@ describe("SeatHandoverService", () => {
     it("a held lease refuses a fresh handover before anything is captured or replaced", async () => {
       seedSeat({ runtime: "codex" });
       heldLease();
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }));
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }));
       expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect((result as { message: string }).message).toContain("ui-test-host");
       expect((result as { guidance: string }).guidance).toContain("--despite lease");
@@ -316,7 +317,7 @@ describe("SeatHandoverService", () => {
     it("--despite lease hands over anyway, and the override reaches the judgement", async () => {
       seedSeat({ runtime: "codex" });
       heldLease();
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: ["lease"] });
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: ["lease"] });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(asked).toEqual([["lease"]]);
       expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -326,18 +327,18 @@ describe("SeatHandoverService", () => {
       seedSeat({ runtime: "codex" });
       const children = (despite: readonly RelaunchCheckName[]): RelaunchChecks["children"] =>
         ({ verdict: "held", held: [{ pid: 4242, name: "node", command: "node build.js" }], ignored: [], overridden: despite.includes("children") });
-      const refused = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port(children) }));
+      const refused = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port(children) }));
       expect(refused).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect((refused as { guidance: string }).guidance).toContain("--despite children");
       expect(launchHarness).not.toHaveBeenCalled();
-      const overridden = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port(children) }), { despite: ["children"] });
+      const overridden = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port(children) }), { despite: ["children"] });
       expect(overridden.ok, JSON.stringify(overridden)).toBe(true);
     });
 
     it("a check that cannot be read warns and never refuses", async () => {
       seedSeat({ runtime: "codex" });
       const unknown = () => ({ verdict: "unknown" as const, cause: "the process table could not be read" });
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port(unknown, ["children check skipped: the process table could not be read"]) }));
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port(unknown, ["children check skipped: the process table could not be read"]) }));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const warnings = (result as { result: { warnings?: string[] } }).result.warnings ?? [];
       expect(warnings.join(" ")).toContain("process table could not be read");
@@ -346,7 +347,7 @@ describe("SeatHandoverService", () => {
     it("a rebuild handover is judged the same way", async () => {
       seedSeat({ runtime: "codex" });
       heldLease();
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "rebuild" });
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "rebuild" });
       expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect(launchHarness).not.toHaveBeenCalled();
     });
@@ -357,12 +358,12 @@ describe("SeatHandoverService", () => {
       const { sessionId } = seedSeat({ runtime: "codex" });
       updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
       heldLease();
-      const refused = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig" });
+      const refused = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig" });
       expect(refused).toMatchObject({ ok: false, code: "relaunch_check_held" });
       expect((refused as { message: string }).message).toContain("ui-test-host");
       expect(capturePaneScreen).not.toHaveBeenCalled();
       expect(launchHarness).not.toHaveBeenCalled();
-      const overridden = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig", despite: ["lease"] });
+      const overridden = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig", despite: ["lease"] });
       expect(overridden.ok, JSON.stringify(overridden)).toBe(true);
       expect(asked).toEqual([[], ["lease"]]);
       expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -372,7 +373,7 @@ describe("SeatHandoverService", () => {
       seedSeat();
       const discovered = seedDiscovery();
       const never = { judgeReplacement: async () => { throw new Error("a discovered handover was judged"); } };
-      const result = await newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: never })
+      const result = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: never })
         .handover({ seatRef: SEAT, reason: "mvp-proof", source: `discovered:${discovered.id}`, operator: "orch-lead@seat-rig" });
       expect(result.ok, JSON.stringify(result)).toBe(true);
     });
@@ -382,7 +383,7 @@ describe("SeatHandoverService", () => {
       heldLease();
       const discovered = seedDiscovery();
       const never = { judgeReplacement: async () => { throw new Error("a discovered dry run was judged"); } };
-      const result = await newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: never })
+      const result = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: never })
         .handover({ seatRef: SEAT, reason: "mvp-proof", source: `discovered:${discovered.id}`, operator: "orch-lead@seat-rig", dryRun: true });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(result).not.toHaveProperty("blockers");
@@ -391,7 +392,7 @@ describe("SeatHandoverService", () => {
     it("a dry run shows the held lease as a blocker and changes nothing", async () => {
       seedSeat({ runtime: "codex" });
       heldLease();
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { dryRun: true });
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { dryRun: true });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(result).toMatchObject({ blockers: [{ code: "relaunch_check_held", message: expect.stringContaining("ui-test-host") }] });
       expect(launchHarness).not.toHaveBeenCalled();
@@ -399,7 +400,7 @@ describe("SeatHandoverService", () => {
 
     it("an unknown check name is refused before anything is judged", async () => {
       seedSeat({ runtime: "codex" });
-      const result = await handover(newService(tmux(), { invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: ["leases"] });
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: ["leases"] });
       expect(result).toMatchObject({ ok: false, code: "invalid_despite" });
       expect(asked).toEqual([]);
     });
@@ -1125,7 +1126,7 @@ describe("SeatHandoverService", () => {
       runtimeAdapters: { codex: fakeAdapter() },
       contextUsageStore: { readSidecar } as never,
       resumeTokenCapturer: { captureCodexThreadId } as never,
-      occupantInvalidator: { invalidateRetiringOccupant },
+      occupantInvalidator: { sharesConnectionWith: () => true, invalidateRetiringOccupant },
       activityOracle: { declareOccupantSwap },
       predecessorRecapResolver: resolvePredecessorRecap as never,
       readinessTimeoutMs: 50,
@@ -1320,7 +1321,7 @@ describe("SeatHandoverService", () => {
     const { node } = seedSeat();
     const before = durableRows();
 
-    const result = await newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }))
+    const result = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "missing" }))
       .handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
     expect(result).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
@@ -1431,7 +1432,7 @@ describe("SeatHandoverService", () => {
       ["a fork of a session that does not exist", "fork_source_not_found", "fork:nobody@seat-rig", () => { seedSeat(); }],
     ] as const)("%s AND an unusable folder: the occupant/fork refusal wins, dry-run and real alike", async (_label, code, source, seed) => {
       seed();
-      const gone = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }));
+      const gone = newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "missing" }));
       const dry = await gone.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source, dryRun: true });
       expect(dry).toMatchObject({ ok: false, code });
       expect(await gone.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source })).toEqual(dry);
@@ -1446,7 +1447,7 @@ describe("SeatHandoverService", () => {
     it.each([undefined, "fresh", "rebuild", "fork:dev-impl@seat-rig"])("source %s: refused with the real handover's code, wording and guidance, and nothing is touched", async (source) => {
       const { sessionId } = seedSeat();
       updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape"); // a fork the real handover gets as far as the folder with
-      const gone = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }));
+      const gone = newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "missing" }));
       const before = durableRows();
 
       const dry = await plan(gone, source);
@@ -1475,7 +1476,7 @@ describe("SeatHandoverService", () => {
     it("a seat whose folder is usable still gets its plan (control), and a discovered successor is not judged by the seat's folder", async () => {
       seedSeat();
       const discovered = seedDiscovery();
-      const gone = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }));
+      const gone = newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "missing" }));
       expect(await plan(newService(), "fresh")).toMatchObject({ ok: true });
       expect(await plan(gone, `discovered:${discovered.id}`)).toMatchObject({ ok: true });
     });
@@ -1483,13 +1484,13 @@ describe("SeatHandoverService", () => {
     it("a seat with no recorded folder has none to judge: its plan stands", async () => {
       seedSeat();
       db.prepare("UPDATE nodes SET cwd = NULL WHERE logical_id = 'dev.impl'").run();
-      const gone = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "missing" }));
+      const gone = newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "missing" }));
       expect(await plan(gone, "fresh")).toMatchObject({ ok: true });
     });
 
     it("names a folder that is not a directory by what is wrong with it, not as missing", async () => {
       seedSeat();
-      const svc = newService(tmux(), { invalidateRetiringOccupant }, () => ({ kind: "not_directory", what: "is not a directory" }));
+      const svc = newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => ({ kind: "not_directory", what: "is not a directory" }));
       const dry = await plan(svc, "fresh");
       expect(dry).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
       expect((dry as { message: string }).message).toContain("Fix /project: it is not a directory");
@@ -1828,7 +1829,7 @@ describe("SeatHandoverService", () => {
     queue.update({ qitemId: row.qitemId, actorSession: "dev-impl@seat-rig", state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 } as never);
     const timer = (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref;
     const handover = newService(tmux(), new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue,
+      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue: occupantInvalidatorQueue(queue),
     }));
 
     const result = await handover.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
