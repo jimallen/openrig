@@ -88,6 +88,14 @@ describe("each command writes and appends its event in one transaction", () => {
     expect(w.writer.changeMcpServer(w.id, "srv", null, ev(w, "mcp"))).toEqual({ kind: "not-written" });
     expect(events(w.raw)).toEqual([]);
   });
+
+  it("applyDeclaredFields refuses a retained write ignored by SQLite without appending an event", () => {
+    const w = world();
+    w.raw.exec("CREATE TRIGGER ignore_retained BEFORE UPDATE ON nodes BEGIN SELECT RAISE(IGNORE); END");
+    expect(w.writer.applyDeclaredFields(w.id, { runtime: "claude-code", fields: { remoteControl: true, askInModal: false, codeMode: false } }, null, ev(w, "declared")))
+      .toEqual({ kind: "not-written" });
+    expect(events(w.raw)).toEqual([]);
+  });
 });
 
 describe("a seat that is gone is refused by every command: nothing written, no event (CoS 07:28Z: no dead-id success)", () => {
@@ -204,8 +212,9 @@ describe("selectPermissions validates the managed launch inside its transaction"
     expect(() => w.writer.selectPermissions(w.id, { runtime: "claude-code", to: null, actor: "op", reason: "r", validation: null }))
       .toThrow("Seat runtime changed while checking native options; selection was not changed.");
     w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "op", reason: "r", validation: null });
-    expect(w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "op", reason: "r", validation: null }))
+    expect(w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "other", reason: "new reason", validation: null }))
       .toMatchObject({ changed: false, event: null });
+    expect(new NativePermissionStore(w.raw).read(w.node.id)).toMatchObject({ actor: "op", reason: "r" });
     expect(events(w.raw)).toHaveLength(1);
   });
 });
