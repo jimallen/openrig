@@ -1,3 +1,4 @@
+import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 // OF-287 nits: resolution line delimiting, second surface. The "team already exists" resolutions of a bundle install are printed one per
 // line by the CLI (bundleInstallError) and an operator may paste from a command onward, so each command must sit inside quote or backtick
 // marks with nothing of the line running with it: no ";" after it, no "." or "," riding on its last argument, and a user-controlled rig
@@ -28,6 +29,19 @@ describe("bundle install context resolutions: commands are delimited (OF-287 nit
     return rig;
   };
   const resolutionsOf = (name: string) => bundleInstallContext(db, inventoryOver(db), name, OFFERED).resolutions;
+
+  it("the adapter preserves the legacy installed-team answer and source provenance", () => {
+    const rig = runningTeam("workshop");
+    db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status, rig_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("run-old", "rig_bundle", "/archive/old", "completed", rig.id, "2026-01-01 00:00:00");
+    db.prepare("INSERT INTO bootstrap_runs (id, source_kind, source_ref, status, rig_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("run-new", "rig_bundle", "/archive/new", "completed", rig.id, "2026-01-02 00:00:00");
+    const inventory = inventoryOver(db);
+    const got = new SqliteBundleInstallFacts(db, inventory).contextOf("workshop", OFFERED);
+    expect(got).toEqual(bundleInstallContext(db, inventory, "workshop", OFFERED));
+    expect(got.existing).toEqual([{ rigId: rig.id, name: "workshop", state: "running", source: "/archive/new", version: null }]);
+    expect(new SqliteBundleInstallFacts(db, inventory).contextOf("other", OFFERED).existing).toEqual([]);
+  });
 
   it("a stopped team with a plain name: the exact lines, each command in single quotes and followed only by a comma or a full stop", () => {
     rigRepo.createRig("workshop");

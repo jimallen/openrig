@@ -1,6 +1,5 @@
 import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
 import fs from "node:fs";
-import { seatInventoryOf } from "./seat-inventory-of.js";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import os from "node:os";
 import nodePath from "node:path";
@@ -25,7 +24,7 @@ import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, isRelativeSafePath } from "../domain/bundle/bundle-types.js";
 import type { PodBundleManifest, BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle/bundle-types.js";
 import { detectBundleConflicts, type BundleConflict } from "../domain/bundle/bundle-conflict-detector.js";
-import { bundleInstallContext, bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
+import { bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { BundleAuditReader, BundleAuditWriter, type BundleAuditFsOps, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
@@ -1087,7 +1086,8 @@ bundleRoutes.post("/install", async (c) => {
   // The check fails CLOSED on extraction failure (handled above) and
   // fail-OPEN on missing rig name in the bundle (no rig name to compare).
   if (!force && installMeta && rigRepo) {
-    const context = bundleInstallContext(rigRepo.db, seatInventoryOf(c), installMeta.rigName ?? "", {
+    if (!bootstrapOrchestrator.bundleInstallFacts) return c.json({ error: "bundle_install_facts_unavailable" }, 503);
+    const context = bootstrapOrchestrator.bundleInstallFacts.contextOf(installMeta.rigName ?? "", {
       name: String(installMeta.bundleManifest.name ?? installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
       source: bundlePath,

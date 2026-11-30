@@ -1,3 +1,4 @@
+import { SqliteBundleInstallFacts } from "../../src/adapters/sqlite-bundle-install-facts.js";
 import { testSeatStartupPorts } from "./seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
 import { senderAlias } from "./sender-alias.js";
@@ -461,7 +462,7 @@ export function createTestApp(
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, { ...bundleIo, settings: openSettingsStore(), host: bootstrapHost, fileIo: createNodeFileIo() }),
     db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,

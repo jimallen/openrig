@@ -1233,6 +1233,8 @@ describe("Bundle API routes", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    const contextOf = vi.fn(() => ({ offered: { name: "conflict-test", version: "0.1.0", source: bundlePath }, existing: [{ rigId: rig.id, name: "test-rig", state: "running" as const, source: "port-source", version: null }], resolutions: ["port-resolution", "port-alternative"] }));
+    Object.assign(setup.bootstrapOrchestrator, { bundleInstallFacts: { contextOf } });
 
     const installRes = await app.request("/api/bundles/install", {
       method: "POST",
@@ -1242,6 +1244,8 @@ describe("Bundle API routes", () => {
     expect(installRes.status).toBe(400);
     const body = await installRes.json();
     expect(body.error).toBe("Bundle install conflict check failed");
+    expect(contextOf).toHaveBeenCalledOnce();
+    expect(body).toMatchObject({ bundleInstall: { existing: [{ source: "port-source" }] } });
     expect(Array.isArray(body.conflicts)).toBe(true);
     expect(body.conflicts.length).toBeGreaterThan(0);
     const rigConflict = body.conflicts.find((c: { kind: string }) => c.kind === "rig_name_collision");

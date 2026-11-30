@@ -22,19 +22,33 @@ export function bundleInstallContext(
   const running = makeRunningSessionCounter(db, inventory, lifecycleHeld);
   const rigs = new RigRepository(db);
   const unarchived = new Set(rigs.findUnarchivedRigsByName(rigName).map(rig => rig.id));
-  const existing = rigs.findRigsByName(rigName)
-    .filter(rig => unarchived.has(rig.id) || running(rig.id) > 0)
+  return bundleInstallContextFromRows(rigName, offered, rigs.findRigsByName(rigName), unarchived, running,
+    rigId => (db.prepare("SELECT source_ref FROM bootstrap_runs WHERE rig_id = ? ORDER BY created_at DESC LIMIT 1")
+      .get(rigId) as { source_ref: string } | undefined)?.source_ref ?? null,
+    rigId => rigAdviceHandle(rigs, rigId, rigName));
+}
+
+/** Choose relevant installed teams in the domain, retaining the legacy lazy reads. */
+export function bundleInstallContextFromRows(
+  rigName: string, offered: BundleInstallContext["offered"], rigs: Array<{ id: RigId; name: string }>,
+  unarchived: ReadonlySet<RigId>, running: (id: RigId) => number,
+  sourceOf: (id: RigId) => string | null, adviceHandleOf: (id: RigId) => string,
+): BundleInstallContext {
+  const existing = rigs.filter(rig => unarchived.has(rig.id) || running(rig.id) > 0)
     .map(rig => {
-      // History records the source used, not immutable manifest bytes. Never infer
-      // an installed version from an archive that may since have been replaced.
-      const source = (db.prepare("SELECT source_ref FROM bootstrap_runs WHERE rig_id = ? ORDER BY created_at DESC LIMIT 1")
-        .get(rig.id) as { source_ref: string } | undefined)?.source_ref ?? null;
+      // The stored source is provenance; it does not prove an archive's current version.
+      const source = sourceOf(rig.id);
       return { rigId: rig.id, name: rig.name, state: running(rig.id) > 0 ? "running" as const : "stopped" as const, source, version: null };
     });
-  // OF-135: `rig up`/`rig down` name the one existing team so they reach it alone (its id when the name is shared).
-  // `rig ps --rig` matches names only, and with a shared name it lists every rig carrying it, so it keeps the name
-  // (review-x2 F2).
-  const name = shellWord(existing.length === 1 ? rigAdviceHandle(rigs, existing[0]!.rigId, rigName) : rigName);
+  const handle = existing.length === 1 ? adviceHandleOf(existing[0]!.rigId) : rigName;
+  return bundleInstallContextFromFacts(rigName, offered, existing, handle);
+}
+
+/** Render decisions from the installed-team facts; storage stays outside this function. */
+export function bundleInstallContextFromFacts(
+  rigName: string, offered: BundleInstallContext["offered"], existing: BundleInstallContext["existing"], handle: string,
+): BundleInstallContext {
+  const name = shellWord(handle);
   const psName = shellWord(rigName);
   // OF-287 nits: each resolution is printed alone and an operator may paste from a command onward, so every command is set off
   // (setOff) and nothing but a comma or a full stop follows its closing mark; names and ids go through shellWord.

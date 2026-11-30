@@ -1,3 +1,4 @@
+import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
 import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
@@ -1440,7 +1441,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ bundleInstallFacts: new SqliteBundleInstallFacts(db, seatInventory), workspaceRepository, inventory: seatInventory, daemonVersion: readDaemonVersion,
     preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
     settings: daemonSettings,
     host: hostEnvironment,

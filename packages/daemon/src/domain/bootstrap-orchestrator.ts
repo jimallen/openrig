@@ -1,3 +1,4 @@
+import type { BundleInstallFacts } from "./bundle/bundle-install-facts.js";
 import { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -91,6 +92,7 @@ import type { NativeRuntime } from "./runtime.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 
 interface BootstrapOrchestratorDeps {
+  bundleInstallFacts?: BundleInstallFacts;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
@@ -134,6 +136,7 @@ function actionKey(actionKind: string, subjectType: string | null, subjectName: 
  */
 export class BootstrapOrchestrator {
   private deps: BootstrapOrchestratorDeps;
+  readonly bundleInstallFacts: BundleInstallFacts | undefined;
   private activeLocks = new Set<string>();
 
   /** Try to acquire the lock for a sourceRef. Returns false if already locked. */
@@ -156,6 +159,7 @@ export class BootstrapOrchestrator {
     if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
     if (deps.packageInstallService.db !== deps.db) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
     this.deps = deps;
+    this.bundleInstallFacts = deps.bundleInstallFacts;
   }
 
   /** Route a bundle's declared skills, plugins, workflow specs, context packs and agent images. Never throws. */
