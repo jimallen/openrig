@@ -180,6 +180,31 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue item session pairs", () => {
+  it("returns distinct source/destination pairs for the requested IDs and no others", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    expect(items.sessionPairsOf([])).toEqual([]);
+    const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body)
+      VALUES (?, ?, ?, ?, ?, 'pending', 'body')`);
+    insert.run("one", T0, T0, "author@one", "worker@two");
+    insert.run("two", T0, T0, "author@one", "worker@two");
+    insert.run("other", T0, T0, "unrelated@other", "other@other");
+    expect(items.sessionPairsOf([mintQitemId("one"), mintQitemId("two"), mintQitemId("missing")])).toEqual([
+      { sourceSession: "author@one", destinationSession: "worker@two" },
+    ]);
+    expect(items.sessionPairsOf([mintQitemId("missing")])).toEqual([]);
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.sessionPairsOf([mintQitemId("one")])).toThrow(/no such table: queue_items/);
+    expect(items.sessionPairsOf([])).toEqual([]);
+  });
+
+  it("keeps topology's Queue participant read behind the port", () => {
+    const source = readFileSync(new URL("../src/domain/slices/slice-detail-projector.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT DISTINCT source_session, destination_session");
+  });
+});
+
 describe("Queue item message facts", () => {
   it("returns the persisted message facts for one ID, or null when absent", () => {
     const db = database();

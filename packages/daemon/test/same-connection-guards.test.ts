@@ -126,6 +126,7 @@ function on(db: DB) {
     watchdogJobs: new SqliteWatchdogJobs(db),
     workflowInstances: new SqliteWorkflowInstances(db),
     workflowStepTrails: new SqliteWorkflowStepTrails(db),
+    items: sqliteQueuePorts(db).items,
     workflowSpecs: new SqliteWorkflowSpecs(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     inventory: inventoryOver(db),
@@ -279,7 +280,7 @@ const ROWS: Row[] = [
       type P = ConstructorParameters<typeof OperatingPostureService>;
       return new OperatingPostureService(db, on(other).workflowInstances, partial<P[2]>({}), partial<P[3]>({}), () => "/nonexistent");
     } },
-  ...(["workflowInstances", "workflowStepTrails"] as const).map((member): Row => ({
+  ...(["workflowInstances", "workflowStepTrails", "items"] as const).map((member): Row => ({
     site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,
     act: (db, other) => new SliceDetailProjector(partial<ConstructorParameters<typeof SliceDetailProjector>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),

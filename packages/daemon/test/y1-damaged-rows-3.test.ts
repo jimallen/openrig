@@ -597,7 +597,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       instance("inst-9", '{not json "q-9"');
       const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
 
-      const payload = new SliceDetailProjector({ db, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
+      const payload = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
 
       expect(payload.workflowBinding).toMatchObject({ instanceId: "inst-9", currentFrontier: [], unreadable: ["current_frontier_json"] });
     });

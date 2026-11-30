@@ -60,6 +60,7 @@ import {
 } from "../workflow/slice-workflow-projection.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
+import type { QueueItems } from "../queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "../queue-transition-log.js";
 
 export interface StoryEvent {
@@ -234,6 +235,8 @@ export interface SliceDetailProjectorOpts {
   actionQuestions: MissionControlActionQuestions;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the story's transition events. A store without the log answers empty; a log that cannot be read throws and is named in `unavailable`. */
   transitions: QueueTransitions;
+  /** Queue-owned source and destination session pairs, on the projector connection. */
+  items: Pick<QueueItems, "sessionPairsOf" | "sharesConnectionWith">;
   /** v1: optional WorkflowSpecCache used to resolve the bound
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
@@ -250,6 +253,7 @@ export class SliceDetailProjector {
   private readonly indexer: SliceIndex;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly transitions: QueueTransitions;
+  private readonly items: Pick<QueueItems, "sessionPairsOf" | "sharesConnectionWith">;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
   private readonly workflowInstances: WorkflowInstances;
   private readonly workflowStepTrails: WorkflowStepTrails;
@@ -258,6 +262,8 @@ export class SliceDetailProjector {
     this.db = opts.db;
     if (!opts.workflowInstances.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowInstances must read the same database connection as db");
     if (!opts.workflowStepTrails.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
+    if (!opts.items.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: items must read the same database connection as db");
+    this.items = opts.items;
     this.workflowInstances = opts.workflowInstances;
     this.workflowStepTrails = opts.workflowStepTrails;
     this.indexer = opts.indexer;
@@ -267,7 +273,7 @@ export class SliceDetailProjector {
   }
 
   withIndexer(indexer: SliceIndex): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
+    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, items: this.items, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -820,15 +826,11 @@ export class SliceDetailProjector {
       return { affectedRigs: [], totalSeats: 0 };
     }
     try {
-      const placeholders = slice.qitemIds.map(() => "?").join(",");
-      const rows = this.db.prepare(
-        `SELECT DISTINCT source_session, destination_session
-           FROM queue_items WHERE qitem_id IN (${placeholders})`
-      ).all(...slice.qitemIds) as Array<{ source_session: string; destination_session: string }>;
+      const rows = this.items.sessionPairsOf(slice.qitemIds.map(mintQitemId));
 
       const sessionsByRig = new Map<string, Set<string>>();
       for (const r of rows) {
-        for (const s of [r.source_session, r.destination_session]) {
+        for (const s of [r.sourceSession, r.destinationSession]) {
           if (!s) continue;
           const rig = sessionRigKey(s);
           const set = sessionsByRig.get(rig) ?? new Set<string>();

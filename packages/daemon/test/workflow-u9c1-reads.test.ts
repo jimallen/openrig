@@ -209,7 +209,7 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   it("the slice detail projector refuses an instance port or a trail port on another connection and accepts its own", () => {
     const indexer = {} as SliceIndexer;
     const make = (instancesDb: Database.Database, trailsDb: Database.Database) => () => new SliceDetailProjector({
-      db: a, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), transitions: sqliteQueuePorts(a).transitions, workflowInstances: new SqliteWorkflowInstances(instancesDb), workflowStepTrails: new SqliteWorkflowStepTrails(trailsDb),
+      db: a, items: sqliteQueuePorts(a).items, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), transitions: sqliteQueuePorts(a).transitions, workflowInstances: new SqliteWorkflowInstances(instancesDb), workflowStepTrails: new SqliteWorkflowStepTrails(trailsDb),
     });
     expect(make(b, a)).toThrow("SliceDetailProjector: workflowInstances must read the same database connection as db");
     expect(make(a, b)).toThrow("SliceDetailProjector: workflowStepTrails must read the same database connection as db");

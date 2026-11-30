@@ -2616,6 +2616,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // specGraph=null, phaseDefinitions=null, currentStep=null).
     const sliceDetailProjector = new SliceDetailProjector({
       db,
+      items: queuePorts.items,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       transitions: queuePorts.transitions,

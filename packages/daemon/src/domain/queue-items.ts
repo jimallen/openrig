@@ -41,7 +41,15 @@ export interface QueueMessage {
   body: string;
 }
 
+/** Queue-owned source and destination session pair. */
+export interface QueueSessionPair {
+  sourceSession: string;
+  destinationSession: string;
+}
+
 export interface QueueItems {
+  /** Distinct source/destination pairs for the selected item IDs; empty input has no pairs. */
+  sessionPairsOf(qitemIds: QitemId[]): QueueSessionPair[];
   /** Message facts for an existing item, or null when it does not exist. */
   messageOf(qitemId: QitemId): QueueMessage | null;
   /** Active queue item IDs, newest creation instant first and ID descending on ties, bounded by limit. */

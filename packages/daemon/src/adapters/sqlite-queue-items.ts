@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueueSessionPair, WaitingItem } from "../domain/queue-items.js";
 import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,15 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  sessionPairsOf(qitemIds: QitemId[]): QueueSessionPair[] {
+    if (qitemIds.length === 0) return [];
+    const placeholders = qitemIds.map(() => "?").join(",");
+    const rows = this.db.prepare(
+      `SELECT DISTINCT source_session, destination_session FROM queue_items WHERE qitem_id IN (${placeholders})`,
+    ).all(...qitemIds) as Array<{ source_session: string; destination_session: string }>;
+    return rows.map((row) => ({ sourceSession: row.source_session, destinationSession: row.destination_session }));
   }
 
   messageOf(qitemId: QitemId): QueueMessage | null {
