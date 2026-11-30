@@ -25,8 +25,8 @@ describe("queue refusal advice agrees with actual CLI help", () => {
       expect(help(subcommand)).toContain("--body-file");
       const result = guard.check(`rig queue ${subcommand} --body "literal $(id)"`);
       expect(result.block).toBe(true);
-      expect(result.reason).toContain("--body-file");
-      expect(result.reason).toContain(subcommand);
+      expect(result.reason).toContain("accept --body-file - <<'EOF'");
+      expect(result.reason).toMatch(new RegExp(`(?<![a-z-])${subcommand}(?![a-z-])`));
     }, 60_000 * MAX_LOAD_SCALE);
   }
   it("update: names the supported note flag and does not advise body-file for update", () => {
@@ -36,6 +36,7 @@ describe("queue refusal advice agrees with actual CLI help", () => {
     const result = guard.check('rig queue update qitem --note "literal $(id)"');
     expect(result.block).toBe(true);
     expect(result.reason).toContain("rig queue update <qitem-id> --note");
+    expect(result.reason).toContain("update has no --body-file");
     expect(result.reason).not.toContain("queue create/update/handoff");
   }, 60_000 * MAX_LOAD_SCALE);
 });
