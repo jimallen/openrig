@@ -52,6 +52,18 @@ describe("egy6.1 S4a: Slack file I/O boundary", () => {
   });
 });
 
+describe("egy6.1 S4b: durable gateway filesystem boundary", () => {
+  it("keeps the durable gateway stores free of filesystem imports", () => {
+    const affected = new Set([
+      "src/domain/gateway/connections-projection.ts",
+      "src/domain/gateway/dispatch-buffer.ts",
+      "src/domain/gateway/human-registry.ts",
+      "src/domain/gateway/slack/state-store.ts",
+    ]);
+    expect(scan.violations.filter((v) => affected.has(v.file) && v.target === "node:fs").map(violationKey)).toEqual([]);
+  });
+});
+
 describe("hexagonal boundary census: the scan", () => {
   it("positive control: the scan saw the whole domain tree, nested folders included", () => {
     console.log(`[OF-223] scanned ${scan.files.length} domain files; ${scan.violations.length} violations (${scan.statements} import statements); baseline ${baseline.length} lines (${baseline.filter((e) => e.origin === "upstream").length} upstream, ${baseline.filter((e) => e.origin === "fork").length} fork)`);

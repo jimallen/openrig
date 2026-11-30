@@ -1,5 +1,9 @@
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { nodeReviewFiles } from "./adapters/node-review-files.js";
+import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
+import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
+import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "./adapters/node-slack-state-files.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { resolveSharedCodexHome } from "./domain/shared-codex-home.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
@@ -572,7 +576,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // entity-level teaching via externalAdmissionTeaching). Admission is the gateway's
     // job, never the classifier's (arch 8cd30094).
     if (parsed.kind === "external") {
-      const reg = loadHumanRegistry(getOpenRigHome());
+      const reg = loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles);
       const entities = reg.ok ? reg.entities.map((e) => ({ entityId: e.entityId, address: e.address })) : [];
       return resolveExternal(parsed.local, entities).kind !== "unregistered";
     }
@@ -597,7 +601,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const queuePorts = sqliteQueuePorts(db);
   const queueRepoInstance = new QueueRepository(db, eventBus, queuePorts, {
     settings: daemonSettings,
-    loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
+    loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
     validateRig: topologyValidateRig,
     destinationAdvisory: topologyDestinationAdvisory,
@@ -1641,7 +1645,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
-    humanReadiness: (address) => healthHumanReadiness(nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport, nodeSlackConfigFiles),
+    humanReadiness: (address) => healthHumanReadiness(nodeHumanRegistryFiles, nodeCredentialFileReader, process.env, OPENRIG_HOME, address, deps.gatewaySubsystem?.status().state === "active", slackHttpTransport, nodeSlackConfigFiles),
   });
   // OPR.0.4.3.20 FR-4 — inject contextUsageStore so refresh() can null-fill a
   // Claude token from the sidecar during periodic/manual snapshot refresh.
@@ -1936,6 +1940,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
+    gatewayPersistence: { audit: nodeConnectionAuditLog, humans: nodeHumanRegistryFiles, buffer: nodeDispatchBufferFiles, state: nodeStateFs },
     seatWriter,
     reviewFiles: nodeReviewFiles,
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
@@ -2327,7 +2332,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             .value as string | undefined;
           return v === "orchestrator" || v === "human_only" ? v : null;
         },
-        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome())),
+        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
       },
     });
     deps.workflowRuntime = workflowRuntime;
@@ -2344,7 +2349,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         queueRepo: queueRepoForWorkflow,
         resolveRoute: (name, version, cls, boundRig) =>
           workflowRuntime!.resolveExceptionRouteFor(name, version, cls, boundRig),
-        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome())),
+        humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
         log: (line) => console.log(line),
       });
     }
@@ -2445,7 +2450,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       streamStore: deps.streamStore,
       fleetCliCapability: mcFleetCliCapability,
       defaultOperatorSession: runtimeSettings.workspaceOperatorSeatName,
-      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
+      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     });
     deps.missionControlActionLog = mcActionLog;
     deps.missionControlWriteContract = mcWriteContract;
@@ -3053,8 +3058,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           },
         }),
         (await import("./domain/policies/delivery-digest-flush.js")).makeDeliveryDigestFlushPolicy({
+          bufferFiles: nodeDispatchBufferFiles,
           queueRepo: queueRepoInstance,
-          registry: { loadHumanRegistry: (home: string) => loadHumanRegistryForDelivery(home) },
+          registry: { loadHumanRegistry: (home: string) => loadHumanRegistryForDelivery(home, nodeHumanRegistryFiles) },
           home: OPENRIG_HOME,
           // v3: the digest posts THROUGH THE GATEWAY on its stable decision id —
           // one transport, one redrive/reconcile machinery, receipts after truth.
@@ -3409,12 +3415,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { GatewaySubsystem } = await import("./domain/gateway/gateway-subsystem.js");
   const { buildSlackGatewayWire, makeHumanReplyResolver } = await import("./domain/gateway/slack/slack-subsystem.js");
   const gatewaySubsystem = new GatewaySubsystem({
+    bufferFiles: nodeDispatchBufferFiles,
     home: OPENRIG_HOME,
     wire: () => buildSlackGatewayWire({
+      humanFiles: nodeHumanRegistryFiles,
+      bufferFiles: nodeDispatchBufferFiles,
       home: OPENRIG_HOME,
       queueRepo: queueRepoInstance,
       credentialFiles: nodeCredentialFileReader,
       slackFiles: nodeSlackConfigFiles,
+      stateFiles: nodeStateFs,
       readLocalImage: (refPath) => defaultReadLocalImage(refPath, deps.protectedPaths),
       inboundFiles: nodeSlackInboundFiles,
       env: process.env,

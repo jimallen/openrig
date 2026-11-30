@@ -19,11 +19,11 @@ import { channelStateDigest } from "../channel-operations.js";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { buildInProcessWire, type GatewayWire, type SubsystemDeliverFn } from "../gateway-subsystem.js";
-import { DispatchBuffer } from "../dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "../dispatch-buffer.js";
 import { downloadPrivateFile, isSlackHost, postChatMessage } from "./slack-api.js";
 import { loadConfig, type SlackConnectorFiles } from "./config.js";
 import { checkEnvFilePermissions, resolveSecret } from "./secrets.js";
-import { SeenStore, DeadLetterStore, InboundReceiptStore } from "./state-store.js";
+import { SeenStore, DeadLetterStore, InboundReceiptStore, ChannelCoverageStore, type StateFsOps } from "./state-store.js";
 import { makeQueuePorts } from "./queue-access.js";
 import { SlackOutboundDriver, OUTBOUND_OP, type OutboundPostPayload } from "./outbound-driver.js";
 import { abortableSleep, subsystemSlackDeliver, type SubsystemSlackDeliveryOpts } from "./slack-delivery.js";
@@ -33,7 +33,7 @@ import { ThreadSeatMap, formatPostedStamp } from "./thread-seat-map.js";
 import { makeThreadRouteResolver } from "./thread-routing.js";
 import { resolveOutboundChannel, unsupportedChannelMapFields } from "./channel-map.js";
 import { startSocketInbound, type SocketInboundHandle, type WsLike } from "./socket-inbound.js";
-import { loadHumanRegistry, resolveSlackHandle } from "../human-registry.js";
+import { loadHumanRegistry, resolveSlackHandle, type HumanRegistryFiles } from "../human-registry.js";
 import { hasLiveHumanGate, isBlockerLive, type QueueRepository } from "../../queue-repository.js";
 import { formatReplyToChoice, REPLY_TO_CHOICE_ACTOR, type ReplyToChoice } from "../../reply-to-choice.js";
 import type { SlackTransport } from "./slack-api.js";
@@ -57,8 +57,11 @@ const SECRET_BOT = "SLACK_BOT_TOKEN";
 const SECRET_APP = "SLACK_APP_TOKEN";
 
 export interface SlackWireOpts {
+  humanFiles: HumanRegistryFiles;
+  bufferFiles: DispatchBufferFiles;
   home: string;
   slackFiles: SlackConnectorFiles;
+  stateFiles: StateFsOps;
   readLocalImage: SubsystemSlackDeliveryOpts["readLocalImage"];
   inboundFiles: { mkdirp: (dir: string) => void; writeFile: (p: string, bytes: Uint8Array) => void };
   queueRepo: QueueRepository;
@@ -233,6 +236,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       : "channel unconfigured";
     log(`slack delivery not configured (${missing}) — wire is inert; dispatches would be refused honestly`);
     const inert = buildInProcessWire({
+      bufferFiles: opts.bufferFiles,
       home: opts.home,
       ops: [],
       deliver: async () => ({ ok: false, class: "slack-not-configured", detail: missing }),
@@ -241,7 +245,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     return { ...inert, status: () => ({ platform: "slack", configurationDigest: channelStateDigest(cfg), outboundReady: false, inboundReady: false, recovery: { state: "unavailable", reason: "inbound-not-configured" }, inbound: { state: "not-configured" } }) };
   }
 
-  const registrySurface: RegistrySurface = opts.registry ?? { loadHumanRegistry, resolveSlackHandle };
+  const registrySurface: RegistrySurface = opts.registry ?? { loadHumanRegistry: (home) => loadHumanRegistry(home, opts.humanFiles), resolveSlackHandle };
   const ports = makeQueuePorts(opts.queueRepo, {
     loadHumanRegistry: () => registrySurface.loadHumanRegistry(opts.home),
   });
@@ -269,9 +273,9 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       },
     });
   };
-  const outboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-outbound-seen.jsonl"));
-  const delivered = new SeenStore(path.join(stateDir(opts.home), "slack-delivered-decisions.jsonl"));
-  const attempted = new SeenStore(path.join(stateDir(opts.home), "slack-attempted-decisions.jsonl"));
+  const outboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-outbound-seen.jsonl"), opts.stateFiles);
+  const delivered = new SeenStore(path.join(stateDir(opts.home), "slack-delivered-decisions.jsonl"), opts.stateFiles);
+  const attempted = new SeenStore(path.join(stateDir(opts.home), "slack-attempted-decisions.jsonl"), opts.stateFiles);
 
   // S10 thread routing — the map shares the daemon DB (queue rows carry the rebuild stamps).
   const threadMap = new ThreadSeatMap(opts.queueRepo.db);
@@ -571,7 +575,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   };
   // Decisions already in the dispatch buffer when this wire is built are retained from an earlier
   // run: posts that failed or never finished, which startServices() replays.
-  const replayedAtStart = new Set(new DispatchBuffer(opts.home).pending().map((d) => d.decisionId));
+  const replayedAtStart = new Set(new DispatchBuffer(opts.home, opts.bufferFiles).pending().map((d) => d.decisionId));
   // A replayed notification for a row that has since left the active states is history, not news
   // (a post that failed, retried a day later): it posts nothing, and the row says why, unless the
   // episode already has its posted receipt. Returning ok drains it from the dispatch buffer.
@@ -662,6 +666,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   };
 
   const wire = buildInProcessWire({
+    bufferFiles: opts.bufferFiles,
     home: opts.home,
     ops: outboundReady ? [OUTBOUND_OP] : [],
     deliver: outboundReady ? engineDeliver : deliver,
@@ -678,6 +683,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
 
   if (outboundReady) {
     const driver = new SlackOutboundDriver({
+      bufferFiles: opts.bufferFiles,
       home: opts.home,
       queue: ports,
       seen: outboundSeen,
@@ -704,9 +710,9 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   let deadActions: DeadLetterStore<SlackBlockActions> | undefined;
 
   if (inboundReady) {
-    const inboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-inbound-seen.jsonl"));
-    dead = new DeadLetterStore<SlackEvent>(path.join(stateDir(opts.home), "slack-inbound-deadletter.jsonl"));
-    const receipts = new InboundReceiptStore(path.join(stateDir(opts.home), "slack-inbound-receipts.jsonl"));
+    const inboundSeen = new SeenStore(path.join(stateDir(opts.home), "slack-inbound-seen.jsonl"), opts.stateFiles);
+    dead = new DeadLetterStore<SlackEvent>(path.join(stateDir(opts.home), "slack-inbound-deadletter.jsonl"), opts.stateFiles);
+    const receipts = new InboundReceiptStore(path.join(stateDir(opts.home), "slack-inbound-receipts.jsonl"), opts.stateFiles);
     const registry: RegistrySurface = registrySurface;
     const router = new InboundRouter({
       queue: ports,
@@ -722,7 +728,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       // a failed hand-back is retried with the event dead-letters, and each click is confirmed
       // in the decision's thread (a bot post, so inbound never ingests it).
       recordHumanAnswer: (input) => opts.queueRepo.recordHumanAnswer(input),
-      actionDeadLetter: (deadActions = new DeadLetterStore<SlackBlockActions>(path.join(stateDir(opts.home), "slack-inbound-action-deadletter.jsonl"))),
+      actionDeadLetter: (deadActions = new DeadLetterStore<SlackBlockActions>(path.join(stateDir(opts.home), "slack-inbound-action-deadletter.jsonl"), opts.stateFiles)),
       ...(bot ? {
         // A stopped run posts nothing, and its rate-limit wait ends with the run: after a restart the click's
         // redelivery belongs to the new router, which must not race a stale retry from this one.
@@ -750,7 +756,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       } : {}),
       log,
     });
-    recovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport });
+    recovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles) });
     starts.push(() => {
       recovery!.initialize(); // persist the once-only floor before any live events
       inboundHandle = startSocketInbound(app!, router, {

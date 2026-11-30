@@ -1,3 +1,6 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -171,12 +174,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     });
     expect(first[0]!.notificationKey).toContain(`${row.qitemId}:`);
 
-    const seen = new SeenStore(join(home, "seen.jsonl"));
+    const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
     seen.mark(first[0]!.notificationKey!, "posted");
     repo.update({ qitemId: row.qitemId, actorSession: "watchdog@system", transitionNote: "unchanged 15m park wake" });
     const unchanged = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(unchanged[0]!.notificationKey).toBe(first[0]!.notificationKey);
-    const quiet = new SlackOutboundDriver({
+    const quiet = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
       queue: { async listHumanAlerts() { return unchanged; } },
       seen,
@@ -195,7 +198,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     });
     const reparks = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(reparks[0]!.notificationKey).not.toBe(first[0]!.notificationKey);
-    const next = new SlackOutboundDriver({
+    const next = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
       queue: { async listHumanAlerts() { return reparks; } },
       seen,
@@ -276,7 +279,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     const posts: Array<Record<string, unknown>> = [];
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -365,7 +368,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       });
     };
 
-    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -376,7 +379,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(1);
-      expect(new DispatchBuffer(home).pending()).toHaveLength(1);
+      expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1);
       expect(repo.listTransitions(row.qitemId).filter((transition) =>
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       )).toEqual([]);
@@ -384,7 +387,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const replayWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -395,7 +398,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       replayWire.startServices?.();
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(2);
-      expect(new DispatchBuffer(home).pending()).toEqual([]);
+      expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
       expect(repo.listTransitions(row.qitemId).filter((transition) =>
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
       )).toHaveLength(1);
@@ -447,7 +450,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       });
     };
 
-    const firstWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -458,12 +461,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       expect(firstWire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(1);
-      expect(new DispatchBuffer(home).pending()).toHaveLength(1);
+      expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1);
     } finally {
       firstWire.stop();
     }
 
-    const replayWire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    const replayWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -474,7 +477,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       replayWire.startServices?.();
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(postCalls).toBe(1);
-      expect(new DispatchBuffer(home).pending()).toEqual([]);
+      expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
 
       const receipts = repo.listTransitions(row.qitemId).filter((transition) =>
         transition.transitionNote?.startsWith("slack-owner-notification-posted "),
@@ -509,8 +512,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       }), queueRepo: repo });
       const router = new InboundRouter({
         queue: ports,
-        seen: new SeenStore(join(home, "inbound-seen.jsonl")),
-        deadLetter: new DeadLetterStore<SlackEvent>(join(home, "inbound-dead.jsonl")),
+        seen: new SeenStore(join(home, "inbound-seen.jsonl"), nodeStateFs),
+        deadLetter: new DeadLetterStore<SlackEvent>(join(home, "inbound-dead.jsonl"), nodeStateFs),
         destination: "operator-agent@kernel",
         resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
         resolveRoute,
@@ -571,8 +574,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     }), queueRepo: directRepo }));
     const router = new InboundRouter({
       queue: makeQueuePorts(directRepo, { loadHumanRegistry: () => registry }),
-      seen: new SeenStore(join(home, "direct-inbound-seen.jsonl")),
-      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "direct-inbound-dead.jsonl")),
+      seen: new SeenStore(join(home, "direct-inbound-seen.jsonl"), nodeStateFs),
+      deadLetter: new DeadLetterStore<SlackEvent>(join(home, "direct-inbound-dead.jsonl"), nodeStateFs),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       resolveRoute: makeThreadRouteResolver({ map, unroutedDestination: "operator-agent@kernel" }),

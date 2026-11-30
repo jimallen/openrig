@@ -15,11 +15,20 @@
 // is a loud error, never silently projected.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { DispatchBuffer } from "./dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import { parseSessionName } from "../session-name.js";
+
+/** Persistence for the authored human fragments and their projection. */
+export interface HumanRegistryFiles {
+  exists(path: string): boolean;
+  list(directory: string): string[];
+  read(path: string): string;
+  writeAtomic(path: string, body: string): void;
+  mkdir(directory: string): void;
+  rename(from: string, to: string): void;
+}
 
 // ── Schema (closed enums; extend only additively behind the contract) ──
 export const HUMAN_ENTITY_CLASSES = new Set(["human"]);          // M1's only class
@@ -257,15 +266,15 @@ export type ProjectResult =
  *  used by both the write path and the drift/load check). Load-time validation is the
  *  SAME validateHumanFragment as add-time; the filename must equal <entityId>.yaml
  *  (collision-free key). Entities are sorted by entityId for a stable, diffable body. */
-export function projectHumans(home: string): ProjectResult {
+export function projectHumans(home: string, files: HumanRegistryFiles): ProjectResult {
   const dir = humansDir(home);
   const entities: HumanFragment[] = [];
-  if (existsSync(dir)) {
-    const files = readdirSync(dir).filter((f) => f.endsWith(".yaml") && !f.startsWith(".")).sort();
-    for (const f of files) {
+  if (files.exists(dir)) {
+    const names = files.list(dir).filter((f) => f.endsWith(".yaml") && !f.startsWith(".")).sort();
+    for (const f of names) {
       let raw: unknown;
       try {
-        raw = parseYaml(readFileSync(join(dir, f), "utf8"));
+        raw = parseYaml(files.read(join(dir, f)));
       } catch (err) {
         return { ok: false, error: `failed to parse human fragment ${f}: ${(err as Error).message}` };
       }
@@ -320,12 +329,9 @@ export function resolveSlackHandle(
   };
 }
 
-function atomicWrite(path: string, body: string): { ok: true } | { ok: false; error: string } {
+function atomicWrite(path: string, body: string, files: HumanRegistryFiles): { ok: true } | { ok: false; error: string } {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    const tmp = `${path}.tmp-${process.pid}`;
-    writeFileSync(tmp, body, { mode: 0o600 });
-    renameSync(tmp, path);
+    files.writeAtomic(path, body);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: `failed to write ${path}: ${(err as Error).message}` };
@@ -333,11 +339,11 @@ function atomicWrite(path: string, body: string): { ok: true } | { ok: false; er
 }
 
 /** (Re)write the generated projection from the current fragments. Atomic. */
-export function writeProjection(home: string): { ok: true; path: string } | { ok: false; error: string } {
-  const proj = projectHumans(home);
+export function writeProjection(home: string, files: HumanRegistryFiles): { ok: true; path: string } | { ok: false; error: string } {
+  const proj = projectHumans(home, files);
   if (!proj.ok) return { ok: false, error: proj.error };
   const path = projectionPath(home);
-  const w = atomicWrite(path, proj.body);
+  const w = atomicWrite(path, proj.body, files);
   return w.ok ? { ok: true, path } : w;
 }
 
@@ -353,17 +359,18 @@ export type AddHumanResult =
 export function addHumanFragment(
   raw: unknown,
   home: string,
+  files: HumanRegistryFiles,
   opts: { replace?: boolean } = {},
 ): AddHumanResult {
   const v = validateHumanFragment(raw);
   if (!v.ok) return { ok: false, error: v.error };
   const file = join(humansDir(home), `${v.fragment.entityId}.yaml`);
-  if (!opts.replace && existsSync(file)) {
+  if (!opts.replace && files.exists(file)) {
     return { ok: false, error: `human "${v.fragment.entityId}" already exists at ${file} — pass an explicit replace to update it (no silent overwrite)` };
   }
   // A6 v3 pin-1: reject a handle already claimed by a DIFFERENT human BEFORE writing (never leave a
   // conflicting fragment on disk with a failed re-projection). projectHumans is the load-time backstop.
-  const existing = projectHumans(home);
+  const existing = projectHumans(home, files);
   if (!existing.ok) return { ok: false, error: `cannot validate handle uniqueness — existing registry is invalid: ${existing.error}` };
   const claimed = new Map<string, string>();
   for (const e of existing.entities) {
@@ -377,9 +384,9 @@ export function addHumanFragment(
       return { ok: false, error: `${b.kind} handle "${b.handle}" is already registered to human "${owner}" — a handle maps to exactly one human (registration conflict)` };
     }
   }
-  const w = atomicWrite(file, stringifyYaml(v.fragment));
+  const w = atomicWrite(file, stringifyYaml(v.fragment), files);
   if (!w.ok) return { ok: false, error: w.error };
-  const proj = writeProjection(home);
+  const proj = writeProjection(home, files);
   if (!proj.ok) return { ok: false, error: `fragment written but re-projection failed: ${proj.error}` };
   return { ok: true, path: file, fragment: v.fragment };
 }
@@ -483,22 +490,22 @@ function fragmentPathFor(entityId: string, home: string): string {
   return join(humansDir(home), `${entityId}.yaml`);
 }
 
-function knownEntityIds(home: string): string[] {
+function knownEntityIds(home: string, files: HumanRegistryFiles): string[] {
   const dir = humansDir(home);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
+  if (!files.exists(dir)) return [];
+  return files.list(dir)
     .filter((f) => f.endsWith(".yaml") && !f.startsWith("."))
     .map((f) => f.slice(0, -".yaml".length))
     .sort();
 }
 
-function unknownHumanError(entityId: string, home: string): string {
-  const known = knownEntityIds(home);
+function unknownHumanError(entityId: string, home: string, files: HumanRegistryFiles): string {
+  const known = knownEntityIds(home, files);
   return `no human "${entityId}" is registered — known humans: ${known.length ? known.join(", ") : "(none)"}`;
 }
 
-export function listHumans(home: string): ListHumansResult {
-  const proj = projectHumans(home);
+export function listHumans(home: string, files: HumanRegistryFiles): ListHumansResult {
+  const proj = projectHumans(home, files);
   if (!proj.ok) return { ok: false, error: proj.error };
   const humans: HumanSummary[] = proj.entities.map((e) => {
     const primary = e.connectorBindings.find((b) => b.role === "primary")!;
@@ -520,14 +527,14 @@ export function listHumans(home: string): ListHumansResult {
 }
 
 /** Read one fragment RAW (for authored-vs-default provenance) + validated. */
-function readFragment(entityId: string, home: string):
+function readFragment(entityId: string, home: string, files: HumanRegistryFiles):
   | { ok: true; raw: Record<string, unknown>; fragment: HumanFragment; path: string }
   | { ok: false; error: string } {
   const path = fragmentPathFor(entityId, home);
-  if (!existsSync(path)) return { ok: false, error: unknownHumanError(entityId, home) };
+  if (!files.exists(path)) return { ok: false, error: unknownHumanError(entityId, home, files) };
   let raw: unknown;
   try {
-    raw = parseYaml(readFileSync(path, "utf8"));
+    raw = parseYaml(files.read(path));
   } catch (err) {
     return { ok: false, error: `failed to parse human fragment ${entityId}.yaml: ${(err as Error).message}` };
   }
@@ -536,8 +543,8 @@ function readFragment(entityId: string, home: string):
   return { ok: true, raw: raw as Record<string, unknown>, fragment: v.fragment, path };
 }
 
-export function showHuman(entityId: string, home: string): ShowHumanResult {
-  const f = readFragment(entityId, home);
+export function showHuman(entityId: string, home: string, files: HumanRegistryFiles): ShowHumanResult {
+  const f = readFragment(entityId, home, files);
   if (!f.ok) return f;
   const rawPrefs = isObj(f.raw.prefs) ? (f.raw.prefs as Record<string, unknown>) : {};
   return {
@@ -564,8 +571,8 @@ const SETTABLE_FIELDS_TEACHING =
 
 /** Cross-fragment handle-uniqueness: the same pre-write check add runs (one platform id =
  *  one human), extracted so set enforces it identically. */
-function handleConflict(fragment: HumanFragment, home: string): string | undefined {
-  const existing = projectHumans(home);
+function handleConflict(fragment: HumanFragment, home: string, files: HumanRegistryFiles): string | undefined {
+  const existing = projectHumans(home, files);
   if (!existing.ok) return `cannot validate handle uniqueness — existing registry is invalid: ${existing.error}`;
   const claimed = new Map<string, string>();
   for (const e of existing.entities) {
@@ -587,8 +594,9 @@ export function setHumanField(
   field: string,
   value: string,
   home: string,
+  files: HumanRegistryFiles,
 ): SetHumanFieldResult {
-  const f = readFragment(entityId, home);
+  const f = readFragment(entityId, home, files);
   if (!f.ok) return f;
   // Edit the RAW mapping (not the normalized fragment) so an unauthored optional field
   // stays unauthored — show's provenance depends on the authored shape surviving edits.
@@ -630,12 +638,12 @@ export function setHumanField(
     return { ok: false, error: `set must not change entityId (fragment key)` };
   }
   // ...plus the cross-fragment handle-uniqueness pre-write check add runs.
-  const conflict = handleConflict(v.fragment, home);
+  const conflict = handleConflict(v.fragment, home, files);
   if (conflict) return { ok: false, error: conflict };
 
-  const w = atomicWrite(f.path, stringifyYaml(raw));
+  const w = atomicWrite(f.path, stringifyYaml(raw), files);
   if (!w.ok) return { ok: false, error: w.error };
-  const proj = writeProjection(home);
+  const proj = writeProjection(home, files);
   if (!proj.ok) return { ok: false, error: `fragment written but re-projection failed: ${proj.error}` };
   return { ok: true, path: f.path, fragment: v.fragment };
 }
@@ -644,9 +652,10 @@ export function removeHumanFragment(
   entityId: string,
   opts: { force?: boolean; inflight: InflightItem[] },
   home: string,
+  files: HumanRegistryFiles,
 ): RemoveHumanResult {
   const path = fragmentPathFor(entityId, home);
-  if (!existsSync(path)) return { ok: false, error: unknownHumanError(entityId, home) };
+  if (!files.exists(path)) return { ok: false, error: unknownHumanError(entityId, home, files) };
 
   if (!opts.force && opts.inflight.length > 0) {
     const lines = opts.inflight.map((i) => `  - ${i.kind} ${i.id} — ${i.detail}`).join("\n");
@@ -662,15 +671,15 @@ export function removeHumanFragment(
   // Archive, never delete bytes. Collision-safe name (ms timestamp + counter fallback).
   const archiveDir = join(humansDir(home), ".archive");
   try {
-    mkdirSync(archiveDir, { recursive: true });
+    files.mkdir(archiveDir);
   } catch (err) {
     return { ok: false, error: `failed to create archive dir ${archiveDir}: ${(err as Error).message}` };
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   let archivedPath = join(archiveDir, `${entityId}.${stamp}.yaml`);
-  for (let n = 1; existsSync(archivedPath); n++) archivedPath = join(archiveDir, `${entityId}.${stamp}-${n}.yaml`);
+  for (let n = 1; files.exists(archivedPath); n++) archivedPath = join(archiveDir, `${entityId}.${stamp}-${n}.yaml`);
   try {
-    renameSync(path, archivedPath);
+    files.rename(path, archivedPath);
   } catch (err) {
     return { ok: false, error: `failed to archive ${path}: ${(err as Error).message}` };
   }
@@ -679,11 +688,11 @@ export function removeHumanFragment(
   if (opts.inflight.length > 0) {
     orphanRecordPath = archivedPath.replace(/\.yaml$/, ".orphans.json");
     const record = { entityId, archivedFragment: archivedPath, orphaned: opts.inflight };
-    const w = atomicWrite(orphanRecordPath, JSON.stringify(record, null, 2));
+    const w = atomicWrite(orphanRecordPath, JSON.stringify(record, null, 2), files);
     if (!w.ok) return { ok: false, error: `fragment archived to ${archivedPath} but the orphan record failed: ${w.error}` };
   }
 
-  const proj = writeProjection(home);
+  const proj = writeProjection(home, files);
   if (!proj.ok) return { ok: false, error: `fragment archived to ${archivedPath} but re-projection failed: ${proj.error}` };
   const base = { ok: true as const, removed: entityId, archivedPath };
   return orphanRecordPath !== undefined ? { ...base, orphanRecordPath } : base;
@@ -692,9 +701,9 @@ export function removeHumanFragment(
 /** The dispatch-buffer half of the remove guard: un-Acked outbound decisions bound to this
  *  entity are open conversations. Match rule (documented, not guessed): entityBindingRef equal
  *  to the entityId, equal to its registered address, or prefixed "<entityId>:". */
-export function pendingConversationsFor(entityId: string, home: string): InflightItem[] {
+export function pendingConversationsFor(entityId: string, home: string, bufferFiles: DispatchBufferFiles): InflightItem[] {
   const address = `${entityId}@${ADDRESS_DOMAIN}`;
-  return new DispatchBuffer(home)
+  return new DispatchBuffer(home, bufferFiles)
     .pending()
     .filter((d) => d.entityBindingRef === entityId || d.entityBindingRef === address || d.entityBindingRef.startsWith(`${entityId}:`))
     .map((d) => ({
@@ -785,11 +794,11 @@ function canonicalProjectionSnapshot(body: string, expectedEntityBody: string): 
  *  the fragments are truth, so identities always come from a fresh fragment projection.
  *  A canonical snapshot from an adopted projection format is compatible and is
  *  rewritten atomically; malformed/non-canonical bytes remain a loud error. */
-export function loadHumanRegistry(home: string, opts: { readOnly?: boolean } = {}): LoadResult {
-  const proj = projectHumans(home);
+export function loadHumanRegistry(home: string, files: HumanRegistryFiles, opts: { readOnly?: boolean } = {}): LoadResult {
+  const proj = projectHumans(home, files);
   if (!proj.ok) return { ok: false, error: proj.error };
   const path = projectionPath(home);
-  if (!existsSync(path)) {
+  if (!files.exists(path)) {
     // Nobody registered yet (no fragments, so nothing was ever projected) is not a broken registry: still refused,
     // but the message says so and names the registration verb, not a projection repair.
     if (proj.entities.length === 0) {
@@ -797,7 +806,7 @@ export function loadHumanRegistry(home: string, opts: { readOnly?: boolean } = {
     }
     return { ok: false, error: `registry projection missing at ${path} — re-project from the fragments` };
   }
-  const stored = readFileSync(path, "utf8");
+  const stored = files.read(path);
   if (stored !== proj.body) {
     const snapshot = canonicalProjectionSnapshot(stored, stringifyYaml({ entities: proj.entities }));
     if (!snapshot.ok) {
@@ -807,7 +816,7 @@ export function loadHumanRegistry(home: string, opts: { readOnly?: boolean } = {
       };
     }
     if (opts.readOnly) return { ok: true, entities: proj.entities };
-    const repaired = atomicWrite(path, proj.body);
+    const repaired = atomicWrite(path, proj.body, files);
     if (!repaired.ok) {
       return { ok: false, error: `registry projection drift at ${path}: fragment truth was valid, but atomic re-projection failed: ${repaired.error}` };
     }

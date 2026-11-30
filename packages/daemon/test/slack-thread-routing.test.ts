@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 — deterministic thread↔seat routing receipts (proof contract: wrong-seat ABSENCE pinned
 // across the four enumerated classes) + map rebuildability from queue-row stamps + outbound
 // thread reuse through the REAL delivery path. Zero inference anywhere: every assertion is an
@@ -240,7 +241,7 @@ describe("outbound threading through the REAL delivery path (one reply root per 
         stamps.push(formatPostedStamp({ threadTs: ts, messageTs: ts, channel: "C1", human: p.destinationSession ?? "", seat: p.sourceSession ?? "", conversationId: p.qitemId }));
       },
     });
-    const wire = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
+    const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
     const payload = (q: string) => ({ qitemId: q, summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "dev-driver@v-openrig-build" });
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", payload("q1"));
     await flush();

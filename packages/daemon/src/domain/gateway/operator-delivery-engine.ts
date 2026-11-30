@@ -6,9 +6,9 @@
 // dispatcher and the REAL tick.
 
 import type { QueueItem, QueueRepository } from "../queue-repository.js";
-import { DispatchBuffer } from "./dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import type { DispatchResult } from "./dispatcher.js";
-import type { LoadResult } from "./human-registry.js";
+import type { LoadResult, HumanRegistryFiles } from "./human-registry.js";
 import { loadHumanRegistry } from "./human-registry.js";
 import { loadConfig, type SlackConnectorFiles } from "./slack/config.js";
 import { OUTBOUND_OP } from "./slack/outbound-driver.js";
@@ -55,6 +55,8 @@ function describeDecision(d: DeliveryDecision): string {
  *  remains unresolved. The ladder may re-resolve it; accepted delivery stays
  *  with the gateway until its receipt or explicit termination. */
 export function makeOperatorDeliveryEngine(deps: {
+  humanFiles: HumanRegistryFiles;
+  bufferFiles: DispatchBufferFiles;
   home: string;
   slackFiles: SlackConnectorFiles;
   queueRepo: QueueRepository;
@@ -70,13 +72,13 @@ export function makeOperatorDeliveryEngine(deps: {
       const notificationKey = owner ? `${row.qitemId}:${owner.transitionId}` : `${row.qitemId}:operator-rung`;
 
       const decisionId = `operator:${notificationKey}`;
-      const accepted = () => new DispatchBuffer(deps.home).pending().some(d => d.decisionId === decisionId);
+      const accepted = () => new DispatchBuffer(deps.home, deps.bufferFiles).pending().some(d => d.decisionId === decisionId);
       // An accepted decision belongs to the gateway even if registry access or
       // routing changes before the ladder records its dispatch marker.
       if (accepted()) return { decision: "accepted-pending", resolved: false, dispatched: true, notificationKey, decisionId };
       let reg: LoadResult;
       try {
-        reg = deps.registry ? deps.registry.loadHumanRegistry() : loadHumanRegistry(deps.home);
+        reg = deps.registry ? deps.registry.loadHumanRegistry() : loadHumanRegistry(deps.home, deps.humanFiles);
       } catch {
         return { decision: "unavailable:human-registry", resolved: false, dispatched: false };
       }

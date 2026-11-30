@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -44,7 +45,7 @@ describe("dialConnectorSocket", () => {
 
 describe("connectGateway over the node dial", () => {
   it("reports a connector that is not there through onError and onClose, and an absent onError is not an uncaught error", async () => {
-    const buffer = new DispatchBuffer(dir);
+    const buffer = new DispatchBuffer(dir, nodeDispatchBufferFiles);
     const errors: string[] = [];
     let closed = false;
     const reported = connectGateway({ socketPath: path.join(dir, "absent.sock"), dial: dialConnectorSocket, buffer, onError: (e) => errors.push(String((e as NodeJS.ErrnoException).code)), onClose: () => { closed = true; } });

@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // workspaces-o9o.151: the Slack secrets env file is read under the credential rule. A refused file is never read; the refusal
 // disables the Slack subsystem only (an inert wire, the daemon starts), and it is reported with the file and the fix (CoS decision 3).
 // The tokens here are fake and not credential-shaped. Every fixture sets its own mode.
@@ -77,7 +80,7 @@ describe("a refused secrets file disables Slack only (o9o.151, CoS decision 3)",
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const lines: string[] = [];
-    const wire = buildSlackGatewayWire({ home, queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, env: {}, transport: noSlackHttp, log: (l: string) => lines.push(l) });
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, home, queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true as const, entities: [] }) }), credentialFiles: reader, env: {}, transport: noSlackHttp, log: (l: string) => lines.push(l) });
     return { status: wire.status?.() ?? {}, log: lines.join("\n"), secrets };
   }
 

@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -51,6 +52,7 @@ describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem c
     const home = mkdtempSync(join(tmpdir(), "s10-gw-"));
     try {
       const failing = new mod.GatewaySubsystem({
+        bufferFiles: nodeDispatchBufferFiles,
         home,
         wire: () => {
           throw new Error("induced wiring failure: slack transport misconfigured");

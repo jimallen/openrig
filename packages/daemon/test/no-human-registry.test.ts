@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { mkdtempSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ describe("noHumanRegistry: the domain's null registry is the answer for a home w
   it("equals what the real loader answers for an empty home, and registers nobody", () => {
     const home = mkdtempSync(join(tmpdir(), "no-human-registry-"));
     try {
-      const real = loadHumanRegistry(home);
+      const real = loadHumanRegistry(home, nodeHumanRegistryFiles);
       expect(noHumanRegistry()).toEqual(real);
       expect(real.ok).toBe(false);
       expect(noHumanRegistry()).toMatchObject({ ok: false, noHumans: true });

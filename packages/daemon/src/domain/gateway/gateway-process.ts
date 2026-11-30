@@ -16,11 +16,12 @@
 // disconnected it re-dials every reconnectMs; while connected it is a cheap no-op. We never park
 // on `new Promise(() => {})` (no ref'd handle -> silent exit) — the interval is the anchor.
 
-import { DispatchBuffer } from "./dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import type { DialConnector } from "./connector-socket.js";
 import { connectGateway, type GatewayConnection } from "./transport.js";
 
 export interface GatewayProcessOpts {
+  bufferFiles: DispatchBufferFiles;
   socketPath: string;
   /** How the connector's socket is dialled. */
   dial: DialConnector;
@@ -43,7 +44,7 @@ export interface GatewayProcessHandle {
  *  safe: the durable buffer replays un-Acked decisions on every (re)connect (no-loss). */
 export function runGatewayProcess(opts: GatewayProcessOpts): GatewayProcessHandle {
   const reconnectMs = opts.reconnectMs ?? 1000;
-  const buffer = new DispatchBuffer(opts.home);
+  const buffer = new DispatchBuffer(opts.home, opts.bufferFiles);
   let conn: GatewayConnection | undefined;
   let connected = false;
   let stopped = false;

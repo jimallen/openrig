@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // F2 — `rig slack status` shows the durable inbound dead-letter backlog. The
 // connector status reported Socket, Recovery and per-process recovery counts,
 // but never the backlog sitting in the dead-letter files: inbound events and
@@ -46,7 +49,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeActionBacklog = (entries: number) => writeRecords("slack-inbound-action-deadletter.jsonl", entries);
   const build = () => {
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-    return buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
+    return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
   };
 
   it("reports the retained dead-letter records awaiting retry on an enabled connector", () => {
@@ -112,7 +115,7 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("treats an absent file as a real empty set", () => {
-    const store = new DeadLetterStore<{ t: number }>(join(home, "absent.jsonl"));
+    const store = new DeadLetterStore<{ t: number }>(join(home, "absent.jsonl"), nodeStateFs);
     const result = store.readResult();
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.entries).toEqual([]);
@@ -121,7 +124,7 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   it("names a read failure instead of reporting an empty set", () => {
     const file = join(home, "adir.jsonl");
     mkdirSync(file, { recursive: true });
-    const result = new DeadLetterStore<{ t: number }>(file).readResult();
+    const result = new DeadLetterStore<{ t: number }>(file, nodeStateFs).readResult();
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).not.toHaveLength(0);
   });
@@ -129,6 +132,6 @@ describe("DeadLetterStore.readResult keeps absent apart from unreadable", () => 
   it("readAll still returns the entries for a healthy file", () => {
     const file = join(home, "ok.jsonl");
     writeFileSync(file, JSON.stringify({ ev: { t: 1 }, at: "2026-10-08T00:00:00Z", attempts: 1 }) + "\n");
-    expect(new DeadLetterStore<{ t: number }>(file).readAll()).toHaveLength(1);
+    expect(new DeadLetterStore<{ t: number }>(file, nodeStateFs).readAll()).toHaveLength(1);
   });
 });

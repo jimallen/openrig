@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "./node-dispatch-buffer-files.js";
 // ── RETIRED IN PLACE (S10, OPR.0.5.5.10) ────────────────────────────────────────────────
 // The process-split gateway shape retired under the amended M1 §3 (desk head-amendment,
 // founder R2): the gateway runs as an IN-DAEMON SUBSYSTEM (gateway-subsystem.ts) — no spawned
@@ -34,6 +35,7 @@ export function mainFromEnv(env: NodeJS.ProcessEnv = process.env): GatewayProces
   const reconnectMs = reconnectRaw !== undefined && Number.isFinite(Number(reconnectRaw)) && Number(reconnectRaw) > 0
     ? Number(reconnectRaw) : undefined;
   const handle = runGatewayProcess({
+    bufferFiles: nodeDispatchBufferFiles,
     socketPath,
     dial: dialConnectorSocket,
     home: env.OPENRIG_HOME ?? getOpenRigHome(),

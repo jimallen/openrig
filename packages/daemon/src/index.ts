@@ -1,5 +1,7 @@
 // Must stay first: pins the daemon cwd before any module evaluates a path.
 import "./daemon-cwd-anchor.js";
+import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
+import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeInitializationFs } from "./adapters/node-initialization-fs.js";
@@ -219,6 +221,8 @@ export function startWakeLadderScheduler(deps: {
   // variant) keeps the honest unwired floor, never a silent green.
   const deliveryEngine = deps.gatewaySubsystem
     ? makeOperatorDeliveryEngine({
+        humanFiles: nodeHumanRegistryFiles,
+        bufferFiles: nodeDispatchBufferFiles,
         home: OPENRIG_HOME,
         slackFiles: nodeSlackConfigFiles,
         queueRepo,
@@ -228,7 +232,7 @@ export function startWakeLadderScheduler(deps: {
   const scheduler = new WakeLadderScheduler({
     runTick: () => runWakeLadderTick({
       settings: openSettingsStore(),
-      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome()),
+      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
       wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
       db,
       queueRepo,

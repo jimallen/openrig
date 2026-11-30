@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -66,12 +67,12 @@ describe("public human registry -> queue admission journey", () => {
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "human-queue-journey-"));
-    expect(addHumanFragment(HUMAN, home).ok).toBe(true);
+    expect(addHumanFragment(HUMAN, home, nodeHumanRegistryFiles).ok).toBe(true);
 
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const registry = () => loadHumanRegistry(home);
+    const registry = () => loadHumanRegistry(home, nodeHumanRegistryFiles);
     const validateRig = (sessionRef: string): boolean => {
       const parsed = parseSessionName(sessionRef);
       if (parsed.kind === "external") {
@@ -114,8 +115,8 @@ describe("public human registry -> queue admission journey", () => {
   it("admits through queue create and handoff the same human shown by gateway list/show from an adopted v2 projection", async () => {
     writeFileSync(projectionPath(home), adoptedV2Projection());
 
-    expect(listHumans(home)).toMatchObject({ ok: true, humans: [{ entityId: "founder", address: "founder@external" }] });
-    expect(showHuman("founder", home)).toMatchObject({ ok: true, record: { entityId: "founder", address: "founder@external" } });
+    expect(listHumans(home, nodeHumanRegistryFiles)).toMatchObject({ ok: true, humans: [{ entityId: "founder", address: "founder@external" }] });
+    expect(showHuman("founder", home, nodeHumanRegistryFiles)).toMatchObject({ ok: true, record: { entityId: "founder", address: "founder@external" } });
 
     const created = await app.request("/api/queue/create", {
       method: "POST",

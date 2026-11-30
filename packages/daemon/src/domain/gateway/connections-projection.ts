@@ -1,12 +1,15 @@
 import type { CredentialFileReader } from "../credential-file.js";
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { loadConfig, configPathFor, DEFAULT_CONFIG, type SlackConnectorConfig, type SlackConnectorFiles } from "./slack/config.js";
 import { resolveSecret } from "./slack/secrets.js";
-import { loadHumanRegistry } from "./human-registry.js";
+import { loadHumanRegistry, type HumanRegistryFiles } from "./human-registry.js";
 import { channelStateDigest, type ChannelOperation } from "./channel-operations.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
+
+export interface ConnectionAuditLog {
+  open(path: string): { tail(limit: number): { text: string; truncated: boolean }; close(): void };
+}
 
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule. */
 export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, slackFiles: SlackConnectorFiles) {
@@ -54,7 +57,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 }
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
-export function connectionsProjection(credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
+export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
   read = readConnectionConfiguration(home, credentialFiles, env, slackFiles)) {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read;
   const connector = gateway?.connector as Record<string, unknown> | undefined;
@@ -71,7 +74,7 @@ export function connectionsProjection(credentialFiles: CredentialFileReader, sla
   const digest = cfg ? channelStateDigest(cfg) : null;
   const applied = !digest || typeof connector?.configurationDigest !== "string" ? "unverified"
     : connector.configurationDigest === digest ? "matching" : "changed";
-  const verification = latestVerification(home, digest);
+  const verification = latestVerification(home, digest, audit);
   verification.actor = text(verification.actor);
   // Authored intent describes delivery only after the running wire confirms application.
   const state = !cfg || !secretsAvailable || !gateway ? "unavailable"
@@ -88,7 +91,7 @@ export function connectionsProjection(credentialFiles: CredentialFileReader, sla
     : state === "unavailable" || state === "unapplied" || applied === "unverified" || gateway?.state === "failed" ? "rig daemon logs"
     : "rig slack verify --json";
   let registry: ReturnType<typeof loadHumanRegistry>;
-  try { registry = loadHumanRegistry(home, { readOnly: true }); } catch { registry = { ok: false, error: "registry unavailable" }; }
+  try { registry = loadHumanRegistry(home, humans, { readOnly: true }); } catch { registry = { ok: false, error: "registry unavailable" }; }
   const instance = ["host.name", "workspace.root", "workspace.operator_seat_name"] as const;
   const browserKey = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
   return {
@@ -121,18 +124,15 @@ export function connectionsProjection(credentialFiles: CredentialFileReader, sla
 }
 
 /** Bounded tail of the EXISTING audit log; no second cache or freshness policy. */
-function latestVerification(home: string, digest: string | null) {
+function latestVerification(home: string, digest: string | null, audit: ConnectionAuditLog) {
   const empty = { state: "unverified", at: null as string | null, actor: null as string | null };
   const file = join(home, "state", "human-channel-operations.jsonl");
-  let fd: number | undefined;
+  let reader: ReturnType<ConnectionAuditLog["open"]> | undefined;
   try {
-    fd = openSync(file, "r");
-    const size = fstatSync(fd).size;
-    const start = Math.max(0, size - 64 * 1024);
-    const bytes = Buffer.alloc(size - start);
-    readSync(fd, bytes, 0, bytes.length, start);
-    const lines = bytes.toString("utf8").split("\n");
-    if (start) lines.shift();
+    reader = audit.open(file);
+    const tail = reader.tail(64 * 1024);
+    const lines = tail.text.split("\n");
+    if (tail.truncated) lines.shift();
     for (const line of lines.reverse()) {
       if (!line.trim()) continue;
       const r = JSON.parse(line) as ChannelOperation;
@@ -146,5 +146,5 @@ function latestVerification(home: string, digest: string | null) {
     }
     return empty;
   } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? empty : { ...empty, state: "indeterminate" }; }
-  finally { if (fd !== undefined) closeSync(fd); }
+  finally { reader?.close(); }
 }

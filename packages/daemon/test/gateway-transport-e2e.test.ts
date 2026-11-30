@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, afterEach } from "vitest";
 import { createServer, type Server, type Socket } from "node:net";
 import { mkdtempSync, rmSync, existsSync, unlinkSync } from "node:fs";
@@ -101,7 +102,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
   it("proof-9 over the wire: an UNADVERTISED op is refused, never written to the connector", async () => {
     setup();
     const stub = await startStub(sockPath, { ackAll: true });
-    const buf = new DispatchBuffer(home);
+    const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf });
     cleanup.push(() => conn.close());
     await waitFor(() => conn.dispatcher.connectorId === "slack-1"); // handshake landed
@@ -118,7 +119,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
   it("advertised dispatch round-trips: reaches the connector, ack drains the durable buffer", async () => {
     setup();
     const stub = await startStub(sockPath, { ackAll: true });
-    const buf = new DispatchBuffer(home);
+    const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1" });
     cleanup.push(() => conn.close());
     await waitFor(() => conn.dispatcher.connectorId === "slack-1");
@@ -137,7 +138,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     setup();
     // round 1: connector receives but the ack path is DOWN (never acks).
     const stub1 = await startStub(sockPath, { ackAll: false });
-    const buf = new DispatchBuffer(home);
+    const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn1 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1" });
     await waitFor(() => conn1.dispatcher.connectorId === "slack-1");
     conn1.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
@@ -150,7 +151,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // On the handshake the transport replays pending -> connector re-receives d1 (byte-identical)
     // -> acks -> drain. No loss across the outage.
     const stub2 = await startStub(sockPath, { ackAll: true });
-    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home) });
+    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home, nodeDispatchBufferFiles) });
     cleanup.push(() => conn2.close());
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed on reconnect
     await waitFor(() => buf.pending().length === 0); // acked + drained
@@ -165,7 +166,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // the buffer on an ok:false ack (draining here = a silently DROPPED notification: invariant-2).
     let failErr = "";
     const stub1 = await startStub(sockPath, { ackAll: true, failClass: "http-500" });
-    const buf = new DispatchBuffer(home);
+    const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn1 = connectGateway({
       socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1",
       onError: (e) => { failErr = e.message; },
@@ -185,7 +186,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // round 2: the connector recovers (acks ok:true). Reconnect replays the retained d1 -> delivered
     // -> drained. End-to-end: a failed delivery is never lost.
     const stub2 = await startStub(sockPath, { ackAll: true });
-    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home) });
+    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home, nodeDispatchBufferFiles) });
     cleanup.push(() => conn2.close());
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed after the failure
     await waitFor(() => buf.pending().length === 0); // finally delivered + drained

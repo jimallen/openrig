@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // OPR.0.4.6.MH1 FR-5/FR-6 — the narrow named host add/pair route family
 // (arch pins P1–P4) + the daemon writer twin.
 //
@@ -134,7 +135,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
   it("pair-request with no injected registry reads the human registry of the process's OpenRig home", async () => {
     expect(addHumanFragment({ entityId: "alex", class: "human", displayName: "Alex", address: "alex@external",
       connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "vault://slack/alex", role: "primary" }],
-      prefs: { deliveryClass: "A" } }, home).ok).toBe(true);
+      prefs: { deliveryClass: "A" } }, home, nodeHumanRegistryFiles).ok).toBe(true);
     const bare = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
     bare.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
     bare.route("/api/hosts", hostsRoutes({ bearerToken: BEARER }));

@@ -136,6 +136,20 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatch(/,\s*process\.env$/);
   });
+  it("startup supplies the durable gateway adapters to the wire", () => {
+    const wire = argumentTexts("startup.ts", "buildSlackGatewayWire");
+    expect(wire).toHaveLength(1);
+    expect(wire[0]).toContain("bufferFiles: nodeDispatchBufferFiles");
+    expect(wire[0]).toContain("humanFiles: nodeHumanRegistryFiles");
+    expect(wire[0]).toContain("stateFiles: nodeStateFs");
+    const startup = code(path.resolve(import.meta.dirname, "../src/startup.ts"));
+    expect(startup).toContain("gatewayPersistence: { audit: nodeConnectionAuditLog, humans: nodeHumanRegistryFiles, buffer: nodeDispatchBufferFiles, state: nodeStateFs }");
+    for (const route of ["gatewayRoutes", "configRoutes"]) {
+      const calls = argumentTexts("server.ts", route);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toContain("persistence: deps.gatewayPersistence");
+    }
+  });
   it("startup.ts hands the process environment to the Slack gateway wire and to the human-readiness check", () => {
     const wire = argumentTexts("startup.ts", "buildSlackGatewayWire");
     expect(wire).toHaveLength(1);
@@ -147,13 +161,13 @@ describe("the composition roots read each ambient switch once and hand it in", (
   it("the routes hand the process environment to the Slack secret resolution, the connections projection and the settings browser", () => {
     const projection = argumentTexts("routes/gateway.ts", "connectionsProjection");
     expect(projection).toHaveLength(1);
-    expect(projection[0]).toMatch(/^nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
+    expect(projection[0]).toMatch(/^audit,\s*humans,\s*nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
     const secret = argumentTexts("routes/gateway.ts", "resolveSecret");
     expect(secret).toHaveLength(1);
     expect(secret[0]).toMatch(/env:\s*process\.env\b/);
     const browser = argumentTexts("routes/config.ts", "settingsBrowser");
     expect(browser).toHaveLength(1);
-    expect(browser[0]).toMatch(/^nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
+    expect(browser[0]).toMatch(/^opts\.persistence\?\.audit \?\? nodeConnectionAuditLog,\s*opts\.persistence\?\.humans \?\? nodeHumanRegistryFiles,\s*nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
   });
   it("startup.ts hands the fixtures switch to the view projector", () => {
     const calls = argumentTexts("startup.ts", "ViewProjector");

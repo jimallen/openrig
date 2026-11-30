@@ -1,3 +1,7 @@
+import { nodeConnectionAuditLog } from "../adapters/node-connection-audit-log.js";
+import { nodeHumanRegistryFiles } from "../adapters/node-human-registry-files.js";
+import { nodeDispatchBufferFiles } from "../adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../adapters/node-slack-state-files.js";
 // S10 — gateway subsystem admin routes. The relay's enable/disable semantics survive the
 // cutover with their locked rules intact, re-homed to the daemon (which owns the queue and the
 // durable seen-state now):
@@ -35,16 +39,21 @@ interface SubsystemHandle {
 
 export function gatewayRoutes(opts: {
   home?: string;
+  persistence?: import("../server.js").AppDeps["gatewayPersistence"];
   readiness?: (entityId: string, gatewayState: string) => Promise<HumanDeliveryReadiness | null>;
 } = {}): Hono {
   const app = new Hono();
+  const audit = opts.persistence?.audit ?? nodeConnectionAuditLog;
+  const humans = opts.persistence?.humans ?? nodeHumanRegistryFiles;
+  const buffer = opts.persistence?.buffer ?? nodeDispatchBufferFiles;
+  const stateFiles = opts.persistence?.state ?? nodeStateFs;
   let adminTail: Promise<unknown> = Promise.resolve();
 
   app.get("/connections", (c) => {
     const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
     let status: Record<string, unknown> | null = null;
     try { status = subsystem?.status() ?? null; } catch { /* unavailable is preserved */ }
-    return c.json(connectionsProjection(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, opts.home ?? OPENRIG_HOME, status,
+    return c.json(connectionsProjection(audit, humans, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, opts.home ?? OPENRIG_HOME, status,
       c.get("settingsStore" as never) as SettingsStore | undefined));
   });
 
@@ -66,7 +75,7 @@ export function gatewayRoutes(opts: {
       return readiness ? c.json({ ok: true, readiness }) : c.json({ error: "human_not_found", entityId }, 404);
     }
     const home = opts.home ?? OPENRIG_HOME;
-    const registry = loadHumanRegistry(home);
+    const registry = loadHumanRegistry(home, humans);
     if (!registry.ok) return c.json({ error: "human_registry_unavailable", message: registry.error }, 503);
     const human = registry.entities.find((candidate) => candidate.entityId === entityId);
     if (!human) return c.json({ error: "human_not_found", entityId }, 404);
@@ -99,17 +108,17 @@ export function gatewayRoutes(opts: {
           let value = { seeded: 0, onlineStatus: `slack connector already ${enabled ? "enabled" : "disabled"}; no change` };
           if (cfg.enabled === enabled) return { value, after: state(), effect: "no-op" };
           if (enabled) {
-            const registry = loadHumanRegistry(home);
+            const registry = loadHumanRegistry(home, humans);
             if (!registry.ok) throw new HTTPException(503, { res: c.json({
               error: "human_registry_unavailable",
               message: `Cannot seed the existing delivery backlog: ${registry.error}. ` +
                 "Register a human with rig gateway human add, or repair and re-project the existing human registry before enabling delivery.",
             }, 503) });
-            const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"));
+            const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles);
             value = await seedBacklogAsHistory({
               queue: makeQueuePorts(queueRepo!, { loadHumanRegistry: () => registry }), seen,
               filter: { minimumLevel: cfg.minimumLevelThatPosts },
-              buffer: new DispatchBuffer(home),
+              buffer: new DispatchBuffer(home, buffer),
             });
           } else value.onlineStatus = "slack connector disabled";
           saveConfig({ ...cfg, enabled }, home);

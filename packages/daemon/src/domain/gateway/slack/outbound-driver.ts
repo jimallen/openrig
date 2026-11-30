@@ -17,7 +17,7 @@
 import type { SeenStore } from "./state-store.js";
 import type { AlertFilterOpts, OutboundQueuePort, QueueItem } from "./queue-access.js";
 import type { DispatchResult } from "../dispatcher.js";
-import { DispatchBuffer } from "../dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "../dispatch-buffer.js";
 import type { QitemId } from "../../qitem-id.js";
 
 export const OUTBOUND_OP = "post_message";
@@ -48,6 +48,7 @@ export interface OutboundPostPayload {
 }
 
 export interface OutboundDriverDeps {
+  bufferFiles: DispatchBufferFiles;
   home: string;
   queue: OutboundQueuePort;
   seen: SeenStore;
@@ -78,7 +79,7 @@ export class SlackOutboundDriver {
   /** Seed inflight from the durable buffer (restart no-double-dispatch), then start the poll. */
   start(): void {
     try {
-      for (const d of new DispatchBuffer(this.deps.home).pending()) {
+      for (const d of new DispatchBuffer(this.deps.home, this.deps.bufferFiles).pending()) {
         const payload = d.payload as OutboundPostPayload | undefined;
         const key = payload?.notificationKey ?? payload?.qitemId;
         if (key) this.inflight.add(key);

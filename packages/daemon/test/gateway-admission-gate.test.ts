@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import { resolveExternal } from "../src/domain/gateway/external-admission.js";
 describe("A4b @external gate admission + proof-2 teaching", () => {
   let home: string;
   let prevHome: string | undefined;
-  const registry = () => loadHumanRegistry(home);
+  const registry = () => loadHumanRegistry(home, nodeHumanRegistryFiles);
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "a4b-gate-"));
     prevHome = process.env.OPENRIG_HOME;
@@ -25,7 +26,7 @@ describe("A4b @external gate admission + proof-2 teaching", () => {
       entityId: "mike", class: "human", displayName: "Mike", address: "mike@external",
       connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "vault://x", role: "primary" }],
       prefs: { deliveryClass: "B" },
-    }, home);
+    }, home, nodeHumanRegistryFiles);
   });
   afterEach(() => {
     if (prevHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = prevHome;

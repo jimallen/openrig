@@ -1,3 +1,6 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -25,12 +28,12 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   const queueRepo=new QueueRepository(db,new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db),{validateRig:()=>true});
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
-  new SeenStore(join(home,"state","slack-inbound-seen.jsonl")).mark("C1:1000.000001","landed");
+  new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs).mark("C1:1000.000001","landed");
   new ThreadSeatMap(db).open({threadTs:"900.1",channel:"C1",human:"human-fixture@external",seat:"asker@test",conversationId:"q-original"});
   const calls:string[]=[];
   let opened!:()=>void;const ready=new Promise<void>(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{},close:()=>{},onopen:null,onclose:null,onmessage:null,onerror:null};
-  const subsystem=new GatewaySubsystem({home,wire:()=>buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
+  const subsystem=new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
     registry:{loadHumanRegistry:()=>({ok:true,entities:[]}),resolveSlackHandle:()=>({kind:"registered",address:"human-fixture@external",entityId:"fixture"})} as never,
     transport:async url=>{calls.push(url);return Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false});},
     wsFactory:()=>{opened();return ws;}})});

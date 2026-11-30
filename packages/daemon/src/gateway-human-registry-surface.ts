@@ -5,3 +5,17 @@
 // surface (dep rail 2) instead of carrying a second copy — ONE source, no twin-parity pin.
 export * from "./domain/gateway/human-registry.js";
 export { runChannelOperation, channelStateDigest } from "./domain/gateway/channel-operations.js";
+
+// CLI composition: keep the public commands on the same registry implementation.
+import * as core from "./domain/gateway/human-registry.js";
+import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
+import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
+export const projectHumans = (home: string) => core.projectHumans(home, nodeHumanRegistryFiles);
+export const writeProjection = (home: string) => core.writeProjection(home, nodeHumanRegistryFiles);
+export const addHumanFragment = (raw: unknown, home: string, opts: { replace?: boolean } = {}) => core.addHumanFragment(raw, home, nodeHumanRegistryFiles, opts);
+export const listHumans = (home: string) => core.listHumans(home, nodeHumanRegistryFiles);
+export const showHuman = (id: string, home: string) => core.showHuman(id, home, nodeHumanRegistryFiles);
+export const setHumanField = (id: string, field: string, value: string, home: string) => core.setHumanField(id, field, value, home, nodeHumanRegistryFiles);
+export const removeHumanFragment = (id: string, opts: { force?: boolean; inflight: core.InflightItem[] }, home: string) => core.removeHumanFragment(id, opts, home, nodeHumanRegistryFiles);
+export const pendingConversationsFor = (id: string, home: string) => core.pendingConversationsFor(id, home, nodeDispatchBufferFiles);
+export const loadHumanRegistry = (home: string, opts: { readOnly?: boolean } = {}) => core.loadHumanRegistry(home, nodeHumanRegistryFiles, opts);

@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../../daemon/src/adapters/node-human-registry-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -37,7 +38,7 @@ beforeEach(() => {
   expect(addHumanFragment({ entityId: "alex", class: "human", displayName: "Alex",
     address: "alex@external", prefs: { deliveryClass: "B", availability: "focus" },
     connectorBindings: [{ kind: "slack", connectorRef: "primary", secretsRef: "vault://HIDDEN-REF", role: "primary", handle: "U-FIXTURE" }],
-  }, home).ok).toBe(true);
+  }, home, nodeHumanRegistryFiles).ok).toBe(true);
   const settings = openSettingsStore(join(home, "settings.json"));
   settings.set("host.name", "fixture-host");
   gateway = { state: "active", connector: { outboundReady: true, inboundReady: true, inbound: { state: "connected" }, configurationDigest: channelStateDigest(config) } };

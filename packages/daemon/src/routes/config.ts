@@ -1,3 +1,5 @@
+import { nodeConnectionAuditLog } from "../adapters/node-connection-audit-log.js";
+import { nodeHumanRegistryFiles } from "../adapters/node-human-registry-files.js";
 import { nodeSlackConfigFiles } from "../adapters/node-slack-config-files.js";
 // User Settings v0 — daemon HTTP route for the UI System drawer
 // Settings panel.
@@ -36,7 +38,7 @@ interface InitWorkspaceBody {
   dryRun?: boolean;
 }
 
-export function configRoutes(opts: { home?: string } = {}): Hono {
+export function configRoutes(opts: { home?: string; persistence?: import("../server.js").AppDeps["gatewayPersistence"] } = {}): Hono {
   const router = new Hono();
 
   router.get("/", (c) => {
@@ -46,7 +48,7 @@ export function configRoutes(opts: { home?: string } = {}): Hono {
       const gateway = c.get("gatewaySubsystem" as never) as { status(): Record<string, unknown> } | undefined;
       let observed: Record<string, unknown> | null = null;
       try { observed = gateway?.status() ?? null; } catch { /* configuration still browsable */ }
-      return c.json(settingsBrowser(nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome()));
+      return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome()));
     }
     // OPR.0.4.4.15: dynamic-class enumeration rides ADDITIVELY beside the
     // static settings map (existing consumers of `settings` unaffected).

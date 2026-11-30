@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, afterEach } from "vitest";
 import { createServer, type Server, type Socket } from "node:net";
 import { mkdtempSync, rmSync, existsSync, unlinkSync } from "node:fs";
@@ -57,7 +58,7 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
     home = mkdtempSync(join(tmpdir(), "a4a-proc-"));
     const sockPath = join(home, "g.sock");
     const stub = await startStub(sockPath, true);
-    handle = runGatewayProcess({ socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
+    handle = runGatewayProcess({ bufferFiles: nodeDispatchBufferFiles, socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
     await waitFor(() => handle!.connected() && handle!.connection()?.dispatcher.connectorId === "slack-1");
     expect(handle.connected()).toBe(true);
     handle.stop();
@@ -71,19 +72,19 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
 
     // round 1: connector never acks; dispatch d1 -> retained durably.
     const stub1 = await startStub(sockPath, false);
-    handle = runGatewayProcess({ socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
+    handle = runGatewayProcess({ bufferFiles: nodeDispatchBufferFiles, socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
     await waitFor(() => handle!.connection()?.dispatcher.connectorId === "slack-1");
     const r = handle.connection()!.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
     expect(r.ok).toBe(true);
     await waitFor(() => stub1.received.length === 1);
-    expect(new DispatchBuffer(home).pending().map((x) => x.decisionId)).toEqual([r.ok ? r.decisionId : ""]);
+    expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending().map((x) => x.decisionId)).toEqual([r.ok ? r.decisionId : ""]);
     await closeStub(stub1); // OUTAGE
 
     // round 2: a new connector (acks) comes up on the same path; the brain re-dials and the
     // transport replays the un-Acked d1 on handshake -> connector re-receives -> acks -> drain.
     const stub2 = await startStub(sockPath, true);
     await waitFor(() => stub2.received.length >= 1); // replayed after re-dial
-    await waitFor(() => new DispatchBuffer(home).pending().length === 0); // acked + drained: no loss
+    await waitFor(() => new DispatchBuffer(home, nodeDispatchBufferFiles).pending().length === 0); // acked + drained: no loss
     await closeStub(stub2);
   });
 });

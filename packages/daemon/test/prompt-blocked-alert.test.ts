@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { createDb } from "../src/db/connection.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,13 +69,13 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-only\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "CFIXTURE", secretsEnvFile: secrets }, home);
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: load, resolveSlackHandle },
       transport: async (url, init) => {
         expect(String(url)).toBe("https://slack.com/api/chat.postMessage");
         // Re-open the on-disk buffer at the real HTTP boundary. Acceptance is
         // persistence-before-send, not a stub's ok=true response.
-        const pending = new DispatchBuffer(home).pending();
+        const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending();
         expect(pending.length).toBeGreaterThan(0);
         acceptedAtSink.push(...pending.map(d => d.decisionId));
         posts.push(JSON.parse(String(init?.body)));
@@ -80,7 +83,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       },
     });
     wires.push(wire); wire.startServices?.();
-    return makeOperatorDeliveryEngine({ home, queueRepo: repo,
+    return makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo,
       registry: { loadHumanRegistry: load },
       dispatch: (op, ref, payload, opts) => wire.dispatcher.dispatch(op, ref, payload, opts),
     });
@@ -235,7 +238,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const alert = alerts()[0]!; const before = repo.listTransitions(alert.qitemId);
     for (let i = 0; i < 4; i++) expect((await tick(port)).outcome).toBe("clean");
     expect(repo.listTransitions(alert.qitemId)).toEqual(before);
-    expect(posts).toEqual([]); expect(new DispatchBuffer(home).pending()).toEqual([]);
+    expect(posts).toEqual([]); expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
     expect(notes(alert.qitemId).join("\n")).toContain("unresolved-route decision=undeliverable:no-registered-human");
     expect(notes(alert.qitemId).join("\n")).not.toContain("dispatched-to-engine");
     expect(notes(alert.qitemId).join("\n")).not.toContain("ladder-exhausted:");
@@ -422,16 +425,16 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   });
 
   it("a durable gateway decision survives a connector interruption without a second acceptance", async () => {
-    const row = await refusal(); const buffer = new DispatchBuffer(home); let sends = 0;
+    const row = await refusal(); const buffer = new DispatchBuffer(home, nodeDispatchBufferFiles); let sends = 0;
     const dispatcher = new GatewayDispatcher({ buffer, send: () => { sends++; throw new Error("connector disconnected after persist"); } });
     dispatcher.onCapability({ kind: "capability", connectorId: "fixture", platform: "slack", protocolVersion: 1, ops: ["post_message"] });
-    const port = makeOperatorDeliveryEngine({ home, queueRepo: repo, registry: { loadHumanRegistry: () => registry },
+    const port = makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry },
       dispatch: (op, ref, payload, opts) => dispatcher.dispatch(op, ref, payload, opts) });
     expect(await port.dispatchEscalation(row, "blocked")).toMatchObject({ decision: "accepted-pending", dispatched: true, resolved: false });
-    const pending = new DispatchBuffer(home).pending(); expect(pending).toHaveLength(1);
+    const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending(); expect(pending).toHaveLength(1);
     expect(await port.dispatchEscalation(row, "blocked")).toMatchObject({ dispatched: true, resolved: false, decisionId: pending[0]!.decisionId });
-    expect(new DispatchBuffer(home).pending()).toHaveLength(1); expect(sends).toBe(1);
-    const unavailable = makeOperatorDeliveryEngine({ home, queueRepo: repo,
+    expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1); expect(sends).toBe(1);
+    const unavailable = makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo,
       registry: { loadHumanRegistry: () => ({ ok: false, error: "registry unavailable after acceptance" }) },
       dispatch: () => { throw new Error("must not dispatch again"); } });
     expect(await unavailable.dispatchEscalation(row, "blocked")).toMatchObject({ decision: "accepted-pending", dispatched: true, resolved: false });
@@ -465,13 +468,13 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("an unadvertised connector is unresolved with no buffer entry or repeated note", async () => {
     await refusal(); const sends = vi.fn();
-    const dispatcher = new GatewayDispatcher({ buffer: new DispatchBuffer(home), send: sends });
-    const port = makeOperatorDeliveryEngine({ home, queueRepo: repo, registry: { loadHumanRegistry: () => registry },
+    const dispatcher = new GatewayDispatcher({ buffer: new DispatchBuffer(home, nodeDispatchBufferFiles), send: sends });
+    const port = makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry },
       dispatch: (op, ref, payload, opts) => dispatcher.dispatch(op, ref, payload, opts) });
     await tick(port); const id = alerts()[0]!.qitemId; const before = repo.listTransitions(id);
     await tick(port); await tick(port);
     expect(repo.listTransitions(id)).toEqual(before); expect(sends).not.toHaveBeenCalled();
-    expect(new DispatchBuffer(home).pending()).toEqual([]);
+    expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
     expect(notes(id).join("\n")).toContain("unresolved-route decision=dispatch-refused:");
     expect(notes(id).join("\n")).not.toContain("dispatched-to-engine");
   });

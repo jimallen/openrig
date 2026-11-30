@@ -9,7 +9,7 @@ import { healthEpisodeId } from "./health-projection.js";
 import type { AuthorityReference } from "./health-diagnosis.js";
 import type { HealthCheckpointSource } from "./health-checkpoints.js";
 import { parseAddress, resolveAddress } from "../markdown-address.js";
-import { loadHumanRegistry } from "../gateway/human-registry.js";
+import { loadHumanRegistry, type HumanRegistryFiles } from "../gateway/human-registry.js";
 import { loadConfig, type SlackConnectorFiles } from "../gateway/slack/config.js";
 import { resolveSecret } from "../gateway/slack/secrets.js";
 import type { CredentialFileReader } from "../credential-file.js";
@@ -142,8 +142,8 @@ export function healthAuthority(workspace: string, checkpoints: HealthCheckpoint
  * No notification is posted here; the existing gateway owns posting and receipts. */
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule; `slackTransport`
  *  (workspaces-o9o.183) is the HTTP the live Slack checks go through. */
-export async function healthHumanReadiness(credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, address: string, gatewayActive: boolean, slackTransport: SlackTransport, slackFiles: SlackConnectorFiles) {
-  const registry = loadHumanRegistry(home);
+export async function healthHumanReadiness(humanFiles: HumanRegistryFiles, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, home: string, address: string, gatewayActive: boolean, slackTransport: SlackTransport, slackFiles: SlackConnectorFiles) {
+  const registry = loadHumanRegistry(home, humanFiles);
   const human = registry.ok ? registry.entities.find((h) => h.address === address) : undefined;
   if (!human) return { ready: false, reason: "registered human primary connector unavailable" };
   const cfg = loadConfig(home, slackFiles);

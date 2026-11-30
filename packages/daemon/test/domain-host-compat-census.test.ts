@@ -268,15 +268,15 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
 // census counts the sites it found so a wrong pattern cannot read as a clean zero.
 describe("production sites hand the domain the instance's human registry (workspaces-egy6.1.1)", () => {
   // `value` is the expression the key must be bound to at that site: the loader of the instance's own home, never noHumanRegistry or another home.
-  const OWN_HOME_LOADER = /loadHumanRegistry:\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\)\)/;
+  const OWN_HOME_LOADER = /loadHumanRegistry:\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)/;
   const SITES: Array<{ file: string; call: RegExp; key: string; value: RegExp }> = [
     { file: "startup.ts", call: /new QueueRepository\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /new WorkflowRuntime\(/g, key: "humanFallbackSeat",
-      value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\)\)\)/ },
+      value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
     // The stuck-exception ensurer is the second consumer of the same fallback seat (not a WorkflowRuntime construction, so the row above never saw it).
     { file: "startup.ts", call: /makeEnsureStuckExceptionItem\(\{/g, key: "humanFallbackSeat",
-      value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\)\)\)/ },
+      value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
     { file: "index.ts", call: /runWakeLadderTick\(\{/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "routes/gateway.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*registry\b/ },
     { file: "domain/policies/delivery-digest-flush.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*reg\b/ },
@@ -315,7 +315,7 @@ describe("production sites hand the domain the instance's human registry (worksp
     const reads = [...text.matchAll(/\bloadHumanRegistry\(/g)];
     const wrong = reads
       .map((m) => callText(text, (m.index ?? 0) + m[0].length).slice(0, -1).trim())
-      .filter((argument) => argument !== "getOpenRigHome()");
+      .filter((argument) => argument !== "getOpenRigHome(), nodeHumanRegistryFiles");
     console.log(`startup.ts: ${reads.length} loadHumanRegistry reads, ${wrong.length} of another home`);
     expect(reads.length, "population: the positive control that the filter sees the reads").toBeGreaterThanOrEqual(4);
     expect(wrong).toEqual([]);

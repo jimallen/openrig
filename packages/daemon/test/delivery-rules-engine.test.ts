@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // OPR.0.5.6.1 — the §5 delivery rules engine (locked spec + A1 single-human
 // narrowing + A2 AM-F1..F5; F-7 OFF-IS-RESPECTED locked at dispatch, no founder
 // reversal received; F-8 RULED enum/dials consumed, never re-minted).
@@ -317,7 +320,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
-    return buildSlackGatewayWire({
+    return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
       env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,
@@ -460,7 +463,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
-    return buildSlackGatewayWire({
+    return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
       env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,
@@ -487,6 +490,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const flush = (mod as { runDeliveryDigestFlush: (deps: unknown) => Promise<{ dispatched: number; members: number }> }).runDeliveryDigestFlush;
     return flush({
+      bufferFiles: nodeDispatchBufferFiles,
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       home,
@@ -551,6 +555,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       const aRegistry = registryWith({ deliveryClass: "A", availability: "available" });
       const flush = (mod as { runDeliveryDigestFlush: (deps: unknown) => Promise<{ dispatched: number; members: number }> }).runDeliveryDigestFlush;
       const result = await flush({
+        bufferFiles: nodeDispatchBufferFiles,
         queueRepo: repo,
         registry: { loadHumanRegistry: () => aRegistry, resolveSlackHandle },
         home,
@@ -645,7 +650,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       const second = await flushViaWire(mod!, failing);
       await new Promise((resolve) => setTimeout(resolve, 40));
       // pending decisions must be member-exclusive: no key in more than one
-      const pending = new DispatchBuffer(home).pending().filter((d) => d.decisionId.startsWith("digest:"));
+      const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending().filter((d) => d.decisionId.startsWith("digest:"));
       const seen = new Map<string, number>();
       for (const d of pending) {
         const key = (d.payload as { notificationKey?: string }).notificationKey;
@@ -932,7 +937,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
-    return buildSlackGatewayWire({
+    return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
       env: {},
       credentialFiles: TMP_CREDENTIAL_FILES,
       home,

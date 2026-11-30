@@ -1,3 +1,5 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -151,9 +153,9 @@ describe("Slack sweep selection", () => {
 
   it("enable seeds selected episodes; an old seen key does not hide a newer episode", async () => {
     row("seed"); const first = notify("seed");
-    const seen = new SeenStore(join(home, "seen")); const dispatch = vi.fn((..._args: unknown[]) => ({ ok: true as const, decisionId: "d" }));
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs); const dispatch = vi.fn((..._args: unknown[]) => ({ ok: true as const, decisionId: "d" }));
     expect((await seedBacklogAsHistory({ queue: ports(), seen, filter: {} })).seeded).toBe(1);
-    const driver = new SlackOutboundDriver({ home, queue: ports(), seen, filter: {}, dispatch });
+    const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch });
     expect((await driver.sweepOnce()).dispatched).toEqual([]);
     const second = notify("seed");
     expect((await driver.sweepOnce()).dispatched).toEqual(["seed"]);
@@ -164,15 +166,15 @@ describe("Slack sweep selection", () => {
 
   it("dispatch refusal retries, while pending-buffer reconstruction suppresses a duplicate dispatch", async () => {
     row("retry"); const key = notify("retry");
-    const seen = new SeenStore(join(home, "seen"));
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs);
     const dispatch = vi.fn(() => ({ ok: false as const, error: "fixture refusal" }));
-    const driver = new SlackOutboundDriver({ home, queue: ports(), seen, filter: {}, dispatch });
+    const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch });
     expect((await driver.sweepOnce()).refused).toHaveLength(1);
     expect((await driver.sweepOnce()).refused).toHaveLength(1);
     expect(dispatch).toHaveBeenCalledTimes(2); expect(seen.load().size).toBe(0);
     const [alert] = await ports().listHumanAlerts({});
-    new DispatchBuffer(home).enqueue({ kind: "outbound_decision", decisionId: "pending", op: "post_message", entityBindingRef: "human-owner@external", payload: alert });
-    const next = new SlackOutboundDriver({ home, queue: ports(), seen, filter: {}, dispatch, intervalMs: 60000 });
+    new DispatchBuffer(home, nodeDispatchBufferFiles).enqueue({ kind: "outbound_decision", decisionId: "pending", op: "post_message", entityBindingRef: "human-owner@external", payload: alert });
+    const next = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch, intervalMs: 60000 });
     next.start();
     try { expect((await next.sweepOnce()).dispatched).toEqual([]); expect(dispatch).toHaveBeenCalledTimes(2); }
     finally { next.stop(); }
@@ -187,9 +189,9 @@ describe("Slack sweep selection", () => {
       "### Workflow gate: mission@1 step plan_signoff\n\nWorkflow instance: 01M4EXAMPLE\nContinuation: rig workflow project --instance 01M4EXAMPLE",
     );
     notify("gate");
-    const seen = new SeenStore(join(home, "seen"));
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs);
     const dispatch = vi.fn((...args: unknown[]) => ({ ok: true as const, decisionId: "d" }));
-    expect((await new SlackOutboundDriver({ home, queue: ports(), seen, filter: {}, dispatch }).sweepOnce()).dispatched).toEqual(["gate"]);
+    expect((await new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch }).sweepOnce()).dispatched).toEqual(["gate"]);
     const payload = dispatch.mock.calls[0]?.[2] as import("../src/domain/gateway/slack/outbound-driver.js").OutboundPostPayload;
     expect(payload).toMatchObject({ state: "blocked", tags: ["workflow", "gate", "workflow:mission"], summary: "summary gate" });
     const m = buildOutboundMessage(payload, { sourceLabel: "vm", evidenceLink: payload.evidenceRef! });

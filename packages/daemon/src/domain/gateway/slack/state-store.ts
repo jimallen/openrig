@@ -16,7 +16,6 @@
 //                     with received recorded before filtering and a final disposition.
 //
 // FS + clock are injected so the whole thing is unit-testable with no real disk.
-import fs from "node:fs";
 import path from "node:path";
 
 export interface StateFsOps {
@@ -26,19 +25,6 @@ export interface StateFsOps {
   rename(from: string, to: string): void; // atomic same-dir replace
   mkdirp(dir: string): void;
 }
-
-export const nodeStateFs: StateFsOps = {
-  readFileSync: (p) => fs.readFileSync(p, "utf8"),
-  // A crash can leave the previous append without its final newline. Separate
-  // the next record unconditionally so it cannot become part of that torn JSON.
-  // Blank lines are already ignored by parseLines; avoid rereading a growing log.
-  appendFileSync: (p, d) => fs.appendFileSync(p, "\n" + d),
-  writeFileSync: (p, d) => fs.writeFileSync(p, d),
-  rename: (from, to) => fs.renameSync(from, to),
-  mkdirp: (dir) => {
-    fs.mkdirSync(dir, { recursive: true });
-  },
-};
 
 function parseLines(raw: string): unknown[] {
   return raw
@@ -70,7 +56,7 @@ export interface SeenRecord {
 export class SeenStore {
   constructor(
     private readonly file: string,
-    private readonly fsops: StateFsOps = nodeStateFs,
+    private readonly fsops: StateFsOps,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -125,7 +111,7 @@ export interface DeadLetterEntry<T = unknown> {
 export class DeadLetterStore<T = unknown> {
   constructor(
     private readonly file: string,
-    private readonly fsops: StateFsOps = nodeStateFs,
+    private readonly fsops: StateFsOps,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -222,7 +208,7 @@ export interface InboundReceipt {
 export class InboundReceiptStore {
   constructor(
     private readonly file: string,
-    private readonly fsops: StateFsOps = nodeStateFs,
+    private readonly fsops: StateFsOps,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -270,7 +256,7 @@ function readOptional(file: string, fsops: StateFsOps): string | undefined {
 
 /** A scan boundary, not an event receipt. Status uses an in-memory snapshot, never this file. */
 export class ChannelCoverageStore {
-  constructor(private readonly file: string, private readonly fsops: StateFsOps = nodeStateFs) {}
+  constructor(private readonly file: string, private readonly fsops: StateFsOps) {}
 
   private read(): Record<string, ChannelCoverage> {
     const raw = readOptional(this.file, this.fsops);

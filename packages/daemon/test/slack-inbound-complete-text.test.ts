@@ -1,3 +1,4 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,8 +19,8 @@ it("keeps complete short and long human briefs durable while bounding summaries 
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
   const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-  const seen = new SeenStore(join(home, "seen.jsonl"));
-  const deadLetter = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"));
+  const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
+  const deadLetter = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs);
   const router = new InboundRouter({
     queue: makeQueuePorts(repo), seen, deadLetter, destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),

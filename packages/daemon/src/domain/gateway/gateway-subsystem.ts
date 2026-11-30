@@ -14,7 +14,7 @@
 // cause named, visible on the health surface — it never throws into daemon boot (a broken
 // gateway must not take the daemon down) and never reads as silently active.
 
-import { DispatchBuffer } from "./dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "./dispatch-buffer.js";
 import { GatewayDispatcher, type DispatchResult } from "./dispatcher.js";
 import type { OutboundDecision } from "./protocol.js";
 
@@ -35,6 +35,7 @@ export interface GatewayWire {
 }
 
 export interface InProcessWireOpts {
+  bufferFiles: DispatchBufferFiles;
   home: string;
   /** The platform delivery seam. Until the relay cutover wires Slack, startup passes an
    *  honest unwired refusal — dispatches are retained durably, never silently dropped. */
@@ -53,7 +54,7 @@ export interface InProcessWireOpts {
  *  restart no-loss leg: un-Acked decisions from a prior run re-enter delivery. */
 export function buildInProcessWire(opts: InProcessWireOpts): GatewayWire {
   const log = opts.log ?? (() => {});
-  const buffer = new DispatchBuffer(opts.home);
+  const buffer = new DispatchBuffer(opts.home, opts.bufferFiles);
   const deliverAndAck = async (decision: OutboundDecision): Promise<void> => {
     let outcome: SubsystemDeliveryOutcome;
     try {
@@ -101,6 +102,7 @@ export interface GatewaySubsystemStatus {
 }
 
 export interface GatewaySubsystemDeps {
+  bufferFiles: DispatchBufferFiles;
   home: string;
   /** The wiring step. Production: () => buildInProcessWire({...}). Injectable so tests can
    *  induce a wiring failure and pin the honest-failure contract. */
@@ -175,7 +177,7 @@ export class GatewaySubsystem {
     if (this.activatedAt !== undefined) s.activatedAt = this.activatedAt;
     if (this.state === "active" || this.state === "failed") {
       try {
-        s.pendingDispatches = new DispatchBuffer(this.deps.home).pending().length;
+        s.pendingDispatches = new DispatchBuffer(this.deps.home, this.deps.bufferFiles).pending().length;
       } catch { /* buffer unreadable — omit rather than lie */ }
       const connector = this.wireHandle?.status?.();
       if (connector) s.connector = connector;

@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 // #193 — a decision may carry 1–4 structured questions, each with 2–4 clickable options.
 // Slack renders them as buttons; a click (block_actions over Socket Mode) records that
 // question's answer on the same item, and the decision resolves once every question has one.
@@ -205,6 +208,7 @@ describe("structured human questions (#193)", () => {
       const realResolve = makeHumanReplyResolver(repo, contract);
       resolveOverride = undefined;
       wire = buildSlackGatewayWire(wireOpts = {
+        bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles,
         credentialFiles: TMP_CREDENTIAL_FILES,
         env: {},
         home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
@@ -236,7 +240,7 @@ describe("structured human questions (#193)", () => {
     let decisionId: string;
     let resolveOverride: ((input: { qitemId: string; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">) | undefined;
     // The inbound receipt ledger: every envelope ends with one typed disposition.
-    const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl")).readAll()
+    const finals = (envelopeId: string) => new InboundReceiptStore(join(home, "state", "slack-inbound-receipts.jsonl"), nodeStateFs).readAll()
       .filter((r) => r.envelopeId === envelopeId && r.status !== "received");
     const threadAcks = () => posts.filter((p) => p.thread_ts === "1.1").map((p) => String(p.text));
 
@@ -592,9 +596,9 @@ describe("a click reply with nothing to post it", () => {
   it("records no reply when no bot token can post one", async () => {
     const dir = mkdtempSync(join(tmpdir(), "click-no-bot-"));
     try {
-      const seen = new SeenStore(join(dir, "seen.jsonl"));
+      const seen = new SeenStore(join(dir, "seen.jsonl"), nodeStateFs);
       const router = new InboundRouter({
-        queue: { createQitem: async () => mintQitemId("qitem-x") }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl")),
+        queue: { createQitem: async () => mintQitemId("qitem-x") }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl"), nodeStateFs),
         destination: "operator-agent@kernel", resolveSender: () => ({ admitted: false, teaching: "not registered" }),
       });
       const strangerClick = { type: "block_actions", user: { id: "USTRANGER" }, channel: { id: "C1" },

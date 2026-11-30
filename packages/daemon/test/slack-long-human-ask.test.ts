@@ -1,3 +1,6 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // #897 — a human ask longer than one Slack message is delivered as numbered replies in the
 // primary's thread instead of being refused, and an ask that still can't be posted tells the
 // seat that asked.
@@ -43,9 +46,9 @@ describe("long human asks (#897)", () => {
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   const stores = (name: string) => ({
-    delivered: new SeenStore(join(home, `${name}-delivered`)),
-    attempted: new SeenStore(join(home, `${name}-attempted`)),
-    outboundSeen: new SeenStore(join(home, `${name}-seen`)),
+    delivered: new SeenStore(join(home, `${name}-delivered`), nodeStateFs),
+    attempted: new SeenStore(join(home, `${name}-attempted`), nodeStateFs),
+    outboundSeen: new SeenStore(join(home, `${name}-seen`), nodeStateFs),
   });
   const decision = (id: string, payload: Record<string, unknown>): OutboundDecision =>
     ({ kind: "outbound_decision", decisionId: id, op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: `q-${id}`, ...payload } });
@@ -494,7 +497,7 @@ describe("long human asks (#897)", () => {
     const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets }, home);
     const transport = vi.fn(async (_url: string, _init?: RequestInit) => reply({ ok: true, ts: "1.1" }));
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
     try {
       wire.startServices?.();
       const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});

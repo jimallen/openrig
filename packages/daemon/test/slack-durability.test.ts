@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 — durability through failure, duplicate ABSENCE pinned (proof contract):
 //   1. induced Slack API TIMEOUT → the retry RECONCILES BY MARKER before any send: marker
 //      found → ack without repost (the timeout had landed); marker absent → send once. Never a
@@ -201,17 +202,17 @@ describe("H2 — crash between persist and dispatch → replay delivers EXACTLY 
 
   it("a persisted-never-dispatched decision delivers once on replay; a second activation re-acks without a second post", async () => {
     // CRASH WINDOW: the decision reached the durable buffer, the process died before send.
-    new DispatchBuffer(home).enqueue(decision);
+    new DispatchBuffer(home, nodeDispatchBufferFiles).enqueue(decision);
     const slack = slackDouble({ timeoutFirstPost: false, timeoutLanded: false });
     const { deliver } = harness(slack.transport);
     // Activation 1: replay delivers it.
-    const w1 = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
+    const w1 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
     w1.startServices?.();
     await flush();
     expect(slack.posted).toHaveLength(1);
-    expect(new DispatchBuffer(home).pending()).toHaveLength(0); // drained after the ack
+    expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0); // drained after the ack
     // Activation 2 (same durable stores would be shared in prod; here the buffer is empty):
-    const w2 = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
+    const w2 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
     w2.startServices?.();
     await flush();
     expect(slack.posted).toHaveLength(1); // exactly once, ever
@@ -221,15 +222,15 @@ describe("H2 — crash between persist and dispatch → replay delivers EXACTLY 
     const slack = slackDouble({ timeoutFirstPost: false, timeoutLanded: false });
     const { deliver } = harness(slack.transport);
     // Persist + deliver via replay (pins the decisionId to d-dur-1).
-    new DispatchBuffer(home).enqueue(decision);
-    const w1 = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
+    new DispatchBuffer(home, nodeDispatchBufferFiles).enqueue(decision);
+    const w1 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
     w1.startServices?.();
     await flush();
     expect(slack.posted).toHaveLength(1);
     // CRASH WINDOW: delivered.mark happened, the ack-drain did not — the SAME decision sits
     // durable again for the next activation.
-    new DispatchBuffer(home).enqueue(decision);
-    const w2 = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
+    new DispatchBuffer(home, nodeDispatchBufferFiles).enqueue(decision);
+    const w2 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
     w2.startServices?.();
     await flush();
     // The delivered-store re-acks decisionId d-dur-1 without a second post.

@@ -8,22 +8,27 @@
 // persisted BEFORE it is dispatched, and removed ONLY after its Ack. decisionId is the
 // idempotency key — re-dispatching an un-Acked decision produces a byte-identical dup.
 
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { OutboundDecision } from "./protocol.js";
 
 export function dispatchBufferPath(home: string): string {
   return join(home, "gateway", "dispatch-buffer.json");
 }
 
+export interface DispatchBufferFiles {
+  read(path: string): string | undefined;
+  write(path: string, body: string): void;
+}
+
 interface BufferState {
   pending: OutboundDecision[];
 }
 
-function readState(path: string): BufferState {
-  if (!existsSync(path)) return { pending: [] };
+function readState(path: string, files: DispatchBufferFiles): BufferState {
   try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<BufferState>;
+    const text = files.read(path);
+    if (text === undefined) return { pending: [] };
+    const raw = JSON.parse(text) as Partial<BufferState>;
     return { pending: Array.isArray(raw.pending) ? raw.pending : [] };
   } catch {
     // A corrupt buffer fails CLOSED to empty rather than throwing — a dispatch buffer
@@ -34,38 +39,35 @@ function readState(path: string): BufferState {
   }
 }
 
-function writeState(path: string, state: BufferState): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(state, null, 0), { mode: 0o600 });
-  renameSync(tmp, path);
+function writeState(path: string, state: BufferState, files: DispatchBufferFiles): void {
+  files.write(path, JSON.stringify(state, null, 0));
 }
 
 /** The durable gateway dispatch buffer. Restart-surviving: `pending()` reads from disk.
  *  Idempotent on decisionId — enqueuing the same decisionId twice keeps ONE record. */
 export class DispatchBuffer {
   private readonly path: string;
-  constructor(home: string) {
+  constructor(home: string, private readonly files: DispatchBufferFiles) {
     this.path = dispatchBufferPath(home);
   }
 
   /** Persist a decision BEFORE dispatch (durable-first). Idempotent by decisionId. */
   enqueue(decision: OutboundDecision): void {
-    const state = readState(this.path);
+    const state = readState(this.path, this.files);
     if (state.pending.some((d) => d.decisionId === decision.decisionId)) return; // already durable
     state.pending.push(decision);
-    writeState(this.path, state);
+    writeState(this.path, state, this.files);
   }
 
   /** Ack-gated DRAIN: remove a decision only once the connector has Acked it. */
   ack(decisionId: string): void {
-    const state = readState(this.path);
+    const state = readState(this.path, this.files);
     const next = state.pending.filter((d) => d.decisionId !== decisionId);
-    if (next.length !== state.pending.length) writeState(this.path, { pending: next });
+    if (next.length !== state.pending.length) writeState(this.path, { pending: next }, this.files);
   }
 
   /** The un-Acked decisions (restart-surviving) — what a re-dispatch replays on recovery. */
   pending(): OutboundDecision[] {
-    return readState(this.path).pending;
+    return readState(this.path, this.files).pending;
   }
 }

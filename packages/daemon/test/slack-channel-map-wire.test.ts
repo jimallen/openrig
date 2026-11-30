@@ -1,3 +1,6 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 // #192 — the channel map through the REAL Slack wire: queue rows → buildSlackGatewayWire →
 // injected fetch (no network) and a fake socket. Made-up channel IDs and rig names only.
 // The map changes where items POST; inbound routing and history recovery stay as on main.
@@ -59,7 +62,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(secrets, `SLACK_BOT_TOKEN=xox` + `b-EXAMPLE-fake\n${inbound ? "SLACK_APP_TOKEN=xapp-EXAMPLE-fake\n" : ""}`, { mode: 0o600 });
     const cfg: SlackConnectorConfig = { ...DEFAULT_CONFIG, enabled: true, channel: defaultChannel, secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE", ...(channelMap ? { channelMap } : {}) };
     saveConfig(cfg, home);
-    wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {},
+    wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
       inboundMaxConnects: 1,
@@ -116,7 +119,7 @@ describe("#192 channel map through the real Slack wire", () => {
     const readLocalImage = vi.fn((p: string) => p === imagePath ? { bytes: new Uint8Array([1, 2, 3]), filename: "proof.png" } : null);
     const urls: string[] = [];
     let uploaded: number[] = [];
-    wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
+    wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, readLocalImage,
       transport: async (url, init) => {
         urls.push(url);
@@ -487,7 +490,7 @@ describe("#192 channel map through the real Slack wire", () => {
   });
 
   it("history recovery is unchanged: only the default channel is scanned, with today's status shape", async () => {
-    const seen = new SeenStore(join(home, "state", "slack-inbound-seen.jsonl"));
+    const seen = new SeenStore(join(home, "state", "slack-inbound-seen.jsonl"), nodeStateFs);
     for (const channel of ["C0DEFAULT", "C0EXAMPLE1", "C0EXAMPLE2"]) seen.mark(`${channel}:1000.000001`, "landed");
     rewire(MAP, true);
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
@@ -505,7 +508,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets,
       channelMap: [{ match: "pr@my-rig", channel: "C0EXAMPLE2", inbound: "lead@my-rig" }] }));
-    wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
+    wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
       transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
     stops.push(() => wire.stop()); wire.startServices?.();
     expect(logs.some((l) => l.includes("IGNORING unsupported field(s) channelMap[0].inbound"))).toBe(true);

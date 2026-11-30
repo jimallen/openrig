@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 // S10 CUTOVER — the slice-11 locked receipts, carried through the relay→subsystem cutover
 // (ported from the retired cli/test/slack-orchestration.test.ts; the semantics under test are
 // the LOCKED durability contract and must hold unchanged on the successor path), PLUS the
@@ -87,8 +88,8 @@ function composeOutbound(home: string, port: OutboundQueuePort, transport: Slack
     outboundSeen,
     release: (q) => release(q),
   });
-  const wire = buildInProcessWire({ home, ops: [OUTBOUND_OP], deliver });
-  const driver = new SlackOutboundDriver({
+  const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
+  const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
     home,
     queue: port,
     seen: outboundSeen,

@@ -1,10 +1,11 @@
+import type { HumanRegistryFiles } from "../gateway/human-registry.js";
 import type { SlackConnectorFiles } from "../gateway/slack/config.js";
 import { HOSTS_REGISTRY_POLICY, type CredentialFileReader } from "../credential-file.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, isAbsolute } from "node:path";
 import { SETTINGS_VALID_KEYS, type SettingsStore, type ResolvedSetting } from "./settings-store.js";
-import { connectionsProjection, readConnectionConfiguration } from "../gateway/connections-projection.js";
+import { connectionsProjection, readConnectionConfiguration, type ConnectionAuditLog } from "../gateway/connections-projection.js";
 import { DEFAULT_CONFIG } from "../gateway/slack/config.js";
 import { projectionPath } from "../gateway/human-registry.js";
 import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
@@ -104,7 +105,7 @@ function application(key: string): string {
 
 /** Additive safe view of existing owners. No mutation, host probe, provider call or repair. */
 /** `credentialFiles` (workspaces-o9o.151) reads hosts.yaml under the credential rule. */
-export function settingsBrowser(credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, store: SettingsStore, gateway: Record<string, unknown> | null, home: string) {
+export function settingsBrowser(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, store: SettingsStore, gateway: Record<string, unknown> | null, home: string) {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;
   const entries: BrowserEntry[] = [];
@@ -147,7 +148,7 @@ export function settingsBrowser(credentialFiles: CredentialFileReader, slackFile
     }
   }
 
-  const c = connectionsProjection(credentialFiles, slackFiles, env, home, gateway, store, read);
+  const c = connectionsProjection(audit, humans, credentialFiles, slackFiles, env, home, gateway, store, read);
   sources.push({ id: "slack", state: read.sourceState, path: safePath(read.configPath),
     detail: c.configuration ? (c.configuration.enabled ? "Enabled" : "Disabled") + "; applied " + c.running.applied + "; external reach unverified."
       : "Configuration unavailable; no disabled/default success inferred." });

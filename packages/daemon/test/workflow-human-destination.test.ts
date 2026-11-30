@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
@@ -61,14 +62,14 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   let queue: QueueRepository;
   let bus: EventBus;
   let specPath: string;
-  const registry = () => loadHumanRegistry(dir);
+  const registry = () => loadHumanRegistry(dir, nodeHumanRegistryFiles);
   const humanFallbackSeat = () => resolveWorkflowHumanDestination(openSettingsStore(), registry);
   let terminal: Mock<TransportSend>;
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "workflow-human-selection-"));
     vi.stubEnv("OPENRIG_HOME", dir);
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "");
-    expect(writeProjection(dir)).toMatchObject({ ok: true });
+    expect(writeProjection(dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true });
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
@@ -81,7 +82,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     writeFileSync(specPath, spec);
   });
   afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
-  const add = (name: string) => expect(addHumanFragment(human(name), dir)).toMatchObject({ ok: true });
+  const add = (name: string) => expect(addHumanFragment(human(name), dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true });
   const start = () => runtime.instantiate({ specPath, rootObjective: "private fixture", createdBySession: "ops@rig" });
   const fail = (i: Awaited<ReturnType<typeof start>>) => runtime.project({ instanceId: i.instance.instanceId,
     currentPacketId: i.entryQitemId, actorSession: "worker@rig", exit: "failed" });

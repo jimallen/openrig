@@ -1,3 +1,5 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -39,7 +41,7 @@ function seedMike(home: string): void {
       connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "vault://slack/mike", role: "primary" }],
       prefs: { deliveryClass: "B" },
     },
-    home,
+    home, nodeHumanRegistryFiles,
   );
   if (!res.ok) throw new Error(`seed mike failed: ${res.error}`);
 }
@@ -58,7 +60,7 @@ function seedAna(home: string): void {
       ],
       prefs: { deliveryClass: "A", away: true },
     },
-    home,
+    home, nodeHumanRegistryFiles,
   );
   if (!res.ok) throw new Error(`seed ana failed: ${res.error}`);
 }
@@ -75,7 +77,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   // ── list (A1: singular surface) ──
   it("list renders THE configured human with loudness, availability and binding state — no advisory", () => {
-    const res = listHumans(home);
+    const res = listHumans(home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.humans.map((h) => h.entityId)).toEqual(["mike"]);
@@ -92,7 +94,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   it("list at zero humans is an ok empty result (the teaching empty-state is the CLI's)", () => {
     const empty = mkdtempSync(join(tmpdir(), "s12-empty-"));
     try {
-      const res = listHumans(empty);
+      const res = listHumans(empty, nodeHumanRegistryFiles);
       expect(res.ok).toBe(true);
       if (res.ok) { expect(res.humans).toEqual([]); expect(res.advisory).toBeUndefined(); }
     } finally {
@@ -102,7 +104,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   it("A1 advisory receipt: several fragments render HONESTLY plus the one-human advisory (display, never management)", () => {
     seedAna(home); // hand-authored second human — the amendment's multi-fragment case
-    const res = listHumans(home);
+    const res = listHumans(home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.humans.map((h) => h.entityId)).toEqual(["ana", "mike"]); // honest, sorted display
@@ -117,14 +119,14 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   it("list is a READ: it does not touch the projection file (byte receipt)", () => {
     const before = sha(projectionPath(home));
-    const res = listHumans(home);
+    const res = listHumans(home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     expect(sha(projectionPath(home))).toBe(before);
   });
 
   // ── show ──
   it("show distinguishes authored values from defaults and names the fragment path (effective-record honesty)", () => {
-    const res = showHuman("mike", home);
+    const res = showHuman("mike", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.record.entityId).toBe("mike");
@@ -135,13 +137,13 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     expect(res.record.prefs.away).toEqual({ value: false, source: "default" });
     // Ana authored away herself:
     seedAna(home);
-    const ana = showHuman("ana", home);
+    const ana = showHuman("ana", home, nodeHumanRegistryFiles);
     expect(ana.ok).toBe(true);
     if (ana.ok) expect(ana.record.prefs.away).toEqual({ value: true, source: "authored" });
   });
 
   it("show on an unknown human teaches with the known set", () => {
-    const res = showHuman("ghost", home);
+    const res = showHuman("ghost", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("ghost");
@@ -150,26 +152,26 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   // ── set ──
   it("set delivery-class edits the fragment and re-projects immediately (regenerator-shaped only)", () => {
-    const res = setHumanField("mike", "delivery-class", "D", home);
+    const res = setHumanField("mike", "delivery-class", "D", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(true); // load-time drift pin passes => projection is regenerator-authored
     if (loaded.ok) {
       const mike = loaded.entities.find((e) => e.entityId === "mike")!;
       expect(mike.prefs.deliveryClass).toBe("D");
     }
     // The on-disk projection byte-matches a fresh regeneration — no hand-shaped write.
-    const fresh = projectHumans(home);
+    const fresh = projectHumans(home, nodeHumanRegistryFiles);
     expect(fresh.ok).toBe(true);
     if (fresh.ok) expect(readFileSync(projectionPath(home), "utf8")).toBe(fresh.body);
   });
 
   it("set away accepts only true|false and applies as boolean", () => {
-    const ok = setHumanField("mike", "away", "true", home);
+    const ok = setHumanField("mike", "away", "true", home, nodeHumanRegistryFiles);
     expect(ok.ok).toBe(true);
-    const shown = showHuman("mike", home);
+    const shown = showHuman("mike", home, nodeHumanRegistryFiles);
     if (shown.ok) expect(shown.record.prefs.away).toEqual({ value: true, source: "authored" });
-    const bad = setHumanField("mike", "away", "maybe", home);
+    const bad = setHumanField("mike", "away", "maybe", home, nodeHumanRegistryFiles);
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toContain("true|false");
   });
@@ -177,7 +179,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   it("set with a bad enum fails loud NAMING the allowed set and leaves fragment AND projection byte-unchanged", () => {
     const fragBefore = sha(join(humansDir(home), "mike.yaml"));
     const projBefore = sha(projectionPath(home));
-    const res = setHumanField("mike", "delivery-class", "X", home);
+    const res = setHumanField("mike", "delivery-class", "X", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toMatch(/A.*B.*C.*D/); // the allowed set, named
     expect(sha(join(humansDir(home), "mike.yaml"))).toBe(fragBefore);
@@ -186,7 +188,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   it("set with an unknown field teaches the settable field set and changes nothing", () => {
     const fragBefore = sha(join(humansDir(home), "mike.yaml"));
-    const res = setHumanField("mike", "nickname", "Iron Mike", home);
+    const res = setHumanField("mike", "nickname", "Iron Mike", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error).toContain("display-name");
@@ -198,16 +200,16 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   });
 
   it("set binding.<n> replaces that binding via the SAME parse+validate as add (handle gained => inbound-resolvable)", () => {
-    const res = setHumanField("mike", "binding.0", "slack:main:vault://slack/mike:primary:handle=U0MIKE", home);
+    const res = setHumanField("mike", "binding.0", "slack:main:vault://slack/mike:primary:handle=U0MIKE", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
-    const listed = listHumans(home);
+    const listed = listHumans(home, nodeHumanRegistryFiles);
     if (listed.ok) expect(listed.humans.find((h) => h.entityId === "mike")!.bindings.inboundResolvable).toBe(true);
   });
 
   it("set binding.<n> with a malformed spec fails loud with the spec shape and leaves both files byte-unchanged", () => {
     const fragBefore = sha(join(humansDir(home), "mike.yaml"));
     const projBefore = sha(projectionPath(home));
-    const res = setHumanField("mike", "binding.0", "slack:only", home);
+    const res = setHumanField("mike", "binding.0", "slack:only", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("kind:connectorRef:secretsRef:role");
     expect(sha(join(humansDir(home), "mike.yaml"))).toBe(fragBefore);
@@ -215,7 +217,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   });
 
   it("set binding.<n> out of range teaches the valid indices", () => {
-    const res = setHumanField("mike", "binding.5", "slack:main:vault://x:primary", home);
+    const res = setHumanField("mike", "binding.5", "slack:main:vault://x:primary", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("binding.0");
   });
@@ -224,23 +226,23 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     // ana: binding.1 is secondary; promoting it to a second primary must be refused by the
     // same cross-field invariant add enforces. (Two-binding mechanics are retained under A1.)
     seedAna(home);
-    const res = setHumanField("ana", "binding.1", "slack:alt:vault://slack/ana-alt:primary", home);
+    const res = setHumanField("ana", "binding.1", "slack:alt:vault://slack/ana-alt:primary", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("primary");
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(true); // registry still coherent
   });
 
   // ── remove ──
   it("remove with NO in-flight items archives the fragment (never deletes bytes) and re-projects", () => {
     const fragBytes = readFileSync(join(humansDir(home), "mike.yaml"), "utf8");
-    const res = removeHumanFragment("mike", { inflight: [] }, home);
+    const res = removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
     expect(existsSync(res.archivedPath)).toBe(true);
     expect(readFileSync(res.archivedPath, "utf8")).toBe(fragBytes); // bytes preserved verbatim
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) expect(loaded.entities).toEqual([]);
   });
@@ -250,7 +252,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       { kind: "open-conversation", id: "dec-123", detail: "undelivered outbound decision dec-123" },
       { kind: "queue-row", id: "qitem-777", detail: "pending row qitem-777" },
     ];
-    const res = removeHumanFragment("mike", { inflight }, home);
+    const res = removeHumanFragment("mike", { inflight }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toContain("dec-123");
@@ -268,7 +270,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       { kind: "queue-row", id: "qitem-777", detail: "pending row qitem-777" },
     ];
     const before = inflight.map((i) => i.id).sort();
-    const res = removeHumanFragment("mike", { force: true, inflight }, home);
+    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(existsSync(res.archivedPath)).toBe(true);
@@ -278,7 +280,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     // Reconciliation: the recorded set IS the before set — no open item simply vanished.
     expect(orphans.orphaned.map((i) => i.id).sort()).toEqual(before);
     // Registry no longer projects mike:
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     if (loaded.ok) expect(loaded.entities.some((e) => e.entityId === "mike")).toBe(false);
   });
 
@@ -288,7 +290,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
       id: `qitem-load-${i}`,
       detail: `pending row qitem-load-${i}`,
     }));
-    const res = removeHumanFragment("mike", { force: true, inflight }, home);
+    const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     const orphans = JSON.parse(readFileSync(res.orphanRecordPath!, "utf8")) as { orphaned: InflightItem[] };
@@ -298,7 +300,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
 
   it("remove on an unknown human teaches; the registry is untouched", () => {
     const projBefore = sha(projectionPath(home));
-    const res = removeHumanFragment("ghost", { inflight: [] }, home);
+    const res = removeHumanFragment("ghost", { inflight: [] }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("ghost"); // teaching names the unknown id
     expect(sha(projectionPath(home))).toBe(projBefore);
@@ -307,39 +309,39 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
   // ── projection integrity, the cross-verb ABSENCE pin ──
   it("across all four verbs the projection is only ever regenerator-shaped (hash receipts at every step)", () => {
     const regeneratorShaped = () => {
-      const fresh = projectHumans(home);
+      const fresh = projectHumans(home, nodeHumanRegistryFiles);
       expect(fresh.ok).toBe(true);
       if (fresh.ok) expect(readFileSync(projectionPath(home), "utf8")).toBe(fresh.body);
     };
-    expect(listHumans(home).ok).toBe(true); regeneratorShaped();
-    expect(showHuman("mike", home).ok).toBe(true); regeneratorShaped();
-    expect(setHumanField("mike", "delivery-class", "C", home).ok).toBe(true); regeneratorShaped();
-    expect(removeHumanFragment("mike", { inflight: [] }, home).ok).toBe(true); regeneratorShaped();
+    expect(listHumans(home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
+    expect(showHuman("mike", home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
+    expect(setHumanField("mike", "delivery-class", "C", home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true); regeneratorShaped();
   });
 
   it("the hand-edit path still refuses after lifecycle writes (drift pin unchanged)", () => {
-    expect(setHumanField("mike", "delivery-class", "C", home).ok).toBe(true);
+    expect(setHumanField("mike", "delivery-class", "C", home, nodeHumanRegistryFiles).ok).toBe(true);
     writeFileSync(projectionPath(home), readFileSync(projectionPath(home), "utf8") + "# sneaky\n");
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(false);
     if (!loaded.ok) expect(loaded.error).toContain("HAND-EDITED");
   });
 
   // ── open-conversation source (the dispatch buffer) ──
   it("pendingConversationsFor surfaces un-Acked outbound decisions bound to the entity, and only those", () => {
-    const buf = new DispatchBuffer(home);
+    const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     buf.enqueue({ kind: "outbound_decision", decisionId: "dec-ana-1", op: "post", entityBindingRef: "ana@external", payload: {} });
     buf.enqueue({ kind: "outbound_decision", decisionId: "dec-ana-2", op: "post", entityBindingRef: "ana:slack:main", payload: {} });
     buf.enqueue({ kind: "outbound_decision", decisionId: "dec-bob-1", op: "post", entityBindingRef: "bob@external", payload: {} });
-    const items = pendingConversationsFor("ana", home);
+    const items = pendingConversationsFor("ana", home, nodeDispatchBufferFiles);
     expect(items.map((i) => i.id).sort()).toEqual(["dec-ana-1", "dec-ana-2"]);
     expect(items.every((i) => i.kind === "open-conversation")).toBe(true);
   });
 
   it("archive filenames are collision-safe: removing then re-adding then removing again preserves BOTH archives", () => {
-    expect(removeHumanFragment("mike", { inflight: [] }, home).ok).toBe(true);
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true);
     seedMike(home);
-    expect(removeHumanFragment("mike", { inflight: [] }, home).ok).toBe(true);
+    expect(removeHumanFragment("mike", { inflight: [] }, home, nodeHumanRegistryFiles).ok).toBe(true);
     const archiveDir = join(humansDir(home), ".archive");
     const archived = readdirSync(archiveDir).filter((f) => f.includes("mike") && f.endsWith(".yaml"));
     expect(archived.length).toBe(2);

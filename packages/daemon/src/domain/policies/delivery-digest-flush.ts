@@ -15,7 +15,7 @@ import type { QueueRepository } from "../queue-repository.js";
 import { makeQueuePorts } from "../gateway/slack/queue-access.js";
 import type { OwnerNotificationLevel } from "../queue-transition-log.js";
 import { OUTBOUND_OP } from "../gateway/slack/outbound-driver.js";
-import { DispatchBuffer } from "../gateway/dispatch-buffer.js";
+import { DispatchBuffer, type DispatchBufferFiles } from "../gateway/dispatch-buffer.js";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 
 export const DELIVERY_DIGEST_FLUSH_POLICY = "delivery-digest-flush";
@@ -28,6 +28,7 @@ interface RegistrySurfaceLike {
 }
 
 export interface RunDeliveryDigestFlushInput {
+  bufferFiles: DispatchBufferFiles;
   queueRepo: QueueRepository;
   registry: RegistrySurfaceLike;
   home: string;
@@ -57,7 +58,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   // member set can never double-deliver the pending ones.
   const inFlight = new Set<string>();
   try {
-    for (const d of new DispatchBuffer(input.home).pending()) {
+    for (const d of new DispatchBuffer(input.home, input.bufferFiles).pending()) {
       if (!d.decisionId.startsWith("digest:")) continue;
       const ownKey = (d.payload as { notificationKey?: string } | null)?.notificationKey;
       if (ownKey) inFlight.add(ownKey);
@@ -119,6 +120,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
 /** Watchdog-engine policy wrapper — the repeating window flush (digests recur;
  *  only the deferral is one-shot). */
 export function makeDeliveryDigestFlushPolicy(deps: {
+  bufferFiles: DispatchBufferFiles;
   queueRepo: QueueRepository;
   registry: RegistrySurfaceLike;
   home: string;

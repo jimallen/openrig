@@ -11,7 +11,7 @@ interface RecoveryOptions {
   router: InboundRouter;
   /** HTTP to Slack (o9o.183: required; the domain holds no default; production wires src/adapters/slack-http-transport.ts). */
   transport: SlackTransport;
-  store?: ChannelCoverageStore;
+  store: ChannelCoverageStore;
   now?: () => number;
 }
 
@@ -31,7 +31,7 @@ export class ChannelRecovery {
 
   constructor(private readonly opts: RecoveryOptions) {
     this.now = opts.now ?? Date.now;
-    this.store = opts.store ?? new ChannelCoverageStore(path.join(opts.stateDir, "slack-channel-coverage.json"));
+    this.store = opts.store;
   }
 
   initialize(): void {

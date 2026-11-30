@@ -173,6 +173,12 @@ import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/brows
 import type { SessionName } from "./domain/session-name.js";
 
 export interface AppDeps {
+  gatewayPersistence?: {
+    audit: import("./domain/gateway/connections-projection.js").ConnectionAuditLog;
+    humans: import("./domain/gateway/human-registry.js").HumanRegistryFiles;
+    buffer: import("./domain/gateway/dispatch-buffer.js").DispatchBufferFiles;
+    state: import("./domain/gateway/slack/state-store.js").StateFsOps;
+  };
   /** Storage retention dry-run count use case (workspaces-vxhz Phase 1; read-only). */
   retentionDryRun?: () => import("./domain/retention/storage-retention-port.js").RetentionDryRunReport;
   /** The host the daemon runs on (routes that probe it read it here). */
@@ -1005,7 +1011,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/plugins", pluginsRoutes());
   // Slice 28 C-3 — skill-library + per-skill file endpoints (SC-29 #11).
   app.route("/api/skills", skillsRoutes());
-  app.route("/api/config", configRoutes());
+  app.route("/api/config", configRoutes({ persistence: deps.gatewayPersistence }));
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
     forkSources: rigDb ? new SqliteForkSources(rigDb, deps.sessionRecords) : undefined,
@@ -1075,7 +1081,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   app.route("/api/doctor/host", hostReadinessRoutes());
   // S10 — gateway subsystem admin (slack enable/disable with the seeding rule preserved).
-  app.route("/api/gateway", gatewayRoutes());
+  app.route("/api/gateway", gatewayRoutes({ persistence: deps.gatewayPersistence }));
   app.route("/api/db", dbPruneRoutes(deps));
   app.route("/api/rigs/:rigId/env", envRoutes());
   app.route("/api/restore-check", restoreCheckRoutes);

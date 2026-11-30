@@ -1,3 +1,4 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -102,7 +103,7 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 
   it("nobody registered (no fragments, no projection): still refused, saying so and naming rig gateway human add", () => {
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded).toEqual({
       ok: false,
       error: "no human configured yet — register one: rig gateway human add <entityId> --display-name … --binding … --delivery-class …",
@@ -112,14 +113,14 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
   });
 
   it("fragments present but the projection missing keeps the projection repair message", () => {
-    expect(addHumanFragment(fragment({ entityId: "mike" }), home).ok).toBe(true);
+    expect(addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles).ok).toBe(true);
     rmSync(projectionPath(home));
-    expect(loadHumanRegistry(home)).toEqual({ ok: false, error: `registry projection missing at ${projectionPath(home)} — re-project from the fragments` });
+    expect(loadHumanRegistry(home, nodeHumanRegistryFiles)).toEqual({ ok: false, error: `registry projection missing at ${projectionPath(home)} — re-project from the fragments` });
   });
 
   it("two fragments (founder + one) -> projection lists BOTH, sorted, DO-NOT-EDIT header", () => {
-    expect(addHumanFragment(fragment({ entityId: "mike", address: "mike@external" }), home).ok).toBe(true);
-    expect(addHumanFragment(fragment({ entityId: "founder", displayName: "Founder", address: "founder@external" }), home).ok).toBe(true);
+    expect(addHumanFragment(fragment({ entityId: "mike", address: "mike@external" }), home, nodeHumanRegistryFiles).ok).toBe(true);
+    expect(addHumanFragment(fragment({ entityId: "founder", displayName: "Founder", address: "founder@external" }), home, nodeHumanRegistryFiles).ok).toBe(true);
 
     // both fragment files exist
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(true);
@@ -128,7 +129,7 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     const proj = readFileSync(projectionPath(home), "utf8");
     expect(proj).toContain("GENERATED FILE — DO NOT EDIT");
 
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) {
       expect(loaded.entities.map((e) => e.entityId)).toEqual(["founder", "mike"]); // sorted
@@ -136,30 +137,30 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
   });
 
   it("a fragment EDIT re-projects (projection tracks the fragment = truth)", () => {
-    addHumanFragment(fragment({ entityId: "mike", prefs: { deliveryClass: "B" } }), home);
+    addHumanFragment(fragment({ entityId: "mike", prefs: { deliveryClass: "B" } }), home, nodeHumanRegistryFiles);
     const before = readFileSync(projectionPath(home), "utf8");
     // edit the fragment via the EXPLICIT replace path (deliveryClass B -> D) + re-project
-    expect(addHumanFragment(fragment({ entityId: "mike", prefs: { deliveryClass: "D" } }), home, { replace: true }).ok).toBe(true);
+    expect(addHumanFragment(fragment({ entityId: "mike", prefs: { deliveryClass: "D" } }), home, nodeHumanRegistryFiles, { replace: true }).ok).toBe(true);
     const after = readFileSync(projectionPath(home), "utf8");
     expect(after).not.toBe(before);
     expect(after).toContain("deliveryClass: D");
-    expect(loadHumanRegistry(home).ok).toBe(true);
+    expect(loadHumanRegistry(home, nodeHumanRegistryFiles).ok).toBe(true);
   });
 
   it("a HAND-EDIT of the projection is REFUSED at load (fragment is truth)", () => {
-    addHumanFragment(fragment({ entityId: "mike" }), home);
-    expect(loadHumanRegistry(home).ok).toBe(true); // clean
+    addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles);
+    expect(loadHumanRegistry(home, nodeHumanRegistryFiles).ok).toBe(true); // clean
     // hand-edit the generated projection
     const p = projectionPath(home);
     writeFileSync(p, readFileSync(p, "utf8") + "\n# sneaky hand edit\n");
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(false);
     if (!loaded.ok) expect(loaded.error).toMatch(/HAND-EDITED|DRIFT/i);
   });
 
   it("a canonically serialized legacy semantic hand-edit is REFUSED at load", () => {
     const original = fragment({ entityId: "founder", displayName: "Founder", address: "founder@external" });
-    addHumanFragment(original, home);
+    addHumanFragment(original, home, nodeHumanRegistryFiles);
     const path = projectionPath(home);
     const legacy = readFileSync(path, "utf8").replace(
       /# Projection format: v2 content-addressed\n# projection-body-sha256: [a-f0-9]{64}\n/,
@@ -172,25 +173,25 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     });
     writeFileSync(path, handEdited);
 
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(false);
     if (!loaded.ok) expect(loaded.error).toMatch(/HAND-EDITED|DRIFT/i);
     expect(readFileSync(path, "utf8")).toBe(handEdited);
   });
 
   it("passive reads validate a compatible legacy projection without rewriting it", () => {
-    addHumanFragment(fragment({ entityId: "mike" }), home);
+    addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles);
     const path = projectionPath(home);
     const legacy = readFileSync(path, "utf8").replace(
       /# Projection format: v2 content-addressed\n# projection-body-sha256: [a-f0-9]{64}\n/, "",
     );
     writeFileSync(path, legacy);
-    expect(loadHumanRegistry(home, { readOnly: true }).ok).toBe(true);
+    expect(loadHumanRegistry(home, nodeHumanRegistryFiles, { readOnly: true }).ok).toBe(true);
     expect(readFileSync(path, "utf8")).toBe(legacy);
   });
 
   it("accepts a canonical legacy projection once and rewrites it to the content-addressed format", () => {
-    addHumanFragment(fragment({ entityId: "mike" }), home);
+    addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles);
     const path = projectionPath(home);
     const legacy = readFileSync(path, "utf8").replace(
       /# Projection format: v2 content-addressed\n# projection-body-sha256: [a-f0-9]{64}\n/,
@@ -198,42 +199,42 @@ describe("A3 proof-5 — fragments -> generated projection; re-project; hand-edi
     );
     writeFileSync(path, legacy);
 
-    expect(loadHumanRegistry(home).ok).toBe(true);
+    expect(loadHumanRegistry(home, nodeHumanRegistryFiles).ok).toBe(true);
     expect(readFileSync(path, "utf8")).toMatch(/Projection format: v2 content-addressed/);
   });
 
   it("an INVALID fragment on disk fails projection LOUD (load-time == add-time)", () => {
-    addHumanFragment(fragment({ entityId: "mike" }), home);
+    addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles);
     // plant a structurally-invalid fragment beside the valid one
     writeFileSync(join(humansDir(home), "bad.yaml"), "entityId: bad\nclass: human\n"); // missing bindings/prefs
-    const proj = projectHumans(home);
+    const proj = projectHumans(home, nodeHumanRegistryFiles);
     expect(proj.ok).toBe(false);
   });
 
   it("a filename != <entityId>.yaml is refused (collision-free key)", () => {
-    addHumanFragment(fragment({ entityId: "mike" }), home); // creates humansDir + mike.yaml
+    addHumanFragment(fragment({ entityId: "mike" }), home, nodeHumanRegistryFiles); // creates humansDir + mike.yaml
     // a valid-content fragment under the WRONG filename (entityId "mike" in wrongname.yaml)
     writeFileSync(join(humansDir(home), "wrongname.yaml"), stringifyYaml(fragment({ entityId: "mike" })));
-    const proj = projectHumans(home);
+    const proj = projectHumans(home, nodeHumanRegistryFiles);
     expect(proj.ok).toBe(false);
   });
 
   // pt2 r1 MUST — no silent clobber (managed-config data-safety; mirror addHostEntry).
   it("addHumanFragment REFUSES an existing entityId (no silent overwrite)", () => {
-    expect(addHumanFragment(fragment({ entityId: "founder", displayName: "Founder" }), home).ok).toBe(true);
-    const dup = addHumanFragment(fragment({ entityId: "founder", displayName: "Impostor" }), home);
+    expect(addHumanFragment(fragment({ entityId: "founder", displayName: "Founder" }), home, nodeHumanRegistryFiles).ok).toBe(true);
+    const dup = addHumanFragment(fragment({ entityId: "founder", displayName: "Impostor" }), home, nodeHumanRegistryFiles);
     expect(dup.ok).toBe(false);
     if (!dup.ok) expect(dup.error).toMatch(/exists|already/i);
     // the on-disk fragment is UNCHANGED (no clobber)
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok && loaded.entities[0]!.displayName).toBe("Founder");
   });
 
   it("addHumanFragment { replace: true } is the EXPLICIT update path", () => {
-    addHumanFragment(fragment({ entityId: "founder", displayName: "Founder" }), home);
-    const r = addHumanFragment(fragment({ entityId: "founder", displayName: "Founder Renamed" }), home, { replace: true });
+    addHumanFragment(fragment({ entityId: "founder", displayName: "Founder" }), home, nodeHumanRegistryFiles);
+    const r = addHumanFragment(fragment({ entityId: "founder", displayName: "Founder Renamed" }), home, nodeHumanRegistryFiles, { replace: true });
     expect(r.ok).toBe(true);
-    const loaded = loadHumanRegistry(home);
+    const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok && loaded.entities[0]!.displayName).toBe("Founder Renamed");
   });
 });

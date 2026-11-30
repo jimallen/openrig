@@ -1,3 +1,4 @@
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ describe("A4a GatewayDispatcher", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "a4a-disp-"));
     sent = []; seq = 0;
-    buf = new DispatchBuffer(home);
+    buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     d = new GatewayDispatcher({ buffer: buf, send: (dec) => sent.push(dec), newDecisionId: () => `d${++seq}` });
   });
   afterEach(() => { rmSync(home, { recursive: true, force: true }); });
@@ -60,7 +61,7 @@ describe("A4a GatewayDispatcher", () => {
 
     // reconnect: a FRESH dispatcher over the SAME durable buffer replays d2 (no loss)
     const sent2: OutboundDecision[] = [];
-    const d2 = new GatewayDispatcher({ buffer: new DispatchBuffer(home), send: (x) => sent2.push(x) });
+    const d2 = new GatewayDispatcher({ buffer: new DispatchBuffer(home, nodeDispatchBufferFiles), send: (x) => sent2.push(x) });
     d2.replayPending();
     expect(sent2.map((x) => x.decisionId)).toEqual(["d2"]); // byte-identical re-send of the un-Acked decision
   });

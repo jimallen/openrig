@@ -1,8 +1,11 @@
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
 import { gatewayRoutes } from "../src/routes/gateway.js";
 import { loadConfig, saveConfig, DEFAULT_CONFIG } from "../src/adapters/node-slack-config-files.js";
 import { createDb } from "../src/db/connection.js";
@@ -28,7 +31,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   homes.push(home);
   if (opts.registerHuman !== false) addHumanFragment({ entityId: "alex", class: "human", displayName: "Alex", address: "alex@external",
     connectorBindings: [{ kind: "slack", connectorRef: "main", secretsRef: "env:private-pointer", role: "primary" }],
-    prefs: { deliveryClass: "B" } }, home);
+    prefs: { deliveryClass: "B" } }, home, nodeHumanRegistryFiles);
   saveConfig({ ...DEFAULT_CONFIG, secretsEnvFile: "private-pointer", channel: "C-private" }, home);
   const restart = vi.fn();
   const db = createDb();
@@ -44,7 +47,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
       VALUES (?, '2026-01-01', 'pending', 'author@rig', 'ALERT', 'human-required')`).run(id);
     return `${id}:${result.lastInsertRowid}`;
   };
-  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl")).load()];
+  const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs).load()];
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("queueRepo" as never, queueRepo as never);
@@ -60,6 +63,15 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
 }
 
 describe("human channel lifecycle at the daemon door", () => {
+  it("projects the latest verification from the real bounded audit adapter", async () => {
+    const f = fixture();
+    await f.post("disable", { reason: "audit fixture" });
+    const digest = channelStateDigest(loadConfig(f.home));
+    const row = { action: "verify", subject: "slack", before: { digest }, effect: "observed", after: { ready: false }, at: "2026-01-01T00:00:00Z", actor: "operator@rig" };
+    writeFileSync(join(f.home, "state", "human-channel-operations.jsonl"), `${JSON.stringify(row)}\n`);
+    const response = await f.app.request("/connections");
+    expect(await response.json()).toMatchObject({ verification: { state: "failed", actor: "operator@rig" } });
+  });
   it("preserves disabled state when the existing backlog cannot be resolved", async () => {
     const f = fixture();
     writeFileSync(join(f.home, "gateway", "humans.generated.yaml"), "invalid projection");
@@ -91,7 +103,7 @@ describe("human channel lifecycle at the daemon door", () => {
   it("allows a valid empty registry to seed the backlog", async () => {
     const f = fixture({ registerHuman: false });
     f.alert("unregistered-backlog");
-    expect(writeProjection(f.home).ok).toBe(true);
+    expect(writeProjection(f.home, nodeHumanRegistryFiles).ok).toBe(true);
     const response = await f.post("enable");
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, seeded: 0 });

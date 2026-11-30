@@ -1,3 +1,6 @@
+import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
+import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
+import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -103,9 +106,9 @@ describe("complete human notifications", () => {
       if (calls === 2) throw new Error("synthetic timeout");
       return reply({ ok: true, ts: msg.ts });
     };
-    const delivered = new SeenStore(join(home, "delivered"));
-    const attempted = new SeenStore(join(home, "attempted"));
-    const outboundSeen = new SeenStore(join(home, "seen"));
+    const delivered = new SeenStore(join(home, "delivered"), nodeStateFs);
+    const attempted = new SeenStore(join(home, "attempted"), nodeStateFs);
+    const outboundSeen = new SeenStore(join(home, "seen"), nodeStateFs);
     const onPosted = vi.fn();
     const opts = { botToken: "synthetic", channel: "C-TEST", sourceLabel: "fixture", transport, delivered, attempted, outboundSeen, onPosted };
     const decision: OutboundDecision = { kind: "outbound_decision", decisionId: "stable", op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: "q", humanDetail: "Supplemental context only." } };
@@ -126,7 +129,7 @@ describe("complete human notifications", () => {
   it("preflights every part: content that can't be posted causes zero posts and a visible correction", async () => {
     // A long detail is now split into thread replies (#897); an oversized subject still can't be posted.
     const transport = vi.fn(); const failed = vi.fn();
-    const deliver = subsystemSlackDeliver({ botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport, delivered: new SeenStore(join(home, "d")), attempted: new SeenStore(join(home, "a")), outboundSeen: new SeenStore(join(home, "s")), onTransportFailed: failed });
+    const deliver = subsystemSlackDeliver({ botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport, delivered: new SeenStore(join(home, "d"), nodeStateFs), attempted: new SeenStore(join(home, "a"), nodeStateFs), outboundSeen: new SeenStore(join(home, "s"), nodeStateFs), onTransportFailed: failed });
     const result = await deliver({ kind: "outbound_decision", decisionId: "d", op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: "q", summary: "x".repeat(3001), humanDetail: "Supplemental context." } });
     expect(result).toMatchObject({ ok: false, class: "human-message-unrenderable" });
     expect(transport).not.toHaveBeenCalled(); expect(failed).toHaveBeenCalledOnce();
@@ -137,7 +140,7 @@ describe("complete human notifications", () => {
     const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
     const posts: Array<Record<string, unknown>> = [];
-    const wire = buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
     stops.push(() => wire.stop()); wire.startServices?.();
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
@@ -160,7 +163,7 @@ describe("complete human notifications", () => {
   it("repairs the final receipt after all parts landed without repeating any part", async () => {
     let posts = 0;
     const onPosted = vi.fn().mockImplementationOnce(() => { throw new Error("synthetic receipt failure"); });
-    const opts = { botToken: "synthetic", channel: "C", sourceLabel: "fixture", delivered: new SeenStore(join(home, "d")), attempted: new SeenStore(join(home, "a")), outboundSeen: new SeenStore(join(home, "s")), onPosted,
+    const opts = { botToken: "synthetic", channel: "C", sourceLabel: "fixture", delivered: new SeenStore(join(home, "d"), nodeStateFs), attempted: new SeenStore(join(home, "a"), nodeStateFs), outboundSeen: new SeenStore(join(home, "s"), nodeStateFs), onPosted,
       transport: async () => reply({ ok: true, ts: `${++posts}.1` }) };
     const decision: OutboundDecision = { kind: "outbound_decision", decisionId: "receipt-repair", op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: "q", humanDetail: "Related context." } };
     expect(await subsystemSlackDeliver(opts)(decision)).toMatchObject({ ok: false, class: "receipt-failed" });
@@ -203,7 +206,7 @@ describe("complete human notifications", () => {
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", transitionNote: `delivery-decision: digest window=4h notification_key=${key}` });
     }
     const dispatch = vi.fn(() => ({ ok: true }));
-    const input = { queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home, dispatch, window: "4h" as const };
+    const input = { bufferFiles: nodeDispatchBufferFiles, queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home, dispatch, window: "4h" as const };
     expect(await runDeliveryDigestFlush(input)).toEqual({ dispatched: 2, members: 2 });
     const first = dispatch.mock.calls as unknown as Array<[string, string, Record<string, unknown>, { decisionId: string }]>;
     expect(first.every((call) => call[2].body === request.body && call[2].humanDetail === "Supplemental detail.")).toBe(true);
