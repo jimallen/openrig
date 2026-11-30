@@ -88,15 +88,43 @@ function handBuilt(source: string, file: string): string[] {
 function sqlCompositions(source: string, file: string): string[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const hits: string[] = [];
-  const dotFold = /\breplace\s*\([\s\S]*?,\s*['"]\.['"]\s*,\s*['"]-['"]\s*\)/gi;
   const buildsString = /\|\||\b(?:printf|format|concat)\s*\(/i;
+  // Parse arguments so a changed replacement (including an SQL expression)
+  // cannot evade the census, and commas inside nested calls stay in their argument.
+  const replacements = (sql: string): number[] => {
+    const positions: number[] = [];
+    const calls = /\breplace\s*\(/gi;
+    for (const match of sql.matchAll(calls)) {
+      let depth = 1;
+      let quote = "";
+      let start = (match.index ?? 0) + match[0].length;
+      const args: string[] = [];
+      for (let i = start; i < sql.length; i++) {
+        const char = sql[i]!;
+        if (quote) {
+          if (char === quote && sql[i + 1] === quote) i++;
+          else if (char === quote) quote = "";
+        } else if (char === "'" || char === '"') quote = char;
+        else if (char === "(") depth++;
+        else if (char === ")") {
+          depth--;
+          if (depth === 0) { args.push(sql.slice(start, i).trim()); break; }
+        } else if (char === "," && depth === 1) {
+          args.push(sql.slice(start, i).trim());
+          start = i + 1;
+        }
+      }
+      if (args.length === 3 && (/logical_?id/i.test(args[0]!) || /^["']\.["']$/.test(args[1]!))) positions.push(match.index ?? 0);
+    }
+    return positions;
+  };
   const scan = (text: string, node: ts.Node): void => {
     let start = 0;
     let quote = "";
     const statement = (end: number): void => {
       const sql = text.slice(start, end);
       if (sql.includes("@") && buildsString.test(sql)) {
-        for (const match of sql.matchAll(dotFold)) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf) + start + (match.index ?? 0)).line + 1}`);
+        for (const position of replacements(sql)) hits.push(`${file}:${sf.getLineAndCharacterOfPosition(node.getStart(sf) + start + position).line + 1}`);
       }
       start = end + 1;
     };
@@ -150,6 +178,14 @@ describe("seat composition census", () => {
     expect(handBuilt('const file = name.replaceAll(".", "-");', "control.ts")).toEqual([]);
     expect(handBuilt('const file = logicalId.replaceAll(".", "-");', "control.ts")).toEqual([]);
   });
+  it("detects a drifting hand-built logical seat SQL composition", () => {
+    const file = "packages/daemon/src/adapters/runtime-seat-ports.ts";
+    const source = readFileSync(path.join(repo, file), "utf8");
+    const expression = '${composeSeatNameSql("n.logical_id", "r.name")}';
+    const mutant = source.replace(expression, "replace(n.logical_id, '.', '_') || '@' || r.name");
+    expect(mutant).not.toBe(source);
+    expect(sqlCompositions(mutant, file)).toHaveLength(1);
+  });
   it("detects SQL address building anywhere in the same statement", () => {
     const statements = [
       "SELECT printf('%s@%s', REPLACE(n.id, '.', '-'), r.name)",
@@ -162,6 +198,12 @@ describe("seat composition census", () => {
     expect(sqlCompositions(`const q = "SELECT REPLACE(n.id, '.', '-'), '@'";`, "control.ts")).toEqual([]);
     expect(sqlCompositions(`const q = "SELECT printf('%s;@%s', REPLACE(n.id, '.', '-'), r.name)";`, "control.ts")).toHaveLength(1);
     expect(sqlCompositions(`const q = "SELECT REPLACE(a, '.', '-') || '@' || REPLACE(b, '.', '-')";`, "control.ts")).toHaveLength(2);
+    for (const replacement of ["'_'", "''", "char(45)", "?", "coalesce('_', '-')"]) {
+      const sql = `SELECT replace(n.logical_id, '.', ${replacement}) || '@' || r.name`;
+      expect(sqlCompositions(`const q = ${JSON.stringify(sql)};`, "control.ts"), sql).toHaveLength(1);
+    }
+    expect(sqlCompositions(`const q = "SELECT replace(n.logical_id, 'x', 'y') || '@' || r.name";`, "control.ts")).toHaveLength(1);
+    expect(sqlCompositions(`const q = "SELECT replace(host, 'x', 'y') || '@' || r.name";`, "control.ts")).toEqual([]);
   });
   it("keeps the legacy first-dot exception explicit", () => {
     expect(legacyFirstDotExceptions.map((item) => item.file)).toEqual(["packages/daemon/src/domain/seat-destination.ts"]);
