@@ -261,7 +261,7 @@ interface LadderView {
   firstMarkerTs: number | null;
 }
 
-type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf">;
+type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf">;
 type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter">;
 
 function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
@@ -332,16 +332,14 @@ function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transi
 
 /** Pickup evidence (the S04 receipt join, F1): a claim, a heartbeat, or any transition
  *  that is neither a founding record nor ladder machinery — someone real moved. */
-function hasPickupEvidence(db: Database.Database, row: Pick<QueueItem, "qitemId" | "claimedAt" | "lastHeartbeat">): boolean {
+function hasPickupEvidence(transitions: TransitionHistory, row: Pick<QueueItem, "qitemId" | "claimedAt" | "lastHeartbeat">): boolean {
   if (row.claimedAt) return true;
   // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
   // it is the first honest row-scoped writer, and wiring reopens only in that slice.
   if (row.lastHeartbeat) return true;
-  const rows = db
-    .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?")
-    .all(row.qitemId) as Array<{ transition_note: string | null }>;
-  for (const r of rows) {
-    const note = r.transition_note ?? "";
+  const notes = transitions.pickupNotesOf(row.qitemId);
+  for (const rawNote of notes) {
+    const note = rawNote ?? "";
     if (note === "created") continue;
     if (note.startsWith("handoff")) continue;
     if (
@@ -429,7 +427,7 @@ export function queueRecoveryOwnsWake(db: Database.Database, transitions: Transi
   const mode = unclaimedWakeMode(row);
   if (!mode) return false;
   if (row.state === "pending" && !row.claimedAt && row.handedOffFrom) {
-    return mode === "failed" || !hasPickupEvidence(db, row);
+    return mode === "failed" || !hasPickupEvidence(transitions, row);
   }
   return row.state === "in-progress" && mode === "failed" && Boolean(db.prepare(
     "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
@@ -505,7 +503,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
     || (row.state === "in-progress" && row.claimedAt && mode === "failed" && db.prepare(
       "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
     ).get(qitemId));
-  if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(db, row))) return recovery ? recoveryBackstop() : null;
+  if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop() : null;
   const ladder = readLadder(transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop() : {
     owner: defaultResolveOrchestrator(db, row.destinationSession) ?? row.destinationSession,
@@ -833,7 +831,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       // with zero pickup evidence.
       if (mode === "unconfirmed") {
         if (minutesSince(row.tsCreated, now) < windowMin) continue;
-        if (hasPickupEvidence(deps.db, row)) continue;
+        if (hasPickupEvidence(deps.queueRepo.transitionLog, row)) continue;
       }
       activeLadders += 1;
 

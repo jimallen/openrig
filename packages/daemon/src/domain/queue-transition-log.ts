@@ -237,6 +237,8 @@ export interface QueueActivityRow {
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
 export interface QueueTransitions {
+  /** All live transition notes of an item for pickup classification; absent table is empty. */
+  pickupNotesOf(qitemId: QitemId): Array<string | null>;
   /** Live-log markers for one qitem after an exclusive transition id, oldest first; absent table is empty. */
   ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[];
   /** The activity view; absent transition history is empty, unreadable history throws. */

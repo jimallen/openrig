@@ -15,7 +15,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // derived from markers at every tick, so a daemon restart resumes at the exact position —
 // forgotten-ladder and reset-count are both REDs below.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -277,6 +277,22 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     // Escalation is not a re-send: every delivery attempt went to the orchestrator, none to the destination.
     expect(calls.every((c) => c.target === "orch@r")).toBe(true);
     expect(calls.some((c) => c.target === "worker@r")).toBe(false);
+  });
+
+  it("does not escalate if a selected unconfirmed baton is claimed before its row is read", async () => {
+    const baton = await mkBaton();
+    setNudgeResult(baton.qitemId, "delivered-ack-pending", 45);
+    ageCreated(baton.qitemId, 45);
+    const original = repo.getById.bind(repo);
+    const read = vi.spyOn(repo, "getById").mockImplementation(id => {
+      const row = original(id);
+      return row && id === baton.qitemId ? { ...row, state: "in-progress", claimedAt: new Date().toISOString() } : row;
+    });
+    try {
+      await tick();
+      expect(calls).toHaveLength(0);
+      expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX)).toHaveLength(0);
+    } finally { read.mockRestore(); }
   });
 
   it("UNCONFIRMED + PICKUP ACTIVITY NEVER ENTERS (negative control): a claimed baton past the window is left alone", async () => {

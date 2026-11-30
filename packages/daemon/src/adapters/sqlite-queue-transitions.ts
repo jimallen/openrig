@@ -92,6 +92,12 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  pickupNotesOf(qitemId: QitemId): Array<string | null> {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
+    const rows = this.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(qitemId) as Array<{ transition_note: string | null }>;
+    return rows.map(r => r.transition_note);
+  }
+
   ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[] {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
     const rows = this.db.prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")

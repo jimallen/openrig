@@ -198,6 +198,28 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue pickup transition notes", () => {
+  it("returns only the selected item's complete live notes and distinguishes missing from damaged history", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const add = db.prepare("INSERT INTO queue_transitions (transition_id, qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, 'pending', 'a@rig', ?)");
+    add.run(-1, "mine", T0, null);
+    add.run(0, "mine", T0, "");
+    add.run(1, "other", T0, "excluded");
+    add.run(2, "mine", T0, "created");
+    expect(log.pickupNotesOf(mintQitemId("mine"))).toEqual([null, "", "created"]);
+    expect(log.pickupNotesOf(mintQitemId("missing"))).toEqual([]);
+    db.exec("DROP TABLE queue_transitions");
+    expect(log.pickupNotesOf(mintQitemId("mine"))).toEqual([]);
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => log.pickupNotesOf(mintQitemId("mine"))).toThrow();
+  });
+  it("keeps pickup transition reads behind QueueTransitions", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?");
+  });
+});
+
 describe("Queue wake ladder transition history", () => {
   it("returns only selected rows after the exclusive cutoff in transition order and retains stored time", () => {
     const db = database();
