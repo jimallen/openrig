@@ -283,7 +283,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
               evaluated_at < ?
               OR (
                 (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-                AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0
+                AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0
               )
             )`,
       )
@@ -327,7 +327,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
         WHERE outcome = 'skipped'
           AND evaluated_at < ?
           AND (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-          AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0`,
+          AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0`,
     );
     let prunable = 0;
     let firstId: number | null = null;
@@ -483,7 +483,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
                  evaluated_at < ?
                  OR (
                    (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-                   AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0
+                   AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0
                  )
                )
              LIMIT ?
@@ -527,7 +527,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
         WHERE outcome = 'skipped'
           AND evaluated_at < ?
           AND (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?)))
-          AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0`,
+          AND CASE WHEN json_valid(evaluation_notes) THEN coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) ELSE 0 END = 0`,
     );
     const ids: string[] = [];
     for (const row of selectStmt.iterate(plan.watchdogQuietSkipCutoffIso, auditedJson) as Iterable<{ history_id: string; job_id: string; evaluated_at: string }>) {

@@ -252,6 +252,43 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
+  it("guards json_extract(evaluation_notes) with json_valid so damaged notes never abort dry-run or sweep (workspaces-oxsk)", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare(
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 's@r', 60, 'active', 'd@k', '2031-01-01T00:00:00.000Z')",
+      ).run();
+      const ins = db.prepare(
+        "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
+      );
+      const age3d = "2031-03-01T22:00:00.000Z"; // >1d general cutoff, <8d audited floor
+      ins.run("h-damaged-ordinary-3d", age3d, "all-parked-owners-deferred", "{not valid json");
+      ins.run("h-damaged-audited-3d", age3d, "rsi_budget_brake", "{not valid json");
+      ins.run("h-valid-newly-blind-3d", age3d, "other_reason", JSON.stringify({ newlyBlind: [{ source: "s1", reason: "err" }] }));
+
+      const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+      const policy = RetentionPolicy.create({
+        watchdogRetentionDays: 1,
+        watchdogKeepPerJob: 0,
+        watchdogQuietSkipLaneEnabled: false,
+      });
+
+      // Neither dryRun (which also evaluates quiet-skips) nor runSweep may throw on malformed JSON notes.
+      const dry = service.dryRun(policy, NOW);
+      expect(dry.counts.watchdogHistory.prunable).toBe(1);
+      expect(dry.counts.watchdogQuietSkips.prunable).toBe(1);
+
+      const summary = await service.runSweep(policy, NOW);
+      expect(summary.watchdogDeleted).toBe(1);
+
+      // Damaged ordinary row was deleted at the 1d cutoff; audited skip reason (by reason alone) and valid newlyBlind survived.
+      const remaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as Array<{ history_id: string }>).map((r) => r.history_id);
+      expect(remaining).toEqual(["h-damaged-audited-3d", "h-valid-newly-blind-3d"]);
+    } finally {
+      db.close();
+    }
+  });
+
   it("usage_samples keep-latest per lane preserves MAX(id) per seat_session (context) and per (seat_session, window, source) (provider_window)", async () => {
     const db = migratedDb();
     try {
