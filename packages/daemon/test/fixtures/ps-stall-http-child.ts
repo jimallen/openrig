@@ -33,12 +33,11 @@ export function buildStallApp(db: Database.Database): Hono {
   const inventory = inventoryOver(db);
   const psService = new PsProjectionService({ db, inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
-  const { rigEdges, archivedRigReconciler } = createTestApp(db);
+  const { rigEdges } = createTestApp(db);
   const app = new Hono();
   app.use("*", seatInventoryMiddleware(inventory));
   app.use("*", async (c, next) => {
     setContextValue(c, "rigEdges", rigEdges);
-    setContextValue(c, "archivedRigReconciler", archivedRigReconciler);
     c.set("psProjectionService" as never, psService as never);
     c.set("rigRepo" as never, repo as never);
     c.set("eventBus" as never, eventBus as never);

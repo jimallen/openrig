@@ -379,9 +379,9 @@ describe("real queue transaction and retained delivery",()=>{
 function setContextValue(c:{ set(key:string,value:unknown):void },key:string,value:unknown){c.set(key,value);}
 function httpFixture(withOutbox = true) {
   const f=queueFixture();const app=new Hono();
-  const { rigEdges, archivedRigReconciler } = createTestApp(f.db, { tmux: f.tmux });
+  const { rigEdges } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
-    setContextValue(c,"rigEdges",rigEdges);setContextValue(c,"archivedRigReconciler",archivedRigReconciler);
+    setContextValue(c,"rigEdges",rigEdges);
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecyclePorts",seatPersistence(f.db).seatLifecyclePorts);
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();

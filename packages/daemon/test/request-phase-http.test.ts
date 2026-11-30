@@ -47,8 +47,8 @@ it("observes actual root handler and SQLite boundaries, response finish, and nor
   cleanups.push(() => { if (db.open) db.close(); });
   const repo = new RigRepository(db);
   repo.createRig("fixture");
-  const { rigEdges, archivedRigReconciler } = createTestApp(db);
-  app.use("*", async (c, next) => { c.set("rigRepo", repo); setContextValue(c, "rigEdges", rigEdges); setContextValue(c, "archivedRigReconciler", archivedRigReconciler); await next(); }); app.route("/api/rigs", rigsRoutes);
+  const { rigEdges } = createTestApp(db);
+  app.use("*", async (c, next) => { c.set("rigRepo", repo); setContextValue(c, "rigEdges", rigEdges); await next(); }); app.route("/api/rigs", rigsRoutes);
   const url = await listen(app, observer);
   const edge = await fetch(url + "/api/rigs/r/edges", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
   expect(edge.status).toBe(400);
