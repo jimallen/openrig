@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -62,9 +63,9 @@ function fixture(runtime = "codex", file = ":memory:") {
   updateResumeToken(registry, session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
-  const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,
+  const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,
     tmuxAdapter: tmux,
-    runtimeAdapters: { "claude-code": { claudeManagedLaunch: fakeManaged(["default", "acceptEdits", "auto", "bypassPermissions"]) } as RuntimeAdapter } });
+    runtimeAdapters: { "claude-code": { claudeManagedLaunch: fakeManaged(["default", "acceptEdits", "auto", "bypassPermissions"]) } as RuntimeAdapter } }));
   const store = new NativePermissionStore(db);
   return { db, rigRepo, rig, node, sibling, registry, session, eventBus, service, store };
 }
@@ -144,7 +145,11 @@ describe("S03 future native permission selections (offline; no native effect cla
   ])("real HTTP route audits header or fallback: %j", async ({ sender, operator, expected }) => {
     const f = fixture(); const app = new Hono();
     app.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter: new SqliteSeatWriter(f.db, f.registry), sessionRecords: new SqliteSessionRecords(f.db), ...seatPersistence(f.db) })) c.set(key as never, value as never);
+      const seatWriter = new SqliteSeatWriter(f.db, f.registry);
+      const sessionRecords = new SqliteSessionRecords(f.db);
+      const persistence = seatPersistence(f.db);
+      const seatLifecycleStore = persistence.seatLifecycleStoreFor({ rigRepo: f.rigRepo, sessionRecords, eventBus: f.eventBus, seatWriter });
+      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter, sessionRecords, ...persistence, seatLifecycleStore })) c.set(key as never, value as never);
       await next();
     });
     app.route("/api/seat", seatRoutes);

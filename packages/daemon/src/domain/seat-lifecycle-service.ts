@@ -16,7 +16,7 @@ import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
 import type { LatestNodeSession } from "./session-registry.js";
-import type { SeatInPlaceRestart, SeatLifecyclePortsFactory, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
+import type { SeatInPlaceRestart, SeatLifecycleStore, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/seat-reader.js";
 import { instantOf } from "./time-values.js";
 import { planOlderSessionEnds } from "./seat-lifecycle-decisions.js";
@@ -89,14 +89,8 @@ export interface SeatLifecycleDeps {
   };
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupStore: StartupReadPorts;
-  rigRepo: RigRepository;
-  /** Where the pane identity check after a fresh launch, and the in-place restart it builds, record what they observed (workspaces-pocg.10.5.6). */
-  seatWriter: SeatWriter;
-  /** The Session aggregate's port (U12c): the seat's sessions, bindings, tenures and resume tokens. Required (workspaces-pocg.9.25b1). */
-  sessionRecords: SessionRecords;
-  /** The seat's own questions and the lifecycle's two db-bound helpers, composed over the store this service writes (workspaces-pocg.9.25b1). */
-  seatLifecyclePorts: SeatLifecyclePortsFactory;
-  eventBus: EventBus;
+  /** All persistence collaborators are supplied as one checked lifecycle store. */
+  store: SeatLifecycleStore;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
   /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
@@ -438,8 +432,8 @@ export class SeatLifecycleService {
   constructor(deps: SeatLifecycleDeps) {
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
-    // The composed ports, over one store; the factory refuses a collaborator on another (b5j3 PR5: the guards live in the owning adapter).
-    const ports = deps.seatLifecyclePorts(deps);
+    // The composition adapter has already checked the store and its collaborators.
+    const ports = deps.store.ports;
     this.seats = ports.seats;
     this.paneIdentity = ports.paneIdentity;
     this.inPlaceRestart = ports.inPlaceRestart;
@@ -447,10 +441,10 @@ export class SeatLifecycleService {
     this.inventory = deps.inventory;
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
-    this.rigRepo = deps.rigRepo;
-    this.seatWriter = deps.seatWriter;
-    this.sessionRecords = deps.sessionRecords;
-    this.eventBus = deps.eventBus;
+    this.rigRepo = deps.store.rigRepo;
+    this.seatWriter = deps.store.seatWriter;
+    this.sessionRecords = deps.store.sessionRecords;
+    this.eventBus = deps.store.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.listProcesses = deps.listProcesses;
     this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;

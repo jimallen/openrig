@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 // workspaces-pocg.9.25b1: SeatLifecycleService resolves a seat to its node id through the inventory port, and reads that id at resolve time
 // (SeatInventory.nodeIdOf), as the base read the node row there. A seat deleted and recreated at the same position between the inventory's
 // listing and that read resolves to the NEW row: the command acts on the live seat, never on a dead id with a write that matches nothing.
@@ -28,8 +29,8 @@ describe("a seat recreated between the inventory listing and the resolve", () =>
 
   function serviceOver(inventory: SeatInventory) {
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    return new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      inventory, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmuxAdapter() });
+    return new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+      inventory, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmuxAdapter() }));
   }
 
   /** The inventory, except that its first listing recreates the seat (a new node id at the same rig and logical id) right after it is taken. */

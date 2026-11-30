@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-283: `rig seat apply-spec`. A Pi seat's retained spec fields (env_passthrough, model_overrides, pi.link_operator_models)
@@ -77,8 +78,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
-      mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } });
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+      mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } }));
     rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);

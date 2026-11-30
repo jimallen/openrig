@@ -57,7 +57,7 @@ import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js"
 import { RsiReadOnlyConnection } from "../src/domain/rsi/finding-builder.js";
 import { makeHealthFindingWakePolicy, scanFindingState } from "../src/domain/rsi/health-finding-wake.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
-import { sqliteSeatLifecyclePorts } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
+import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
@@ -237,9 +237,9 @@ const ROWS: Row[] = [
   })),
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
-  ...(["sessionRecords", "seatWriter"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-lifecycle-ports.ts", text: `SeatLifecycleService: ${member} must share the same db handle`,
-    act: (db, other) => sqliteSeatLifecyclePorts(db)({ ...on(db), [member]: on(other)[member] }),
+    act: (db, other) => sqliteSeatLifecycleStore(db, { ...on(db), [member]: on(other)[member] }),
   })),
 
   // ---- rig records, teardown, snapshot and restore ----

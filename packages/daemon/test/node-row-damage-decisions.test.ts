@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-45 review BLOCK (41998693): rowToNode read a damaged nodes.session_source_json / nodes.package_refs as a valid-looking
@@ -61,7 +62,7 @@ async function failedAdd() {
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", member, root);
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
-  const lifecycle = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux });
+  const lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux }));
   tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);

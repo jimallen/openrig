@@ -2,7 +2,7 @@ import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
 import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
 import { sqliteSeatHandoverPersistence } from "./adapters/sqlite-seat-handover-persistence.js";
-import { sqliteSeatLifecyclePorts } from "./adapters/sqlite-seat-lifecycle-ports.js";
+import { sqliteSeatLifecycleStore } from "./adapters/sqlite-seat-lifecycle-ports.js";
 import { osRealPath } from "./adapters/os-real-path.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
@@ -1936,7 +1936,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatInventory,
     seatWriter,
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
-    seatLifecyclePorts: sqliteSeatLifecyclePorts(db),
+    seatLifecycleStore: sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter }),
     fileIo,
     // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
     // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).

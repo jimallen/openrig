@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.7.0.7 — one seat's effort four ways: requested, saved, emitted at launch, observed natively.
@@ -207,7 +208,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
     sidecarSession = null;
     logsThread = undefined;
     const tmux = { getPanePid: async () => 100 } as unknown as TmuxAdapter;
-    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
       transcripts: {
         readSidecar: () => (transcript ? { ok: true as const, data: { transcript_path: transcript, session_id: sidecarSession } } : { ok: false as const }),
@@ -218,7 +219,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
         readThreadId: async () => logsThread,
         seatCwdFault: () => null,
       },
-    });
+    }));
   });
   afterEach(() => db.close());
 

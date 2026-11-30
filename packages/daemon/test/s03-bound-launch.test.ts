@@ -2,7 +2,9 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
-import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
@@ -80,8 +82,15 @@ function fixture() {
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fresh-id" });
   const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
     tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
-  const eventBus = { db, persistWithinTransaction: (event: unknown) => { db.prepare("INSERT INTO events VALUES (?)").run(JSON.stringify(event)); return event; }, notifySubscribers: vi.fn() };
-  const deps: Record<string,unknown> = { startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, ...seatPersistence(db), eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
+  const sessionRecords = new SqliteSessionRecords(db);
+  const sessionRegistry = new SessionRegistry(db, sessionRecords);
+  const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
+  const rigRepo = new RigRepository(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  vi.spyOn(eventBus, "notifySubscribers").mockImplementation(() => undefined);
+  const persistence = seatPersistence(db);
+  const seatLifecycleStore = persistence.seatLifecycleStoreFor({ rigRepo, sessionRecords, eventBus, seatWriter });
+  const deps: Record<string,unknown> = { startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter, rigRepo, sessionRegistry, sessionRecords, ...persistence, seatLifecycleStore, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
   // Use the production route constructor and its actual adapter/service wiring.
   const service = seatLifecycleService({ get: key => deps[key] });
   vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code", cwd } });

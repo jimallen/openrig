@@ -530,10 +530,13 @@ export function createTestApp(
   // pocg.9.20: the archived-rig reconciler and the edge service, built here as startup.ts builds them.
   const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
   const rigEdges = new RigEdgeService({ db, rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo) });
+  const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
+  const persistence = seatPersistence(db);
   const testAppDeps = {
-    ...seatPersistence(db),
+    ...persistence,
+    seatLifecycleStore: persistence.seatLifecycleStoreFor({ rigRepo, sessionRecords, eventBus, seatWriter }),
     seatInventory,
-    seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+    seatWriter,
     hostEnvironment,
     fileIo,
     protectedPaths,
@@ -600,7 +603,8 @@ export function createTestApp(
   return {
     seatLookup, piUsage, pdaUsage, queueRepo,
     seatHandoverPersistence: testAppDeps.seatHandoverPersistence,
-    seatLifecyclePorts: testAppDeps.seatLifecyclePorts,
+    seatLifecycleStore: testAppDeps.seatLifecycleStore,
+    seatLifecycleStoreFor: persistence.seatLifecycleStoreFor,
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     archivedRigReconciler, rigEdges,

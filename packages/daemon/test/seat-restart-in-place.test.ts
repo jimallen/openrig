@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.7.0.5 — in-place restart of one Codex seat: every gate and every outcome, driven through the
@@ -283,7 +284,7 @@ function world(options: WorldOptions = {}) {
       },
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
     }) : codex) as never;
-  const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+  const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: runtimeCodex },
     ...(options.productionLister ? {} : { listProcesses: () => {
@@ -295,7 +296,7 @@ function world(options: WorldOptions = {}) {
     inPlaceRestartIo: io,
     inPlaceRestartTiming: { pollMs: 1, timeoutMs: 2, sleep: async () => {} },
     inPlaceRestartDaemonStartedAt: options.daemonStartedAt ?? new Date("2000-01-01T00:00:00Z"),
-  });
+  }));
   const events = () => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) }));
   const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), db, sessionRecords: new SqliteSessionRecords(db),

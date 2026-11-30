@@ -1,3 +1,4 @@
+import { testLifecycleDeps, type TestLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-o9o.8: `rig seat launch --fresh --stop` checks, before it stops anything, what operators checked by hand (openrig-23, Jim's go
@@ -66,7 +67,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   let folderError: Error | null;
   let nodeId: string;
   let rigId: string;
-  let deps: ConstructorParameters<typeof SeatLifecycleService>[0];
+  let deps: TestLifecycleDeps;
 
   beforeEach(() => {
     db = createDb();
@@ -125,7 +126,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       runtimeAdapters: { "claude-code": adapter, pi: { ...adapter, runtime: "pi" } },
       relaunchChecks,
     };
-    service = new SeatLifecycleService(deps);
+    service = new SeatLifecycleService(testLifecycleDeps(deps));
 
     const rig = rigRepo.createRig("checks-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
@@ -340,7 +341,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   it("finding 6: the process table is read only through the service's process-lister port", async () => {
     const { listProcesses: _unused, ...withoutLister } = deps;
     void _unused;
-    const unwired = new SeatLifecycleService(withoutLister);
+    const unwired = new SeatLifecycleService(testLifecycleDeps(withoutLister));
     const plan = await unwired.planFresh({ seatRef: SEAT, fresh: true, stop: true });
     expect(plan).toMatchObject({ ok: true, relaunchChecks: { children: { verdict: "unknown", cause: "this daemon has no process lister wired" } } });
   });
@@ -395,7 +396,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n${relaunch}`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
-    const seatService = new SeatLifecycleService({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } });
+    const seatService = new SeatLifecycleService(testLifecycleDeps({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } }));
     return { service: seatService, specPath, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }
 
@@ -420,7 +421,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     fs.writeFileSync(specPath, `version: "0.2"\nname: checks-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: claude-code\n`
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n        relaunch_checks:\n          ignore_children: [sccache]\n`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
-    const seatService = new SeatLifecycleService({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } });
+    const seatService = new SeatLifecycleService(testLifecycleDeps({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } }));
     return { service: seatService, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
   }
 
@@ -464,7 +465,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
 
   it("o9o.93: judgeReplacement of a seat it cannot find says so, and a daemon with no checks wired judges nothing", async () => {
     expect(await service.judgeReplacement({ seatRef: "nobody@nowhere", despite: [] })).toMatchObject({ checks: null, warnings: [expect.stringContaining("not run")] });
-    const unwired = new SeatLifecycleService({ ...testSeatStartupPorts(db), ...deps, relaunchChecks: undefined });
+    const unwired = new SeatLifecycleService(testLifecycleDeps({ ...testSeatStartupPorts(db), ...deps, relaunchChecks: undefined }));
     expect(await unwired.judgeReplacement({ seatRef: SEAT, despite: [] })).toBeNull();
   });
 

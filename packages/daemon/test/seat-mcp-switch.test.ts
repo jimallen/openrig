@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // Per-member Codex MCP servers, stage 3 (the per-seat switch): a declared server is OFF for every seat
@@ -68,8 +69,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     rigRepo = new RigRepository(db);
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
-    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
-      mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } });
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+      mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } }));
     mkdirSync(join(root, "opt"), { mode: 0o755 });
     chmodSync(join(root, "opt"), 0o755); // independent of a 002 umask: the placement rule refuses group-writable dirs
     mcpls = join(root, "opt", "mcpls");
@@ -358,8 +359,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         exactRoot = join(root, "shared-docs", "rigs");
         mkdirSync(exactRoot, { recursive: true });
         for (const d of [join(root, "shared-docs"), exactRoot]) chmodSync(d, 0o755);
-        bare = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
-          mcpTrust: { io: TRUST, specRoots: () => [], exactDepthRoot: () => exactRoot } });
+        bare = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+          mcpTrust: { io: TRUST, specRoots: () => [], exactDepthRoot: () => exactRoot } }));
       });
       it("a file beside a trusted recorded source is accepted even when no other root is configured", async () => {
         const s = seat("eztrack");
@@ -422,7 +423,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       try {
         const file = join(d, "rig.yaml");
         fs.copyFileSync(goodSpec(), file);
-        const plain = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, specRoots: () => [d], io: NODE_PATH_JUDGE_IO } });
+        const plain = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, specRoots: () => [d], io: NODE_PATH_JUDGE_IO } }));
         await refusedAndNothingStored(seat("eztrack", { spec: false }), file, "the temporary directory", plain);
       } finally { rmSync(d, { recursive: true, force: true }); }
     });
@@ -442,8 +443,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         symlinkSync(release, join(home, ".agents-release", "current"));
         return home;
       }
-      const prodService = (home: string) => new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
-        mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } });
+      const prodService = (home: string) => new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+        mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } }));
 
       it("accepts the pilot path ~/.agents-release/current/rigs/jims-team/rig.yaml", async () => {
         const home = replicaHome();

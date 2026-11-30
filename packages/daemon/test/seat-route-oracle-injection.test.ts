@@ -1,3 +1,7 @@
+import { createFullTestDb } from "./helpers/test-app.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { unavailableSeatPersistence } from "./helpers/seat-persistence.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -112,22 +116,31 @@ describe("Wave-O B1 — production handover construction injects the one activit
 // seatLifecycleService) receives the same context occupantInvalidator, so a fresh launch or restart invalidates the retiring occupant.
 describe("P16 A1 — the lifecycle-route construction injects the occupant invalidator", () => {
   it("seatLifecycleService(c) passes the context's occupantInvalidator to SeatLifecycleService", () => {
-    const db = {};
+    const db = createFullTestDb();
+    const rigRepo = new RigRepository(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const invalidator = { invalidateRetiringOccupant: vi.fn() };
+    const writer = new InMemorySeats();
+    const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
-      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, ...unavailableSeatPersistence(), eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {}, occupantInvalidator: invalidator,
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "occupantInvalidator"), "SeatLifecycleService keeps it as occupantInvalidator").toBe(invalidator);
+    db.close();
   });
 
   it("workspaces-pocg.10.5.6: seatLifecycleService(c) hands the context's seat writer on", () => {
-    const db = {};
+    const db = createFullTestDb();
+    const rigRepo = new RigRepository(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const writer = new InMemorySeats();
+    const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
-      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, ...unavailableSeatPersistence(), eventBus: { db }, tmuxAdapter: {},
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {},
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "seatWriter")).toBe(writer);
+    db.close();
   });
 });

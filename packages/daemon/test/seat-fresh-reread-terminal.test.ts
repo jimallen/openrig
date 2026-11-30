@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-71 / OF-69: a kernel-shaped rig (a builtin:terminal seat) re-reads its spec on `rig up --existing --fresh` and
@@ -119,12 +120,12 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
-    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],
       seatStartupSource: inst,
-    } as never);
+    } as never));
   });
 
   afterEach(() => {

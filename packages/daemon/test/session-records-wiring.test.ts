@@ -308,7 +308,6 @@ const TAKERS: Array<[name: string, constructions: number, file: string]> = [
   ["RigLifecycleService", 1, "startup.ts"],
   ["RigTeardownOrchestrator", 1, "startup.ts"],
   ["SeatHandoverService", 1, "routes/seat.ts"],
-  ["SeatLifecycleService", 1, "routes/seat.ts"],
 ];
 
 describe("every production construction of an ownership reader hands it the session port", () => {
@@ -323,6 +322,19 @@ describe("every production construction of an ownership reader hands it the sess
       expect(value, `${site.rel}:${site.line} new ${name}({ sessionRecords }) is given the property`).not.toBeNull();
       expect(namesRecords(value!, site.source), `${site.rel}:${site.line} sessionRecords is the real port, not undefined or null`).toBe(true);
     }
+  });
+
+  it("the lifecycle route receives the startup-composed store containing session records", () => {
+    const sites = constructionsOf("SeatLifecycleService");
+    expect(sites.map((site) => site.rel)).toEqual(["routes/seat.ts"]);
+    const site = sites[0]!;
+    const store = propertyValue(optionsOf(site)!, "store");
+    expect(store, "the lifecycle route supplies the checked store").not.toBeNull();
+    expect(store!.getText(site.source)).toContain("seatLifecycleStore");
+    const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
+    expect(startup).toContain("sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter })");
+    const lifecycle = files.find((file) => file.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
+    expect(lifecycle).toContain("deps.store.sessionRecords");
   });
 
   it("createRestoreCheckService is handed the port by both route sites", () => {
@@ -402,7 +414,7 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-lifecycle-ports.ts")!;
     expect(source.getFullText()).toContain('if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle")');
     const lifecycle = files.find((f) => f.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
-    expect(lifecycle).toContain("deps.seatLifecyclePorts(deps)");
+    expect(lifecycle).toContain("deps.store.sessionRecords");
   });
 });
 

@@ -2,7 +2,6 @@ import { nodeCredentialFileReader } from "../adapters/node-credential-file-reade
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import { seatWriterOf } from "./seat-writer-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
@@ -357,17 +356,12 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
 // S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model / stop / clean.
 // One service, one resolution path, one status mapping shared by all three verbs.
 export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifecycleService {
-  const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const seatLeases = c.get("seatLeases" as never) as SeatLeaseStore | undefined;
   return new SeatLifecycleService({
     startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),
-    seatWriter: seatWriterOf(c),
     host: c.get("hostEnvironment" as never) as HostEnvironment,
-    rigRepo,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
-    seatLifecyclePorts: c.get("seatLifecyclePorts" as never) as import("../domain/seat-lifecycle-ports.js").SeatLifecyclePortsFactory,
-    eventBus: c.get("eventBus" as never) as EventBus,
+    store: c.get("seatLifecycleStore" as never) as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
     nodeLauncher: c.get("nodeLauncher" as never) as import("../domain/node-launcher.js").NodeLauncher,
     startupOrchestrator: (c.get("startupOrchestrator" as never) as import("../domain/startup-orchestrator.js").StartupOrchestrator | undefined) ?? undefined,

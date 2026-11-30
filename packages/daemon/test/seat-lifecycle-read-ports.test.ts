@@ -1,3 +1,4 @@
+import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 // workspaces-pocg.9.25b1: the questions SeatLifecycleService now asks its ports, pinned where they live. Each row seeds a case where a wrong
 // answer is visible: two orderings that differ, a detached row against exited and superseded ones, a seat posture unlike its rig's, a
 // saved selection for the runtime asked about, and a stored token with surrounding blanks.
@@ -125,8 +126,8 @@ describe("the per-seat Claude home: supported only where the store keeps it (9.2
     try {
       w.rigRepo.addNode(w.rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code", cwd: "/seat" });
       w.db.exec("ALTER TABLE nodes DROP COLUMN claude_config_dir");
-      const service = new SeatLifecycleService({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
-        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() });
+      const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
+        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
       const result = await service.setClaudeHome({ seatRef: "dev.claude@ports-rig", dir: "/srv/claude-home", reason: "pin" });
       expect(result).toMatchObject({ ok: false, code: "claude_home_unavailable" });
       expect((result as { message: string }).message).toMatch(/^This daemon's database has no per-seat Claude home \(checked: nodes\.claude_config_dir column\)/);
@@ -139,8 +140,8 @@ describe("SeatLifecycleService: the stored resume token it acts on", () => {
   it("is trimmed, and a blank one is none", () => {
     const w = world();
     try {
-      const service = new SeatLifecycleService({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
-        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() });
+      const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
+        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
       const tokenOf = Reflect.get(service, "sessionResumeToken") as (sessionId: string) => string | null;
       const padded = w.session("a@ports-rig", "running", "2026-01-01 00:00:00");
       const blank = w.session("b@ports-rig", "running", "2026-01-01 00:00:01");
