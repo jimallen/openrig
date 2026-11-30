@@ -47,7 +47,7 @@ describe("QueueItems route questions", () => {
       VALUES (?, ?, ?, 'author@rig', 'agent@rig', ?, 'body', ?, ?)`);
     for (let i = 0; i < 105; i++) {
       const id = `dep-${String(i).padStart(3, "0")}`;
-      const stamp = i === 0 ? "bad-time" : i % 2 ? "2026-01-01T12:00:00.000Z" : "2026-01-01 12:00:00";
+      const stamp = i === 0 ? "bad-time" : i === 103 ? "2026-01-01T13:00:00.000Z" : i % 2 ? "2026-01-01T12:00:00.000Z" : "2026-01-01 12:00:00";
       insert.run(id, stamp, stamp, ["pending", "in-progress", "blocked"][i % 3], i === 104 ? null : `summary ${id}`, "focus");
     }
     insert.run("done", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "done", "excluded", "focus");
@@ -57,7 +57,8 @@ describe("QueueItems route questions", () => {
     const rows = new SqliteQueueItems(db).openDependentsOf(qitemId("focus"));
     expect(rows).toEqual(base.map(row => ({ qitemId: qitemId(row.qitem_id), summary: row.summary })));
     expect(rows).toHaveLength(101);
-    expect(rows[0]?.qitemId).toBe("dep-104");
+    expect(rows[0]?.qitemId).toBe("dep-103");
+    expect(rows[1]?.qitemId).toBe("dep-104");
     expect(rows[100]?.qitemId).toBe("dep-004");
     expect(new SqliteQueueItems(db).openDependentsOf(qitemId("absent"))).toEqual([]);
   });
