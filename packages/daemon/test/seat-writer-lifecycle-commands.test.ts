@@ -223,6 +223,7 @@ describe("recordFreshLaunch stores the instant it was handed, minted before BEGI
   it("handover_at is exactly the given instant, far from the wall clock, and the event carries the new row's trimmed native id", () => {
     const w = world();
     w.raw.prepare("UPDATE sessions SET resume_token = '  native-1  ' WHERE id = ?").run(w.session.id);
+    w.raw.prepare("UPDATE nodes SET handover_result = ? WHERE id = ?").run("completed", w.node.id);
     const launchedAt = "2001-02-03T04:05:06.789Z" as Instant;
     const out = w.writer.recordFreshLaunch(w.id, {
       sessionId: w.session.id, previousOccupant: "old@cmd-rig", launchedAt,
@@ -231,7 +232,7 @@ describe("recordFreshLaunch stores the instant it was handed, minted before BEGI
         startupPolicyHash: "h", startupSource: "spec", reason: "r", operator: null, status: "ready" },
       skills: { seat: { rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: mintSessionName("dev-impl@cmd-rig") }, after: { kind: "unknown" } },
     });
-    expect(nodeRow(w.raw, w.node.id)).toMatchObject({ occupant_lifecycle: "active", continuity_outcome: "fresh", previous_occupant: "old@cmd-rig", handover_at: launchedAt });
+    expect(nodeRow(w.raw, w.node.id)).toMatchObject({ occupant_lifecycle: "active", continuity_outcome: "fresh", handover_result: null, previous_occupant: "old@cmd-rig", handover_at: launchedAt });
     expect(JSON.parse(events(w.raw)[0]!.payload) as Record<string, unknown>).toMatchObject({ type: "seat.fresh_launched", nativeSessionId: "native-1" });
     expect(Object.keys(JSON.parse(events(w.raw)[0]!.payload) as Record<string, unknown>).slice(8, 11)).toEqual(["newGeneration", "nativeSessionId", "model"]);
     expect(out.launched.type).toBe("seat.fresh_launched");

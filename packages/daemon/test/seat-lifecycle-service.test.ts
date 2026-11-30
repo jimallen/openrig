@@ -172,6 +172,19 @@ describe("SeatLifecycleService", () => {
     });
   });
 
+  it("set-model refuses if the seat disappears after resolution", async () => {
+    const { sessionName } = seatFixture("s5-rig", "dev.impl", { model: "fable" });
+    const changeModel = vi.spyOn(SqliteSeatWriter.prototype, "changeModel").mockReturnValueOnce({ kind: "no-seat" });
+    try {
+      const result = await service.setModel({ seatRef: sessionName, model: "new-model", reason: "change model" });
+      expect(changeModel).toHaveBeenCalledOnce();
+      expect(result).toMatchObject({ ok: false, code: "seat_not_found", message: `Seat "${sessionName}" resolved to a node that no longer exists.` });
+      expect(eventsOfType(db, "node.model_changed")).toHaveLength(0);
+    } finally {
+      changeModel.mockRestore();
+    }
+  });
+
   it("P1: set-model with the already-persisted value is changed:false and emits nothing", async () => {
     const { sessionName } = seatFixture("s5-rig", "dev.impl", { model: "claude-fable-5" });
 

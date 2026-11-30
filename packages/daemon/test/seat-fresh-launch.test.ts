@@ -908,6 +908,20 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(JSON.parse(event.payload)).toMatchObject({ effort: "high" });
   });
 
+  it("records the fresh launch's actual moment", async () => {
+    const seat = seedSeat({ clean: true, runtime: "codex", model: "gpt-5.6-codex" });
+    harnessResult = { ok: true, resumeToken: "codex-fresh-uuid", resumeType: "codex_thread_id" };
+    paneCommand = "codex";
+    vi.setSystemTime(new Date("2003-04-05T06:07:08.009Z"));
+    try {
+      const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "record launch time" });
+      expect(result.ok).toBe(true);
+      expect(db.prepare("SELECT handover_at FROM nodes WHERE id = ?").get(seat.node.id)).toEqual({ handover_at: "2003-04-05T06:07:08.009Z" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("launches a Codex seat through the same fresh-only path without a resume carrier", async () => {
     const seat = seedSeat({ clean: true, runtime: "codex", model: "gpt-5.6-codex" });
     harnessResult = { ok: true, resumeToken: "codex-fresh-uuid", resumeType: "codex_thread_id" };
