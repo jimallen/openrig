@@ -435,6 +435,13 @@ export class SqliteSessionRecords implements SessionRecords {
     return rows.map((r) => rowToSession(r));
   }
 
+  deliberatelyStoppedIdsOfRig(rig: RigId): ReadonlySet<string> {
+    const rows = this.db.prepare(
+      `SELECT s.id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'exited' AND s.intentionally_stopped = 1`,
+    ).all(rig) as Array<{ id: string }>;
+    return new Set(rows.map((row) => row.id));
+  }
+
   previewSessionsOfNodes(seats: readonly NodeId[]): PreviewStoredSession[] {
     if (seats.length === 0) return [];
     const placeholders = seats.map(() => "?").join(",");

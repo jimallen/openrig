@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const SRC = join(import.meta.dirname, "..", "src");
 const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
-const restoreRoute = readFileSync(join(SRC, "routes", "restore-check.ts"), "utf8");
+const restoreRoute = readFileSync(join(SRC, "adapters", "restore-check-composition.ts"), "utf8");
 
 const HOST_ROOT = "() => hostEnvironment.sharedDocsRigsRoot()";
 const MCP_TRUST = /const mcpTrust = \{[\s\S]*?\n {4}exactDepthRoot: \(\) => hostEnvironment\.sharedDocsRigsRoot\(\),[\s\S]*?\n {2}\};/;
@@ -31,7 +31,7 @@ describe("the shared-docs rigs folder is named at each composition site, from th
   });
 
   it("restore-check measures its substrate root from the host it was given", () => {
-    expect(restoreRoute.match(/substrateRoot:/g), "substrateRoot bindings in routes/restore-check.ts").toHaveLength(1);
+    expect(restoreRoute.match(/substrateRoot:/g), "substrateRoot bindings in restore-check composition").toHaveLength(1);
     expect(restoreRoute).toMatch(SUBSTRATE);
   });
 

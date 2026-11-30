@@ -246,6 +246,7 @@ describe("seat composition census", () => {
       'packages/cli/src/commands/up.ts:7607d925f50a59f4#1',
       'packages/cli/src/fresh-seat-accept.ts:b0a519f9bd32a736#1',
       'packages/cli/src/fresh-seat-advice.ts:f0459c05ca96594b#1',
+      'packages/daemon/src/adapters/restore-check-composition.ts:ae3a49bb8994a0e0#1',
       'packages/daemon/src/domain/active-occupant.ts:b0a519f9bd32a736#1',
       'packages/daemon/src/domain/health/health-detectors.ts:631af275b8535c83#1',
       'packages/daemon/src/domain/health/health-detectors.ts:631af275b8535c83#2',
@@ -262,7 +263,6 @@ describe("seat composition census", () => {
       'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#2',
       'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#1',
       'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#2',
-      'packages/daemon/src/routes/restore-check.ts:ae3a49bb8994a0e0#1',
       'packages/ui/src/lib/topology-activity.ts:cb5c1ec573e2650c#1',
     ]);
   });

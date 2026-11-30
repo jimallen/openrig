@@ -10,12 +10,12 @@ import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
  * event still names the deliberate successor: timestamps and newest-row
  * guesses are unnecessary. No history or native identity is rewritten here.
  */
-export function readFreshOccupantRelations(records: Pick<SessionRecords, "currentGenerationsOfRig">, events: RigEventLog, rigId: RigId): Record<string, string | null> {
+export function readFreshOccupantRelations(records: Pick<SessionRecords, "currentGenerationsOfRig">, events: Pick<RigEventLog, "freshLaunchEvents">, rigId: RigId): Record<string, string | null> {
   return freshOccupantRelations(records.currentGenerationsOfRig(rigId), events, rigId);
 }
 
 /** Relate current occupant generations to the recorded fresh launches. */
-export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: NodeId; generation: string }>, events: RigEventLog, rigId: RigId): Record<string, string | null> {
+export function freshOccupantRelations(generations: ReadonlyArray<{ nodeId: NodeId; generation: string }>, events: Pick<RigEventLog, "freshLaunchEvents">, rigId: RigId): Record<string, string | null> {
   const current = new Map(generations.map((row) => [row.nodeId, row.generation]));
   const launches = events.freshLaunchEvents(rigId);
   const relation: Record<string, string | null> = {};

@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { nodeId } from "../src/domain/node-id.js";
+import { probeStoredStartupContext, withOccupantStops } from "../src/domain/restore-check-context.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import { sessionName } from "../src/domain/session-name.js";
+import { activeOccupantAmbiguityError } from "../src/domain/active-occupant.js";
+
+const seat = nodeId("seat-1");
+const good = { projectionText: "[]", filesText: "[]", actionsText: "[]", runtime: "codex" };
+const probe = (value: typeof good | null) => probeStoredStartupContext({ restoreContextFields: () => value }, seat);
+
+describe("restore-check stored context", () => {
+  it("production composes both readers with the rig database and the route reads no handle", () => {
+    const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+    expect(startup).toContain("const rigRepo = new RigRepository(db)");
+    expect(startup).toContain("const sessionRecords = new SqliteSessionRecords(db,");
+    expect(startup).toContain("const startupStore = sqliteStartupReadPorts(db)");
+    const route = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
+    expect(route).not.toMatch(/rigRepo\s*\.\s*db\b/);
+    expect(route).not.toContain('"better-sqlite3"');
+  });
+  it("keeps missing and unreadable-store evidence", () => {
+    expect(probe(null)).toEqual({ status: "missing", evidence: "Persisted startup context missing for node seat-1" });
+    expect(probeStoredStartupContext({ restoreContextFields: () => { throw new Error("offline"); } }, seat)).toEqual({ status: "probe_error", evidence: "offline" });
+  });
+  it.each([
+    ["filesText", "resolved_files_json"], ["projectionText", "projection_entries_json"], ["actionsText", "startup_actions_json"],
+  ] as const)("reports malformed %s with the original field and JSON error", (key, field) => {
+    let reason = "";
+    try { JSON.parse("{"); } catch (error) { reason = error instanceof Error ? error.message : String(error); }
+    expect(probe({ ...good, [key]: "{" })).toEqual({ status: "malformed", evidence: `Persisted startup context JSON parse failed for node seat-1 field ${field}: ${reason}` });
+  });
+  it("preserves validation order, array checks and invalid projection members", () => {
+    expect(probe({ ...good, filesText: "{}", projectionText: "{" })).toEqual({ status: "malformed", evidence: "Persisted startup context field resolved_files_json is not an array for node seat-1" });
+    expect(probe({ ...good, projectionText: "[{}]" })).toEqual({ status: "malformed", evidence: "Persisted startup context field projection_entries_json contains an invalid selection member for node seat-1" });
+    expect(probe({ ...good, actionsText: "{}" })).toEqual({ status: "malformed", evidence: "Persisted startup context field startup_actions_json is not an array for node seat-1" });
+  });
+  it("maps valid entries and ignores unusable file rows", () => {
+    expect(probe({ ...good, filesText: '[{"absolutePath":" /a "},{"absolutePath":""}]', projectionText: '[{"absolutePath":" /b ","category":"guide"}]' })).toEqual({
+      status: "ok", runtime: "codex", resolvedStartupFiles: [{ absolutePath: "/a", required: true, path: null, deliveryHint: null, ownerRoot: null }],
+      projectionEntries: [{ absolutePath: "/b", effectiveId: null, category: "guide", sourcePath: null, resourceType: null }],
+    });
+  });
+  it("uses stopped IDs from the session port to remove an otherwise ambiguous occupant", () => {
+    const db = createFullTestDb();
+    try {
+      const repo = new RigRepository(db);
+      const rig = repo.createRig("restore-occupants");
+      const node = repo.addNode(rig.id, logicalId("dev.impl"));
+      const live = repo.getRig(rig.id)!;
+      const session = (id: string, status: string) => ({ id, nodeId: node.id, sessionName: sessionName(`seat-${id}`), status,
+        resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: "2020-01-01",
+        origin: "launched" as const, startupStatus: "ready" as const, startupCompletedAt: null });
+      const rows = [session("1", "detached"), session("2", "detached"), session("3", "exited")];
+      const events = { freshLaunchEvents: () => [] };
+      const occupants = { currentGenerationsOfRig: () => [] };
+      const eligibility = { ok: true, blockers: [] };
+      const check = (ids: ReadonlySet<string>) => withOccupantStops({ sessionsOfRig: () => rows, deliberatelyStoppedIdsOfRig: () => ids }, events, live, eligibility, occupants);
+      expect(check(new Set()).occupantStops).toEqual([`Restore would not start dev.impl (failed): ${activeOccupantAmbiguityError(["1", "2"])}`]);
+      expect(check(new Set(["3"]))).toEqual({ ok: true, blockers: [], occupantStops: [] });
+    } finally { db.close(); }
+  });
+});

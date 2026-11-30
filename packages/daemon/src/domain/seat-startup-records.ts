@@ -15,6 +15,14 @@ export type SavedLaunchContext =
   | { kind: "readable"; projectionEntries: unknown; resolvedStartupFiles: unknown; startupActions: unknown; runtime: string | null;
       projectionText: string; filesText: string; actionsText: string };
 
+/** The stored fields restore-check classifies in its established field order. */
+export interface RestoreContextFields {
+  projectionText: string;
+  filesText: string;
+  actionsText: string;
+  runtime: string | null;
+}
+
 /** Snapshot records in selection order. An unreadable snapshot remains visible to the caller. */
 export interface StartupSnapshotRecord {
   id: string;
@@ -34,6 +42,8 @@ export type NamedStartupSnapshot =
 export interface SeatStartupRecords {
   ownSnapshot(nodeId: NodeId): NodeStartupSnapshot | null;
   launchContext(nodeId: NodeId): SavedLaunchContext;
+  /** Production uses the rig database; a hand-built app can inject a different store without a guard. */
+  restoreContextFields(nodeId: NodeId): RestoreContextFields | null;
   hasContext(nodeId: NodeId): boolean;
   snapshotCopies(rigId: RigId): Iterable<StartupSnapshotRecord>;
   namedSnapshot(snapshotId: string): NamedStartupSnapshot;

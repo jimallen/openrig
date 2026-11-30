@@ -178,7 +178,7 @@ describe("the composition roots read each ambient switch once and hand it in", (
   });
   it("the restore-check route hands the process environment to the service, and the startup routes to the runtime probe", () => {
     const text = (f: string) => readFileSync(path.resolve(import.meta.dirname, "../src", f), "utf8");
-    expect(text("routes/restore-check.ts")).toMatch(/const serviceDeps: RestoreCheckDeps = \{\s*host,\s*env: process\.env,/);
+    expect(text("adapters/restore-check-composition.ts")).toMatch(/const serviceDeps: RestoreCheckDeps = \{\s*host,\s*env: process\.env,/);
     const probes = argumentTexts("routes/startup.ts", "defaultProbeRuntimes");
     expect(probes).toHaveLength(4);
     for (const call of probes) expect(call).toContain("process.env");

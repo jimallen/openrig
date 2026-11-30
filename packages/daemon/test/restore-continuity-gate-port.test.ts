@@ -9,9 +9,9 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 
 describe("restore continuity gate port", () => {
   it("the restore parity wiring passes no repository database handle", () => {
-    const source = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/restore-check-context.ts", import.meta.url), "utf8");
     const start = source.indexOf("export function restoreParityDeps(");
-    const end = source.indexOf("export function createRestoreCheckService(", start);
+    const end = source.indexOf("export function withOccupantStops(", start);
     expect(start).toBeGreaterThanOrEqual(0);
     expect(end).toBeGreaterThan(start);
     expect(source.slice(start, end)).not.toMatch(/rigRepo\s*\.\s*db\b/);
