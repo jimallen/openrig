@@ -1,8 +1,8 @@
-// Node adapter for local Slack evidence attachments; the descriptor guard is unchanged.
+// Node adapter for local Slack evidence attachments.
 import fs from "node:fs";
 import path from "node:path";
 import { LOCAL_ATTACHMENT_MAX_BYTES, type LocalAttachment } from "../domain/gateway/slack/slack-delivery.js";
-import { isProtectedPaths, refuseProtected, type ProtectedPathsInput } from "../domain/files/path-safety.js";
+import { FilePathSafetyError, isProtectedPaths, refuseProtected, type ProtectedPathsInput } from "../domain/files/path-safety.js";
 
 const LOCAL_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const LOCAL_ATTACHMENT_EXT = new Set([...LOCAL_IMAGE_EXT, ".mp4", ".webm", ".mov", ".pdf"]);
@@ -16,6 +16,9 @@ export function defaultReadLocalImage(refPath: string, protectedInput: Protected
   if (!LOCAL_ATTACHMENT_EXT.has(path.extname(refPath).toLowerCase())) return null;
   let fd: number | null = null;
   try {
+    // Judge the real path, then lstat and open it without following a final symlink. Compare the descriptor's
+    // identity, link count and protected-file identities before reading it. A concurrent parent swap between
+    // the judgement and lstat remains outside this surface's threat line (workspaces-tagr R1).
     const resolved = fs.realpathSync.native(refPath);
     const protectedPaths = isProtectedPaths(protectedInput) ? protectedInput : protectedInput.current();
     const resolution = { realPath: (candidate: string): string | undefined => {
@@ -48,6 +51,7 @@ export function defaultReadLocalImage(refPath: string, protectedInput: Protected
     }
     return { bytes: read === bytes.length ? bytes : bytes.subarray(0, read), filename: path.basename(refPath) };
   } catch (e) {
+    if (e instanceof FilePathSafetyError && e.code === "path_protected") return { skipped: "protected path" };
     return { skipped: `unreadable (${(e as NodeJS.ErrnoException).code ?? "error"})` };
   } finally {
     if (fd !== null) fs.closeSync(fd);

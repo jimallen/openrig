@@ -25,7 +25,7 @@ describe("protected Slack attachments", () => {
   it("refuses a symlink to a protected file", () => {
     const link = path.join(home, "proof.png");
     fs.symlinkSync(protectedFile, link);
-    expect(read(link)).toHaveProperty("skipped");
+    expect(read(link)).toEqual({ skipped: "protected path" });
   });
   it("refuses a hard link to a protected file", () => {
     const link = path.join(home, "proof.png");
@@ -35,7 +35,7 @@ describe("protected Slack attachments", () => {
   it("refuses a symlink to a login in a protected folder", () => {
     const link = path.join(home, "proof.png");
     fs.symlinkSync(path.join(protectedFolder, "seat", "auth.json"), link);
-    expect(read(link)).toHaveProperty("skipped");
+    expect(read(link)).toEqual({ skipped: "protected path" });
   });
   it("refuses an attachment through a symlinked parent", () => {
     fs.writeFileSync(path.join(protectedFolder, "seat", "proof.png"), "fake transcript");
