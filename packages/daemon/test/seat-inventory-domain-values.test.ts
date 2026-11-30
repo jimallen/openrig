@@ -51,7 +51,7 @@ it("the other fact families expose named seat values rather than SQLite columns"
     expect(facts.restoreEvents(rigId("rig-1"))[0]).toMatchObject({ rigId: "rig-1", nodeId: null, type: "restore.started" });
     expect(facts.startupContext(nodeId("n1"))).toMatchObject({ nodeId: "n1", projectionEntriesJson: "[]", resolvedFilesJson: "[]", startupActionsJson: "[]" });
     expect(facts.seatRecordColumns(nodeId("n1"))).toMatchObject({ packageRefs: null, sessionSourceJson: null });
-    expect(facts.recentEvents(nodeId("n1"), 20)[0]).toMatchObject({ rigId: "rig-1", nodeId: "n1", createdAt: "2020-01-01 00:00:05" });
+    expect(facts.recentEvents(nodeId("n1"), 20)[0]).toMatchObject({ rigId: "rig-1", nodeId: "n1", createdAt: { text: "2020-01-01 00:00:05" } });
     expect(facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]).toEqual({ kind: "reviews", sourceId: "n1", targetId: "n2", srcLogical: "dev.one", tgtLogical: "dev.two" });
     for (const value of [seat, facts.restoreEvents()[0], facts.startupContext(nodeId("n1")), facts.seatRecordColumns(nodeId("n1")), facts.recentEvents(nodeId("n1"), 20)[0], facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]]) {
       expect(Object.keys(value!).filter((key) => key.includes("_"))).toEqual([]);
@@ -64,5 +64,18 @@ it("the public inventory list and detail remain byte-identical to the base fixtu
   try {
     const actual = JSON.stringify({ list: inventory.ofRig(rigId("rig-1")), detail: inventory.detail(rigId("rig-1"), logicalId("dev.one")) });
     expect(actual).toBe(readFileSync("test/fixtures/seat-inventory-0kpl-base.json", "utf8").trimEnd());
+  } finally { db.close(); }
+});
+
+it("preserves unreadable stored timestamps in inventory output", () => {
+  const { db, facts, inventory } = fixture();
+  try {
+    db.prepare("UPDATE nodes SET handover_at = 'damaged-handover' WHERE id = 'n1'").run();
+    db.prepare("UPDATE events SET created_at = 'damaged-event' WHERE node_id = 'n1'").run();
+    expect(facts.seatRows({ rig: rigId("rig-1") })[0]!.handoverAt).toEqual({ at: null, text: "damaged-handover" });
+    expect(facts.recentEvents(nodeId("n1"), 20)[0]!.createdAt).toEqual({ at: null, text: "damaged-event" });
+    const detail = inventory.detail(rigId("rig-1"), logicalId("dev.one"));
+    expect(JSON.stringify(detail)).toContain('"handoverAt":"damaged-handover"');
+    expect(JSON.stringify(detail)).toContain('"createdAt":"damaged-event"');
   } finally { db.close(); }
 });

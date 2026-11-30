@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
+import { storedTimeOf } from "../domain/time-values.js";
 import type { SessionName } from "../domain/session-name.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
 import type {
@@ -87,10 +88,10 @@ function seatFact(row: SqlSeatRow): SeatInventoryFact {
     continuityOutcome: row.continuity_outcome,
     handoverResult: row.handover_result,
     previousOccupant: row.previous_occupant,
-    handoverAt: row.handover_at,
+    handoverAt: row.handover_at === null ? null : storedTimeOf(row.handover_at),
     sessionId: row.session_id,
     sessionName: row.session_name,
-    sessionCreatedAt: row.session_created_at,
+    sessionCreatedAt: row.session_created_at === null ? null : storedTimeOf(row.session_created_at),
     sessionStatus: row.session_status,
     intentionallyStopped: row.intentionally_stopped === 1,
     startupStatus: row.startup_status,
@@ -98,7 +99,7 @@ function seatFact(row: SqlSeatRow): SeatInventoryFact {
     resumeToken: row.resume_token,
     sessionCodeMode: row.session_code_mode === 1,
     sessionClaudeConfigDir: row.session_claude_config_dir,
-    startupCompletedAt: row.startup_completed_at,
+    startupCompletedAt: row.startup_completed_at === null ? null : storedTimeOf(row.startup_completed_at),
     bindingAttachmentType: row.binding_attachment_type,
     bindingId: row.binding_id,
     bindingTmuxPane: row.binding_tmux_pane,
@@ -331,7 +332,8 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   recentEvents(node: NodeId, limit: number): SeatHistoryEvent[] {
-    return this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as SeatHistoryEvent[];
+    const rows = this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as Array<Omit<SeatHistoryEvent, "createdAt"> & { createdAt: string }>;
+    return rows.map((row) => ({ ...row, createdAt: storedTimeOf(row.createdAt) }));
   }
 
   edgesOf(rig: RigId, node: NodeId): SeatInventoryEdge[] {

@@ -1,3 +1,4 @@
+import { storedTimeOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -473,7 +474,7 @@ export class WhoamiService {
         WHERE n.id = ?
       `).get(nodeId) as { sessionId: string | null; sessionName: SessionName | null; sessionCreatedAt: string | null; bindingTmuxPane: string | null; bindingAttachmentType: string | null; bindingTerminalAddress: string | null; handoverAt: string | null } | undefined;
       if (current && current.sessionName !== null
-        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, current))) return false;
+        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, sessionCreatedAt: current.sessionCreatedAt === null ? null : storedTimeOf(current.sessionCreatedAt), handoverAt: current.handoverAt === null ? null : storedTimeOf(current.handoverAt) }))) return false;
     }
     const row = this.db
       .prepare("SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1")

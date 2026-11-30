@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // hc cutover, W11: the daemon's vocabulary for a seat bound to an hc terminal. Until cutover both attachment types
 // exist, so every row here pairs the hc behaviour with the tmux behaviour that must not move.
@@ -132,7 +133,7 @@ describe("applicableVerdict for an hc seat", () => {
     sessionName: mintSessionName("dev-a@r"), observedAt: "2031-01-01T00:00:00.000Z",
   });
   const rowOf = (extra: Record<string, string | null>) => ({
-    sessionId: null, sessionName: mintSessionName("dev-a@r"), sessionCreatedAt: "2030-01-01 00:00:00", handoverAt: null, bindingTmuxPane: null as string | null, ...extra,
+    sessionId: null, sessionName: mintSessionName("dev-a@r"), sessionCreatedAt: storedTimeOf("2030-01-01 00:00:00"), handoverAt: null, bindingTmuxPane: null as string | null, ...extra,
   });
 
   it("applies a verdict registered against the terminal address", () => {

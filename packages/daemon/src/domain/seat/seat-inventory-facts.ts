@@ -1,3 +1,4 @@
+import type { StoredTime } from "../time-values.js";
 // SeatInventoryFacts (workspaces-pocg.9 U12d-3a): the OUTBOUND port of the seat inventory read model.
 //
 // The inventory (SeatInventory, domain/node-inventory.ts) is a projection over facts that live in five aggregates plus the event log. This port is
@@ -35,11 +36,11 @@ export interface SeatInventoryFact {
   continuityOutcome: string | null;
   handoverResult: string | null;
   previousOccupant: string | null;
-  handoverAt: string | null;
+  handoverAt: StoredTime | null;
   // Newest session fields (may be null if no session)
   sessionId: string | null;
   sessionName: SessionName | null;
-  sessionCreatedAt: string | null;
+  sessionCreatedAt: StoredTime | null;
   sessionStatus: string | null;
   intentionallyStopped: boolean;
   startupStatus: string | null;
@@ -48,7 +49,7 @@ export interface SeatInventoryFact {
   sessionCodeMode: boolean;
   /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
   sessionClaudeConfigDir?: string | null;
-  startupCompletedAt: string | null;
+  startupCompletedAt: StoredTime | null;
   bindingAttachmentType: string | null;
   bindingId: string | null;
   bindingTmuxPane: string | null;
@@ -63,7 +64,7 @@ export interface SeatHistoryEvent {
   nodeId: NodeId;
   type: string;
   payload: string;
-  createdAt: string;
+  createdAt: StoredTime;
 }
 
 /** A restore event the restore-outcome fold reads: the receipts, the reconciliations and the attempt starts (node_id is null for a start). */

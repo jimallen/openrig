@@ -418,13 +418,13 @@ export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>
   // SQLite's datetime('now') is UTC but omits the timezone suffix.
   const utcTime = (value: string) => Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)
     ? `${value.replace(" ", "T")}Z` : value);
-  if (row.sessionCreatedAt && !(observedAt >= utcTime(row.sessionCreatedAt))) return null;
+  if (row.sessionCreatedAt && !(observedAt >= utcTime(row.sessionCreatedAt.text))) return null;
   // Registry session IDs are ULIDs; retain their millisecond precision when
   // two registrations share SQLite's one-second created_at timestamp.
   if (row.sessionId && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(row.sessionId)
     && observedAt <= decodeTime(row.sessionId)) return null;
   // Equal-millisecond observations cannot establish which occupant was read.
-  if (row.handoverAt && !(observedAt > utcTime(row.handoverAt))) return null;
+  if (row.handoverAt && !(observedAt > utcTime(row.handoverAt.text))) return null;
   return verdict;
 }
 
@@ -562,7 +562,7 @@ function buildInventoryEntry(
     continuityOutcome: deriveContinuityOutcome(row, restore),
     handoverResult: row.handoverResult as NodeInventoryEntry["handoverResult"] ?? null,
     previousOccupant: row.previousOccupant,
-    handoverAt: row.handoverAt,
+    handoverAt: row.handoverAt?.text ?? null,
     // The field keeps its name (it crosses repos: the rigs skill reads it); an hc seat's value is the hc attach command.
     tmuxAttachCommand: !row.sessionName ? null
       : row.bindingAttachmentType === "tmux" ? tmuxAttachCommand(row.sessionName)
@@ -588,7 +588,7 @@ function buildInventoryEntry(
     restorePolicy: row.restorePolicy,
     resumeType: row.resumeType,
     resumeToken: row.resumeToken,
-    startupCompletedAt: row.startupCompletedAt,
+    startupCompletedAt: row.startupCompletedAt?.text ?? null,
     // PL-007 Workspace Primitive — per-node workspace summary derived
     // from cwd against the rig's typed workspace block. null when the
     // rig has no workspace declaration.
@@ -750,7 +750,7 @@ function detailOf(
     try { payload = JSON.parse(r.payload); } catch { /* empty */ }
     return {
       type: r.type,
-      createdAt: r.createdAt,
+      createdAt: r.createdAt.text,
       payload,
     };
   });
