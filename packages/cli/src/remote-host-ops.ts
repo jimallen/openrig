@@ -1,4 +1,5 @@
 import { connectionProvablyNotSent, DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient } from "./client.js";
+import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { loadHostRegistry, resolveHost, resolveRemoteBearer, bearerAuthHeaders, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";
 import type { FailedStep } from "./cross-host-types.js";
@@ -30,6 +31,7 @@ export interface RemoteOpResult {
 // (requestProvablyNotSent, client.ts), recorded on the error as provablyNotSent; every local write reads it too (workspaces-o9o.169).
 
 function requestMayHaveArrived(err: unknown): boolean {
+  if (err instanceof PeerUidUnverifiedError) return false;
   if (err instanceof DaemonTimeoutError) return true;
   // The client records a proven no-send itself, including fetch's bad-port refusal, which has no cause code.
   if (err instanceof DaemonConnectionError) return err.provablyNotSent !== true && !connectionProvablyNotSent(err.causeCode);

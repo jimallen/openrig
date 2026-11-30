@@ -1,3 +1,4 @@
+import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 // workspaces-o9o.169, attempt 2 (verify-qa FAIL at a7bfc7184). A write is defined by what it does, not by its HTTP method:
 // (1) a POST that only reads must not report an unknown write outcome; (2) every write path keeps UNKNOWN plus the exact
 // re-read; (3) a failure that proves nothing was sent (refused, fetch's own bad-port refusal) is never UNKNOWN, in the wrapper
@@ -334,4 +335,16 @@ describe("o9o.169 (3): a failure that proves nothing was sent is never UNKNOWN, 
     }, {});
     expect(result.outcomeUnknown).toBe(true);
   });
+});
+
+it("a remote owner refusal is not an unknown outcome", async () => {
+  const client = new DaemonClient("http://127.0.0.1:1");
+  vi.spyOn(client, "post").mockRejectedValue(new PeerUidUnverifiedError("http://127.0.0.1:1"));
+  const result = await runRemoteHttpOp("anon-b", "POST", "/api/transport/send", {}, {
+    clientFactory: () => client,
+    hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "anon-b", transport: "http", url: "http://127.0.0.1:1" }] } }),
+  }, {});
+  expect(result.ok).toBe(false);
+  expect(result.outcomeUnknown).toBeUndefined();
+  expect(result.error).toContain("Could not verify");
 });

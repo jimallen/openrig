@@ -196,7 +196,7 @@ function credentialFetch(fallback, ownership, locality) {
       } catch (error) {
         if (redirects > 0 && error?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
           throw Object.assign(
-            new Error("Credential destination ownership could not be verified after redirect", { cause: error }),
+            new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
             { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" }
           );
         }

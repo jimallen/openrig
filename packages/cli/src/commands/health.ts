@@ -326,7 +326,7 @@ async function guardedRequest<T>(
       ? { kind: "timeout", message: error.message }
       : error instanceof DaemonResponseError
         ? { kind: "unreadable-response", status: error.status, bodySnippet: error.bodySnippet }
-        : error instanceof DaemonConnectionError
+        : error instanceof DaemonConnectionError || error instanceof PeerUidUnverifiedError
           ? { kind: "connection", message: error.message }
           : { kind: "unexpected", message: error instanceof Error ? error.message : String(error) };
     // A write that timed out, got an unreadable reply, or lost a connection that did not prove nondelivery may have applied.
@@ -497,3 +497,4 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     .action(async (id: string, o: { json?: boolean }) => diagnosisRequest(`/${encodeURIComponent(id)}/notify`, o, {}, `rig health diagnosis show ${shellQuote(id)} --json`));
   return command;
 }
+import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";

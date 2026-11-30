@@ -490,7 +490,7 @@ export class DaemonClient {
       if (responseStatus !== undefined) throw new DaemonResponseError(responseStatus, "");
       const causeCode = connectionErrorCode(err);
       const failure = new DaemonConnectionError(
-        `Cannot connect to the OpenRig daemon at ${this.baseUrl}: ${msg}${causeCode && !msg.includes(causeCode) ? ` (${causeCode})` : ""}`,
+        `${causeCode === "ERR_CREDENTIAL_REDIRECT_UNKNOWN" ? "Request outcome unknown" : "Cannot connect to the OpenRig daemon"} at ${this.baseUrl}: ${msg}${causeCode && !msg.includes(causeCode) ? ` (${causeCode})` : ""}`,
         causeCode,
       );
       // workspaces-o9o.169: a write whose request may have reached the daemon has an unknown outcome, never "not delivered".

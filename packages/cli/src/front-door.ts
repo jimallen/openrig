@@ -151,7 +151,7 @@ export async function probeFrontDoor(input: {
     const detail = error instanceof Error ? error.message : String(error);
     if (error instanceof DaemonTimeoutError) return { state: "diagnostic", diagnostic: transportDiagnostic("timeout", detail) };
     if (error instanceof DaemonResponseError) return { state: "diagnostic", diagnostic: transportDiagnostic("response", detail) };
-    if (error instanceof DaemonConnectionError) return { state: "diagnostic", diagnostic: transportDiagnostic("connect", detail) };
+    if (error instanceof DaemonConnectionError || error instanceof PeerUidUnverifiedError) return { state: "diagnostic", diagnostic: transportDiagnostic("connect", detail) };
     return { state: "diagnostic", diagnostic: transportDiagnostic("response", detail) };
   }
 }
@@ -285,3 +285,4 @@ export async function runFrontDoor(argv: readonly string[], io: FrontDoorIo = {}
   await openMissionControl(io);
   return true;
 }
+import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";

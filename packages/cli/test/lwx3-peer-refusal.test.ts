@@ -52,8 +52,21 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     expect(error).toMatchObject({ code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
     expect(error).toBeInstanceOf(Error);
     if (!(error instanceof Error)) throw new Error("Expected a peer refusal");
-    expect(error.message).toContain("after redirect");
+    expect(error.message).toContain("An earlier redirect request reached a server; check its outcome before repeating the command.");
     expect(requests).toBe(1);
+    checks = 0;
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
+    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+      connectionOwnership: { ownedByCurrentUser: () => ++checks === 1 },
+    });
+    const clientError: unknown = await client.post("/start", {}).catch((failure: unknown) => failure);
+    expect(clientError).toBeInstanceOf(Error);
+    if (!(clientError instanceof Error)) throw new Error("Expected redirect refusal");
+    expect(clientError.message).toContain("An earlier redirect request reached a server; check its outcome before repeating the command.");
+    expect(clientError.message).not.toContain("Cannot connect");
+    expect(clientError).toMatchObject({ causeCode: "ERR_CREDENTIAL_REDIRECT_UNKNOWN", writeOutcome: "unknown" });
+    expect(requests).toBe(2);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

@@ -1,3 +1,4 @@
+import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 // Slice-17 mini-req 7 — BARE-RIG FRONT DOOR (founder + arch reinforcements).
 // bare `rig` (no args): BOTH stdin+stdout TTY → launch the TUI; a pipe or
 // redirect on EITHER stream → fall through to the normal usage path with a
@@ -490,4 +491,9 @@ describe("script-safety integration (the compiled front door)", () => {
     expect(result.stdout).toMatch(/Usage: rig/);
     expect(result.stdout).toMatch(/daemon/);
   });
+});
+
+it("classifies an unverified owner as a connection refusal", async () => {
+  const result = await probeFrontDoor({ env: {}, client: { get: () => Promise.reject(new PeerUidUnverifiedError("http://127.0.0.1:1")) } });
+  expect(result).toMatchObject({ state: "diagnostic", diagnostic: { transport: { state: "connect", detail: expect.stringContaining("Could not verify") } } });
 });

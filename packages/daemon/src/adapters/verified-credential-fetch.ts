@@ -65,7 +65,7 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
       } catch (error) {
         // A prior redirecting request was already sent, so a later refusal cannot prove the overall operation was not sent.
         if (redirects > 0 && (error as { code?: unknown })?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
-          throw Object.assign(new Error("Credential destination ownership could not be verified after redirect", { cause: error }),
+          throw Object.assign(new Error("Credential destination ownership could not be verified after redirect. An earlier redirect request reached a server; check its outcome before repeating the command.", { cause: error }),
             { code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
         }
         throw error;

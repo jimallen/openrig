@@ -567,6 +567,23 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(exitCode).toBe(1);
   });
 
+  it("reports an unverified owner as not sent, not a timeout", async () => {
+    setupCandidateRig("refused-rig");
+    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const original = client.post.bind(client);
+    client.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
+      if (path.match(/^\/api\/rigs\/[^/]+\/up$/) && (body as Record<string, unknown> | undefined)?.plan !== true) {
+        throw new (await import("../src/peer-uid-unverified.js")).PeerUidUnverifiedError("http://127.0.0.1:1");
+      }
+      return original(path, body, opts);
+    };
+    const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
+    const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]));
+    const output = logs.join("\n");
+    expect(output).toContain("request were not sent");
+    expect(output).not.toContain("may still be processing");
+  });
+
   // ---- NO NEW STATUS TERMS ----
 
   it("only the five slice-02 terms appear in restore output (no new term invented)", async () => {

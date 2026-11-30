@@ -1,3 +1,4 @@
+import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
@@ -359,4 +360,13 @@ describe("rig health — daemon-backed read-only projection", () => {
       else writeFileSync(STATE_FILE, originalState, "utf8");
     }
   });
+});
+
+it("health classifies an unverified owner as a connection refusal", async () => {
+  const client = new DaemonClient("http://127.0.0.1:1");
+  vi.spyOn(client, "get").mockRejectedValue(new PeerUidUnverifiedError("http://127.0.0.1:1"));
+  const result = await run(["diagnosis", "list", "--json"], { ...runningDeps(1), clientFactory: () => client });
+  const output = [...result.logs, ...result.errors].join("\n");
+  expect(output).toContain('"kind":"connection"');
+  expect(output).toContain("Could not verify");
 });
