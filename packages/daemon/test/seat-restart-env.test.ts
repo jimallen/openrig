@@ -16,6 +16,12 @@ const SOURCES = {
 };
 
 describe("seatRestartEnv", () => {
+  it("reconstructs the Beads actor from the preserved seat name unless an operator supplied one", () => {
+    const identity = { OPENRIG_SESSION_NAME: "a@r" };
+    expect(seatRestartEnv(identity, SOURCES).BEADS_ACTOR).toBe("a@r");
+    expect(seatRestartEnv(identity, { ...SOURCES, sessionEnv: { ...SOURCES.sessionEnv, BEADS_ACTOR: "operator-choice" } }).BEADS_ACTOR).toBe("operator-choice");
+    expect(seatRestartEnv({}, SOURCES)).not.toHaveProperty("BEADS_ACTOR");
+  });
   it("is the launch composition: the daemon's session env, the runtime's extra env, and the worktree shim first on PATH", () => {
     const env = seatRestartEnv({ OPENRIG_NODE_ID: "n-omp", OPENRIG_RUNTIME: "omp" }, SOURCES);
     expect(env).toMatchObject({ OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_URL: "http://127.0.0.1:7433", HOME: "/h", OMP_KEY: "k", PATH: "/h/.openrig/rig-bin:/usr/bin:/bin" });

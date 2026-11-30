@@ -91,6 +91,15 @@ describe("SuccessorSessionLauncher", () => {
     });
   }
 
+  it("preserves an operator's Beads actor during handover", async () => {
+    const result = await launcher(undefined, undefined, { sessionEnv: { BEADS_ACTOR: "operator-choice" } }).createSuccessor({
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+      departingSessionName: mintSessionName("dev-impl@rig"),
+    });
+    expect(result.ok).toBe(true);
+    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.BEADS_ACTOR).toBe("operator-choice");
+  });
+
   // workspaces-pocg.2 group 2 (battery H7): the successor's transient launch binding names the host it runs on, from the HostEnvironment the launcher was given.
   it.each([["hc", { attachmentType: "hc", tmuxPane: null, terminalAddress: "%42" }], ["tmux", { attachmentType: "tmux", tmuxPane: "%42" }]] as const)(
     "the successor's launch binding follows the host (%s)", async (hostKind, expected) => {
@@ -383,6 +392,7 @@ describe("SuccessorSessionLauncher", () => {
     expect(opts.env).toMatchObject({
       OPENRIG_NODE_ID: "node-1",
       OPENRIG_SESSION_NAME: "dev-impl@rig",
+      BEADS_ACTOR: "dev-impl@rig",
       OPENRIG_RUNTIME: "codex",
       OPENRIG_HOME: seatHomes,
       HOME: "/daemon-home",

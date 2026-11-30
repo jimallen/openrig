@@ -29,6 +29,8 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
   // The same home NodeLauncher gives the shim: the seat's own OPENRIG_HOME, else the daemon's, else the default.
   const home = sources.sessionEnv["OPENRIG_HOME"] ?? sources.host.openrigHome();
   withWorktreeShimPath(env, home);
+  const actor = (runtime ? sources.runtimeSessionEnv[runtime]?.BEADS_ACTOR : undefined) ?? sources.sessionEnv.BEADS_ACTOR ?? identity.OPENRIG_SESSION_NAME;
+  if (actor !== undefined) env.BEADS_ACTOR = actor;
   // The identity the labels kept wins over the daemon's values, except the runtime: that is the record's, so a label cannot say it.
   return { ...env, ...identity, ...(runtime ? { OPENRIG_RUNTIME: runtime } : {}) };
 }

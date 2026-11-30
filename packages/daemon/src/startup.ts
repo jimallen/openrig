@@ -822,6 +822,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     ...providerAuthEnv,
     HOME: daemonHome,
     USER: process.env.USER,
+    BEADS_ACTOR: process.env.BEADS_ACTOR,
     LOGNAME: process.env.LOGNAME,
     CODEX_HOME: codexHome,
   };

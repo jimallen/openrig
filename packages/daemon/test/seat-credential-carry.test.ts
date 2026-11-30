@@ -25,7 +25,7 @@ describe("workspaces-8en0: Claude's managed launch (env -i) forwards the seat cr
     const executable = path.join(bin, "claude");
     fs.writeFileSync(executable, `#!${process.execPath}
 if (process.argv.includes('--help')) { console.log('--permission-mode <mode> (choices: "acceptEdits", "default")'); process.exit(0); }
-console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? null }));\n`);
+console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? null, actor: process.env.BEADS_ACTOR ?? null }));\n`);
     fs.chmodSync(executable, 0o700);
     const db = createFullTestDb(); cleanup.push(() => db.close());
     const rigRepo = new RigRepository(db);
@@ -40,8 +40,8 @@ console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? 
     const command = prepared.command([]);
     expect(command).not.toContain(CRED);
     expect(command).toContain('"OPENRIG_SEAT_CREDENTIAL=${OPENRIG_SEAT_CREDENTIAL-}"');
-    const out: unknown = JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", OPENRIG_SEAT_CREDENTIAL: CRED } }));
-    expect(out).toEqual({ credential: CRED });
+    const out: unknown = JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", OPENRIG_SEAT_CREDENTIAL: CRED, BEADS_ACTOR: "seat@rig" } }));
+    expect(out).toEqual({ credential: CRED, actor: "seat@rig" });
   });
 });
 

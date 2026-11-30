@@ -172,7 +172,7 @@ export class ClaudeManagedLaunch {
     const assignments = Object.entries({ ...context.env, ...publicEnv, ...identity }).map(([key, value]) => shellQuote(`${key}=${value}`));
     // workspaces-8en0: the seat's own credential is not the daemon's session env, so it is named here. Like the rest it is forwarded as
     // "${NAME-}", expanded by the pane shell from the env the launch channel set, so its value never appears on the typed line.
-    const forwarded = [...new Set([...inherited.filter(key => !(key in identity) && !(key in publicEnv)), SEAT_CREDENTIAL_ENV])].map(key => `"${key}=\${${key}-}"`);
+    const forwarded = [...new Set([...inherited.filter(key => !(key in identity) && !(key in publicEnv)), SEAT_CREDENTIAL_ENV, "BEADS_ACTOR"])].map(key => `"${key}=\${${key}-}"`);
     // Expand in the target pane shell, whose terminal can differ from the daemon.
     // Empty and absent values remain absent after env -i.
     const terminal = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",

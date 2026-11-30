@@ -115,14 +115,14 @@ describe("S03 production managed capability selection", () => {
     expect(start).toBeGreaterThan(-1);
     const expression = source.slice(source.indexOf("{", start), source.indexOf("\n  };", start) + 4);
     const sessionEnv = runInNewContext(`(${expression})`, {
-      process: { env: { PATH: f.env.PATH, ...names, UNRELATED_VALUE: "not-forwarded" } },
+      process: { env: { PATH: f.env.PATH, ...names, BEADS_ACTOR: "operator-choice", UNRELATED_VALUE: "not-forwarded" } },
       OPENRIG_HOME: f.env.OPENRIG_HOME, openRigPort: "1", openRigHost: "127.0.0.1",
       resolvedActivityHookUrl: "http://127.0.0.1:1", resolvedActivityHookToken: "synthetic-only",
       providerAuthEnv: {}, daemonHome: f.env.HOME, codexHome: path.join(f.root, "codex"),
     });
     for (const key of Object.keys(f.env)) delete f.env[key];
     Object.assign(f.env, sessionEnv);
-    writeFileSync(f.executable, `#!${process.execPath}\nif (process.argv.includes('--help')) console.log(${JSON.stringify(help)}); else console.log(JSON.stringify(Object.fromEntries(['USER','LOGNAME','UNRELATED_VALUE'].filter(k => process.env[k] !== undefined).map(k => [k,process.env[k]]))));\n`);
+    writeFileSync(f.executable, `#!${process.execPath}\nif (process.argv.includes('--help')) console.log(${JSON.stringify(help)}); else console.log(JSON.stringify(Object.fromEntries(['USER','LOGNAME','BEADS_ACTOR','UNRELATED_VALUE'].filter(k => process.env[k] !== undefined).map(k => [k,process.env[k]]))));\n`);
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(execFile).mockImplementation(native.execFile);
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
@@ -130,7 +130,7 @@ describe("S03 production managed capability selection", () => {
       encoding: "utf8", timeout: 3000,
       env: { ...sessionEnv, UNRELATED_VALUE: "not-forwarded" },
     });
-    expect(JSON.parse(child)).toEqual(names);
+    expect(JSON.parse(child)).toEqual({ ...names, BEADS_ACTOR: "operator-choice" });
   });
   it.each([
     ["unset", undefined, "present"], ["relative", "./config", "present"],

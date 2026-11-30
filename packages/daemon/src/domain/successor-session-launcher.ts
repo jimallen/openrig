@@ -233,6 +233,7 @@ export class SuccessorSessionLauncher {
       OPENRIG_RUNTIME: input.node.runtime ?? undefined,
       ...this.sessionEnv,
       ...(input.node.runtime ? this.runtimeSessionEnv[input.node.runtime] : undefined),
+      BEADS_ACTOR: (input.node.runtime ? this.runtimeSessionEnv[input.node.runtime]?.BEADS_ACTOR : undefined) ?? this.sessionEnv.BEADS_ACTOR ?? departingSession,
       OPENRIG_OCCUPANT_GENERATION: input.occupantGeneration ?? undefined,
       [SEAT_CREDENTIAL_ENV]: input.seatCredential,
       ...seatClaudeConfigDirEnv(input.node),

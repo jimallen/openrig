@@ -405,6 +405,7 @@ describe("NodeLauncher", () => {
     expect(createSpy.mock.calls[0]![2]).toEqual({
       OPENRIG_NODE_ID: expect.any(String),
       OPENRIG_SESSION_NAME: "r00-test-rig-dev-qa",
+      BEADS_ACTOR: "r00-test-rig-dev-qa",
       OPENRIG_RUNTIME: "codex",
       OPENRIG_OCCUPANT_GENERATION: expect.any(String),
       OPENRIG_URL: "http://127.0.0.1:7644",
@@ -839,6 +840,31 @@ describe("NodeLauncher", () => {
   });
 
   describe("env var projection", () => {
+    it.each(["claude-code", "codex", "pi"] as const)("uses the canonical Beads actor for fresh and restored %s seats", async (runtime) => {
+      for (const restored of [false, true]) {
+        const rig = rigRepo.createRig(`actor-${runtime}-${restored}`);
+        rigRepo.addNode(rig.id, mintLogicalId("build-impl"), { role: "worker", runtime });
+        const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
+          .mockResolvedValue({ ok: true });
+        const result = await createLauncher(mockTmuxAdapter({ createSession })).launchNode(
+          rig.id, mintLogicalId("build-impl"), restored ? { continuesConversation: true } : undefined,
+        );
+        expect(result.ok).toBe(true);
+        if (!result.ok) throw new Error(result.message);
+        expect(createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe(result.sessionName);
+      }
+    });
+
+    it("preserves an explicitly configured Beads actor", async () => {
+      const { rig } = seedRigWithNode();
+      const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
+        .mockResolvedValue({ ok: true });
+      const result = await createLauncher(mockTmuxAdapter({ createSession }), { BEADS_ACTOR: "operator-choice" })
+        .launchNode(rig.id, mintLogicalId("dev1-impl"));
+      expect(result.ok).toBe(true);
+      expect(createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe("operator-choice");
+    });
+
     it("passes OPENRIG_NODE_ID and OPENRIG_SESSION_NAME to createSession", async () => {
       const { rig, node } = seedRigWithNode();
       const createSpy = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()

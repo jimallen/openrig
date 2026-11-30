@@ -173,6 +173,11 @@ describe("pi-runner-protocol", () => {
 });
 
 describe("buildPiChildEnv — deny-by-default allowlist (BR-3)", () => {
+  it("carries the seat's Beads actor to Pi shell tools", () => {
+    const env = buildPiChildEnv({ BEADS_ACTOR: "seat@rig", UNRELATED_SECRET: "private" }, { agentDir: "/a", sessionsDir: "/s" });
+    expect(env.BEADS_ACTOR).toBe("seat@rig");
+    expect(env).not.toHaveProperty("UNRELATED_SECRET");
+  });
   const source = {
     PATH: "/usr/bin", HOME: "/home/seat", TERM: "xterm",
     AWS_SECRET_ACCESS_KEY: "leak-me", OPENRIG_ACTIVITY_HOOK_TOKEN: "secret",
