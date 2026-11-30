@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
@@ -119,6 +120,18 @@ describe("SeatHandoverService", () => {
     db.close();
   });
 
+  it("refuses a launch ledger bound to a different database at service composition", () => {
+    const other = createFullTestDb();
+    try {
+      const otherRegistry = new SessionRegistry(other, new SqliteSessionRecords(other));
+      expect(() => newService(tmux(), { invalidateRetiringOccupant }, () => null, {
+        launchGenerations: testLaunchGenerations(other, otherRegistry),
+      })).toThrow("SeatHandoverService: launchGenerations must share the same db handle");
+    } finally {
+      other.close();
+    }
+  });
+
   function tmux(): TmuxAdapter {
     return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand } as unknown as TmuxAdapter;
   }
@@ -131,7 +144,7 @@ describe("SeatHandoverService", () => {
     extra: Record<string, unknown> = {}): SeatHandoverService {
     return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
-      db, inventory: inventoryOver(db),
+      ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
       discoveryRepo,
@@ -189,6 +202,35 @@ describe("SeatHandoverService", () => {
       db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all(),
     ])));
   }
+
+  it("rolls back every handover row when the event write fails", async () => {
+    seedSeat();
+    const discovered = seedDiscovery();
+    const before = durableRows();
+    const notified = vi.spyOn(eventBus, "notifySubscribers");
+    db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "rollback", source: `discovered:${discovered.id}` });
+    expect(result).toMatchObject({ ok: false, code: "handover_commit_failed" });
+    expect(durableRows()).toBe(before);
+    expect(notified).not.toHaveBeenCalled();
+  });
+
+  it("notifies the committed handover event after its rows are durable", async () => {
+    seedSeat();
+    const discovered = seedDiscovery();
+    const observed: boolean[] = [];
+    const notify = eventBus.notifySubscribers.bind(eventBus);
+    const listener = vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => {
+      if (event.type === "seat.handover_completed") {
+        observed.push(!db.inTransaction && !!db.prepare("SELECT seq FROM events WHERE seq = ?").get(event.seq));
+      }
+      notify(event);
+    });
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "notify", source: `discovered:${discovered.id}` });
+    expect(result.ok).toBe(true);
+    expect(observed).toEqual([true]);
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ type: "seat.handover_completed" }));
+  });
 
   // hc cutover: a discovery record names a tmux session and pane and carries no terminal address, so this path binds tmux.
   // A seat the migration moved to hc must not keep its type or address when a tmux successor takes the seat.
@@ -832,7 +874,7 @@ describe("SeatHandoverService", () => {
       const { node } = seedSeat({ runtime: "codex" });
       const creds = credentials();
       const predecessor = creds.mintForCurrent(node.id)!;
-      vi.spyOn(eventBus, "persistWithinTransaction").mockImplementationOnce(() => { throw new Error("injected commit failure"); });
+      db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
       const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
       expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0-fail", source: "fresh" })).toMatchObject({ ok: false, code: "handover_commit_failed" });
       const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
@@ -843,9 +885,7 @@ describe("SeatHandoverService", () => {
 
   it("a failed handover commit leaves its carried reservation unregistered and non-mismatch", async () => {
     const { node } = seedSeat({ runtime: "codex" });
-    vi.spyOn(eventBus, "persistWithinTransaction").mockImplementationOnce(() => {
-      throw new Error("injected commit failure");
-    });
+    db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
 
     const result = await service.handover({
       seatRef: "dev-impl@seat-rig",
@@ -915,7 +955,7 @@ describe("SeatHandoverService", () => {
 
     function claudeService(): SeatHandoverService {
       return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
         newSuccessorId: () => "01SUCCID0",
@@ -961,7 +1001,7 @@ describe("SeatHandoverService", () => {
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
       const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
         newSuccessorId: () => "01SUCCID0",
@@ -1077,7 +1117,7 @@ describe("SeatHandoverService", () => {
     sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
     const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
     service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+      ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),
       newSuccessorId: () => "01SUCCID0",

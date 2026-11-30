@@ -20,7 +20,7 @@ import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { applicableVerdict } from "../src/domain/node-inventory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { writeSeatBinding } from "../src/domain/seat-handover-service.js";
+import { writeSeatBinding } from "../src/adapters/sqlite-seat-binding.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";

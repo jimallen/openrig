@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
@@ -39,7 +40,7 @@ function createTempUiDist() {
 
 function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: { terminalBearerToken?: string | null; missionControlBearerToken?: string | null } = {}) {
   const fullSetup = createTestApp(db);
-  return createApp({ bundleIo: fullSetup.bundleIo, hostEnvironment: fixedHostEnvironment(), fileIo: createNodeFileIo(), protectedPaths: fullSetup.protectedPaths, listProcesses: fullSetup.listProcesses, resolveHomeDirByPid: fullSetup.resolveHomeDirByPid, generationCensus: fullSetup.generationCensus, generationThreadIds: fullSetup.generationThreadIds, seatInventory: fullSetup.seatInventory, authStatusCommand: fullSetup.authStatusCommand,
+  return createApp({ ...seatPersistence(db), bundleIo: fullSetup.bundleIo, hostEnvironment: fixedHostEnvironment(), fileIo: createNodeFileIo(), protectedPaths: fullSetup.protectedPaths, listProcesses: fullSetup.listProcesses, resolveHomeDirByPid: fullSetup.resolveHomeDirByPid, generationCensus: fullSetup.generationCensus, generationThreadIds: fullSetup.generationThreadIds, seatInventory: fullSetup.seatInventory, authStatusCommand: fullSetup.authStatusCommand,
     rigRepo: fullSetup.rigRepo,
     seatLookup: fullSetup.seatLookup, piUsage: fullSetup.piUsage, pdaUsage: fullSetup.pdaUsage,
     sessionRegistry: fullSetup.sessionRegistry,

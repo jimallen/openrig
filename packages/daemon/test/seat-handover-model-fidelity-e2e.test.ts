@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -126,7 +127,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux, fsOps: realFsOps(), listProcesses: () => [] }) as any;
 
       const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
         tmuxAdapter: realTmux, runtimeAdapters: { codex: codexAdapter },
         seatCwdFault: () => null, // fixture seat folders are fake paths
         predecessorRecapResolver: () => null, // no recap typed — keep the successor TUI clean for the footer read

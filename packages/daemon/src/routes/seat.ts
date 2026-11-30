@@ -182,7 +182,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     inventory: seatInventoryOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
-    db: rigRepo.db,
+    seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory,
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords,

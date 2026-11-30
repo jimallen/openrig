@@ -191,6 +191,7 @@ export interface AppDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
+  seatHandoverPersistence: import("./domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory;
   sessionRecords: import("./domain/session-records.js").SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service; the launch paths and the hook route share this one instance. */
   launchGenerations: import("./domain/launch-ledger.js").LaunchGenerations;
@@ -792,6 +793,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("healthCheckpoints" as never, deps.healthCheckpoints);
     c.set("contextMonitor" as never, deps.contextMonitor);
     c.set("compactionEnforcer" as never, deps.compactionEnforcer);
+    c.set("seatHandoverPersistence" as never, deps.seatHandoverPersistence);
     c.set("occupantInvalidator" as never, deps.occupantInvalidator);
     c.set("agentActivityStore" as never, deps.agentActivityStore);
     c.set("seatQuestions" as never, deps.seatQuestions);

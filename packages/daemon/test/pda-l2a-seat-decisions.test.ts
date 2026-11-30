@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 // pda runtime L2a: the seat decisions a runtime without a fresh start, and that withholds startup content, changes.
@@ -240,7 +241,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
     const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { pda: withholding(), codex: { runtime: "codex" } as unknown as RuntimeAdapter }, sleep: async () => {},
     });
     const rig = rigRepo.createRig("seat-rig");

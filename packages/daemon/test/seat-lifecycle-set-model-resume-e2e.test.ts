@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // S5 fix round 1, r2-F4 (row 30045f39) — proof item 1's REAL-resume leg: after
 // `set-model`, a REAL managed successor (SeatHandoverService + real CodexRuntimeAdapter,
@@ -129,7 +130,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux as any, fsOps: realFsOps() as any, listProcesses: () => [] }) as any;
       const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
         tmuxAdapter: realTmux as any, runtimeAdapters: { codex: codexAdapter },
         predecessorRecapResolver: () => null,
         readinessTimeoutMs: 90000, sleep,

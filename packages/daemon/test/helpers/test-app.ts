@@ -1,5 +1,6 @@
 import { SqliteContextUsageSamples } from "../../src/adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "../../src/adapters/sqlite-bundle-install-facts.js";
+import { seatPersistence } from "./seat-persistence.js";
 import { testSeatStartupPorts } from "./seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../../src/adapters/sqlite-seat-startup-facts.js";
 import { senderAlias } from "./sender-alias.js";
@@ -525,6 +526,7 @@ export function createTestApp(
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   const testAppDeps = {
+    ...seatPersistence(db),
     seatInventory,
     seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     hostEnvironment,
@@ -591,6 +593,7 @@ export function createTestApp(
   const app = built.app;
   return {
     seatLookup, piUsage, pdaUsage, queueRepo,
+    seatHandoverPersistence: testAppDeps.seatHandoverPersistence,
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,

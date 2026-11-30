@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { logicalId } from "../src/domain/logical-id.js";
+
+// Compare the complete value to the base statement and its three optional-column reads.
+describe("handover seat facts", () => {
+  it.each([false, true])("preserves the base reads with legacy columns absent=%s", (legacy) => {
+    const db = createFullTestDb();
+    try {
+      const rigs = new RigRepository(db);
+      const rig = rigs.createRig("facts-rig");
+      const logical = logicalId("dev.impl");
+      const node = rigs.addNode(rig.id, logical, { runtime: "codex", cwd: "/seat", model: "model", codexConfigProfile: "profile", remoteControl: true });
+      db.prepare("UPDATE nodes SET ask_in_modal = 1, code_mode = 1, claude_config_dir = ? WHERE id = ?").run("/claude", node.id);
+      if (legacy) {
+        db.exec("ALTER TABLE nodes DROP COLUMN ask_in_modal; ALTER TABLE nodes DROP COLUMN code_mode; ALTER TABLE nodes DROP COLUMN claude_config_dir");
+      }
+      const row = db.prepare("SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?").get(rig.id, logical) as {
+        id: string; runtime: string | null; cwd: string | null; model: string | null; codex_config_profile: string | null; remote_control: number | null;
+      };
+      const optional = (name: string) => db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = ?").get(name)
+        ? (db.prepare(`SELECT ${name} AS value FROM nodes WHERE id = ?`).get(node.id) as { value: string | number | null }).value : null;
+      expect(new SqliteSeatHandoverFacts(db).seat(rig.id, logical)).toEqual({
+        id: row.id, runtime: row.runtime, cwd: row.cwd, model: row.model, codexConfigProfile: row.codex_config_profile,
+        remoteControl: row.remote_control === 1, askInModal: optional("ask_in_modal") === 1,
+        codeMode: optional("code_mode") === 1, claudeConfigDir: optional("claude_config_dir"),
+      });
+    } finally { db.close(); }
+  });
+});

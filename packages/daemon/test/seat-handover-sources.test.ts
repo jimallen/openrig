@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -116,7 +117,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   function newService(): SeatHandoverService {
     return new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, inventory: inventoryOver(db),
+      ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
       discoveryRepo,

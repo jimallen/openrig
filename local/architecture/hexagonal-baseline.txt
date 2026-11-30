@@ -134,7 +134,6 @@ src/domain/seat-attention-reconciler.ts better-sqlite3 type upstream
 src/domain/seat-delivery-guard.ts better-sqlite3 type upstream
 src/domain/seat-effort.ts better-sqlite3 type upstream
 src/domain/seat-effort.ts node:fs value upstream
-src/domain/seat-handover-service.ts better-sqlite3 type upstream
 src/domain/seat-handover-service.ts node:fs value upstream
 src/domain/seat-identity-reconciler.ts better-sqlite3 type upstream
 src/domain/seat-identity-store.ts better-sqlite3 type upstream

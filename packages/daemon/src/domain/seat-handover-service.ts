@@ -1,13 +1,10 @@
+import type { HandoverSeat, SeatHandoverFacts, SeatHandoverTransitions, SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
-import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
-import { readSeatEffort } from "./seat-effort.js";
-import { NativePermissionStore } from "./native-permission-store.js";
-import { mintSessionRowId } from "./session-row-id.js";
 import type { RigRepository } from "./rig-repository.js";
-import { describeResumeTokenRefusal, resumeTokenCaptureRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
+import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
@@ -16,18 +13,15 @@ import type { SuccessorTerminal } from "./successor-session-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import { SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
-import { discoverResumeToken } from "./agent-images/resume-token-discovery.js";
 import { resolveRebuildArtifacts } from "./session-source-rebuild-resolver.js";
 import { existsSync } from "node:fs";
 import { SuccessorSessionLauncher } from "./successor-session-launcher.js";
 import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
-import { validateResumeToken } from "./resume-token-validation.js";
 import { adapterFreshStart, type RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { JsonlExchange } from "./session-jsonl.js";
 import type { PersistedEvent } from "./types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
-import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
 import type { SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { getSeatCwdFault, handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
@@ -132,29 +126,6 @@ export type SeatHandoverResult =
   | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing"; message: string; guidance: string }
   | Extract<SeatStatusResult, { ok: false }>;
 
-interface NodeRow {
-  id: NodeId;
-  runtime: string | null;
-  cwd: string | null;
-  // 0.5.2-07: the seat's SPEC-pinned model, threaded onto the successor binding so handover
-  // does not silently revert a spec-pinned seat to the runtime default (adapter emits -m/--model).
-  model: string | null;
-  // 0.5.2-07 A4-profile: the seat's SPEC-pinned codex config profile (nodes.codex_config_profile),
-  // threaded onto the successor binding for the same reason as model — the adapter emits `-p <profile>`.
-  codex_config_profile: string | null;
-  // #75: the seat's authored reasoning effort (nodes.effort). The successor binding reads the shared
-  // resolver (OPR.0.7.0.7: a saved seat choice first), not this column alone.
-  effort: string | null;
-  // The seat's declared remote_control (nodes.remote_control, 1/NULL), threaded onto the successor binding.
-  remote_control: number | null;
-  // The seat's declared ask_in_modal (nodes.ask_in_modal, 1/NULL; NULL when the column is missing), threaded onto the successor binding.
-  ask_in_modal: number | null;
-  // The seat's declared code_mode (nodes.code_mode, migration 133, 1/NULL; NULL when the column is missing), threaded the same way.
-  code_mode: number | null;
-  // The seat's own Claude config home (nodes.claude_config_dir; null = the daemon's own), carried to the successor's env.
-  claude_config_dir: string | null;
-}
-
 interface SessionRow {
   id: string;
   session_name: SessionName;
@@ -180,7 +151,7 @@ interface SeatHandoverServiceDeps {
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;
-  db: Database.Database;
+  seatHandoverPersistence: SeatHandoverPersistenceFactory;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** U12c-4c: the in-flight launch ledger's service, shared with NodeLauncher and the hook route (one instance, built in the composition root). */
@@ -285,12 +256,12 @@ interface SeatHandoverServiceDeps {
 }
 
 export class SeatHandoverService {
-  private db: Database.Database;
+  private readonly facts: SeatHandoverFacts;
+  private readonly transitions: SeatHandoverTransitions;
   private statusService: SeatStatusService;
   private planner: SeatHandoverPlanner;
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
   private readonly sessionRecords: SessionRecords;
   private readonly launchGenerations: LaunchGenerations;
   private readonly seatCredentials: SeatCredentials | null;
@@ -301,7 +272,6 @@ export class SeatHandoverService {
   private successorLauncher: SuccessorSessionLauncher;
   private replacementChecks: OccupantReplacementChecks | null;
   private captureDeps: ResumeTokenCaptureDeps;
-  private occupantInvalidator: OccupantInvalidator | null;
   private predecessorRecapResolver: PredecessorRecapResolver | null;
   private authoredRecapResolver: SeatHandoverServiceDeps["authoredRecapResolver"] | null;
   private activityOracle: SeatHandoverServiceDeps["activityOracle"] | null;
@@ -310,19 +280,12 @@ export class SeatHandoverService {
   /** Injectable sleep (tests): also carries the shared paste-then-submit settle in deliverRestorePacket. */
   private sleep: (ms: number) => Promise<void>;
   private packetWaitMs: number;
-  private appliedLaunchObservations: AppliedLaunchObservationStore;
   private now: () => Date;
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
 
   constructor(deps: SeatHandoverServiceDeps) {
-    if (deps.db !== deps.rigRepo.db) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
-    if (deps.db !== deps.sessionRegistry.db) throw new Error("SeatHandoverService: sessionRegistry must share the same db handle");
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
-    if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("SeatHandoverService: eventBus must share the same db handle");
-    this.db = deps.db;
+    ({ facts: this.facts, transitions: this.transitions } = deps.seatHandoverPersistence(deps));
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.launchGenerations = deps.launchGenerations;
     this.seatCredentials = deps.seatCredentials ?? null;
     this.sessionRecords = deps.sessionRecords;
@@ -330,7 +293,6 @@ export class SeatHandoverService {
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
-    this.occupantInvalidator = deps.occupantInvalidator ?? null;
     this.activityOracle = deps.activityOracle ?? null;
     this.predecessorRecapResolver = deps.predecessorRecapResolver ?? null;
     this.authoredRecapResolver = deps.authoredRecapResolver ?? null;
@@ -338,7 +300,6 @@ export class SeatHandoverService {
     this.rebuildArtifactExists = deps.rebuildArtifactExists ?? existsSync;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
-    this.appliedLaunchObservations = new AppliedLaunchObservationStore(deps.db);
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
     this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory });
@@ -534,9 +495,9 @@ export class SeatHandoverService {
     const successorPosture = this.rigRepo.getNodePolicyProvenance(node.id)?.launchPosture
       ?? this.rigRepo.getRigPolicyProvenance(statusResult.status.rig_id)?.launchPosture
       ?? "floor"; // R2 terminal: absence = the locked floor on the continuity edge too
-    let permissionOverride: ReturnType<NativePermissionStore["launchOverride"]>;
+    let permissionOverride: ReturnType<SeatHandoverFacts["launchOverride"]>;
     try {
-      permissionOverride = new NativePermissionStore(this.db).launchOverride(node.id, node.runtime ?? "");
+      permissionOverride = this.facts.launchOverride(node.id, node.runtime ?? "");
     } catch (error) { return { ok: false, code: "successor_create_failed", message: `Permission selection: ${(error as Error).message}`,
       guidance: "No successor was created. Inspect the seat permission selection before a separately authorized retry." }; }
     const effectivePosture = permissionOverride.launchPosture ?? successorPosture;
@@ -556,14 +517,14 @@ export class SeatHandoverService {
     try {
       // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
       // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
-      const successorCodeMode = forkSource ? this.sessionRecords.conversationCodeModeOf(forkSource.value) : node.code_mode === 1;
+      const successorCodeMode = forkSource ? this.sessionRecords.conversationCodeModeOf(forkSource.value) : node.codeMode;
       const launch = await this.successorLauncher.createSuccessor({
         // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
         // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the
         // spec (else the running topology drifts from the founder-designed one at every handover).
         // A4-profile: likewise carry the codex config profile (adapter emits -p) — the restore path
         // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
-        node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: readSeatEffort(this.db, node.id)?.effective ?? undefined, ...(node.remote_control === 1 ? { remoteControl: true } : {}), ...(node.ask_in_modal === 1 ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claude_config_dir ? { claudeConfigDir: node.claude_config_dir } : {}), codexConfigProfile: node.codex_config_profile ?? undefined },
+        node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
         departingSessionName: latestSession.session_name,
         occupantGeneration,
         ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
@@ -571,7 +532,7 @@ export class SeatHandoverService {
         // resolved id — it carries the incumbent context from its first byte.
         ...(forkSource ? { forkSource } : {}),
         ...(predecessorGeneration
-          ? { onReplacementStarted: () => { this.appliedLaunchObservations.invalidateGeneration(predecessorGeneration); } }
+          ? { onReplacementStarted: () => { this.facts.invalidateLaunchObservation(predecessorGeneration); } }
           : {}),
       });
       if (!launch.ok) {
@@ -766,7 +727,7 @@ export class SeatHandoverService {
   private async finalizeWithDiscovered(input: {
     seatRef: string;
     status: SeatStatus;
-    node: NodeRow;
+    node: HandoverSeat;
     latestSession: SessionRow;
     discoveredRef: string;
     reportedSource: SeatHandoverSource;
@@ -1096,7 +1057,7 @@ export class SeatHandoverService {
     const status = this.statusService.getStatus(seatRef);
     if (!status.ok) return null; // the ordinary path reports an unknown or ambiguous seat
     let runtime: string | null;
-    try { runtime = this.lookupNode(status.status).runtime; } catch { return null; }
+    try { runtime = this.facts.seat(status.status.rig_id, status.status.logical_id).runtime; } catch { return null; }
     if (!runtime || adapterFreshStart(this.runtimeAdapters[runtime]) !== "unsupported") return null;
     return {
       ok: false,
@@ -1115,7 +1076,7 @@ export class SeatHandoverService {
    * condition knowable up front.
    */
   private departingOccupant(seatRef: string, source: SeatHandoverSource):
-    | { ok: true; status: Extract<SeatStatusResult, { ok: true }>; node: NodeRow; latestSession: SessionRow; forkSource: { kind: "native_id"; value: string; pendingIdAllowed: true } | null }
+    | { ok: true; status: Extract<SeatStatusResult, { ok: true }>; node: HandoverSeat; latestSession: SessionRow; forkSource: { kind: "native_id"; value: string; pendingIdAllowed: true } | null }
     | { ok: false; refusal: SeatHandoverResult } {
     const statusResult = this.statusService.getStatus(seatRef);
     if (!statusResult.ok) return { ok: false, refusal: statusResult };
@@ -1127,7 +1088,7 @@ export class SeatHandoverService {
         guidance: "Start or claim the current seat occupant first, then retry handover.",
       } };
     }
-    const node = this.lookupNode(statusResult.status);
+    const node = this.facts.seat(statusResult.status.rig_id, statusResult.status.logical_id);
     const latestSession = this.lookupLatestSession(node.id);
     if (!latestSession) { // defensive: current_occupant is the latest row's name (node-inventory), so a row exists
       return { ok: false, refusal: {
@@ -1150,7 +1111,7 @@ export class SeatHandoverService {
     }
     if (source.mode !== "fork") return { ok: true, status: statusResult, node, latestSession, forkSource: null };
     const forkRef = source.ref ?? latestSession.session_name;
-    const discovery = discoverResumeToken(this.db, forkRef);
+    const discovery = this.facts.discoverResumeToken(forkRef);
     if (!discovery.ok) {
       return { ok: false, refusal: {
         ok: false,
@@ -1188,10 +1149,10 @@ export class SeatHandoverService {
     if (sourceMode === "discovered") return null;
     const status = this.statusService.getStatus(seatRef);
     if (!status.ok) return null; // the plan just resolved this seat, so this is not expected; the plan stands as before
-    const node = this.lookupNode(status.status);
+    const node = this.facts.seat(status.status.rig_id, status.status.logical_id);
     const departing = this.lookupLatestSession(node.id)?.session_name ?? seatRef;
     // The successor launcher refuses a gone Claude home before the retiree is touched; the dry run says so too.
-    const homeRefusal = claudeConfigDirLaunchRefusal(node.claude_config_dir);
+    const homeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir);
     const fault = node.cwd ? this.seatCwdFault(node.cwd) : null;
     if (!fault && homeRefusal) {
       return { ok: false, code: "claude_config_dir_missing", message: `${departing}: ${homeRefusal}`, guidance: "Create the home and log in to it, or clear the seat's choice with rig seat set-claude-home <seat> --clear; nothing was changed." };
@@ -1205,25 +1166,6 @@ export class SeatHandoverService {
     };
   }
 
-  private lookupNode(status: SeatStatus): NodeRow {
-    const row = this.db.prepare(
-      "SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?"
-    ).get(status.rig_id, status.logical_id) as NodeRow;
-    if (!row) return row;
-    // The seat's own Claude home (migration 129); a database without the column reads as the daemon's own home.
-    const hasClaudeHome = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
-    row.claude_config_dir = hasClaudeHome
-      ? (this.db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(row.id) as { dir: string | null }).dir : null;
-    // The seat's ask_in_modal declaration (migration 131); a database without the column reads as undeclared.
-    const hasAskInModal = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'ask_in_modal'").get() !== undefined;
-    row.ask_in_modal = hasAskInModal
-      ? (this.db.prepare("SELECT ask_in_modal AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
-    // The seat's code_mode declaration (migration 133, workspaces-o9o.123); a database without the column reads as undeclared.
-    const hasCodeMode = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'code_mode'").get() !== undefined;
-    row.code_mode = hasCodeMode
-      ? (this.db.prepare("SELECT code_mode AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
-    return row;
-  }
 
   /** The seat's latest session row, by id: the same definition node-inventory uses for the `current_occupant` this hands over
    *  from (OF-144 review F2: kept, so the departing row is always the occupant's). It agrees with the reattach rule's
@@ -1242,7 +1184,7 @@ export class SeatHandoverService {
   private commit(input: {
     seatRef: string;
     status: SeatStatus;
-    node: NodeRow;
+    node: HandoverSeat;
     latestSession: SessionRow;
     reportedSource: SeatHandoverSource;
     reason: string;
@@ -1256,120 +1198,11 @@ export class SeatHandoverService {
     codeMode?: boolean;
   }): SeatHandoverResult {
     const handoverAt = this.now().toISOString();
-    const tx = this.db.transaction(() => {
-      const previousSessionIdsSuperseded = this.sessionRecords.supersedeLiveSessions(input.node.id);
 
-      // The discovery record's pane is what the successor launch observed: on hc that is the address of the terminal the
-      // respawn minted (the record's `tmuxPane` field holds it), and the binding follows it, as a binding follows the seat's
-      // label. A record with no pane has no terminal to bind: refused inside the transaction, nothing is written.
-      if (this.host.hostKind() === "hc") {
-        if (!input.discovered.tmuxPane) throw new Error(`The successor record for "${input.discovered.tmuxSession}" names no terminal, so the seat's binding cannot follow it.`);
-        this.upsertBinding(input.node.id, { attachmentType: "hc", tmuxSession: input.discovered.tmuxSession, terminalAddress: input.discovered.tmuxPane });
-      } else {
-        this.upsertBinding(input.node.id, {
-          attachmentType: "tmux",
-          tmuxSession: input.discovered.tmuxSession,
-          tmuxWindow: input.discovered.tmuxWindow,
-          tmuxPane: input.discovered.tmuxPane,
-        });
-      }
-      // (e/Class-B): capture the RETIRING occupant's generation BEFORE registerClaimedSession mints the
-      // successor's tenure below — after that mint the node's "current" generation IS the successor's
-      // (the name is reused), so this is the only point the retiree's generation is resolvable.
-      const retiringGeneration =
-        this.sessionRecords.currentGenerationOfSessionName(input.latestSession.session_name) ?? undefined;
-      // atom-B: a seat handover mints a HANDOVER-kind occupant generation (not the default 'adopt').
-      // OF-155 review: a successor OpenRig launched (fresh, fork, rebuild: respawned into the seat's pane) is OpenRig's,
-      // so it is recorded 'launched'; only a discovered successor, a session the person started, is 'claimed'.
-      const newSession = this.sessionRecords.registerClaimedSession(input.node.id, input.discovered.tmuxSession, {
-        kind: "handover",
-        reservedGeneration: input.occupantGeneration,
-        origin: input.reportedSource.mode === "discovered" ? "claimed" : "launched",
-      });
-      // workspaces-o9o.123: the mode the successor's conversation was launched in (a fork: the forked conversation's).
-      if (input.codeMode !== undefined) this.sessionRecords.recordCodeMode(newSession.id, input.codeMode);
-      // W3: registerClaimedSession mints the successor generation. Only now may
-      // the exact adapter-returned launch effect be attached to that tenure.
-      // The store is best-effort, so observation persistence can never make an
-      // otherwise successful handover fail.
-      if (input.appliedLaunch) {
-        const successorGeneration = this.sessionRecords.currentTenureOf(input.node.id)?.generationUuid;
-        if (successorGeneration) {
-          this.appliedLaunchObservations.recordGeneration(successorGeneration, input.appliedLaunch);
-        }
-      }
-      // B2 (launched/fresh): persist the launch-scraped resume token atomically
-      // with the claim, provenance "scrape" (mirrors StartupOrchestrator's
-      // launch-token capture). Validity-guarded; a malformed token is dropped,
-      // never a bad write. The token is never logged.
-      // workspaces-dnec (verify-qa2 F4): a token the registry refuses (another live seat holds it) leaves the successor without one,
-      // so the handover is recorded 'partial', and the result says why (seats named, never the token).
-      let successorTokenRefusal: string | null = null;
-      if (input.launchToken) {
-        const validated = validateResumeToken(input.node.runtime, input.launchToken.token);
-        if (validated.ok) {
-          const write = this.sessionRecords.writeResumeToken(newSession.id, validated.resumeType, validated.token, "scrape");
-          if (resumeTokenNotRecorded(write)) successorTokenRefusal = describeResumeTokenRefusal(write);
-        }
-      }
-      this.discoveryRepo.markClaimed(input.discovered.id, input.node.id);
-      // KI-14: the continuity label must describe THIS launch. A NULL here let node-inventory derive
-      // the seat's continuity from restore_outcome — a stamp from a restore days earlier — so the
-      // 2026-08-22 wave's seats reported fresh/fresh-primed while their panes ran resumed contexts.
-      // fresh mode is now verified-blank at launch (successor_pane_not_blank guards it), so 'fresh'
-      // is earned; a discovered successor's continuity is genuinely unknown and stays NULL.
-      // OPR.0.5.5.5 — the executed source records its own continuity vocabulary
-      // (the startup-orchestrator set): fresh->fresh, fork->forked,
-      // rebuild->rebuilt; discovered stays null (continuity unknown to us).
-      const continuityOutcome = input.reportedSource.mode === "fresh" ? "fresh"
-        : input.reportedSource.mode === "fork" ? "forked"
-        : input.reportedSource.mode === "rebuild" ? "rebuilt"
-        : null;
-      this.db.prepare(`
-        UPDATE nodes SET
-          occupant_lifecycle = 'active',
-          continuity_outcome = ?,
-          handover_result = ?,
-          previous_occupant = ?,
-          handover_at = ?
-        WHERE id = ?
-      `).run(continuityOutcome, successorTokenRefusal ? "partial" : "complete", input.latestSession.session_name, handoverAt, input.node.id);
-      // workspaces-sl1: the id the successor's hook reported while it launched (its exact generation, held by the registry, never
-      // written to the retiree's row) lands on the successor's row now, through the registry's one decision; after the continuity
-      // above, so a fork never takes an id another row holds.
-      this.launchGenerations.applyHeld(input.node.id, newSession.id, input.occupantGeneration);
-
-      // Ghost-stage (e) re-key seam — the rebind is done; now invalidate the RETIRING occupant's
-      // seat-name-keyed stores so the successor never inherits a ghost (drained compaction stage, frozen
-      // telemetry sample, delayed lifecycle message to the retired generation). The ghost-stage slice
-      // owns the per-store impls behind OccupantInvalidator; this seat owns this single call. Under the
-      // cutover the successor reuses the seat name, so retiring === successor here — Class-A is safe by
-      // TIMING (runs before the successor writes) and Class-B is gen-scoped via retiringGeneration (the
-      // retiree's generation, captured above pre-mint). Optional dep: absent → skipped, never blocks.
-      this.occupantInvalidator?.invalidateRetiringOccupant({
-        retiringSessionName: input.latestSession.session_name,
-        successorSessionName: input.discovered.tmuxSession,
-        retiringGeneration,
-      });
-
-      const event = this.eventBus.persistWithinTransaction({
-        type: "seat.handover_completed",
-        rigId: input.status.rig_id,
-        nodeId: input.node.id,
-        logicalId: input.status.logical_id,
-        previousOccupant: input.latestSession.session_name,
-        currentOccupant: input.discovered.tmuxSession,
-        source: input.reportedSource.raw,
-        reason: input.reason,
-        operator: input.operator,
-        ...(input.sourceOutcome ? { sourceOutcome: input.sourceOutcome } : {}),
-      });
-      return { newSessionId: newSession.id, previousSessionIdsSuperseded, event, successorTokenRefusal };
-    });
 
     let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
     try {
-      committed = tx();
+      committed = this.transitions.commitHandover({ ...input, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.session_name, handoverAt });
       // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
       // oracle sees the swap as its own event, keyed by the durable node id, identified
       // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
@@ -1452,9 +1285,7 @@ export class SeatHandoverService {
     };
   }
 
-  private upsertBinding(nodeId: NodeId, fields: SeatBindingWrite): void {
-    writeSeatBinding(this.db, nodeId, fields);
-  }
+
 }
 
 /** Assemble the restore packet delivered to a fresh successor: seat identity + handover reason +
@@ -1534,42 +1365,4 @@ export function buildRestorePacket(info: {
     );
   }
   return lines.join("\n");
-}
-
-/** What a seat's binding row is rewritten to. `hc` names the terminal the core minted (`t7`); a pane id means nothing there. */
-export type SeatBindingWrite =
-  | { attachmentType: "tmux"; tmuxSession: SessionName; tmuxWindow: string | null; tmuxPane: string | null }
-  | { attachmentType: "hc"; tmuxSession: SessionName; terminalAddress: string };
-
-/**
- * Point a node's binding at a new occupant, inserting the row if the node has none. The column DEFAULT is 'tmux' (SQLite
- * cannot change one), so `attachment_type` is always written, and `terminal_address` with it: an hc row carries its
- * address and no pane, and a tmux row clears any address a previous hc binding left (a tmux row never names a terminal).
- * `tmux_session` stays the seat's canonical name in both (the hc terminal name is
- * derived from it).
- */
-export function writeSeatBinding(db: Database.Database, nodeId: NodeId, fields: SeatBindingWrite): void {
-  const window = fields.attachmentType === "tmux" ? fields.tmuxWindow : null;
-  const pane = fields.attachmentType === "tmux" ? fields.tmuxPane : null;
-  const address = fields.attachmentType === "hc" ? fields.terminalAddress : null;
-  const existing = db.prepare("SELECT id FROM bindings WHERE node_id = ?").get(nodeId) as { id: string } | undefined;
-  if (existing) {
-    db.prepare(`
-      UPDATE bindings SET
-        attachment_type = ?,
-        tmux_session = ?,
-        tmux_window = ?,
-        tmux_pane = ?,
-        terminal_address = ?,
-        external_session_name = NULL,
-        updated_at = datetime('now')
-      WHERE node_id = ?
-    `).run(fields.attachmentType, fields.tmuxSession, window, pane, address, nodeId);
-    return;
-  }
-
-  db.prepare(`
-    INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, terminal_address)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(mintSessionRowId(), nodeId, fields.attachmentType, fields.tmuxSession, window, pane, address);
 }

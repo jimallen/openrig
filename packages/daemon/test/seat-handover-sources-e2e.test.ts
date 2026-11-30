@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
@@ -116,7 +117,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         async checkReady() { return { ready: true }; },
       };
       const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         readinessTimeoutMs: 3000, sleep,
       });
@@ -174,7 +175,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         async checkReady() { return { ready: true }; },
       };
       const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+        ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         // Production-shaped resolver: DECLARES addresses; the service existence-
         // filters them against the REAL filesystem (default existsSync).
@@ -244,7 +245,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       async checkReady() { return ready; },
     };
     const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
+      ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
       readinessTimeoutMs: 1500, sleep,
     });
