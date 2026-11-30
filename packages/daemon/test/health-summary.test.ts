@@ -170,5 +170,16 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
           .toEqual({ fresh: 1, stale: 0, none: 0 });
       } finally { vi.useRealTimers(); }
     });
+
+    it("counts a sample one second past five minutes as stale", () => {
+      // Pins the boundary from above (verify-qa4 N1): with only the 300 s and 360 s rows, a threshold of 301-359 s would pass.
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+      try {
+        insertContextUsage("past-boundary", 50, "2025-12-31T23:54:59.000Z");
+        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+          .toEqual({ fresh: 0, stale: 1, none: 0 });
+      } finally { vi.useRealTimers(); }
+    });
   });
 });
