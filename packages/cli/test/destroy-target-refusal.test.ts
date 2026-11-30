@@ -168,6 +168,29 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     expect(d.renamePath).not.toHaveBeenCalled();
   });
 
+  it.each([false, true])("re-judges every target before the first effect: a later target swapped during the awaits leaves the earlier one in place (backup=%s)", async (backup) => {
+    const kept = join(scratch, "kept");
+    const first = join(scratch, "first");
+    const second = join(scratch, "second");
+    const alias = join(scratch, "moving-alias");
+    mkdirSync(kept);
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, alias);
+    const d = deps({ stopDaemon: vi.fn(() => { unlinkSync(alias); symlinkSync(second, alias); return Promise.resolve(); }) });
+    const targets: DestroyPlan["targets"] = [
+      { path: kept, kind: "state_root", ...(backup ? { backupPath: `${kept}.backup` } : {}) },
+      { path: alias, kind: "transcripts_dir", ...(backup ? { backupPath: `${alias}.backup` } : {}) },
+    ];
+    const error = await executeDestroy(plan(targets, backup), d).then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain("refuses");
+    expect(error).toContain(alias);
+    expect(error).toContain(second);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
+    expect(d.mkdirp).not.toHaveBeenCalled();
+  });
+
   it("rechecks the refusal when the target changes to the user's home", async () => {
     const first = join(scratch, "first");
     const alias = join(scratch, "moving-alias");

@@ -487,13 +487,17 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       };
     }
 
+    // Narrow the accepted o9o.17 same-user swap window: every target is judged again after the last await and before the first
+    // move or removal, in one pass, so a target that fails leaves every target in place. A swap after this pass still needs
+    // descriptor-relative OS operations, which Node does not expose here.
     for (const [index, target] of plan.targets.entries()) {
-      if (!deps.exists(target.path)) continue;
-      // Narrow the accepted o9o.17 same-user swap window: recheck immediately before the move/removal.
-      // A swap after this check still needs descriptor-relative OS operations, which Node does not expose here.
       const judgment = judgeDestroyTarget(target.path, home);
-      if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}.`);
-      if (judgment.physical !== judgedPaths[index]) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): its OS-resolved location changed from ${judgedPaths[index]} to ${judgment.physical}.`);
+      if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}. Nothing was moved or removed.`);
+      if (judgment.physical !== judgedPaths[index]) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): its OS-resolved location changed from ${judgedPaths[index]} to ${judgment.physical}. Nothing was moved or removed.`);
+    }
+
+    for (const target of plan.targets) {
+      if (!deps.exists(target.path)) continue;
       if (plan.backup && target.backupPath) {
         deps.renamePath(target.path, target.backupPath);
         backupPaths.push(target.backupPath);
