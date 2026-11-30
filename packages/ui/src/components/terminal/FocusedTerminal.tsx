@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { Terminal } from "@xterm/xterm";
-import { readTerminalBearerToken } from "../mission-control/missionControlAuth.js";
+import { BROWSER_NOT_PAIRED, readTerminalBearerToken } from "../mission-control/missionControlAuth.js";
 import { useDaemonHealthSignal } from "../../hooks/useDaemonHealth.js";
 import {
   LIVE_TERMINAL_RENDER_BACKGROUND,
@@ -271,6 +271,11 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
     const base = daemonBaseUrl ?? window.location.origin;
     const wsUrl = base.replace(/^http/, "ws");
     const token = readTerminalBearerToken();
+    if (!token) {
+      disposeTerminal();
+      setError(BROWSER_NOT_PAIRED);
+      return;
+    }
     const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
     const ws = new WebSocket(`${wsUrl}/api/terminal/${encodeURIComponent(sessionName)}${tokenParam}`);
 

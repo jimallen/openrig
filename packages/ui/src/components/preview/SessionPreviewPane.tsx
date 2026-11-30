@@ -115,7 +115,7 @@ export function SessionPreviewPane({
           {compactTerminal ? (
             <>
               <div>Preview unavailable.</div>
-              <div className="text-stone-400">$ waiting for terminal output</div>
+              <div className="text-stone-400">{preview.data.reason === "browser_not_paired" ? preview.data.hint : "$ waiting for terminal output"}</div>
             </>
           ) : (
             <>

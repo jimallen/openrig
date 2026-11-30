@@ -80,6 +80,14 @@ afterEach(() => {
 });
 
 describe("FocusedTerminal reconnect behavior", () => {
+  it("does not open or retry a socket when the browser is not paired", async () => {
+    window.localStorage.removeItem("openrig.terminalBearerToken");
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    const { container } = render(React.createElement(FocusedTerminal, { sessionName: "unpaired-seat" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(instances).toHaveLength(0);
+    expect(container.textContent).toMatch(/not paired.*pair this browser/i);
+  });
   it("close triggers reconnecting message + new WebSocket after 3s", async () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
 

@@ -28,7 +28,7 @@ import { useNodeInventory, type NodeInventoryEntry } from "../../hooks/useNodeIn
 import { useSlices } from "../../hooks/useSlices.js";
 import { useTerminalViews } from "../../hooks/useTerminalViews.js";
 import { useReviewAgents } from "../../hooks/useReviewAgents.js";
-import { terminalAuthHeaders } from "../mission-control/missionControlAuth.js";
+import { BROWSER_NOT_PAIRED, terminalAuthHeaders } from "../mission-control/missionControlAuth.js";
 
 type ProviderId = "herdr";
 
@@ -277,6 +277,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps) {
         headers: { "Content-Type": "application/json", ...terminalAuthHeaders() },
         body: JSON.stringify({ provider, view: selected?.id ?? `rig:${rigId}` }),
       });
+      if (res.status === 401) return { provider, ok: false, opened: [], absent: [], degraded: [], pages: 0, code: "browser_not_paired", error: BROWSER_NOT_PAIRED };
       const body = (await res.json().catch(() => null)) as OpenViewResult | null;
       if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
       return body;

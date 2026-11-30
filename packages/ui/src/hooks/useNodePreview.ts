@@ -8,7 +8,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useSettings } from "./useSettings.js";
-import { terminalAuthHeaders } from "../components/mission-control/missionControlAuth.js";
+import { BROWSER_NOT_PAIRED, terminalAuthHeaders } from "../components/mission-control/missionControlAuth.js";
 
 export interface NodePreviewResponse {
   content: string;
@@ -30,6 +30,7 @@ export async function fetchNodePreview(
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
   const url = `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/preview?lines=${lines}`;
   const res = await fetch(url, { headers: terminalAuthHeaders() });
+  if (res.status === 401) return { unavailable: true, reason: "browser_not_paired", hint: BROWSER_NOT_PAIRED };
   // 404 from a daemon without the route OR with no such node → unavailable.
   if (res.status === 404) {
     const body = await res.json().catch(() => ({})) as { error?: string };
@@ -71,7 +72,7 @@ export function useNodePreview(opts: UseNodePreviewOpts) {
     queryKey: ["node-preview", opts.rigId, opts.logicalId, lines],
     queryFn: () => fetchNodePreview(opts.rigId!, opts.logicalId!, lines),
     enabled: !!opts.rigId && !!opts.logicalId && !opts.paused,
-    refetchInterval,
+    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === "browser_not_paired" ? false : refetchInterval,
     refetchIntervalInBackground: false,
     staleTime: 0,
   });
@@ -93,6 +94,7 @@ export async function fetchSessionPreview(
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
   const url = `/api/sessions/${encodeURIComponent(sessionName)}/preview?lines=${lines}`;
   const res = await fetch(url, { headers: terminalAuthHeaders() });
+  if (res.status === 401) return { unavailable: true, reason: "browser_not_paired", hint: BROWSER_NOT_PAIRED };
   if (res.status === 404) {
     const body = await res.json().catch(() => ({})) as { error?: string };
     return { unavailable: true, reason: body.error ?? "preview_unavailable" };
@@ -120,7 +122,7 @@ export function useSessionPreview(opts: {
     queryKey: ["session-preview", opts.sessionName, lines],
     queryFn: () => fetchSessionPreview(opts.sessionName!, lines),
     enabled: !!opts.sessionName && !opts.paused,
-    refetchInterval,
+    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === "browser_not_paired" ? false : refetchInterval,
     refetchIntervalInBackground: false,
     staleTime: 0,
   });

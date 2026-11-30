@@ -76,18 +76,18 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
   });
 }
 
-// workspaces-o9o.78: the web UI page is served without auth, so it carries the terminal token only to a page loaded from this machine.
+// workspaces-uxth: the web UI page is served without auth and never carries the terminal token.
 // The peer is the connection's remote address (@hono/node-server's getConnInfo reads env.incoming.socket), given here as a request env.
-describe("the web UI page hands the terminal token only to a loopback peer", () => {
+describe("the web UI page never hands out the terminal token", () => {
   const TOKEN = "tok-" + "b".repeat(16);
   const page = (dir: string) => fs.writeFileSync(nodePath.join(dir, "index.html"), "<!doctype html><html><head><title>OpenRig</title></head><body></body></html>", "utf-8");
   const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address, remotePort: 50000, remoteFamily: address.includes(":") ? "IPv6" : "IPv4" } } });
 
-  it.each(["127.0.0.1", "::1", "::ffff:127.0.0.1"])("a page loaded from %s carries the token", async (address) => {
+  it.each(["127.0.0.1", "::1", "::ffff:127.0.0.1"])("a page loaded from %s carries no token", async (address) => {
     const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
     const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
     const html = await (await app.request("/topology", {}, peer(address))).text();
-    expect(html).toContain(TOKEN);
+    expect(html).not.toContain(TOKEN);
     fs.rmSync(dir, { recursive: true, force: true }); db.close();
   });
 
@@ -102,12 +102,11 @@ describe("the web UI page hands the terminal token only to a loopback peer", () 
     fs.rmSync(dir, { recursive: true, force: true }); db.close();
   });
 
-  // workspaces-o9o.78 review F2: `/` (and /index.html) is the page itself, served from the file before the client-route fallback; it gets
-  // the same loopback-only token that a deep link gets.
-  it.each(["/", "/index.html"])("the page at %s carries the token for a loopback peer, and none for another device", async (path) => {
+  // `/` and /index.html, like client-route deep links, carry no token to either loopback or remote peers.
+  it.each(["/", "/index.html"])("the page at %s carries no token for any peer", async (path) => {
     const db = createFullTestDb(); const dir = createTempUiDist(); page(dir);
     const app = createAppWithUiDist(db, dir, { terminalBearerToken: TOKEN });
-    expect(await (await app.request(path, {}, peer("127.0.0.1"))).text()).toContain(TOKEN);
+    expect(await (await app.request(path, {}, peer("127.0.0.1"))).text()).not.toContain(TOKEN);
     const remote = await app.request(path, {}, peer("100.64.1.2"));
     expect(remote.status).toBe(200);
     expect(await remote.text()).not.toContain(TOKEN);

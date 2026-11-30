@@ -1,5 +1,6 @@
 export const MISSION_CONTROL_BEARER_STORAGE_KEY = "openrig.missionControlBearerToken";
 export const TERMINAL_BEARER_STORAGE_KEY = "openrig.terminalBearerToken";
+export const BROWSER_NOT_PAIRED = "Not paired; pair this browser.";
 
 const TOKEN_QUERY_KEYS = ["mcToken", "mc_token"];
 const TERMINAL_TOKEN_QUERY_KEYS = ["termToken", "term_token"];
