@@ -6193,11 +6193,6 @@
       "count": 3
     }
   },
-  "packages/daemon/src/routes/transcripts.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/routes/transport.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2

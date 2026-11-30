@@ -112,7 +112,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   }
 
   it("missing fork source port preserves the unavailable response", async () => {
-    const app = buildApp({ addMember: vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome)), wireSources: false });
+    const app = buildApp({ addMember: vi.fn(() => Promise.resolve({ ok: true } as unknown as AddMemberOutcome)), wireSources: false });
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "fork_composer_unavailable" });

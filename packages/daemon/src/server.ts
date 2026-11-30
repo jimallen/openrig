@@ -980,13 +980,13 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/down", downRoutes);
   app.route("/api/kernel", kernelStatusRoutes);
   app.route("/api/startup", startupRoutes);
-  app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(rigDb, deps.rigRepo)));
+  app.route("/api/transcripts", transcriptRoutes(rigDb ? new SqliteTranscriptSessions(rigDb, deps.rigRepo) : undefined));
   const hosts = deps.hostDirectory ?? new RegistryHostDirectory();
   app.route("/api/transport", transportRoutes({ bearerToken: deps.terminalBearerToken ?? null, hosts }));
   app.route("/api/messages", messageRoutes({ bearerToken: deps.terminalBearerToken ?? null, far: deps.farDaemons, hosts }));
   // OPR.0.4.3.14 — manual compaction trigger (same terminal-bearer posture as
   // transport, since it drives a send into the target seat).
-  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: new SqliteManualCompactionSessions(rigDb) }));
+  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: rigDb ? new SqliteManualCompactionSessions(rigDb) : undefined }));
   // The terminal WebSocket only serves the web UI, so it exists only while the web UI is on.
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
@@ -1007,7 +1007,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/config", configRoutes());
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
-    forkSources: new SqliteForkSources(rigDb),
+    forkSources: rigDb ? new SqliteForkSources(rigDb) : undefined,
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
   }));

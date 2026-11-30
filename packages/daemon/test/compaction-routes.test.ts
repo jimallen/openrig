@@ -261,7 +261,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     const { app } = buildApp({ wireSessions: false });
     const res = await app.request("/api/compaction/trigger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig" }) });
     expect(res.status).toBe(503);
-    expect((await res.json()).reason).toBe("compaction_unavailable");
+    expect((await res.json() as { reason: string }).reason).toBe("compaction_unavailable");
   });
 
   it("enforcer not wired → 503 compaction_unavailable", async () => {
