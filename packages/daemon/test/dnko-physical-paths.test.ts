@@ -125,6 +125,18 @@ describe("dnko: path judgement follows the path the OS acts on", () => {
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
+  it("refuses, and does not report absent, a catalog root with `..` in its missing tail (the shared resolver decides it)", () => {
+    const root = mkdtempSync(join(tmpdir(), "dnko-dotdot-tail-"));
+    try {
+      const requested = `${join(root, "c")}/missing/../x`;
+      mkdirSync(join(root, "c"));
+      // node's own realpath answers ENOENT here, which a second resolver would report as an absent catalog.
+      expect(() => realpathSync.native(requested)).toThrow(expect.objectContaining({ code: "ENOENT" }));
+      // Verdict only: no catalog read, git invocation, or repository mutation.
+      expect(catalogRootVerdict(requested, nodePathJudgeIo(null)).kind).toBe("refused");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it("does not hand an escaping path to the removal port", () => {
     const root = mkdtempSync(join(tmpdir(), "dnko-delete-"));
     const owned = makeOwnedTemp(join(root, "owned-"));

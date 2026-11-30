@@ -294,7 +294,7 @@
     "daemon/test/db.test.ts": 1,
     "daemon/test/declarative-permission-modes.test.ts": 6,
     "daemon/test/delivery-rules-engine.test.ts": 3,
-    "daemon/test/dnko-physical-paths.test.ts": 12,
+    "daemon/test/dnko-physical-paths.test.ts": 13,
     "daemon/test/domain-host-compat-census.test.ts": 1,
     "daemon/test/effective-model-occupant-identity.test.ts": 1,
     "daemon/test/effective-model-readers.test.ts": 1,
