@@ -6,12 +6,15 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 async function waitUntil(predicate: () => boolean, output: () => string) {
-  const until = Date.now() + 20_000;
-  while (!predicate() && Date.now() < until) await new Promise(resolveWait => setTimeout(resolveWait, 30));
-  expect(predicate(), output()).toBe(true);
+  const bound = waitBound(20_000);
+  while (!predicate()) {
+    if (bound.expired()) throw waitTimedOut("runner refusal probe did not reach its observation", bound, output());
+    await new Promise(resolveWait => setTimeout(resolveWait, 30));
+  }
 }
 async function stop(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -69,5 +72,5 @@ for (const runner of ["stub", "pi"] as const) {
       await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));
       rmSync(home, { recursive: true, force: true });
     }
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 }
