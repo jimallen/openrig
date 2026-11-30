@@ -4,7 +4,7 @@
 // per-rig restore (slice-02 /api/up) + reconcile (slice-03). Re-codes nothing.
 
 import { Command } from "commander";
-import { DaemonClient, DaemonConnectionError } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import {
   DEFAULT_HOST,
   getDaemonStatus,
@@ -533,9 +533,13 @@ Examples:
 
           results.push({ rigName, status: rigResult ?? resStatus, nodes });
         } catch (err) {
-          if (err instanceof DaemonConnectionError) {
+          if (err instanceof DaemonTimeoutError) {
             console.error(`  ${rigName}: timed out; the daemon may still be processing. Verify with: rig ps`);
             results.push({ rigName, status: "timeout", nodes: [] });
+          } else if (err instanceof DaemonConnectionError) {
+            const outcome = err.provablyNotSent ? "request not sent" : "the daemon may still be processing. Verify with: rig ps";
+            console.error(`  ${rigName}: ${err.message}; ${outcome}`);
+            results.push({ rigName, status: "error", nodes: [] });
           } else {
             const msg = err instanceof Error ? err.message : String(err);
             console.error(`  ${rigName}: ${msg}`);

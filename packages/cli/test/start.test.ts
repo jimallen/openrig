@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } 
 import http from "node:http";
 import { Command } from "commander";
 import { startCommand } from "../src/commands/start.js";
-import { DaemonClient } from "../src/client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { printedSeatLaunchCommands, runPrintedSeatCommand } from "./helpers/advised-command.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
@@ -504,7 +504,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       const b = body as Record<string, unknown> | undefined;
       // Apply now uses the id-based route; throw on any non-plan POST to /api/rigs/:id/up.
       if (path.match(/^\/api\/rigs\/[^/]+\/up$/) && b?.plan !== true) {
-        throw new (await import("../src/client.js")).DaemonConnectionError("request timed out");
+        throw new DaemonTimeoutError("request timed out");
       }
       return origPost(path, body, opts);
     };
@@ -519,6 +519,50 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const output = logs.join("\n");
     expect(output).toContain("may still be processing");
     expect(output).toContain("rig ps");
+    expect(exitCode).toBe(1);
+  });
+
+  it.each([false, true])("reports a refused apply as not sent (json=%s)", async (json) => {
+    setupCandidateRig("refused-rig");
+    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const original = client.post.bind(client);
+    client.post = async (path, body, opts) => {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.plan !== true) {
+        const error = new DaemonConnectionError("connection refused (ECONNREFUSED)", "ECONNREFUSED");
+        error.provablyNotSent = true;
+        throw error;
+      }
+      return original(path, body, opts);
+    };
+    const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+    const output = logs.join("\n");
+    expect(output).toMatch(/not sent/i);
+    expect(output).toContain("ECONNREFUSED");
+    expect(output).not.toMatch(/timed out|timeout/i);
+    expect(exitCode).toBe(1);
+    if (json) expect(JSON.parse(logs.find((line) => line.startsWith("{"))!).restoredRigs).toEqual([{ rigName: "refused-rig", status: "error", nodes: [] }]);
+  });
+
+  it("reports a lost connection as an unknown outcome, not a timeout or unsent request", async () => {
+    setupCandidateRig("unknown-rig");
+    const client = new DaemonClient(`http://127.0.0.1:${port}`);
+    const original = client.post.bind(client);
+    client.post = async (path, body, opts) => {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.plan !== true) {
+        const error = new DaemonConnectionError("connection reset (ECONNRESET)", "ECONNRESET");
+        error.writeOutcome = "unknown";
+        throw error;
+      }
+      return original(path, body, opts);
+    };
+    const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    const output = logs.join("\n");
+    expect(output).toContain("ECONNRESET");
+    expect(output).toContain("may still be processing");
+    expect(output).toContain("rig ps");
+    expect(output).not.toMatch(/timed out|timeout|not sent/i);
     expect(exitCode).toBe(1);
   });
 
