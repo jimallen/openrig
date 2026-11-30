@@ -35,6 +35,7 @@ describe("restore-check stored context", () => {
   });
   it("preserves validation order, array checks and invalid projection members", () => {
     expect(probe({ ...good, filesText: "{}", projectionText: "{" })).toEqual({ status: "malformed", evidence: "Persisted startup context field resolved_files_json is not an array for node seat-1" });
+    expect(probe({ ...good, projectionText: "{}" })).toEqual({ status: "malformed", evidence: "Persisted startup context field projection_entries_json is not an array for node seat-1" });
     expect(probe({ ...good, projectionText: "[{}]" })).toEqual({ status: "malformed", evidence: "Persisted startup context field projection_entries_json contains an invalid selection member for node seat-1" });
     expect(probe({ ...good, actionsText: "{}" })).toEqual({ status: "malformed", evidence: "Persisted startup context field startup_actions_json is not an array for node seat-1" });
   });
