@@ -76,6 +76,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     const paths = splitPath();
     const d = deps({ homeDir: () => paths.physical });
     const error = await executeDestroy(plan([{ path: paths.raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain("home directory");
     expect(error).toContain(paths.lexical);
     expect(error).toContain(paths.physical);
     expect(d.removePath).not.toHaveBeenCalled();
@@ -99,6 +100,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     mkdirSync(join(elsewhere, "nested"), { recursive: true });
     symlinkSync(join(elsewhere, "nested"), join(home, "jump"));
     const reason = unsafeDestroyTarget(`${home}/jump/..`, home);
+    expect(reason).toContain("home directory");
     expect(reason).toContain(home);
     expect(reason).toContain(elsewhere);
   });
@@ -113,6 +115,12 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     const dangling = join(scratch, "dangling");
     symlinkSync(join(scratch, "absent"), dangling);
     expect(unsafeDestroyTarget(`${dangling}/child`, home)).toContain("could not be safely resolved");
+  });
+
+  it("refuses an unresolvable symlink loop rather than guessing a location", () => {
+    const loop = join(scratch, "loop");
+    symlinkSync(loop, loop);
+    expect(unsafeDestroyTarget(loop, home)).toContain("could not be safely resolved");
   });
 
   it("allows a normal symlink whose two resolution orders agree", () => {
