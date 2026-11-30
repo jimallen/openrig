@@ -55,7 +55,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
   databases.push(db);
   const startupPorts = testSeatStartupPorts(db).startupStore;
   let startupPortReads = 0;
-  const observedStartupPorts = new Proxy(startupPorts, { get(target, key, receiver) { if (key === "startupRecords") startupPortReads++; return Reflect.get(target, key, receiver); } });
+  const observedStartupPorts = { ...startupPorts, get startupRecords() { startupPortReads++; return startupPorts.startupRecords; } };
   const calls: BootstrapCall[] = [];
   const locks: string[] = [];
   const orchestrator = {
