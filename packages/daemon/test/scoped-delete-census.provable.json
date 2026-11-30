@@ -705,6 +705,8 @@
     "daemon/test/slack-inbound-complete-text.test.ts": 1,
     "daemon/test/slack-index-delivery-config.test.ts": 1,
     "daemon/test/slack-long-human-ask.test.ts": 1,
+    "daemon/test/slack-protected-attachments.test.ts": 1,
+    "daemon/test/slack-protected-wire.test.ts": 1,
     "daemon/test/slack-reconcile-pagination.test.ts": 1,
     "daemon/test/slack-recovery-status.test.ts": 1,
     "daemon/test/slack-reply-to-thread.test.ts": 1,
