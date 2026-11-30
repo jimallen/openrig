@@ -30,8 +30,8 @@ function world(enforce: string, answer: unknown = { kind: "absent" }) {
   });
   app.route("/api/workflow", workflowRoutes());
   app.route("/api/mission-control", missionControlRoutes());
-  const call = (route: Route, headers: Record<string, string> = { "X-OpenRig-Session": "me@rig" }) => app.request(route.path, {
-    method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(route.body),
+  const call = (route: Route, headers: Record<string, string> = { "X-OpenRig-Session": "me@rig" }, body: Record<string, unknown> = route.body) => app.request(route.path, {
+    method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
   });
   return { call, writes };
 }
@@ -57,6 +57,21 @@ describe.each(routes)("acting identity before write on $id", (route) => {
     expect(w.writes).toHaveLength(1);
     const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
     expect(w.writes[0]).toMatchObject({ [field]: "me@rig" });
+  });
+  it("uses the proven header seat when the body names another actor", async () => {
+    const w = world(route.id, { kind: "seat", sessionName: "me@rig" });
+    const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
+    const res = await w.call(route, { "X-OpenRig-Session": "me@rig" }, { ...route.body, [field]: "other@rig" });
+    expect(res.status).toBeLessThan(400);
+    expect(w.writes).toHaveLength(1);
+    expect(w.writes[0]).toMatchObject({ [field]: "me@rig" });
+  });
+  it("requires an actor when header, bearer and credential are absent", async () => {
+    const w = world(route.id);
+    const res = await w.call(route, {});
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "actor_required" });
+    expect(w.writes).toEqual([]);
   });
   it("accepts the held-bearer, headerless body actor", async () => {
     const w = world(route.id);
