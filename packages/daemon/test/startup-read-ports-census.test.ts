@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,7 +12,7 @@ it("has one production constructor and one composition-root call for the startup
   const factoryCalls: string[] = [];
   for (const file of files) {
     const text = readFileSync(path.join(root, file), "utf8");
-    for (const match of text.matchAll(/\bnew\s+Sqlite(?:SeatStartupRecords|StartupRigNames|CeremonyEvidence)\s*\(/g)) constructors.push(`${file}:${match[0]}`);
+    for (const match of text.matchAll(/\bnew\s+Sqlite(?:SeatStartupRecords|StartupRigNames|CeremonyEvidence|RehydrateSnapshotFacts)\s*\(/g)) constructors.push(`${file}:${match[0]}`);
     for (const match of text.matchAll(/\bsqliteStartupReadPorts\s*\(/g)) {
       if (file.endsWith("/adapters/sqlite-startup-read-ports.ts") && text.slice(Math.max(0, match.index - 20), match.index).includes("function ")) continue;
       factoryCalls.push(file);
@@ -19,9 +20,45 @@ it("has one production constructor and one composition-root call for the startup
   }
   console.log(`startup reader census population=${files.length} constructors=${constructors.length} calls=${factoryCalls.length}`);
   expect(constructors).toEqual([
+    "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteRehydrateSnapshotFacts(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteSeatStartupRecords(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteStartupRigNames(",
     "packages/daemon/src/adapters/sqlite-startup-read-ports.ts:new SqliteCeremonyEvidence(",
   ]);
   expect(factoryCalls).toEqual(["packages/daemon/src/startup.ts"]);
+});
+
+it("builds rig repository, snapshot capture and startup readers on the same production connection", () => {
+  const source = ts.createSourceFile("startup.ts", readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf8"), ts.ScriptTarget.Latest, true);
+  const found: Record<string, string[]> = { RigRepository: [], SqliteSeatRehydrateCapture: [], sqliteStartupReadPorts: [] };
+  const aliases = new Map<string, string>();
+  const ambiguous = new Set<string>();
+  const collectAliases = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isIdentifier(node.initializer)) {
+      if (aliases.has(node.name.text)) ambiguous.add(node.name.text);
+      else aliases.set(node.name.text, node.initializer.text);
+    }
+    ts.forEachChild(node, collectAliases);
+  };
+  collectAliases(source);
+  const connection = (expression: string): string => {
+    const visited = new Set<string>();
+    while (expression !== "db" && aliases.has(expression) && !ambiguous.has(expression) && !visited.has(expression)) {
+      visited.add(expression);
+      expression = aliases.get(expression)!;
+    }
+    return expression;
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RigRepository") found.RigRepository!.push(connection(node.arguments?.[0]?.getText(source) ?? "missing"));
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteSeatRehydrateCapture") {
+      const arg = node.arguments?.[0];
+      const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
+      found.SqliteSeatRehydrateCapture!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") found.sqliteStartupReadPorts!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  expect(found).toEqual({ RigRepository: ["db"], SqliteSeatRehydrateCapture: ["db"], sqliteStartupReadPorts: ["db"] });
 });

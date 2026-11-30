@@ -32,7 +32,6 @@ import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
-import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { composeRigStatus, type SeatLifecycleInput } from "../domain/rig-status-compose.js";
@@ -669,7 +668,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !snapshotMatchesCurrentOccupants(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
+  if (snapshot && !(c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts.matchesCurrentOccupants( (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -678,7 +677,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = assessCurrentStateRehydrateEligibility(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
+    const eligibility = (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts.assessCurrentState( (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig "${rig.rig.name}" exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,

@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -58,6 +59,33 @@ describe("restore-check current-state eligibility correction", () => {
   }
   const changes = () => setup.db.prepare("SELECT total_changes() AS n").get();
   const check = (rig: string, compact = false) => app.request(`/api/restore-check?rig=${rig}&noQueue=true&noHooks=true${compact ? "&compact=1" : ""}`).then((r) => r.json());
+
+  it.each([false, true])("transitional facts preserve whole eligibility and snapshot matching (stale=%s)", (stale) => {
+    const rig = seed("parity", true);
+    const saved = snapshot(rig.id, stale);
+    const current = setup.rigRepo.getRig(rig.id)!;
+    const events = setup.eventBus.eventLog;
+    const occupants = setup.sessionRegistry.sessionRecords;
+    const facts = setup.restoreOrchestrator.startupStore.rehydrateSnapshotFacts;
+    expect(facts.assessCurrentState(events, current, occupants)).toEqual(eligibility.assessCurrentStateRehydrateEligibility(setup.db, events, current, occupants));
+    expect(facts.matchesCurrentOccupants(events, current, saved, occupants)).toBe(eligibility.snapshotMatchesCurrentOccupants(setup.db, events, current, saved, occupants));
+  });
+
+  it("seat capture command preserves the legacy snapshot contents and warnings", () => {
+    const rig = seed("capture-parity");
+    const current = setup.rigRepo.getRig(rig.id)!;
+    const node = current.nodes[0]!;
+    const events = setup.eventBus.eventLog;
+    const history = setup.sessionRecords;
+    const occupants = setup.sessionRegistry.sessionRecords;
+    const old = eligibility.captureCurrentStateForSeat(setup.db, events, history, setup.snapshotCapture, current, node, occupants);
+    const result = setup.snapshotCapture.captureCurrentStateForSeat(events, history, current, node, occupants);
+    expect(old.ok).toBe(true);
+    expect(result.ok).toBe(true);
+    if (!old.ok || !result.ok) throw new Error("expected both captures to succeed");
+    expect(result.snapshot.data).toEqual(old.snapshot.data);
+    expect(result.warnings).toEqual(old.warnings);
+  });
 
   // Retains the stale-occupant specimen: stopped Claude, current token,
   // persisted context, and an older session id in the selected snapshot.
@@ -127,7 +155,7 @@ describe("restore-check current-state eligibility correction", () => {
     if (failure === "eligibility-read") vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
-    const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.rigRepo.db), inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db)).check({ noQueue: true, noHooks: true });
+    const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.rigRepo.db), inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db), undefined, testSeatStartupPorts(setup.db)).check({ noQueue: true, noHooks: true });
     expect(result.rigs[0].status).toBe("unknown");
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);

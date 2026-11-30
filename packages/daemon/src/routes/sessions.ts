@@ -1,7 +1,6 @@
 import { inventoryCaptureOptions, type ShadowCapture } from "../domain/shadow-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import type { SnapshotCapture } from "../domain/snapshot-capture.js";
-import { captureCurrentStateForSeat } from "../domain/rehydrate-eligibility.js";
+import type { SeatRehydrateCapture } from "../domain/rehydrate-snapshot-facts.js";
 import { Hono } from "hono";
 import { observeInventoryHandler } from "../middleware/request-phase.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
@@ -294,9 +293,9 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     // With none named and none usable, take the rig as it is now (the startup route's auto-rehydrate) and restore this one seat
     // from it: a seat that can resume resumes; one that cannot gets the decision rig down's snapshot would give it.
     if (!result.ok && result.code === "no_usable_snapshot" && !body.snapshotId) {
-      const snapshotCapture = c.get("snapshotCapture" as never) as SnapshotCapture | undefined;
+      const snapshotCapture = c.get("snapshotCapture" as never) as SeatRehydrateCapture | undefined;
       if (!snapshotCapture) return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
-      const captured = captureCurrentStateForSeat(rigRepo.db, (c.get("eventBus" as never) as EventBus).eventLog, getDeps(c).sessionRecords, snapshotCapture, rig, node, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords);
+      const captured = snapshotCapture.captureCurrentStateForSeat((c.get("eventBus" as never) as EventBus).eventLog, getDeps(c).sessionRecords, rig, node, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords);
       if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
       for (const warning of captured.warnings) console.warn(`[launch] ${warning}`);
       result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: captured.snapshot.id, ...(await resumeLaunchOpts(c)) });

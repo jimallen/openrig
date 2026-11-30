@@ -1,3 +1,4 @@
+import { SqliteSeatRehydrateCapture } from "../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -316,6 +317,18 @@ describe("SnapshotCapture", () => {
     ).toThrow(/same db handle/);
 
     otherDb.close();
+  });
+
+  it("command adapter preserves all five existing same-connection checks", () => {
+    const other = setupDb();
+    try {
+      const dependencies = { db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore };
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, rigRepo: new RigRepository(other) })).toThrow("SnapshotCapture: rigRepo must share the same db handle");
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) })).toThrow("SnapshotCapture: sessionRegistry must share the same db handle");
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, eventBus: new EventBus(other, new SqliteRigEventLog(other)) })).toThrow("SnapshotCapture: eventBus must share the same db handle");
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, snapshotRepo: new SqliteSnapshotRepository(other) })).toThrow("SnapshotCapture: snapshotRepo must share the same db handle");
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, checkpointStore: new SqliteCheckpointStore(other) })).toThrow("SnapshotCapture: checkpointStore must share the same db handle");
+    } finally { other.close(); }
   });
 
   // The stores are ports (workspaces-pocg.9 U4a); each still answers the transitional same-connection question, and the constructor refuses one that

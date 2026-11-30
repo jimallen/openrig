@@ -100,7 +100,7 @@ import { execPreflightCommand } from "./adapters/preflight-exec.js";
 import { SqliteSnapshotRepository } from "./adapters/sqlite-snapshot-repository.js";
 import { SqliteQueuedMessages } from "./adapters/sqlite-queued-messages.js";
 import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
-import { SnapshotCapture } from "./domain/snapshot-capture.js";
+import { SqliteSeatRehydrateCapture } from "./adapters/sqlite-seat-rehydrate-capture.js";
 import { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
 import { ClaudeManagedLaunch } from "./domain/claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "./adapters/claude-resume.js";
@@ -907,7 +907,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore });
+  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore });
   const claudeManagedLaunch = new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
   }, () => seatLaunchEnvironment.pathHead(), cliProbe);

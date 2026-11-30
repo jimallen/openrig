@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -51,7 +52,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       expect(snapshotMatchesCurrentOccupants(db, events, live, prior, port)).toBe(snapshotMatchesCurrentOccupants(db, events, live, prior, legacy));
       expect(assessCurrentStateRehydrateEligibility(db, events, live, port)).toEqual(assessCurrentStateRehydrateEligibility(db, events, live, legacy));
       db.prepare("DELETE FROM snapshots WHERE rig_id = ?").run(rig.id);
-      const check = (records: SqliteSessionRecords) => createRestoreCheckService(setup.rigRepo, records, inventoryOver(db), setup.snapshotRepo, events, undefined, { sessionRecords: records })
+      const check = (records: SqliteSessionRecords) => createRestoreCheckService(setup.rigRepo, records, inventoryOver(db), setup.snapshotRepo, events, undefined, { ...testSeatStartupPorts(db), sessionRecords: records })
         .check({ rig: rig.name, noQueue: true, noHooks: true }).checks.filter((entry) => entry.check.includes("restore"));
       expect(check(port)).toEqual(check(legacy));
       expect(legacyRead).toHaveBeenCalled();

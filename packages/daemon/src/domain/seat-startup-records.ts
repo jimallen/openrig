@@ -1,3 +1,4 @@
+import type { RehydrateSnapshotFacts } from "./rehydrate-snapshot-facts.js";
 import type { CeremonyEvidence } from "./health/ceremony-evidence.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
@@ -38,6 +39,7 @@ export interface SeatStartupRecords {
 
 /** Startup readers and their rig store are composed as one unit. */
 export interface StartupReadPorts {
+  readonly rehydrateSnapshotFacts: RehydrateSnapshotFacts;
   readonly ceremonyEvidence: CeremonyEvidence;
   readonly startupRecords: SeatStartupRecords;
   readonly rigNames: StartupRigNames;

@@ -29,7 +29,6 @@ import { createNodeHostEnvironment } from "../adapters/node-host-environment.js"
 import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain/session-liveness.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
-import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -211,7 +210,8 @@ export function createRestoreCheckService(
     sessionRecords?: SessionRecords;
   },
 ): RestoreCheckService {
-  if (opts?.runtimeAdapters && !opts.startupStore) throw new Error("restore-check: startup bundle is required for restore parity");
+  if (!opts?.startupStore) throw new Error("restore-check: startup bundle is required for restore parity and rehydrate");
+  const rehydrate = opts.startupStore.rehydrateSnapshotFacts;
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
   const host = createNodeHostEnvironment(() => tmuxAdapter?.hostKind ?? "tmux");
@@ -273,9 +273,9 @@ export function createRestoreCheckService(
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);
-      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, eventLog, rig, selected.snapshot, occupantRecords)) {
+      if (!selected.ok || !rehydrate.matchesCurrentOccupants(eventLog, rig, selected.snapshot, occupantRecords)) {
         return {
-          currentStateRehydrate: withOccupantStops(rigRepo.db, opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig, occupantRecords), occupantRecords),
+          currentStateRehydrate: withOccupantStops(rigRepo.db, opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, rehydrate.assessCurrentState(eventLog, rig, occupantRecords), occupantRecords),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }

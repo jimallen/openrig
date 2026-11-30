@@ -164,7 +164,7 @@ describe("Restore check routes", () => {
     const inventory = inventoryOver(db);
     const original = inventory.ofRig.bind(inventory);
     vi.spyOn(inventory, "ofRig").mockImplementation((rigId) => original(rigId).map((entry) => ({ ...entry, nodeId: projected.id })));
-    const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventory, snapshotRepo, new SqliteRigEventLog(db));
+    const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventory, snapshotRepo, new SqliteRigEventLog(db), undefined, testSeatStartupPorts(db));
     const result = service.check({ rig: "node-map-split", noQueue: true, noHooks: true });
     const startup = result.checks.find((check) => check.check.endsWith(".startup-context"));
     expect(startup?.evidence).toContain(projected.id);
@@ -218,7 +218,7 @@ describe("Restore check routes", () => {
       return original(id);
     });
     try {
-      const result = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db)).check({ noQueue: true, noHooks: true });
+      const result = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), undefined, testSeatStartupPorts(db)).check({ noQueue: true, noHooks: true });
       expect(result.rigs.find((r) => r.rigId === broken.id)?.status).toBe("unknown");
       expect(result.checks.find((c) => c.check === "rig.good-read.restore-preconditions")?.status).toBe("green");
       expect(result.recovery.unknown[0]?.reason).toContain("fixture snapshot read failure");

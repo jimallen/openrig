@@ -1,0 +1,12 @@
+import { SnapshotCapture } from "../domain/snapshot-capture.js";
+import { captureCurrentStateForSeat } from "../domain/rehydrate-eligibility.js";
+import type { SeatRehydrateCapture } from "../domain/rehydrate-snapshot-facts.js";
+
+/** Transitional command adapter; snapshot and event remain atomic inside SnapshotCapture. */
+export class SqliteSeatRehydrateCapture extends SnapshotCapture implements SeatRehydrateCapture {
+  constructor(private readonly dependencies: ConstructorParameters<typeof SnapshotCapture>[0]) { super(dependencies); }
+  captureCurrentStateForSeat(...args: Parameters<SeatRehydrateCapture["captureCurrentStateForSeat"]>) {
+    const [events, history, rig, node, occupants] = args;
+    return captureCurrentStateForSeat(this.dependencies.db, events, history, this, rig, node, occupants);
+  }
+}
