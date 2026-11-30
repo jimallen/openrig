@@ -128,7 +128,10 @@ function onDisk(p: string): string {
       if (dangling) throw error;
       const parent = dirname(current);
       if (parent === current) throw error;
-      missing.unshift(basename(current));
+      const step = basename(current);
+      // join would collapse a `..` or `.` here onto an existing folder the OS cannot reach through the missing one.
+      if (step === ".." || step === ".") throw new Error(`a missing part of ${p} contains "${step}" (dotdot-in-absent-tail), so it names no location the OS reaches; read lexically it is ${resolve(p)}`);
+      missing.unshift(step);
       current = parent;
     }
   }

@@ -111,6 +111,26 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     expect(unsafeDestroyTarget(paths.lexical, paths.raw)).toBe("it is the home directory");
   });
 
+  // A `..` or `.` in the part that does not exist yet: path.join collapses it to an existing folder, but the OS cannot walk
+  // through the missing folder, so the judged location is not the one an effect on the raw spelling reaches.
+  it.each(["..", "."])("refuses a %s in the missing tail, naming both readings, before any effect", async (step) => {
+    const state = join(scratch, "state");
+    mkdirSync(join(state, "victim"), { recursive: true });
+    const raw = `${state}/absent/${step}/victim`;
+    const collapsed = step === ".." ? join(state, "victim") : join(state, "absent", "victim");
+    const reason = unsafeDestroyTarget(raw, home);
+    expect(reason).toContain("could not be safely resolved");
+    expect(reason).toContain(raw);
+    expect(reason).toContain(collapsed);
+    const d = deps();
+    const error = await executeDestroy(plan([{ path: join(scratch, "other"), kind: "state_root" }, { path: raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain("refuses");
+    expect(error).toContain(raw);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
+    expect(d.stopDaemon).not.toHaveBeenCalled();
+  });
+
   it("refuses when a dangling symlink makes the OS location unknowable", () => {
     const dangling = join(scratch, "dangling");
     symlinkSync(join(scratch, "absent"), dangling);
