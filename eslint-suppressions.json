@@ -14990,7 +14990,7 @@
       "count": 12
     },
     "@typescript-eslint/require-await": {
-      "count": 58
+      "count": 57
     }
   },
   "packages/daemon/test/typed-line-charset.test.ts": {

@@ -887,7 +887,10 @@ describe("transport routes", () => {
       const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
       const sleep = vi.fn(() => { vi.setSystemTime(Date.now() + 2); return Promise.resolve(); });
       const tmux = mockTmux({
-        capturePaneContent: () => new Promise((resolve) => wallSetTimeout(() => resolve("Working on task...\n⠋ Processing\nesc to interrupt"), 20)),
+        capturePaneContent: async () => {
+          await new Promise<void>((resolve) => wallSetTimeout(resolve, 20));
+          return "Working on task...\n⠋ Processing\nesc to interrupt";
+        },
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
