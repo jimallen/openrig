@@ -2514,7 +2514,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // Target URL failed validation; warning was logged and daemon starts with notifications disabled.
       } else {
         const dispatcher = new MissionControlNotificationDispatcher({
-          db,
+          queueItems: queuePorts.items,
           eventBus,
           adapter,
           includeVerbCompletion,

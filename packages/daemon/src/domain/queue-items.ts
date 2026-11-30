@@ -32,7 +32,18 @@ export interface OpenQueueDependent {
   summary: string | null;
 }
 
+/** Queue-owned message facts for an item. */
+export interface QueueMessage {
+  qitemId: QitemId;
+  sourceSession: string;
+  destinationSession: string;
+  tier: string | null;
+  body: string;
+}
+
 export interface QueueItems {
+  /** Message facts for an existing item, or null when it does not exist. */
+  messageOf(qitemId: QitemId): QueueMessage | null;
   /** Active queue item IDs, newest creation instant first and ID descending on ties, bounded by limit. */
   activeIdsNewestFirst(limit: number): QitemId[];
   /** Active items for these destinations, newest first; an empty input returns no rows. */

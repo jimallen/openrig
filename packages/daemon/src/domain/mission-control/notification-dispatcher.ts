@@ -16,7 +16,7 @@
 // Single notification target (the operator's phone). MVP context:
 // no multi-user routing, no per-user opt-in matrix.
 
-import type Database from "better-sqlite3";
+import type { QueueItems } from "../queue-items.js";
 import type { EventBus } from "../event-bus.js";
 import type { PersistedEvent } from "../types.js";
 import type {
@@ -26,7 +26,7 @@ import type {
 import type { QitemId } from "../qitem-id.js";
 
 export interface NotificationDispatcherDeps {
-  db: Database.Database;
+  queueItems: Pick<QueueItems, "messageOf">;
   eventBus: EventBus;
   adapter: NotificationAdapter;
   /**
@@ -39,16 +39,8 @@ export interface NotificationDispatcherDeps {
   now?: () => Date;
 }
 
-interface QueueRow {
-  qitem_id: QitemId;
-  source_session: string;
-  destination_session: string;
-  tier: string | null;
-  body: string;
-}
-
 export class MissionControlNotificationDispatcher {
-  private readonly db: Database.Database;
+  private readonly queueItems: Pick<QueueItems, "messageOf">;
   private readonly eventBus: EventBus;
   private readonly adapter: NotificationAdapter;
   private readonly includeVerbCompletion: boolean;
@@ -59,7 +51,7 @@ export class MissionControlNotificationDispatcher {
   private readonly dispatchedKeys = new Set<string>();
 
   constructor(deps: NotificationDispatcherDeps) {
-    this.db = deps.db;
+    this.queueItems = deps.queueItems;
     this.eventBus = deps.eventBus;
     this.adapter = deps.adapter;
     this.includeVerbCompletion = Boolean(deps.includeVerbCompletion);
@@ -118,15 +110,15 @@ export class MissionControlNotificationDispatcher {
 
   private async handleEvent(event: PersistedEvent): Promise<void> {
     if (event.type === "queue.created") {
-      const qitem = this.lookupQitem(event.qitemId);
+      const qitem = this.queueItems.messageOf(event.qitemId);
       if (!qitem || qitem.tier !== "human-gate") return;
       // Mandatory trigger: human-gate qitem arrival.
       await this.dispatch({
         triggerKind: "human-gate-arrival",
-        qitemId: qitem.qitem_id,
+        qitemId: qitem.qitemId,
         title: "human-gate qitem arrived",
         body:
-          `New human-gate qitem ${qitem.qitem_id} from ${qitem.source_session} → ${qitem.destination_session}\n\n` +
+          `New human-gate qitem ${qitem.qitemId} from ${qitem.sourceSession} → ${qitem.destinationSession}\n\n` +
           truncateBody(qitem.body, 280),
         tags: ["openrig", "mission-control", "human-gate"],
       });
@@ -189,16 +181,6 @@ export class MissionControlNotificationDispatcher {
       error,
       failedAt: this.now().toISOString(),
     });
-  }
-
-  private lookupQitem(qitemId: QitemId): QueueRow | null {
-    const row = this.db
-      .prepare(
-        `SELECT qitem_id, source_session, destination_session, tier, body
-           FROM queue_items WHERE qitem_id = ? LIMIT 1`,
-      )
-      .get(qitemId) as QueueRow | undefined;
-    return row ?? null;
   }
 
   private qitemRef(qitemId: QitemId | null): string | undefined {

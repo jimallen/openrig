@@ -180,6 +180,27 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue item message facts", () => {
+  it("returns the persisted message facts for one ID, or null when absent", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    expect(items.messageOf(Q)).toBeNull();
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tier, body)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'pending', 'human-gate', 'message body')`).run(Q, T0, T0);
+    expect(items.messageOf(Q)).toEqual({ qitemId: Q, sourceSession: "sender@rig-a", destinationSession: "owner@rig-a", tier: "human-gate", body: "message body" });
+    expect(items.messageOf(mintQitemId("another"))).toBeNull();
+    db.prepare("UPDATE queue_items SET tier = NULL WHERE qitem_id = ?").run(Q);
+    expect(items.messageOf(Q)?.tier).toBeNull();
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.messageOf(Q)).toThrow(/no such table: queue_items/);
+  });
+
+  it("keeps Mission Control notification logic independent of SQLite and Queue tables", () => {
+    const source = readFileSync(new URL("../src/domain/mission-control/notification-dispatcher.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/better-sqlite3|\bqueue_items\b|\.prepare\(/);
+  });
+});
+
 describe("Queue item active-id selection", () => {
   it("returns only active IDs ordered by stored instant then ID, with malformed times last and a caller limit", () => {
     const db = database();

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, WaitingItem } from "../domain/queue-items.js";
 import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,14 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  messageOf(qitemId: QitemId): QueueMessage | null {
+    const row = this.db.prepare(`SELECT qitem_id, source_session, destination_session, tier, body
+      FROM queue_items WHERE qitem_id = ? LIMIT 1`).get(qitemId) as {
+      qitem_id: string; source_session: string; destination_session: string; tier: string | null; body: string;
+    } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session, tier: row.tier, body: row.body } : null;
   }
 
   activeIdsNewestFirst(limit: number): QitemId[] {

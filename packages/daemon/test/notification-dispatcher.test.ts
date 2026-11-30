@@ -47,7 +47,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     adapter = new FakeAdapter();
-    dispatcher = new MissionControlNotificationDispatcher({ db, eventBus: bus, adapter });
+    dispatcher = new MissionControlNotificationDispatcher({ queueItems: sqliteQueuePorts(db).items, eventBus: bus, adapter });
     dispatcher.start();
   });
 
@@ -72,10 +72,35 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     expect(adapter.calls[0]!.tags).toContain("human-gate");
   });
 
+  it("uses injected Queue message facts for human gates, missing rows and other tiers", async () => {
+    dispatcher.stop();
+    let mode: "gate" | "missing" | "routine" = "gate";
+    dispatcher = new MissionControlNotificationDispatcher({
+      queueItems: { messageOf: id => mode === "missing" ? null : {
+        qitemId: id, sourceSession: "fake-sender@rig", destinationSession: "fake-owner@rig",
+        tier: mode === "gate" ? "human-gate" : null, body: "fake port body",
+      } },
+      eventBus: bus,
+      adapter,
+    });
+    dispatcher.start();
+    const created = await queueRepo.create({ sourceSession: "src@rig", destinationSession: "agent@rig", body: "actual row", nudge: false });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(adapter.calls).toHaveLength(1);
+    expect(adapter.calls[0]!.body).toContain(`New human-gate qitem ${created.qitemId} from fake-sender@rig → fake-owner@rig`);
+    expect(adapter.calls[0]!.body).toContain("fake port body");
+    for (const next of ["missing", "routine"] as const) {
+      mode = next;
+      await queueRepo.create({ sourceSession: "src@rig", destinationSession: "agent@rig", body: next, nudge: false });
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    expect(adapter.calls).toHaveLength(1);
+  });
+
   it("includes a Mission Control deep link for human-gate qitem notifications", async () => {
     dispatcher.stop();
     dispatcher = new MissionControlNotificationDispatcher({
-      db,
+      queueItems: sqliteQueuePorts(db).items,
       eventBus: bus,
       adapter,
       missionControlBaseUrl: "http://100.95.124.51:18437",
@@ -128,7 +153,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
   it("DOES dispatch on action_executed when includeVerbCompletion=true", async () => {
     dispatcher.stop();
     const dispatcher2 = new MissionControlNotificationDispatcher({
-      db,
+      queueItems: sqliteQueuePorts(db).items,
       eventBus: bus,
       adapter,
       includeVerbCompletion: true,

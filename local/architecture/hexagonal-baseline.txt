@@ -62,7 +62,6 @@ src/domain/latest-session-name-match.ts better-sqlite3 type fork
 src/domain/lifecycle-manifest.ts node:fs value upstream
 src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite3 type upstream
 src/domain/mission-control/mission-control-read-layer.ts better-sqlite3 type upstream
-src/domain/mission-control/notification-dispatcher.ts better-sqlite3 type upstream
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
 src/domain/native-claude-setting.ts node:fs value fork
 src/domain/native-permission-store.ts better-sqlite3 type upstream

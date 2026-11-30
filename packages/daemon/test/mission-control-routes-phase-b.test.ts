@@ -75,7 +75,7 @@ function buildApp(opts: {
   if (opts.withDispatcher) {
     adapter = new FakeAdapter();
     dispatcher = new MissionControlNotificationDispatcher({
-      db,
+      queueItems: sqliteQueuePorts(db).items,
       eventBus: opts.bus,
       adapter,
     });
