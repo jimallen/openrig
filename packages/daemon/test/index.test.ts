@@ -359,7 +359,7 @@ describe("daemon startServer", () => {
       fs.mkdirSync(OPENRIG_HOME, { recursive: true });
       const alias = path.join(base, "alias");
       fs.symlinkSync(OPENRIG_HOME, alias);
-      vi.stubEnv("OPENRIG_DB", path.join(alias, "openrig.sqlite"));
+      vi.stubEnv("OPENRIG_DB", path.join(alias, `${path.basename(base)}.sqlite`));
       const { startServer } = await import("../src/index.js");
       await startServer(7441);
       expect(secure).not.toHaveBeenCalled();

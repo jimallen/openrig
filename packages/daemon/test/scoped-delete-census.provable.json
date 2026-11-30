@@ -399,7 +399,7 @@
     "daemon/test/hosts-get-registry-path.test.ts": 1,
     "daemon/test/hosts-registry-parity.test.ts": 1,
     "daemon/test/human-inbox-waiting-health.test.ts": 1,
-    "daemon/test/index.test.ts": 4,
+    "daemon/test/index.test.ts": 8,
     "daemon/test/install-engine.test.ts": 1,
     "daemon/test/install-planner.test.ts": 2,
     "daemon/test/install-verifier.test.ts": 1,
