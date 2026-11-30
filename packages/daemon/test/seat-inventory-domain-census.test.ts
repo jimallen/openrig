@@ -62,6 +62,12 @@ it("detects a picked field in the exported shape", () => {
   expect(columnFields("interface Private { node_id: string; nodeId: string }; export type Fact = Pick<Private, 'node_id'>")).toEqual(["node_id"]);
 });
 
+it("detects an omitted-type remainder and accepts a safe Pick", () => {
+  const source = "interface Private { node_id: string; nodeId: string }; ";
+  expect(columnFields(source + "export type Fact = Omit<Private, 'nodeId'>")).toEqual(["node_id"]);
+  expect(columnFields(source + "export type Fact = Pick<Private, 'nodeId'>")).toEqual([]);
+});
+
 it("detects a union field in the exported shape", () => {
   expect(columnFields("interface Private { node_id: string }; export type Fact = Private | { nodeId: string }")).toEqual(["node_id"]);
 });
