@@ -471,8 +471,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const job of waitJobs) {
       const notice = queueWaitNotice(job.specYaml);
       if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
-      const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.jobId) as { qitem_id: QitemId } | undefined;
-      const row = binding ? readRow(binding.qitem_id) : null;
+      const binding = deps.queueRepo.wakeReads.newestArmedQitemForRef(job.jobId);
+      const row = binding ? readRow(binding) : null;
       if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.jobId) continue;
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never

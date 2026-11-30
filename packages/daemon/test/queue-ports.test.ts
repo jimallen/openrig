@@ -198,6 +198,47 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue wake lookup when the table changes after construction", () => {
+  it("returns empty when the wake table is dropped after construction", () => {
+    const db = database();
+    const wakes = new SqliteQueueWakes(db);
+    expect(wakes.newestArmedQitemForRef("job")).toBeNull();
+    db.exec("DROP TABLE queue_transition_wakes");
+    expect(wakes.newestArmedQitemForRef("job")).toBeNull();
+  });
+  it("refuses a malformed wake table created after construction", () => {
+    const db = database();
+    db.exec("DROP TABLE queue_transition_wakes");
+    const wakes = new SqliteQueueWakes(db);
+    expect(wakes.newestArmedQitemForRef("job")).toBeNull();
+    db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
+    expect(() => wakes.newestArmedQitemForRef("job")).toThrow();
+  });
+});
+
+describe("Queue wake lookup for a reminder", () => {
+  it("returns the newest armed qitem for the exact ref, and names broken history", () => {
+    const db = database();
+    const wakes = new SqliteQueueWakes(db);
+    const put = db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (?, ?, ?, 'watchdog', ?)");
+    put.run(1, "old", "armed", "job");
+    put.run(2, "other", "armed", "other-job");
+    put.run(3, "new", "armed", "job");
+    put.run(4, "fired", "fired", "job");
+    expect(wakes.newestArmedQitemForRef("job")).toBe("new");
+    expect(wakes.newestArmedQitemForRef("other-job")).toBe("other");
+    expect(wakes.newestArmedQitemForRef("absent")).toBeNull();
+    db.exec("DROP TABLE queue_transition_wakes");
+    expect(new SqliteQueueWakes(db).newestArmedQitemForRef("job")).toBeNull();
+    db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
+    expect(() => new SqliteQueueWakes(db).newestArmedQitemForRef("job")).toThrow();
+  });
+  it("stuck sweep obtains the reminder binding through QueueWakes", () => {
+    const source = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT qitem_id FROM queue_transition_wakes");
+  });
+});
+
 describe("Queue activity view facts", () => {
   it("filters literal rigs and fixtures, orders stored instants and IDs, and distinguishes missing from broken history", () => {
     const db = database();

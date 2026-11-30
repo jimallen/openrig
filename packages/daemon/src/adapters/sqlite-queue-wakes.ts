@@ -39,6 +39,12 @@ export class SqliteQueueWakes implements QueueWakes {
     return handle === this.db;
   }
 
+  newestArmedQitemForRef(ref: string): QitemId | null {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transition_wakes'").get()) return null;
+    const row = this.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(ref) as { qitem_id: string } | undefined;
+    return row ? mintQitemId(row.qitem_id) : null;
+  }
+
   waitReminderDisposition(qitemId: QitemId, blocker: string | null, jobId: string): "waiting" | "attached" | "ended" {
     return this.db.transaction(() => {
       const row = this.db.prepare("SELECT state, blocked_on FROM queue_items WHERE qitem_id = ?").get(qitemId) as { state: string; blocked_on: string | null } | undefined;

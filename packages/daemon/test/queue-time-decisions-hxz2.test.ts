@@ -90,6 +90,18 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       queueRepo: queue, now: new Date(NOW), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
     const findings = (waiter: QitemId): number => queue.list({ tag: recoveryTag(waiter), limit: 100 }).length;
 
+    it("sweep uses the guarded Queue wake read and reports a failed read", async () => {
+      const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26 11:00:00");
+      const read = vi.fn(() => null);
+      Reflect.set(queue, "wakeReads", { newestArmedQitemForRef: read });
+      const skipped = await sweep();
+      expect(skipped.outcome).not.toBe("failed");
+      expect(read).toHaveBeenCalled();
+      expect(findings(waiter)).toBe(0);
+      read.mockImplementation(() => { throw new Error("wake lookup failed"); });
+      expect(await sweep()).toMatchObject({ outcome: "failed", error: "wake lookup failed" });
+    });
+
     it("S22: an owner response an hour before the notice, stored as SQLite text, does not consume it", async () => {
       const waiter = await waiterWithNotice("2026-11-26T12:00:00.000Z", "2026-11-26 11:00:00");
       await sweep();

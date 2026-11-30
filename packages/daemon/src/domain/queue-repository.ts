@@ -791,6 +791,8 @@ export class QueueRepository {
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakes;
+  /** Narrow wake reads for consumers on this repository's guarded connection. */
+  readonly wakeReads: Pick<QueueWakes, "newestArmedQitemForRef">;
   /** The seat context's attachment answer (workspaces-egy6.14). */
   private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
@@ -871,6 +873,7 @@ export class QueueRepository {
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
+    this.wakeReads = queuePorts.wakes;
     this.items = queuePorts.items;
     this.itemReads = queuePorts.items;
     this.seats = queuePorts.seats;

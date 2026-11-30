@@ -64,6 +64,8 @@ export interface WakeBoundQitemState {
  * its repeating-timer flag, its timer expiry) stay inside the adapter until the Watchdog port (pocg.9.10 watchdog part) exists.
  */
 export interface QueueWakes {
+  /** The newest armed binding for a wake reference, or null when none or the wake table is absent. */
+  newestArmedQitemForRef(ref: string): QitemId | null;
   record(input: QueueWakeRecord): void;
   getForTransition(transitionId: number): QueueWakeRecord | null;
   getStatus(qitemId: QitemId): ParkWakeStatus | null;
