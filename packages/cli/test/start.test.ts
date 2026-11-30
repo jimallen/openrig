@@ -578,7 +578,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return original(path, body, opts);
     };
     const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
-    const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]));
+    const { logs } = await captureLogs(async () => { await program.parseAsync(["node", "rig", "start", "--last"]); });
     const output = logs.join("\n");
     expect(output).toContain("request were not sent");
     expect(output).not.toContain("may still be processing");
