@@ -1,3 +1,4 @@
+import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
@@ -668,7 +669,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !(c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts.matchesCurrentOccupants( (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
+  if (snapshot && !(c.get("startupReadPorts") as StartupReadPorts).rehydrateSnapshotFacts.matchesCurrentOccupants( (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -677,7 +678,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts.assessCurrentState( (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
+    const eligibility = (c.get("startupReadPorts") as StartupReadPorts).rehydrateSnapshotFacts.assessCurrentState( (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig "${rig.rig.name}" exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
