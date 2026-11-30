@@ -73,6 +73,11 @@ function childPath(parent: string, child: string): string {
   return `${parent.slice(0, end)}${path.sep}${child}`;
 }
 
+/** Runtimes may open a spelling directly or normalize it before opening. Protect both locations. */
+function bothForms(paths: string[]): string[] {
+  return [...new Set(paths.flatMap((value) => [value, path.normalize(value)]))];
+}
+
 /** Runtime login files, saved logins and conversation folders; relative or empty locations throw RelativeUserLoginLocationError. */
 export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
   const userHome = absolute("userHome", locations.userHome);
@@ -83,17 +88,17 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
     childPath(userHome, PI_DEFAULT_AGENT_DIR),
   ];
   return {
-    files: [...new Set([
+    files: bothForms([
       ...codexHomes.flatMap((home) => CODEX_LOGIN_FILES.map((name) => childPath(home, name))),
       ...claudeHomes.flatMap((home) => [childPath(home, CLAUDE_LOGIN_FILE), childPath(home, CLAUDE_CONFIG_FILE)]),
       childPath(userHome, CLAUDE_CONFIG_FILE),
       ...locations.pdaTokenFiles.map((file) => absolute("pdaTokenFiles", file)),
       ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => childPath(dir, name))),
-    ])],
-    folders: [...new Set([
+    ]),
+    folders: bothForms([
       ...codexHomes.map((home) => childPath(home, CODEX_SAVED_LOGINS_FOLDER)),
       ...codexHomes.map((home) => childPath(home, "sessions")),
       ...claudeHomes.map((home) => childPath(home, "projects")),
-    ])],
+    ]),
   };
 }

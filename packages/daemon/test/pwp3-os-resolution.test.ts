@@ -75,9 +75,11 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     ["PDA token", "pda", "token"],
   ])("protects the physical %s named through link/..", (_name, kind, suffix) => {
     const f = fixture();
-    const physical = join(f.actual, suffix);
-    mkdirSync(join(physical, ".."), { recursive: true });
-    writeFileSync(physical, "secret");
+    for (const dir of [f.actual, join(f.root, "links")]) {
+      const target = join(dir, suffix);
+      mkdirSync(join(target, ".."), { recursive: true });
+      writeFileSync(target, "secret");
+    }
     writeFileSync(join(f.root, "plain.md"), "plain");
     const raw = f.pathViaLink;
     const paths = userLoginPaths({
@@ -89,6 +91,7 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     });
     const safety = PathSafety.fromRaw(`all:${f.root}`, createNodeFileIo().reader, paths);
     expect(refusal(() => safety.resolveFile("all", `actual/${suffix}`))).toBe("path_protected");
+    expect(refusal(() => safety.resolveFile("all", `links/${suffix}`))).toBe("path_protected");
     expect(refusal(() => safety.resolveFile("all", "plain.md"))).toBe("allowed");
   });
 });

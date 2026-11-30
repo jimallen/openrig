@@ -177,15 +177,18 @@ it("protects the physical database and normalized transcript folder through syml
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
 });
 
-it("protects physical runtime login and conversation paths through symlink and dot-dot", () => {
+it.each([
+  "codex/auth.json", "codex/config.toml", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl",
+  "claude/.credentials.json", "claude/.claude.json", "claude/projects/work.jsonl",
+  "pda/token",
+])("protects physical and lexical runtime path %s through symlink and dot-dot", (file) => {
   const instance = path.join(home, "instance");
   fs.mkdirSync(instance, { recursive: true });
   fs.mkdirSync(path.join(home, "actual", "nested"), { recursive: true });
   fs.mkdirSync(path.join(home, "links"));
   fs.symlinkSync(path.join(home, "actual", "nested"), path.join(home, "links", "jump"));
-  const files = ["codex/auth.json", "codex/sessions/work.jsonl", "claude/projects/work.jsonl", "pda/token"];
-  for (const file of files) {
-    const target = path.join(home, "actual", file);
+  for (const location of ["actual", "links"]) {
+    const target = path.join(home, location, file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, "secret");
   }
@@ -196,8 +199,25 @@ it("protects physical runtime login and conversation paths through symlink and d
   vi.stubEnv("CODEX_HOME", `${raw}/codex`);
   vi.stubEnv("CLAUDE_CONFIG_DIR", `${raw}/claude`);
   vi.stubEnv("OPENRIG_PDA_TOKEN_FILE", `${raw}/pda/token`);
-  for (const file of files) {
-    expect(() => localRead({ op: "read", root: "all", path: `actual/${file}` }), file).toThrow(expect.objectContaining({ code: "path_protected" }));
+  vi.stubEnv("OPENRIG_PI_OPERATOR_LOGIN_DIR", `${raw}/pi`);
+  for (const location of ["actual", "links"]) {
+    expect(() => localRead({ op: "read", root: "all", path: `${location}/${file}` }), `${location}/${file}`).toThrow(expect.objectContaining({ code: "path_protected" }));
+  }
+  expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
+});
+
+it.each(["auth.json", "models.json"])("protects Pi %s through a valid linked operator directory and its real path", (file) => {
+  fs.mkdirSync(path.join(home, "instance"), { recursive: true });
+  fs.mkdirSync(path.join(home, "real", "pi"), { recursive: true });
+  fs.mkdirSync(path.join(home, "links"));
+  fs.writeFileSync(path.join(home, "real", "pi", file), "secret");
+  fs.writeFileSync(path.join(home, "plain.md"), "ordinary");
+  fs.symlinkSync(path.join(home, "real", "pi"), path.join(home, "links", "pi"));
+  vi.stubEnv("OPENRIG_HOME", path.join(home, "instance"));
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  vi.stubEnv("OPENRIG_PI_OPERATOR_LOGIN_DIR", path.join(home, "links", "pi"));
+  for (const location of ["links/pi", "real/pi"]) {
+    expect(() => localRead({ op: "read", root: "all", path: `${location}/${file}` }), location).toThrow(expect.objectContaining({ code: "path_protected" }));
   }
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
 });

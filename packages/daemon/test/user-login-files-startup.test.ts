@@ -246,27 +246,42 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     }
   }));
 
-  it("protects configured runtime logins and conversations through symlink followed by dot-dot", () => withUserHome(async (userHome) => {
+  it.each([
+    "codex/auth.json", "codex/config.toml", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl",
+    "claude/.credentials.json", "claude/.claude.json", "claude/projects/work.jsonl",
+    "pda/token",
+  ])("protects physical and lexical runtime path %s through symlink followed by dot-dot", (file) => withUserHome(async (userHome) => {
     mkdirSync(join(userHome, "actual", "nested"), { recursive: true });
     mkdirSync(join(userHome, "links"));
     symlinkSync(join(userHome, "actual", "nested"), join(userHome, "links", "jump"));
-    const files = ["codex/auth.json", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl", "claude/.credentials.json", "claude/projects/work.jsonl", "pda/token"];
-    for (const file of files) {
-      const target = join(userHome, "actual", file);
+    for (const location of ["actual", "links"]) {
+      const target = join(userHome, location, file);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, `secret-${file}`);
     }
     const raw = `${userHome}/links/jump/..`;
     const { app, db } = await bootOver(userHome, false, {
-      CODEX_HOME: `${raw}/codex`, CLAUDE_CONFIG_DIR: `${raw}/claude`, OPENRIG_PDA_TOKEN_FILE: `${raw}/pda/token`,
+      CODEX_HOME: `${raw}/codex`, CLAUDE_CONFIG_DIR: `${raw}/claude`, OPENRIG_PDA_TOKEN_FILE: `${raw}/pda/token`, OPENRIG_PI_OPERATOR_LOGIN_DIR: `${raw}/pi`,
     });
     try {
-      for (const file of files) expect(await answer(app, `actual/${file}`), file).toBe("403 path_protected");
+      for (const location of ["actual", "links"]) expect(await answer(app, `${location}/${file}`), `${location}/${file}`).toBe("403 path_protected");
       expect(await answer(app, "plain.md")).toBe("200 ");
     } finally {
       db.close();
       vi.resetModules();
     }
+  }));
+
+  it.each(["auth.json", "models.json"])("protects Pi %s through a valid linked operator directory and its real path", (file) => withUserHome(async (userHome) => {
+    mkdirSync(join(userHome, "real", "pi"), { recursive: true });
+    mkdirSync(join(userHome, "links"));
+    writeFileSync(join(userHome, "real", "pi", file), `secret-pi-${file}`);
+    symlinkSync(join(userHome, "real", "pi"), join(userHome, "links", "pi"));
+    const { app, db } = await bootOver(userHome, false, { OPENRIG_PI_OPERATOR_LOGIN_DIR: join(userHome, "links", "pi") });
+    try {
+      for (const location of ["links/pi", "real/pi"]) expect(await answer(app, `${location}/${file}`), location).toBe("403 path_protected");
+      expect(await answer(app, "plain.md")).toBe("200 ");
+    } finally { db.close(); vi.resetModules(); }
   }));
 
   // Ruling 1 for the setting: pi.operator_login_dir is read at every check, and a failed read refuses rather than drops the login.
