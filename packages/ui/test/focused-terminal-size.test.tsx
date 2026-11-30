@@ -8,6 +8,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, cleanup, act } from "@testing-library/react";
 import React from "react";
 
+beforeEach(() => { window.localStorage.setItem("openrig.terminalBearerToken", "test-tok"); });
+afterEach(() => { window.localStorage.removeItem("openrig.terminalBearerToken"); });
+
 const instances: MockWS[] = [];
 
 class MockWS {
