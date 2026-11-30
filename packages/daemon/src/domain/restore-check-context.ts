@@ -1,4 +1,4 @@
-import type { SeatStartupRecords } from "./seat-startup-records.js";
+import type { RestoreContextField, SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import type { ContinuityStates } from "./continuity-states.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
@@ -13,35 +13,28 @@ import { liveSeatGateInputs, predictSeatStops } from "./restore-seat-gates.js";
 import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "./active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 
-function parseStartupContextJsonField<T>(
-  raw: string,
+function classifyStartupContextField<T>(
+  field: RestoreContextField,
   fieldName: string,
   nodeId: NodeId,
 ): { ok: true; value: T } | { ok: false; evidence: string } {
-  try {
-    const parsed = JSON.parse(raw) as T;
-    return { ok: true, value: parsed };
-  } catch (err) {
-    return {
-      ok: false,
-      evidence: `Persisted startup context JSON parse failed for node ${nodeId} field ${fieldName}: ${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
+  return field.ok ? { ok: true, value: field.value as T } : {
+    ok: false,
+    evidence: `Persisted startup context JSON parse failed for node ${nodeId} field ${fieldName}: ${field.reason}`,
+  };
 }
 
 export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "restoreContextFields">, nodeId: NodeId): StartupContextProbeResult {
   try {
     const fields = records.restoreContextFields(nodeId);
-    const row = fields && { projection_entries_json: fields.projectionText, resolved_files_json: fields.filesText, startup_actions_json: fields.actionsText, runtime: fields.runtime };
-
-    if (!row) {
+    if (!fields) {
       return {
         status: "missing",
         evidence: `Persisted startup context missing for node ${nodeId}`,
       };
     }
 
-    const resolvedFiles = parseStartupContextJsonField<unknown[]>(row.resolved_files_json, "resolved_files_json", nodeId);
+    const resolvedFiles = classifyStartupContextField<unknown[]>(fields.resolvedFiles, "resolved_files_json", nodeId);
     if (!resolvedFiles.ok) {
       return { status: "malformed", evidence: resolvedFiles.evidence };
     }
@@ -52,7 +45,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
       };
     }
 
-    const projectionEntries = parseStartupContextJsonField<unknown[]>(row.projection_entries_json, "projection_entries_json", nodeId);
+    const projectionEntries = classifyStartupContextField<unknown[]>(fields.projectionEntries, "projection_entries_json", nodeId);
     if (!projectionEntries.ok) {
       return { status: "malformed", evidence: projectionEntries.evidence };
     }
@@ -70,7 +63,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
       return { status: "malformed", evidence: `Persisted startup context field projection_entries_json contains an invalid selection member for node ${nodeId}` };
     }
 
-    const startupActions = parseStartupContextJsonField<unknown[]>(row.startup_actions_json, "startup_actions_json", nodeId);
+    const startupActions = classifyStartupContextField<unknown[]>(fields.startupActions, "startup_actions_json", nodeId);
     if (!startupActions.ok) {
       return { status: "malformed", evidence: startupActions.evidence };
     }
@@ -83,7 +76,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
 
     return {
       status: "ok",
-      runtime: row.runtime,
+      runtime: fields.runtime,
       resolvedStartupFiles: resolvedFiles.value.flatMap((file) => {
         if (!file || typeof file !== "object") return [];
         const candidate = file as Record<string, unknown>;

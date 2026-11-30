@@ -23,13 +23,13 @@ describe("seat startup records", () => {
       const records = new SqliteSeatStartupRecords(db);
       const row = db.prepare("SELECT projection_entries_json, resolved_files_json, startup_actions_json, runtime FROM node_startup_context WHERE node_id = ?").get(seat.id) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string };
       expect(records.launchContext(seat.id)).toEqual({ kind: "readable", projectionEntries: parseJson(row.projection_entries_json), resolvedStartupFiles: parseJson(row.resolved_files_json), startupActions: parseJson(row.startup_actions_json), runtime: row.runtime, projectionText: row.projection_entries_json, filesText: row.resolved_files_json, actionsText: row.startup_actions_json });
-      expect(records.restoreContextFields(seat.id)).toEqual({ projectionText: row.projection_entries_json, filesText: row.resolved_files_json, actionsText: row.startup_actions_json, runtime: row.runtime });
+      expect(records.restoreContextFields(seat.id)).toEqual({ projectionEntries: { ok: true, value: [] }, resolvedFiles: { ok: true, value: [] }, startupActions: { ok: true, value: [] }, runtime: row.runtime });
       expect(records.ownSnapshot(seat.id)).toEqual({ projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" });
       db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{bad", seat.id);
-      expect(records.restoreContextFields(seat.id)?.filesText).toBe("{bad");
       let reason = "";
       try { JSON.parse("{bad"); } catch (error) { reason = error instanceof Error ? error.message : String(error); }
       expect(records.launchContext(seat.id)).toEqual({ kind: "unreadable", reason });
+      expect(records.restoreContextFields(seat.id)?.resolvedFiles).toEqual({ ok: false, reason });
       const malformed = readStoredStartupContext(records, seat.id, ".");
       expect(malformed).toMatchObject({ ok: false, unparseable: true, refusal: { code: "startup_context_malformed" } });
       if (malformed.ok) throw new Error("expected malformed startup context");

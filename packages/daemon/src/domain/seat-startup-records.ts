@@ -15,11 +15,14 @@ export type SavedLaunchContext =
   | { kind: "readable"; projectionEntries: unknown; resolvedStartupFiles: unknown; startupActions: unknown; runtime: string | null;
       projectionText: string; filesText: string; actionsText: string };
 
-/** The stored fields restore-check classifies in its established field order. */
+/** A stored startup field, decoded at the persistence boundary. */
+export type RestoreContextField = { ok: true; value: unknown } | { ok: false; reason: string };
+
+/** The stored facts restore-check classifies in its established field order. */
 export interface RestoreContextFields {
-  projectionText: string;
-  filesText: string;
-  actionsText: string;
+  projectionEntries: RestoreContextField;
+  resolvedFiles: RestoreContextField;
+  startupActions: RestoreContextField;
   runtime: string | null;
 }
 

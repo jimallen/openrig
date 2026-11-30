@@ -3,9 +3,14 @@ import { storedTimeOf } from "../domain/time-values.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeStartupSnapshot } from "../domain/snapshot-repository.js";
-import type { NamedStartupSnapshot, RestoreContextFields, SavedLaunchContext, SeatStartupRecords, StartupSnapshotRecord } from "../domain/seat-startup-records.js";
+import type { NamedStartupSnapshot, RestoreContextField, RestoreContextFields, SavedLaunchContext, SeatStartupRecords, StartupSnapshotRecord } from "../domain/seat-startup-records.js";
 
 interface ContextRow { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string | null }
+
+function decodeRestoreField(text: string): RestoreContextField {
+  try { const value: unknown = JSON.parse(text); return { ok: true, value }; }
+  catch (error) { return { ok: false, reason: error instanceof Error ? error.message : String(error) }; }
+}
 
 export class SqliteSeatStartupRecords implements SeatStartupRecords {
   constructor(private readonly db: Database.Database) {}
@@ -32,7 +37,7 @@ export class SqliteSeatStartupRecords implements SeatStartupRecords {
 
   restoreContextFields(nodeId: NodeId): RestoreContextFields | null {
     const row = this.db.prepare("SELECT projection_entries_json, resolved_files_json, startup_actions_json, runtime FROM node_startup_context WHERE node_id = ?").get(nodeId) as ContextRow | undefined;
-    return row ? { projectionText: row.projection_entries_json, filesText: row.resolved_files_json, actionsText: row.startup_actions_json, runtime: row.runtime } : null;
+    return row ? { projectionEntries: decodeRestoreField(row.projection_entries_json), resolvedFiles: decodeRestoreField(row.resolved_files_json), startupActions: decodeRestoreField(row.startup_actions_json), runtime: row.runtime } : null;
   }
 
   hasContext(nodeId: NodeId): boolean {
