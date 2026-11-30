@@ -29,6 +29,10 @@ function writeRegistry(rows: string[][]): void {
 }
 
 describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
+  it("rejects a relative fallback HOME before reading metadata", () => {
+    expect(() => readCodexAuthMetadata({ HOME: "relative-home" })).toThrow("home directory must be an absolute path");
+  });
+
   it("rejects a relative CODEX_HOME before reading metadata", () => {
     expect(() => readCodexAuthMetadata({ CODEX_HOME: "relative-codex-home", HOME: dir })).toThrow("CODEX_HOME must be an absolute path");
   });
