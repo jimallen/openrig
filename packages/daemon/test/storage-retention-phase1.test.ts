@@ -32,6 +32,7 @@ import {
 import { QUIET_SKIP_REASONS } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { startQueueRetentionScheduler } from "../src/index.js";
 import { dbPruneRoutes } from "../src/routes/db-prune.js";
 
 const NOW = "2031-03-04T22:00:00.000Z";
@@ -315,26 +316,137 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
-  it("EXPLAIN QUERY PLAN per lane: every retention query rides an index with ZERO TEMP B-TREE", () => {
+  it("EXPLAIN QUERY PLAN over real adapter statements: every executed query rides an index with ZERO TEMP B-TREE (verify-qa3 F2)", () => {
     const db = migratedDb();
+    const explainDb = migratedDb();
     try {
-      const queries: Array<[string, string, unknown[]]> = [
-        ["events.activity.kth", "SELECT seq FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT 1 OFFSET ?", ["n1", 199]],
-        ["events.activity.del", "DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE node_id = ? AND type = 'agent.activity' AND seq < ? AND created_at < datetime(?) LIMIT ?)", ["n1", 100, NOW, 500]],
-        ["events.other.del", "DELETE FROM events WHERE seq IN (SELECT seq FROM events WHERE type = ? AND created_at < datetime(?) LIMIT ?)", ["view.changed", NOW, 500]],
-        ["watchdog.job.kth", "SELECT evaluated_at FROM watchdog_history WHERE job_id = ? ORDER BY evaluated_at DESC LIMIT 1 OFFSET ?", ["j1", 49]],
-        ["watchdog.general.del", "DELETE FROM watchdog_history WHERE history_id IN (SELECT history_id FROM watchdog_history WHERE job_id = ? AND evaluated_at < ? LIMIT ?)", ["j1", NOW, 500]],
-        ["watchdog.quiet.sel", "SELECT history_id, job_id, evaluated_at FROM watchdog_history WHERE outcome = 'skipped' AND evaluated_at < ? AND (skip_reason IS NULL OR skip_reason NOT IN (SELECT value FROM json_each(?))) AND coalesce(json_array_length(json_extract(evaluation_notes, '$.newlyBlind')), 0) = 0", [NOW, JSON.stringify(RSI_AUDITED_SKIP_REASONS)]],
-        ["usage.lane.del", "DELETE FROM usage_samples WHERE id IN (SELECT id FROM usage_samples WHERE lane = ? AND captured_at < ? LIMIT ?)", ["context", NOW, 500]],
-        ["usage.ctx.latest", "WITH RECURSIVE seats(s) AS (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'context' UNION ALL SELECT (SELECT MIN(seat_session) FROM usage_samples WHERE lane = 'context' AND seat_session > s) FROM seats WHERE s IS NOT NULL) SELECT (SELECT MAX(id) FROM usage_samples WHERE lane = 'context' AND seat_session = seats.s) AS id FROM seats WHERE s IS NOT NULL", []],
-        ["usage.pw.latest", "SELECT id, source FROM usage_samples WHERE lane = 'provider_window' AND seat_session = ? AND window = ? ORDER BY id DESC", ["a@r", "weekly"]],
-      ];
-      for (const [label, sql, params] of queries) {
-        const plan = (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
+      // Seed every lane so every code path inside SqliteStorageRetentionAdapter actually executes.
+      db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'r1')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'build.impl')").run();
+      db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES ('q-done', '2030-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z', 'a@r1', 'b@r1', 'done', 'b')").run();
+      db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES ('q-done', '2030-01-01T00:00:00.000Z', 'done', 'a@r1')").run();
+      db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')").run();
+      for (let i = 0; i < 6; i++) {
+        db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
+          .run(`w${i}`, `2030-01-0${i + 1}T00:00:00.000Z`);
+      }
+      db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES ('context', 'a@r1', NULL, 'claude', '2030-01-01T00:00:00.000Z', 10), ('provider_window', 'a@r1', 'weekly', 'anthropic', '2030-01-01T00:00:00.000Z', 20)").run();
+      db.transaction(() => {
+        const insEv = db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES ('r1', 'n1', ?, '{}', '2030-01-01 00:00:00')");
+        for (let i = 0; i < 205; i++) insEv.run("agent.activity");
+        insEv.run("view.changed");
+      })();
+
+      // Intercept EVERY SQL statement SqliteStorageRetentionAdapter prepares and executes.
+      const captured = new Map<string, unknown[]>();
+      const origPrepare = db.prepare.bind(db);
+      const wrapStatement = <T extends object>(sql: string, stmt: T): T => {
+        const rec = (args: unknown[]) => {
+          const trimmed = sql.trim();
+          if (/^(?:SELECT|DELETE|WITH)\b/i.test(trimmed) && !/sqlite_master/i.test(trimmed) && !captured.has(trimmed)) {
+            captured.set(trimmed, args);
+          }
+        };
+        const recordOn = (method: "all" | "get" | "run" | "iterate") => {
+          const orig = Reflect.get(stmt, method) as ((...args: unknown[]) => unknown) | undefined;
+          if (typeof orig !== "function") return;
+          Reflect.set(stmt, method, (...args: unknown[]) => {
+            rec(args);
+            return orig.apply(stmt, args);
+          });
+        };
+        recordOn("all");
+        recordOn("get");
+        recordOn("run");
+        recordOn("iterate");
+        return stmt;
+      };
+      db.prepare = (sql: string) => wrapStatement(sql, origPrepare(sql));
+
+      const adapter = new SqliteStorageRetentionAdapter(db);
+      const planKeepLatest = planRetentionCutoffs(
+        RetentionPolicy.create({ watchdogKeepPerJob: 2, usageKeepLatestPerLane: true, eventsLaneEnabled: true, watchdogQuietSkipLaneEnabled: true }),
+        NOW,
+      );
+      const planNoKeepLatest = planRetentionCutoffs(
+        RetentionPolicy.create({ watchdogKeepPerJob: 2, usageKeepLatestPerLane: false, eventsLaneEnabled: true, watchdogQuietSkipLaneEnabled: true }),
+        NOW,
+      );
+      adapter.countPrunable(planKeepLatest);
+      adapter.countPrunable(planNoKeepLatest);
+      adapter.pruneWatchdogQuietSkipsBatch(planKeepLatest);
+      adapter.pruneWatchdogHistoryBatch(planKeepLatest);
+      adapter.pruneUsageSamplesBatch(planKeepLatest);
+      adapter.pruneUsageSamplesBatch(planNoKeepLatest);
+      adapter.pruneAgentActivityEventsBatch(planKeepLatest);
+      adapter.pruneOtherEphemeralEventsBatch(planKeepLatest);
+      adapter.archiveTerminalTransitionsBatch(planKeepLatest);
+
+      // Positive controls: captured real adapter statements including the watchdog kth lookup.
+      expect(captured.size).toBeGreaterThanOrEqual(15);
+      expect([...captured.keys()].some((sql) => /FROM watchdog_history WHERE job_id = \? ORDER BY/i.test(sql))).toBe(true);
+
+      for (const [sql, params] of captured.entries()) {
+        const plan = (explainDb.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as Array<{ detail: string }>)
           .map((r) => r.detail)
           .join(" | ");
-        expect(plan, `${label}: ${plan}`).not.toMatch(/TEMP B-TREE/i);
+        expect(plan, `TEMP B-TREE in real adapter SQL:\n${sql}\nplan: ${plan}`).not.toMatch(/TEMP B-TREE/i);
       }
+    } finally {
+      db.close();
+      explainDb.close();
+    }
+  });
+
+  it("F1 scheduler factory pin: buildDaemonRetentionPolicy and startQueueRetentionScheduler leave old events and 24h quiet skips untouched in Phase 1", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'r1')").run();
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'build.impl')").run();
+      db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2020-01-01T00:00:00.000Z')").run();
+      // 3-day-old quiet skips: past 24h quiet-skip window, INSIDE 14d general window.
+      // With watchdogKeepPerJob=0, flipping watchdogQuietSkipLaneEnabled -> true deletes all 3.
+      const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      for (let i = 0; i < 3; i++) {
+        db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
+          .run(`qskip-${i}`, threeDaysAgo);
+      }
+      // >48h old ephemeral events (205 agent.activity + 3 view.changed).
+      // Flipping eventsLaneEnabled -> true deletes 5 agent.activity + 3 view.changed.
+      db.transaction(() => {
+        const insEv = db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES ('r1', 'n1', ?, '{}', '2020-01-01 00:00:00')");
+        for (let i = 0; i < 205; i++) insEv.run("agent.activity");
+        for (let i = 0; i < 3; i++) insEv.run("view.changed");
+      })();
+
+      // 1. Direct factory-to-sweep pin via buildDaemonRetentionPolicy
+      const policy = buildDaemonRetentionPolicy((key, fallback) => (key === "retention.watchdog_keep_per_job" ? 0 : fallback));
+      expect(policy.eventsLaneEnabled).toBe(false);
+      expect(policy.watchdogQuietSkipLaneEnabled).toBe(false);
+      const summary = await new RetentionSweepService(new SqliteStorageRetentionAdapter(db)).runSweep(policy, new Date().toISOString());
+      expect(summary.eventsAgentActivityDeleted).toBe(0);
+      expect(summary.eventsOtherEphemeralDeleted).toBe(0);
+      expect(summary.watchdogQuietSkipsDeleted).toBe(0);
+
+      // 2. Real composition entrypoint: startQueueRetentionScheduler boot sweep
+      const handle = startQueueRetentionScheduler({
+        rigRepo: { db },
+        settingsStore: {
+          resolveOne(key: string) {
+            if (key === "retention.enabled") return { value: true };
+            if (key === "retention.watchdog_keep_per_job") return { value: 0 };
+            return { value: undefined };
+          },
+        },
+      });
+      if (handle) clearInterval(handle);
+      // Let boot sweep's cooperative microtasks/setImmediate finish.
+      await new Promise((r) => setTimeout(r, 50));
+
+      const evCount = (db.prepare("SELECT count(*) c FROM events").get() as { c: number }).c;
+      const wdCount = (db.prepare("SELECT count(*) c FROM watchdog_history").get() as { c: number }).c;
+      expect(evCount).toBe(208);
+      expect(wdCount).toBe(3);
     } finally {
       db.close();
     }
