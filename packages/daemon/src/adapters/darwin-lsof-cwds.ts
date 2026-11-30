@@ -12,6 +12,7 @@
 // reads names only, never a descriptor's contents; it terminates only its own timed-out probes, never surveyed processes.
 import { execFile } from "node:child_process";
 import type { ProcessCwds } from "../domain/worktree-sweep.js";
+import { processDetails } from "./worktree-process-details.js";
 
 /** Where macOS keeps lsof (/usr/sbin) and ps (/bin). */
 export const SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin";
@@ -28,6 +29,7 @@ export interface LsofCwdsIo {
   platform: NodeJS.Platform;
   uid: number;
   run(command: "lsof" | "ps", args: readonly string[]): Promise<CommandRun>;
+  details?: typeof processDetails;
 }
 
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
@@ -57,6 +59,7 @@ const nodeIo = (): LsofCwdsIo => ({
   platform: process.platform,
   uid: typeof process.getuid === "function" ? process.getuid() : -1,
   run: systemCommandRunner(),
+  details: processDetails,
 });
 
 /** One process's cwd as lsof printed it. */
@@ -152,6 +155,12 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeIo()): () => Promise<Process
         return { ok: false, reason: `lsof gave no cwd for ${missing.length} running process(es) of this uid (pid ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", ..." : ""})` };
       }
     }
-    return { ok: true, cwds: [...cwds.values()] };
+    if (!io.details) return { ok: true, cwds: [...cwds.values()] };
+    const details = await io.details();
+    const processes = [...cwds].flatMap(([pid, cwd]) => {
+      const detail = details.get(Number(pid)) ?? { pid: Number(pid), ppid: -1, startedAt: "unavailable", command: "unavailable" };
+      return [{ ...detail, cwd }];
+    });
+    return { ok: true, cwds: [...cwds.values()], processes };
   };
 }

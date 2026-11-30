@@ -15,9 +15,10 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
-  OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret,
+  OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, surelyWithin,
   type KeepReason, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
 } from "@openrig/daemon/worktree-removal";
+import { formatWorktreeProcess, hostProcessCwds, type WorktreeProcess } from "@openrig/daemon/worktree-processes";
 
 export type { KeepCode, KeepReason } from "@openrig/daemon/worktree-removal";
 
@@ -31,6 +32,7 @@ export interface WorktreeVerdict {
   reasons: KeepReason[];
   /** Best-effort `du -sk` in KiB; informational only, never an input to a decision. */
   sizeKiB: number | null;
+  processes?: readonly WorktreeProcess[];
 }
 
 export interface RepoReport {
@@ -41,6 +43,7 @@ export interface RepoReport {
   /** Set when the repo could not be assessed at all; nothing in it was touched. */
   error: string | null;
   worktrees: WorktreeVerdict[];
+  unassessedProcesses?: readonly WorktreeProcess[];
 }
 
 export interface SweepReport {
@@ -48,12 +51,15 @@ export interface SweepReport {
   olderThanMs: number;
   /** Processes whose cwd could not be read (other users'); not counted as "not in use". */
   unreadableProcesses: number;
+  processDetailsError?: string;
   repos: RepoReport[];
 }
 
 export interface CwdProbeResult {
   cwds: string[];
   unreadable: number;
+  processes?: readonly WorktreeProcess[];
+  processDetailsError?: string;
 }
 
 export interface SweepOptions {
@@ -187,9 +193,13 @@ export async function defaultCwdProbe(deps: CwdProbeDeps = {}): Promise<CwdProbe
         unreadable += 1;
       }
     }
-    return { cwds, unreadable };
+    const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
+    return details.ok ? { cwds, unreadable, processes: details.processes } : { cwds, unreadable, processDetailsError: details.reason };
   }
-  return lsofCwdProbe(deps.lsof ?? (() => runLsof(deps.lsofMaxBuffer ?? LSOF_MAX_BUFFER)));
+  const result = await lsofCwdProbe(deps.lsof ?? (() => runLsof(deps.lsofMaxBuffer ?? LSOF_MAX_BUFFER)));
+  if (deps.platform || deps.lsof) return result;
+  const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
+  return details.ok ? { ...result, processes: details.processes } : { ...result, processDetailsError: details.reason };
 }
 
 async function dirSizeKiB(dir: string): Promise<number | null> {
@@ -398,6 +408,8 @@ async function sweepRepo(
   const target = await resolveTarget(home, opts.into);
   if ("error" in target) {
     report.error = target.error;
+    const paths = await Promise.all(listed.slice(1).map((tree) => realpathOr(tree.path)));
+    report.unassessedProcesses = probe.result?.processes?.filter((p) => paths.some((tree) => surelyWithin(tree, p.cwd)));
     return report;
   }
   report.into = target.ref;
@@ -429,6 +441,7 @@ async function sweepRepo(
       outcome: reasons.length === 0 ? "would-remove" : "kept",
       reasons,
       sizeKiB: dirExists ? await dirSizeKiB(wt.path) : null,
+      ...(probe.result?.processes ? { processes: probe.result.processes.filter((p) => surelyWithin(linkedReal[i]!, p.cwd)) } : {}),
     };
 
     if (verdict.outcome === "would-remove" && opts.apply) {
@@ -459,12 +472,13 @@ export async function sweepWorktrees(opts: SweepOptions): Promise<SweepReport> {
     const rep = await sweepRepo(r, opts, probe, seen);
     if (rep) repos.push(rep);
   }
-  return { apply: opts.apply, olderThanMs: opts.olderThanMs, unreadableProcesses: result?.unreadable ?? 0, repos };
+  return { apply: opts.apply, olderThanMs: opts.olderThanMs, unreadableProcesses: result?.unreadable ?? 0, ...(result?.processDetailsError ? { processDetailsError: result.processDetailsError } : {}), repos };
 }
 
 export function renderSweepReport(report: SweepReport): string {
   const lines: string[] = [];
   lines.push(report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)");
+  if (report.processDetailsError) lines.push(`warning: process identities could not be inspected: ${report.processDetailsError}`);
   if (report.unreadableProcesses > 0) {
     lines.push(`note: ${report.unreadableProcesses} process working directories were unreadable (other users); in-use is judged from the rest.`);
   }
@@ -476,6 +490,7 @@ export function renderSweepReport(report: SweepReport): string {
     lines.push("", `${repo.repo}${repo.into ? `  (merged = ancestor of ${repo.into} @ ${repo.intoSha?.slice(0, 8)})` : ""}`);
     if (repo.error) {
       lines.push(`  SKIPPED: ${repo.error}`);
+      for (const p of repo.unassessedProcesses ?? []) lines.push(`         - ${formatWorktreeProcess(p)} (check start time and parent before stopping)`);
       continue;
     }
     if (repo.worktrees.length === 0) lines.push("  no linked worktrees");
@@ -484,6 +499,7 @@ export function renderSweepReport(report: SweepReport): string {
       const label = w.outcome === "kept" ? "KEEP  " : w.outcome === "removed" ? "REMOVED" : "REMOVE ";
       lines.push(`  ${label} ${w.path}${w.branch ? ` (${w.branch})` : " (detached)"}${size}`);
       for (const r of w.reasons) lines.push(`         - ${r.code}: ${r.detail}`);
+      for (const p of w.processes ?? []) lines.push(`         - ${formatWorktreeProcess(p)} (check start time and parent before stopping)`);
       if (w.outcome === "kept") kept += 1;
       else if (w.outcome === "removed") removed += 1;
       else removable += 1;

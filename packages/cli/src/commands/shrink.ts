@@ -22,6 +22,7 @@ type ShrinkResponse = {
     status: "removed" | "failed";
     sessionsKilled: number;
     sessionKeptFor?: string;
+    warnings?: string[];
     error?: string;
   }>;
   error?: string;
@@ -91,6 +92,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
           const error = node.error ? ` — ${node.error}` : "";
           const kept = node.sessionKeptFor ? ` (session kept: owned by ${node.sessionKeptFor})` : "";
           console.log(`  [${icon}] ${node.logicalId}${kept}${error}`);
+          for (const warning of node.warnings ?? []) console.log(`  Warning: ${warning}`);
         }
         reportWaitingMessages(res.data);
         process.exitCode = 1;
@@ -102,6 +104,7 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
       );
       for (const node of res.data.nodes ?? []) {
         if (node.sessionKeptFor) console.log(`  ${node.logicalId}: session kept, owned by ${node.sessionKeptFor}`);
+        for (const warning of node.warnings ?? []) console.log(`  Warning: ${warning}`);
       }
       reportWaitingMessages(res.data);
     });

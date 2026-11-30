@@ -30,6 +30,11 @@ rig worktree sweep --older-than 7d --json
 `rig worktree sweep --repo <eztrack path> --into master`. Without it the repo is reported with an error
 and nothing in it is touched.
 
+The report includes processes of the current user whose working directories are in linked worktrees, with their PID,
+parent PID, start time, working directory and command. Process identities can change: check the listed start time and
+parent before using the displayed single-PID `kill` command. The sweep never signals a process itself. A removed seat
+also reports processes found in worktrees attributed to it. If process identities cannot be read, the report says so.
+
 Exit status: 0 on a completed sweep; 1 if any repo could not be assessed or a removal was refused by git
 (`remove-refused`); 2 for an invalid `--older-than`.
 

@@ -20,7 +20,11 @@ const RESPONSES: Record<string, unknown> = {
   "DELETE /api/rigs/rig-1/pods/kept": {
     ok: true, status: "ok", rigId: "rig-1", podId: "pod-9", namespace: "kept",
     removedLogicalIds: ["kept.lead"], sessionsKilled: 0, reroutedQitemIds: [],
-    nodes: [{ logicalId: "kept.lead", nodeId: "node-9", status: "removed", sessionsKilled: 0, sessionKeptFor: "kept.lead@live-rig" }],
+    nodes: [{ logicalId: "kept.lead", nodeId: "node-9", status: "removed", sessionsKilled: 0, sessionKeptFor: "kept.lead@live-rig", warnings: ["pid 123: stop: kill 123"] }],
+  },
+  "DELETE /api/rigs/rig-1/pods/partial": {
+    ok: true, status: "partial", rigId: "rig-1", namespace: "partial", removedLogicalIds: ["kept.lead"], sessionsKilled: 0,
+    nodes: [{ logicalId: "kept.lead", nodeId: "node-9", status: "removed", sessionsKilled: 0, warnings: ["pid 123: stop: kill 123"] }],
   },
 };
 
@@ -94,5 +98,12 @@ describe("#174 remove/shrink human output names a kept session", () => {
     const { output, exitCode } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "kept"]);
     expect(exitCode).toBeUndefined();
     expect(output).toContain("kept.lead: session kept, owned by kept.lead@live-rig");
+    expect(output).toContain("Warning: pid 123: stop: kill 123");
+  });
+
+  it("shrink also reports a removed seat's processes after a partial removal", async () => {
+    const { output, exitCode } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "partial"]);
+    expect(exitCode).toBe(1);
+    expect(output).toContain("Warning: pid 123: stop: kill 123");
   });
 });

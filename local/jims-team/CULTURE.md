@@ -8,6 +8,8 @@ The house doctrine binds every seat. Claude seats: load the `house-doctrine`
 skill first. Codex seats: read `~/.claude/skills/house-doctrine/SKILL.md`
 directly before work begins.
 
+Every probe that starts a loop or listener must install a cleanup trap and a self-exit timeout.
+
 ## Intake classification (Jev — TypeSafe)
 
 Every objective entering the rig gets exactly ONE Jev triage, taken at intake by

@@ -6,7 +6,8 @@
 // readable mid-scan is skipped: its cwd is no longer anyone's. Off Linux the port answers "unsupported", which the sweep reports as an error line;
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readlink, stat } from "node:fs/promises";
-import type { ProcessCwds } from "../domain/worktree-sweep.js";
+import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
+import { processDetails } from "./worktree-process-details.js";
 
 export interface ProcCwdsIo {
   platform: NodeJS.Platform;
@@ -14,6 +15,7 @@ export interface ProcCwdsIo {
   listPids(): Promise<string[]>;
   ownerUid(pid: string): Promise<number>;
   cwdOf(pid: string): Promise<string>;
+  details?(): Promise<Map<number, Omit<WorktreeProcess, "cwd">>>;
 }
 
 const nodeIo = (): ProcCwdsIo => ({
@@ -22,6 +24,7 @@ const nodeIo = (): ProcCwdsIo => ({
   listPids: async () => (await readdir("/proc")).filter((name) => /^\d+$/.test(name)),
   ownerUid: async (pid) => (await stat(`/proc/${pid}`)).uid,
   cwdOf: (pid) => readlink(`/proc/${pid}/cwd`),
+  details: processDetails,
 });
 
 /** A cwd whose directory was deleted reads with this suffix; it is inside no tree any more. */
@@ -37,15 +40,21 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeIo()): () => Promise<ProcessC
       return { ok: false, reason: `/proc could not be listed: ${err instanceof Error ? err.message : String(err)}` };
     }
     const cwds: string[] = [];
+    const details = io.details ? await io.details() : new Map<number, Omit<WorktreeProcess, "cwd">>();
+    const processes: WorktreeProcess[] = [];
     for (const pid of pids) {
       try {
         if ((await io.ownerUid(pid)) !== io.uid) continue;
         const cwd = await io.cwdOf(pid);
-        if (!cwd.endsWith(DELETED_SUFFIX)) cwds.push(cwd);
+        if (!cwd.endsWith(DELETED_SUFFIX)) {
+          cwds.push(cwd);
+          const detail = details.get(Number(pid)) ?? { pid: Number(pid), ppid: -1, startedAt: "unavailable", command: "unavailable" };
+          processes.push({ ...detail, cwd });
+        }
       } catch {
         // Exited or unreadable between the listing and the read: skipped.
       }
     }
-    return { ok: true, cwds };
+    return io.details ? { ok: true, cwds, processes } : { ok: true, cwds };
   };
 }

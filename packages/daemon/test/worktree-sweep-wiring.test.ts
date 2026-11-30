@@ -1,7 +1,7 @@
 // workspaces-o2ic U2: the composition root wires the worktree sweep to the real rig repository, sessions, event bus, queue and adapters
 // (startup.ts). A real daemon on an in-memory database, one rig whose seat works in a temp repo with a dirty worktree: one sweep files one
 // notice into the real queue, and a seat launch on the real event bus reaches the sweep as a request for that rig.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -26,6 +26,42 @@ afterEach(() => {
 });
 
 describe("worktree sweep wiring (startup.ts)", () => {
+  it.skipIf(process.platform !== "linux")("reports a removed seat's surviving child on removal and on the subsequent private sweep", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "7ph1-private-")));
+    let child: ReturnType<typeof spawn> | undefined;
+    try {
+      const repoDir = path.join(root, "repo");
+      mkdirSync(repoDir);
+      git(repoDir, "init", "-q", "-b", "main");
+      git(repoDir, "commit", "-q", "--allow-empty", "-m", "one");
+      const tree = path.join(repoDir, ".rig-worktrees", "removed");
+      git(repoDir, "worktree", "add", "-q", "--detach", tree);
+      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      const rig = deps.rigRepo.createRig("7ph1-private");
+      const node = deps.rigRepo.addNode(rig.id, logicalId("build.removed"), { cwd: repoDir });
+      deps.rigRepo.addNode(rig.id, logicalId("build.remaining"), { cwd: repoDir });
+      const gitDir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
+      child = spawn("sleep", ["60"], { cwd: tree, stdio: "ignore" });
+      await new Promise<void>((resolve, reject) => { child!.once("spawn", resolve); child!.once("error", reject); });
+      const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(result.error);
+      expect(result.warnings?.join("\n")).toContain(`pid ${child.pid} parent ${process.pid}`);
+      expect(result.warnings?.join("\n")).toContain(`stop: kill ${child.pid}`);
+      const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
+      expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${process.pid}`);
+      expect(swept.rendered?.body).toContain(`cwd ${tree}`);
+      expect(swept.rendered?.body).toContain("command sleep 60");
+      expect(child.exitCode).toBeNull();
+    } finally {
+      if (child && child.exitCode === null) {
+        child.kill("SIGTERM");
+        await new Promise<void>((resolve) => child!.once("exit", () => resolve()));
+      }
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("a sweep of a rig reads its seat's repo and files one notice to human@kernel (no Chief of Staff); a seat launch requests a sweep", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-wire-")));
     try {

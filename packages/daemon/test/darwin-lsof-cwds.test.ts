@@ -63,6 +63,15 @@ describe("lsof cwd records (parseLsofCwds)", () => {
 });
 
 describe("darwin lsof cwds (the port)", () => {
+  it("joins PID details to lsof cwd records", async () => {
+    const io = fakeIo();
+    io.details = () => Promise.resolve(new Map([[10, { pid: 10, ppid: 3, startedAt: "time", command: "sleep 60" }]]));
+    const out = await darwinLsofCwds(io)();
+    expect(out.ok && out.processes).toEqual([
+      { pid: 10, ppid: 3, startedAt: "time", command: "sleep 60", cwd: "/r/.rig-worktrees/a" },
+      { pid: 11, ppid: -1, startedAt: "unavailable", command: "unavailable", cwd: "/Users/me" },
+    ]);
+  });
   it("answers this uid's cwds from lsof, asking lsof and ps for this uid only", async () => {
     const io = fakeIo();
     expect(await darwinLsofCwds(io)()).toEqual({ ok: true, cwds: ["/r/.rig-worktrees/a", "/Users/me"] });

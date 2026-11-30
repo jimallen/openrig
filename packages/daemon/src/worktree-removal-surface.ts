@@ -1,4 +1,4 @@
 // The one rule that decides whether a seat worktree may be removed, for the CLI's `rig worktree sweep`, which reads the facts and does the removal
 // behind its own adapters (workspaces-o2ic.2).
 export { OPERATION_MARKERS, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, removalKeepReasons, assessWorktreeRemoval, within, type KeepCode, type KeepReason, type OperationMarker, type PresentTreeFacts,
-  type Read, type RemovalPolicy, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "./domain/worktree-removal.js";
+  type Read, type RemovalPolicy, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader, surelyWithin } from "./domain/worktree-removal.js";

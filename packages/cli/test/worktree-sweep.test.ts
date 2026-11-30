@@ -110,6 +110,21 @@ function verdict(rep: RepoReport, p: string): WorktreeVerdict {
 }
 const codes = (v: WorktreeVerdict): string[] => v.reasons.map((r) => r.code);
 
+describe("worktree process reports", () => {
+  it.each([true, false])("lists the matching PID even when merge target availability is %s", async (originHead) => {
+    const f = makeFixture({ originHead });
+    const tree = f.addWorktree("held");
+    const p = { pid: 321, ppid: 123, startedAt: "Mon Nov 30 12:00:00 2026", cwd: tree, command: "sleep 60" };
+    const control = { ...p, pid: 322, cwd: `${tree}-sibling` };
+    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, now: TEN_DAYS_LATER, cwdProbe: () => Promise.resolve({ cwds: [tree, control.cwd], unreadable: 0, processes: [p, control] }) });
+    const output = renderSweepReport(report);
+    expect(output).toContain("pid 321 parent 123 started Mon Nov 30 12:00:00 2026");
+    expect(output).toContain("ps -o lstart= -p 321; stop: kill 321");
+    expect(output).not.toContain("pid 322");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
+});
+
 /** Repo-wide ignore rules without a commit (info/exclude applies to every linked worktree). */
 function exclude(f: Fixture, ...patterns: string[]): void {
   const file = path.join(f.repo, ".git", "info", "exclude");

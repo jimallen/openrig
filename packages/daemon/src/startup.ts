@@ -1685,8 +1685,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
   const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
+  const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
+  const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
+  const { seatWorktreeProcessWarnings } = await import("./domain/seat-worktree-processes.js");
   const rigLifecycleService = new RigLifecycleService({
     db, rigRepo, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
+    worktreeProcessWarnings: (rigId, nodeId, sessionNames) => seatWorktreeProcessWarnings({
+      cwds: (rigRepo.getRig(rigId)?.nodes ?? []).map((n) => n.cwd).filter((cwd): cwd is string => Boolean(cwd)),
+      nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds(),
+    }),
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
@@ -1762,8 +1769,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (report only; started post-bind by index.ts). The core judges; these adapters read git, the process cwds (/proc on Linux, lsof on macOS) and the ledger file.
   const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
   const { rigChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
-  const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
-  const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { fileWorktreeSweepLedger } = await import("./adapters/file-worktree-sweep-ledger.js");
   const sweepRigOf = (rigId: RigId) => {
     const rig = rigRepo.getRig(rigId);

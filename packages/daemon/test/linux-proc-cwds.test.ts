@@ -16,6 +16,15 @@ function io(over: Partial<ProcCwdsIo> = {}): ProcCwdsIo {
 }
 
 describe("linux proc cwds", () => {
+  it("joins identities only for this uid and preserves a PID when details are unavailable", async () => {
+    const out = await linuxProcCwds(io({ details: () => Promise.resolve(new Map([
+      [1, { pid: 1, ppid: 0, startedAt: "time", command: "other user" }],
+      [10, { pid: 10, ppid: 3, startedAt: "time", command: "sleep 60" }],
+    ])) }))();
+    expect(out).toEqual({ ok: true, cwds: ["/r/.rig-worktrees/a"], processes: [{ pid: 10, ppid: 3, startedAt: "time", command: "sleep 60", cwd: "/r/.rig-worktrees/a" }] });
+    const missing = await linuxProcCwds(io({ details: () => Promise.resolve(new Map()) }))();
+    expect(missing.ok && missing.processes?.[0]).toMatchObject({ pid: 10, startedAt: "unavailable", command: "unavailable" });
+  });
   it("lists this uid's cwds; another uid's, a vanished process and a deleted cwd are left out", async () => {
     expect(await linuxProcCwds(io())()).toEqual({ ok: true, cwds: ["/r/.rig-worktrees/a"] });
   });

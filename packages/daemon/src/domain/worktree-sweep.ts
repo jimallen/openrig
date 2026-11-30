@@ -88,7 +88,8 @@ export interface LiveSeats {
 export type LiveSeatsRead = LiveSeats | { ok: false; reason: string };
 
 /** The process table's working directories, or why it could not be read (then no tree is called idle). */
-export type ProcessCwds = { ok: true; cwds: readonly string[] } | { ok: false; reason: string };
+export interface WorktreeProcess { pid: number; ppid: number; startedAt: string; cwd: string; command: string }
+export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] } | { ok: false; reason: string };
 
 export interface SweepRow {
   cls: SweepClass;
@@ -97,6 +98,7 @@ export interface SweepRow {
   owner: string;
   why: string;
   command: string;
+  processes?: readonly WorktreeProcess[];
 }
 
 export interface RepoSweep {
@@ -156,6 +158,11 @@ export function escapeSweepField(value: string, max: number = SWEEP_FIELD_MAX): 
   return out.length > max ? `${out.slice(0, max - 1)}…` : out;
 }
 
+/** A report is a snapshot: the operator must check identity again before acting on one PID. */
+export function formatWorktreeProcess(p: WorktreeProcess): string {
+  return `pid ${p.pid} parent ${p.ppid < 0 ? "unavailable" : p.ppid} started ${escapeSweepField(p.startedAt)} cwd ${escapeSweepField(p.cwd)} command ${escapeSweepField(p.command)}; check: ps -o lstart= -p ${p.pid}; stop: kill ${p.pid}`;
+}
+
 /** A POSIX single-quoted shell word. */
 export function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./@:+=-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
@@ -177,7 +184,10 @@ function ownerText(marker: string | null): string {
 export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeatsRead, processes: ProcessCwds): RepoSweep {
   const rows: SweepRow[] = listing.trees.map((tree) => {
     const { cls, why } = classifyWorktree(tree, repo, live, processes);
-    return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path) };
+    const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
+    const ownerLive = owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)));
+    const held = !ownerLive && processes.ok ? processes.processes?.filter((p) => surelyWithin(tree.path, p.cwd)) : undefined;
+    return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path), ...(held?.length ? { processes: held } : {}) };
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
   // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001).
@@ -205,13 +215,14 @@ export interface RenderedSweep {
 }
 
 function rowLine(row: SweepRow): string {
-  return [row.path, row.owner, row.cls, row.why, row.command].map((f) => escapeSweepField(f)).join(" | ");
+  const line = [row.path, row.owner, row.cls, row.why, row.command].map((f) => escapeSweepField(f)).join(" | ");
+  return [line, ...(row.processes ?? []).map((p) => `  ${formatWorktreeProcess(p)}`)].join("\n");
 }
 
 /** The notice for one rig. `trigger` and `at` are in the summary and the body's first line, never the fingerprint. */
 export function renderSweep(report: SweepReport, trigger: string, at: string, recipientNote: string): RenderedSweep {
   const all = report.repos.flatMap((r) => r.rows);
-  const listedRows = all.filter((r) => r.cls !== "LIVE")
+  const listedRows = all.filter((r) => r.cls !== "LIVE" || (r.processes?.length ?? 0) > 0)
     .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const live = all.length - listedRows.length;
   const errors = [...report.repos.flatMap((r) => (r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : [])), ...report.errors]
@@ -231,6 +242,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
     `Worktree sweep of rig ${rig} after ${trigger} (${at}). Report only: nothing was removed, pruned or stopped.`,
     `${listedRows.length} worktree(s) need a look; ${live} held by a live seat are not listed.`,
   ];
+  if (listedRows.some((r) => r.processes?.length)) lines.push("Process identities are snapshots; check the start time and parent before stopping each PID. Nothing is stopped automatically.");
   if (shown.length) {
     lines.push("", "path | owner | class | why | command", ...shown);
     if (hidden > 0) lines.push(`… and ${hidden} more row(s) not shown (cap ${SWEEP_ROWS_MAX}).`);
