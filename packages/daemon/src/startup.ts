@@ -1904,11 +1904,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
-    seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
     seatWriter,
+    seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
     fileIo,
     // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
     // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).

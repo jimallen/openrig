@@ -1,8 +1,8 @@
+import type { Instant } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
 import type { SeatHandoverSource } from "./seat-handover-planner.js";
-import type { SeatHandoverMutationResult } from "./seat-handover-service.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -30,6 +30,9 @@ export interface SeatHandoverFacts {
   discoverResumeToken(source: string): DiscoveryOutcome;
   invalidateLaunchObservation(generation: string): void;
 }
+export type HandoverSourceOutcome =
+  | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
+  | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string };
 export interface HandoverCommitInput {
   rigId: RigId; logicalId: LogicalId; node: HandoverSeat;
   previousSessionName: SessionName;
@@ -37,8 +40,8 @@ export interface HandoverCommitInput {
   discovered: NonNullable<ReturnType<DiscoveryRepository["getDiscoveredSession"]>>;
   launchToken: { token: string; resumeType?: string } | null;
   occupantGeneration: string | null; appliedLaunch: AppliedLaunchObservation | null;
-  sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"]; codeMode?: boolean;
-  handoverAt: string;
+  sourceOutcome?: HandoverSourceOutcome; codeMode?: boolean;
+  handoverAt: Instant;
 }
 export interface SeatHandoverTransitions {
   commitHandover(input: HandoverCommitInput): { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };

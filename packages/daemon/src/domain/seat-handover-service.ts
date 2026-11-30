@@ -1,4 +1,5 @@
-import type { HandoverSeat, SeatHandoverFacts, SeatHandoverTransitions, SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
+import { instantOf } from "./time-values.js";
+import type { HandoverSeat, HandoverSourceOutcome, SeatHandoverFacts, SeatHandoverTransitions, SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -103,9 +104,7 @@ export interface SeatHandoverMutationResult {
    *  rebuild: EXACTLY which durable artifacts primed the successor, which
    *  declared addresses were gaps, and (when the chain is empty) the named
    *  reason — recorded, never silently dropped. Absent for fresh/discovered. */
-  sourceOutcome?:
-    | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
-    | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string };
+  sourceOutcome?: HandoverSourceOutcome;
   /** Non-fatal warnings from launching the successor (codex seat home, tmux defaults, a Claude home with no model).
    *  Absent when there are none, and for a discovered successor, which OpenRig did not launch. */
   warnings?: string[];
@@ -1197,7 +1196,7 @@ export class SeatHandoverService {
       sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"];
     codeMode?: boolean;
   }): SeatHandoverResult {
-    const handoverAt = this.now().toISOString();
+    const handoverAt = instantOf(this.now());
 
 
     let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };

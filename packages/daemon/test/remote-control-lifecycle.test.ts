@@ -188,8 +188,10 @@ describe("enumeration guard: every claude seat-launch builder threads remote_con
 
   it("handover: lookupNode SELECTs remote_control AND the successor binding carries it (same fence as model/effort)", () => {
     const handover = read("domain/seat-handover-service.ts");
-    expect(handover).toMatch(/SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes/);
-    expect(handover).toMatch(/node\.remote_control === 1 \? \{ remoteControl: true \}/);
+    const facts = read("adapters/sqlite-seat-handover-facts.ts");
+    expect(facts).toMatch(/SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes/);
+    expect(facts).toMatch(/remoteControl: row\.remote_control === 1/);
+    expect(handover).toMatch(/node\.remoteControl \? \{ remoteControl: true \}/);
     const launcher = read("domain/successor-session-launcher.ts");
     expect(launcher).toMatch(/remoteControl\?: boolean;/);
     expect(launcher).toMatch(/node\.remoteControl \? \{ remoteControl: true \}/);

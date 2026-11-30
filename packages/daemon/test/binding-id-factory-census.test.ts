@@ -55,7 +55,7 @@ describe("every binding-id write mints from the one factory (workspaces-pocg.9.7
     expect(all.length, `src files the build compiles, all scanned: ${all.length}`).toBeGreaterThan(500);
     const missed = sourceLookingFiles(SRC).filter((f) => !all.some((a) => join(SRC, a.rel) === f)).map((f) => relative(SRC, f));
     expect(missed, "source files under src that the TypeScript program does not compile").toEqual([]);
-    expect(writers).toEqual(["adapters/sqlite-seat-writer.ts", "adapters/sqlite-session-records.ts", "domain/seat-handover-service.ts"]);
+    expect(writers).toEqual(["adapters/sqlite-seat-binding.ts", "adapters/sqlite-seat-writer.ts", "adapters/sqlite-session-records.ts"]);
   });
 
   it("no binding writer takes an id from a factory of its own", () => {

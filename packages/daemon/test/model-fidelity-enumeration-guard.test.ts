@@ -127,14 +127,15 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
   // A future edit that threads the profile into the binding but forgets the SELECT (or vice-versa) fails HERE.
   it("handover threads codex_config_profile: lookupNode SELECTs it AND the successor binding carries it", () => {
     const handover = read("domain/seat-handover-service.ts");
-    // The lookupNode query must SELECT the column (mirrors the A2-1 model SELECT, one field over).
-    expect(handover, "seat-handover-service lookupNode must SELECT codex_config_profile").toMatch(
+    const facts = read("adapters/sqlite-seat-handover-facts.ts");
+    // The adapter still selects and translates the profile before the service forwards it.
+    expect(facts, "handover facts must SELECT codex_config_profile").toMatch(
       /SELECT id, runtime, cwd, model, codex_config_profile(?:, effort)?(?:, remote_control)? FROM nodes/,
     );
     // The NodeRow shape must carry it, and createSuccessor must forward it onto the successor node.
-    expect(handover, "NodeRow must carry codex_config_profile").toMatch(/codex_config_profile: string \| null/);
+    expect(facts, "facts must translate codex_config_profile").toMatch(/codexConfigProfile: row\.codex_config_profile/);
     expect(handover, "createSuccessor must forward the profile onto the successor node").toMatch(
-      /codexConfigProfile: node\.codex_config_profile/,
+      /codexConfigProfile: node\.codexConfigProfile/,
     );
     // The launcher must thread it from the successor node onto the transient binding the adapter reads.
     const launcher = read("domain/successor-session-launcher.ts");
@@ -146,13 +147,14 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
 
   it("#75: handover threads effort: lookupNode SELECTs it AND the successor binding carries it", () => {
     const handover = read("domain/seat-handover-service.ts");
-    expect(handover, "seat-handover-service lookupNode must SELECT effort").toMatch(
+    const facts = read("adapters/sqlite-seat-handover-facts.ts");
+    expect(facts, "handover facts must SELECT effort").toMatch(
       /SELECT id, runtime, cwd, model, codex_config_profile, effort(?:, remote_control)? FROM nodes/,
     );
-    expect(handover, "NodeRow must carry effort").toMatch(/effort: string \| null/);
+    expect(facts, "facts must use the shared effort resolver").toMatch(/readSeatEffort\(this\.db, nodeId\)/);
     // OPR.0.7.0.7: the successor carries the shared resolver's effort (saved seat choice, else authored).
     expect(handover, "createSuccessor must forward the resolved effort onto the successor node").toMatch(
-      /effort: readSeatEffort\(this\.db, node\.id\)\?\.effective/,
+      /effort: this\.facts\.effort\(node\.id\)\?\.effective/,
     );
     const launcher = read("domain/successor-session-launcher.ts");
     expect(launcher, "SuccessorNode must declare effort").toMatch(/effort\?: string \| null/);

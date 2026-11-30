@@ -380,7 +380,6 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
   it.each([
     ["domain/rig-lifecycle-service.ts", "RigLifecycleService"],
     ["domain/rig-teardown.ts", "RigTeardownOrchestrator"],
-    ["domain/seat-handover-service.ts", "SeatHandoverService"],
     ["domain/seat-lifecycle-service.ts", "SeatLifecycleService"],
   ])("%s: %s refuses a sessionRecords on another connection", (rel, cls) => {
     const { source } = files.find((f) => f.rel === rel)!;
@@ -390,10 +389,16 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const guards = ctor.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
     const g = guards[0]!;
-    // SeatHandoverService requires the port (pocg.9.7.4), so its guard is unconditional; the others still take it optionally.
-    expect(g.expression.getText(source)).toBe(cls === "SeatHandoverService" ? "!deps.sessionRecords.sharesConnectionWith(deps.db)" : "deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
+    expect(g.expression.getText(source)).toBe("deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
     expect(g.thenStatement.getText(source)).toContain(`${cls}: sessionRecords must share the same db handle`);
     expect(g.thenStatement.getText(source)).toContain("throw new Error");
+  });
+  it("handover's required session-records guard lives in its adapter factory", () => {
+    const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-handover-persistence.ts")!;
+    const text = source.getFullText();
+    expect(text).toContain('if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle")');
+    const handover = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
+    expect(handover).toContain("deps.seatHandoverPersistence(deps)");
   });
 });
 

@@ -422,7 +422,7 @@ describe("placement and the transitional seam", () => {
     "adapters/sqlite-mission-control-write-store.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
     "domain/workflow-runtime.ts": "U9", "domain/rigspec-instantiator.ts": "U10", "domain/session-reconciler.ts": "U12b",
     "domain/rig-lifecycle-service.ts": "U12d",
-    "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d", "domain/seat-handover-service.ts": "U12d", "domain/seat-lifecycle-service.ts": "U12d",
+    "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d", "domain/seat-lifecycle-service.ts": "U12d",
     "domain/seat-restart-in-place.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
