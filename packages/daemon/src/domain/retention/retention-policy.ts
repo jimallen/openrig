@@ -3,6 +3,9 @@ import { TERMINAL_QUEUE_STATES } from "../queue-states.js";
 import { RSI_AUDITED_SKIP_REASONS } from "../rsi/health-finding-wake.js";
 import { CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS } from "../rsi/usage-sources.js";
 import { instantOf, type Instant } from "../time-values.js";
+import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "./retention-constants.js";
+
+export { MIN_USAGE_SAMPLES_RETENTION_DAYS };
 
 /**
  * Bounded context: Storage Retention (workspaces-vxhz).
@@ -28,11 +31,15 @@ export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
   "view.changed",
 ] as const;
 
-/** Minimum allowed `retention.usage_samples_days` (workspaces-vxhz U1): strictly above D6's 7-day
- * high-water lookback (168h + 24h slack = 8d) and D7's 24h weekly freshness window. */
-export const MIN_USAGE_SAMPLES_RETENTION_DAYS = Math.ceil(
+/** Minimum days required by D6 (7d high-water) + 24h slack; verified against the shared leaf constant. */
+const DERIVED_MIN_USAGE_DAYS = Math.ceil(
   (Math.max(CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS) + 24) / 24,
 );
+if (MIN_USAGE_SAMPLES_RETENTION_DAYS < DERIVED_MIN_USAGE_DAYS) {
+  throw new Error(
+    `MIN_USAGE_SAMPLES_RETENTION_DAYS (${MIN_USAGE_SAMPLES_RETENTION_DAYS}) is below derived D6/D7 floor (${DERIVED_MIN_USAGE_DAYS})`,
+  );
+}
 
 export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
 export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;

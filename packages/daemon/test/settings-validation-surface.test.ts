@@ -1,6 +1,9 @@
 // workspaces-un1t: `@openrig/daemon/settings-validation` is a narrow *-surface entry. Pins the package export, the names it carries, what it imports, and that each name is
 // the settings store's own function (the CLI's `rig config` reads defaults and validation through it).
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import * as surface from "../src/settings-validation-surface.js";
 import { coerceAndValidate, getDefaultValue, validateTypedFileValue, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
@@ -33,7 +36,57 @@ describe("@openrig/daemon/settings-validation surface", () => {
 
   it("a key's validation is the daemon's: a bad value is refused with the daemon's message, a good one coerced", () => {
     expect(() => surface.coerceAndValidateSetting("retention.usage_samples_days", "0", "/ws")).toThrow(/usage_samples_days/);
+    expect(() => surface.coerceAndValidateSetting("retention.usage_samples_days", "7", "/ws")).toThrow(/usage_samples_days/);
     expect(surface.coerceAndValidateSetting("retention.usage_samples_days", "30", "/ws")).toBe(30);
     expect(() => surface.validateTypedSettingFileValue("retention.usage_samples_days", 1.5)).toThrow(/usage_samples_days/);
+  });
+
+  it("transitive value-import graph never eagerly loads better-sqlite3 before CLI checkNodeRuntime (workspaces-vxhz)", () => {
+    const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
+    const entry = resolve(srcDir, "settings-validation-surface.ts");
+    const visited = new Set<string>();
+    const sqliteHits: string[] = [];
+    const queue: string[] = [entry];
+
+    while (queue.length > 0) {
+      const file = queue.pop()!;
+      if (visited.has(file)) continue;
+      visited.add(file);
+      const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
+      for (const stmt of sf.statements) {
+        let spec: string | null = null;
+        if (ts.isImportDeclaration(stmt) && !stmt.importClause?.isTypeOnly) {
+          const named = stmt.importClause?.namedBindings;
+          const allTypesOnly =
+            !stmt.importClause?.name &&
+            named &&
+            ts.isNamedImports(named) &&
+            named.elements.length > 0 &&
+            named.elements.every((e) => e.isTypeOnly);
+          if (!allTypesOnly && ts.isStringLiteral(stmt.moduleSpecifier)) spec = stmt.moduleSpecifier.text;
+        } else if (ts.isExportDeclaration(stmt) && !stmt.isTypeOnly && stmt.moduleSpecifier && ts.isStringLiteral(stmt.moduleSpecifier)) {
+          const named = stmt.exportClause;
+          const allTypesOnly =
+            named &&
+            ts.isNamedExports(named) &&
+            named.elements.length > 0 &&
+            named.elements.every((e) => e.isTypeOnly);
+          if (!allTypesOnly) spec = stmt.moduleSpecifier.text;
+        }
+        if (!spec) continue;
+        if (spec === "better-sqlite3" || spec.startsWith("better-sqlite3/")) {
+          sqliteHits.push(`${file} -> ${spec}`);
+          continue;
+        }
+        if (!spec.startsWith(".")) continue;
+        const target = resolve(dirname(file), spec.replace(/\.js$/, ".ts"));
+        if (existsSync(target)) queue.push(target);
+      }
+    }
+
+    // Positive control: walk actually reached settings-store and retention-constants.
+    expect(visited.has(resolve(srcDir, "domain/user-settings/settings-store.ts"))).toBe(true);
+    expect(visited.has(resolve(srcDir, "domain/retention/retention-constants.ts"))).toBe(true);
+    expect(sqliteHits).toEqual([]);
   });
 });

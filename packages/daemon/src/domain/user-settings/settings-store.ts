@@ -19,7 +19,7 @@ import * as path from "node:path";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
-import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/retention-policy.js";
+import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/retention-constants.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
