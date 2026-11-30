@@ -504,7 +504,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       const b = body as Record<string, unknown> | undefined;
       // Apply now uses the id-based route; throw on any non-plan POST to /api/rigs/:id/up.
       if (path.match(/^\/api\/rigs\/[^/]+\/up$/) && b?.plan !== true) {
-        throw new DaemonTimeoutError("request timed out");
+        throw new DaemonTimeoutError("deadline exceeded");
       }
       return origPost(path, body, opts);
     };
@@ -517,6 +517,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       await prog.parseAsync(["node", "rig", "start", "--last"]);
     });
     const output = logs.join("\n");
+    expect(output).toContain("timed out");
     expect(output).toContain("may still be processing");
     expect(output).toContain("rig ps");
     expect(exitCode).toBe(1);
