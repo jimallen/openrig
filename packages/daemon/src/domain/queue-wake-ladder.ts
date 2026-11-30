@@ -246,11 +246,6 @@ export interface WakeLadderTickResult {
   error?: string;
 }
 
-interface MarkerRow {
-  ts: string;
-  transition_note: string | null;
-}
-
 interface LadderView {
   attempts: number;
   lastMarkerTs: number | null;
@@ -267,11 +262,10 @@ interface LadderView {
 }
 
 type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf">;
+type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter">;
 
-function readLadder(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
-  const rows = db
-    .prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")
-    .all(qitemId, after) as MarkerRow[];
+function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
+  const rows = transitions.ladderHistoryAfter(qitemId, after);
   const view: LadderView = {
     attempts: 0,
     lastMarkerTs: null,
@@ -289,7 +283,7 @@ function readLadder(db: Database.Database, transitions: TransitionHistory, qitem
   let suspends = 0;
   let resumes = 0;
   for (const r of rows) {
-    const note = r.transition_note ?? "";
+    const note = r.note ?? "";
     const isAttempt = note.startsWith(LADDER_ATTEMPT_PREFIX);
     const isRung = note.startsWith(LADDER_RUNG_PREFIX);
     if (isAttempt) view.attempts += 1;
@@ -325,7 +319,7 @@ function readLadder(db: Database.Database, transitions: TransitionHistory, qitem
     if (note.startsWith(LADDER_SUSPEND_PREFIX)) suspends += 1;
     if (note.startsWith(LADDER_RESUME_PREFIX)) resumes += 1;
     if (isAttempt || isRung) {
-      const t = storedInstantMs(r.ts); // workspaces-8vpk S7: the marker's Instant; one the mint cannot read is not a marker time
+      const t = storedInstantMs(r.ts.text); // workspaces-8vpk S7: the marker's Instant; one the mint cannot read is not a marker time
       if (t !== null) {
         view.lastMarkerTs = Math.max(view.lastMarkerTs ?? t, t);
         view.firstMarkerTs = view.firstMarkerTs === null ? t : Math.min(view.firstMarkerTs, t);
@@ -489,7 +483,7 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   const row = db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
     destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
     last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
@@ -512,7 +506,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Trans
       "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
     ).get(qitemId));
   if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(db, row))) return recovery ? recoveryBackstop() : null;
-  const ladder = readLadder(db, transitions, qitemId);
+  const ladder = readLadder(transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop() : {
     owner: defaultResolveOrchestrator(db, row.destinationSession) ?? row.destinationSession,
     mechanism: "queue-wake-ladder:exhausted; queue-stuck-sweep:undelivered", dueAt: null, intervalSeconds: null,
@@ -832,7 +826,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         if (disposition.unreadable) readRow(disposition.qitemId);
         continue;
       }
-      const view = readLadder(deps.db, deps.queueRepo.transitionLog, row.qitemId);
+      const view = readLadder(deps.queueRepo.transitionLog, row.qitemId);
       if (view.exhausted) continue; // finite: an exhausted ladder never re-fires
 
       // F1 gates for the unconfirmed class: never re-nudge; enter only past the window
@@ -1091,7 +1085,7 @@ async function advancePromptRefusals(
     const primary = readCandidate(qitem_id, destination_session);
     if (!primary) continue;
     // The shared no-route change is prospective, never a revival of old ladders.
-    if (readLadder(deps.db, deps.queueRepo.transitionLog, qitem_id).exhausted) continue;
+    if (readLadder(deps.queueRepo.transitionLog, qitem_id).exhausted) continue;
     for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitem_id).map((t) => ({ ...t, ts: t.tsText })))) {
       if (!episode.key.startsWith(`${primary.destinationSession}|`)) continue;
       // A closed disposition for this exact episode is final, even while the
@@ -1200,7 +1194,7 @@ async function advancePromptRefusals(
     }
     // The aggregate ID is the episode. Claiming it does not start a second
     // delivery episode or erase its accepted dispatch/receipt history.
-    const view = readLadder(deps.db, deps.queueRepo.transitionLog, row.qitemId, 0);
+    const view = readLadder(deps.queueRepo.transitionLog, row.qitemId, 0);
     if (view.exhausted) continue;
     if (view.opEngineDispatched) {
       if (view.opOutcomeResolved) appendExhausted(deps.queueRepo, row, "engine outcome resolved");

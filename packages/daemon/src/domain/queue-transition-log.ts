@@ -233,7 +233,12 @@ export interface QueueActivityRow {
   sourceSession: string;
 }
 
+/** A wake-ladder episode marker, preserving the stored timestamp and note. */
+export interface QueueLadderMarker { ts: StoredTime; note: string | null }
+
 export interface QueueTransitions {
+  /** Live-log markers for one qitem after an exclusive transition id, oldest first; absent table is empty. */
+  ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[];
   /** The activity view; absent transition history is empty, unreadable history throws. */
   activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[];
   /**

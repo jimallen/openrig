@@ -16,6 +16,7 @@ import {
   type LastQueueTransition,
   type StoryTransition,
   type QueueActivityRow,
+  type QueueLadderMarker,
   type QueueTransition,
   type QueueTransitionInput,
   type QueueTransitions,
@@ -89,6 +90,13 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  ladderHistoryAfter(qitemId: QitemId, after: number): QueueLadderMarker[] {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
+    const rows = this.db.prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")
+      .all(qitemId, after) as Array<{ ts: string; transition_note: string | null }>;
+    return rows.map(r => ({ ts: storedTimeOf(r.ts), note: r.transition_note }));
   }
 
   activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[] {

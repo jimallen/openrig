@@ -198,6 +198,28 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue wake ladder transition history", () => {
+  it("returns only selected rows after the exclusive cutoff in transition order and retains stored time", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const add = db.prepare("INSERT INTO queue_transitions (transition_id, qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, 'pending', 'a@rig', ?)");
+    add.run(2, "mine", "bad-time", "wake-attempt: 1");
+    add.run(3, "other", T0, "excluded");
+    add.run(4, "mine", "2026-01-01 11:00:00", "ladder-exhausted: yes");
+    expect(log.ladderHistoryAfter(mintQitemId("mine"), 2)).toEqual([{ ts: { at: "2026-01-01T11:00:00.000Z", text: "2026-01-01 11:00:00" }, note: "ladder-exhausted: yes" }]);
+    expect(log.ladderHistoryAfter(mintQitemId("mine"), 0).map(r => r.ts.text)).toEqual(["bad-time", "2026-01-01 11:00:00"]);
+    expect(log.ladderHistoryAfter(mintQitemId("missing"), 0)).toEqual([]);
+    db.exec("DROP TABLE queue_transitions");
+    expect(log.ladderHistoryAfter(mintQitemId("mine"), 0)).toEqual([]);
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => log.ladderHistoryAfter(mintQitemId("mine"), 0)).toThrow();
+  });
+  it("keeps ladder episode reads behind QueueTransitions", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id");
+  });
+});
+
 describe("Queue wake lookup when the table changes after construction", () => {
   it("returns empty when the wake table is dropped after construction", () => {
     const db = database();

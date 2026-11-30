@@ -8,7 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
+import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -49,6 +49,16 @@ describe("waiting face names the next action the existing ladder can actually ta
   }
   const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
   const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
+
+  it("uses injected ladder history and propagates a failed read", async () => {
+    const id = await handoff();
+    const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
+    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), ladderHistoryAfter };
+    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
+    expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
+    const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
+    expect(() => readWakeLadderBackstop(db, failed, mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
+  });
 
   it("separates failed retry and verified unclaimed grace, and advances only after the actual attempt", async () => {
     const good = await handoff("healthy@rig"), failed = await handoff();
