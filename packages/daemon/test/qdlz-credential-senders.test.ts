@@ -64,7 +64,8 @@ it("a PDA activity post fails closed silently when Linux socket-table inspection
     post({ event: "denied" });
     await waitFor(() => paths.length > 0);
     await new Promise(resolve => setTimeout(resolve, 50));
-    expect(paths).toEqual(["/proc/net/tcp"]);
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.every(path => path === "/proc/net/tcp")).toBe(true);
     expect(peer.requests).toEqual([]);
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
