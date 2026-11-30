@@ -77,7 +77,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } });
     rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));
@@ -238,7 +238,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("is one transaction: if the audit event cannot be stored, none of the three fields is written", async () => {
       writeSpec(envLines(NEW_ENV) + modelLines(900000));
       const s = seat("eztrack", { env: ["OLD_NAME"], models: wins(820000) });
-      vi.spyOn(bus, "persistWithinTransaction").mockImplementation(() => { throw new Error("disk full"); });
+      // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
+      db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result).toMatchObject({ ok: false });
       expect(retainedOf(s.node.id)).toEqual({ env: ["OLD_NAME"], models: wins(820000), link: false });
@@ -554,7 +555,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("is one transaction: if the audit event cannot be stored, neither field is written", async () => {
       writeSpec(askLine, "claude-code");
       const s = claudeSeat("eztrack", { rc: true });
-      vi.spyOn(bus, "persistWithinTransaction").mockImplementation(() => { throw new Error("disk full"); });
+      // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
+      db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false });
       expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
     });
@@ -713,7 +715,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("is one transaction: if the audit event cannot be stored, agent_ref is not written", async () => {
       writeSpec("", "claude-code");
       const s = readded("eztrack");
-      vi.spyOn(bus, "persistWithinTransaction").mockImplementation(() => { throw new Error("disk full"); });
+      // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
+      db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false });
       expect(identityOf(s.node.id).agentRef).toBe(OLD_REF);
     });

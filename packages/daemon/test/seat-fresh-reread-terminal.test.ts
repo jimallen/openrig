@@ -120,7 +120,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
     service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+      inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],
       seatStartupSource: inst,

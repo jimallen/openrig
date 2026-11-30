@@ -1,7 +1,7 @@
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
-import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
+import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./claude-code-mode.js";
@@ -10,22 +10,23 @@ import { diffRetainedClaudeFields, diffRetainedPiFields, diffSeatIdentity, envNa
 import { MCP_SERVER_NAME, isPrototypeName, unsandboxedServerWarning } from "./codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
 import type { LatestNodeSession } from "./session-registry.js";
-import type { SeatInPlaceRestart, SeatLifecyclePorts, SeatPaneIdentity } from "./seat-lifecycle-ports.js";
+import type { SeatInPlaceRestart, SeatLifecyclePortsFactory, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/seat-reader.js";
+import { instantOf } from "./time-values.js";
+import { planOlderSessionEnds } from "./seat-lifecycle-decisions.js";
+import type { DeclaredRetainedFields } from "./seat/seat-writer.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
 import type { NodeLauncher } from "./node-launcher.js";
-import { writeStartupContext, type StartupOrchestrator } from "./startup-orchestrator.js";
+import type { StartupOrchestrator } from "./startup-orchestrator.js";
 import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
-import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-drift.js";
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, skillsAfterLaunch, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
@@ -34,7 +35,6 @@ import type { SeatWriter } from "./seat/seat-writer.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { observeSolePane } from "./pane-binding-observation.js";
-import { NativePermissionStore } from "./native-permission-store.js";
 import { validateNativePermissionSelection, unresolvedClaudePermissionModes } from "./native-permission-selection.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { PaneCutoverTiming } from "./pane-cutover.js";
@@ -87,7 +87,6 @@ export interface SeatLifecycleDeps {
     /** workspaces-o9o.91: the running install's daemon folder, whose enclosing git tree does not make its specs untrusted. */
     runningInstall?: () => string | null;
   };
-  db: Database.Database;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupStore: StartupReadPorts;
   rigRepo: RigRepository;
@@ -96,7 +95,7 @@ export interface SeatLifecycleDeps {
   /** The Session aggregate's port (U12c): the seat's sessions, bindings, tenures and resume tokens. Required (workspaces-pocg.9.25b1). */
   sessionRecords: SessionRecords;
   /** The seat's own questions and the lifecycle's two db-bound helpers, composed over the store this service writes (workspaces-pocg.9.25b1). */
-  seatLifecyclePorts: SeatLifecyclePorts;
+  seatLifecyclePorts: SeatLifecyclePortsFactory;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
@@ -406,7 +405,7 @@ function heldRelaunchRefusal(checks: RelaunchChecks, seat: string): (SeatRefusal
 }
 
 export class SeatLifecycleService {
-  private readonly db: Database.Database;
+  private readonly startupContext: SeatStartupContextWriter;
   private readonly startupRecords: SeatStartupRecords;
   private readonly rigNames: StartupRigNames;
   private readonly inventory: SeatInventory;
@@ -439,14 +438,12 @@ export class SeatLifecycleService {
   constructor(deps: SeatLifecycleDeps) {
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
-    if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
-    if (!deps.seatLifecyclePorts.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: seatLifecyclePorts must share the same db handle");
-    this.db = deps.db;
-    this.seats = deps.seatLifecyclePorts.seats;
-    this.paneIdentity = deps.seatLifecyclePorts.paneIdentity;
-    this.inPlaceRestart = deps.seatLifecyclePorts.inPlaceRestart;
+    // The composed ports, over one store; the factory refuses a collaborator on another (b5j3 PR5: the guards live in the owning adapter).
+    const ports = deps.seatLifecyclePorts(deps);
+    this.seats = ports.seats;
+    this.paneIdentity = ports.paneIdentity;
+    this.inPlaceRestart = ports.inPlaceRestart;
+    this.startupContext = ports.startupContext;
     this.inventory = deps.inventory;
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
@@ -489,22 +486,18 @@ export class SeatLifecycleService {
       return { ok: true, seat, from, to: model, changed: false };
     }
 
-    let persisted: PersistedEvent | null = null;
-    const tx = this.db.transaction(() => {
-      this.rigRepo.setNodeModel(resolved.nodeId, model);
-      persisted = this.eventBus.persistWithinTransaction({
-        type: "node.model_changed",
-        rigId: seat.rigId,
-        nodeId: seat.nodeId,
-        logicalId: seat.logicalId,
-        from,
-        to: model,
-        reason: input.reason.trim(),
-        operator: input.operator ?? null,
-      });
+    const written = this.seatWriter.changeModel(seatId(seat.rigId, seat.logicalId), model, {
+      type: "node.model_changed",
+      rigId: seat.rigId,
+      nodeId: seat.nodeId,
+      logicalId: seat.logicalId,
+      from,
+      to: model,
+      reason: input.reason.trim(),
+      operator: input.operator ?? null,
     });
-    tx();
-    if (persisted) this.eventBus.notifySubscribers(persisted);
+    if (written.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+    if (written.kind === "written") this.eventBus.notifySubscribers(written.event);
 
     return { ok: true, seat, from, to: model, changed: true };
   }
@@ -541,17 +534,13 @@ export class SeatLifecycleService {
     }
     let changed = false;
     if (from !== to) {
-      let persisted: PersistedEvent | null = null;
-      this.db.transaction(() => {
-        if (!this.rigRepo.setNodeClaudeConfigDir(seat.nodeId, to)) return;
-        changed = true;
-        persisted = this.eventBus.persistWithinTransaction({
-          type: "node.claude_home_changed",
-          rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
-          from, to, reason: input.reason.trim(), operator: input.operator ?? null,
-        });
-      })();
-      if (persisted) this.eventBus.notifySubscribers(persisted);
+      const written = this.seatWriter.changeClaudeHome(seatId(seat.rigId, seat.logicalId), to, {
+        type: "node.claude_home_changed",
+        rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
+        from, to, reason: input.reason.trim(), operator: input.operator ?? null,
+      });
+      if (written.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+      if (written.kind === "written") { changed = true; this.eventBus.notifySubscribers(written.event); }
       if (!changed) return { ok: false, code: "claude_home_unavailable", message: `The Claude home for seat "${input.seatRef}" was not saved (no node row was updated); nothing changed.` };
     }
     const posture = this.seats.declaredLaunchPosture(seatId(seat.rigId, seat.logicalId));
@@ -598,22 +587,18 @@ export class SeatLifecycleService {
     }
     let changed = false;
     if (from.choice !== requested) {
-      let persisted: PersistedEvent | null = null;
-      this.db.transaction(() => {
-        if (!this.rigRepo.setNodeEffortChoice(seat.nodeId, requested)) return;
-        changed = true;
-        persisted = this.eventBus.persistWithinTransaction({
-          type: "node.effort_changed",
-          rigId: seat.rigId,
-          nodeId: seat.nodeId,
-          logicalId: seat.logicalId,
-          from: from.choice,
-          to: requested,
-          reason: input.reason.trim(),
-          operator: input.operator ?? null,
-        });
-      })();
-      if (persisted) this.eventBus.notifySubscribers(persisted);
+      const written = this.seatWriter.changeEffort(seatId(seat.rigId, seat.logicalId), requested, {
+        type: "node.effort_changed",
+        rigId: seat.rigId,
+        nodeId: seat.nodeId,
+        logicalId: seat.logicalId,
+        from: from.choice,
+        to: requested,
+        reason: input.reason.trim(),
+        operator: input.operator ?? null,
+      });
+      if (written.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+      if (written.kind === "written") { changed = true; this.eventBus.notifySubscribers(written.event); }
       if (!changed) {
         return { ok: false, code: "effort_unavailable", message: `The effort choice for seat "${input.seatRef}" was not saved (no node row was updated); nothing changed.` };
       }
@@ -695,21 +680,16 @@ export class SeatLifecycleService {
     // `on` always rewrites the snapshot (it re-reads the spec as it is now); `off` on an off server is a no-op.
     const changed = input.state === "on" || from === "on";
     if (changed) {
-      let persisted: PersistedEvent | null = null;
-      let written = false;
-      this.db.transaction(() => {
-        if (!writeSeatMcpServer(this.db, seat.nodeId, input.server, entry)) return;
-        written = true;
-        persisted = this.eventBus.persistWithinTransaction({
-          type: "node.mcp_server_changed", rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
-          server: input.server, from, to: input.state, reason: input.reason.trim(), actor: input.actor.trim(),
-          declaredIn: entry?.declaredIn ?? null, declarationSha256: entry ? declarationSha256(entry.declaration) : null,
-          commandSha256: entry?.commandSha256 ?? null, warning,
-          specSource: entry?.specSource ?? null, specSha256: entry?.specSha256 ?? null,
-        });
-      })();
-      if (persisted) this.eventBus.notifySubscribers(persisted);
-      if (!written) return { ok: false, code: "mcp_unavailable", message: `The MCP selection for seat "${input.seatRef}" was not saved (this daemon's database has no nodes.codex_mcp_servers column, or no row matched); nothing changed.` };
+      const outcome = this.seatWriter.changeMcpServer(seatId(seat.rigId, seat.logicalId), input.server, entry, {
+        type: "node.mcp_server_changed", rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
+        server: input.server, from, to: input.state, reason: input.reason.trim(), actor: input.actor.trim(),
+        declaredIn: entry?.declaredIn ?? null, declarationSha256: entry ? declarationSha256(entry.declaration) : null,
+        commandSha256: entry?.commandSha256 ?? null, warning,
+        specSource: entry?.specSource ?? null, specSha256: entry?.specSha256 ?? null,
+      });
+      if (outcome.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+      if (outcome.kind === "written") this.eventBus.notifySubscribers(outcome.event);
+      if (outcome.kind !== "written") return { ok: false, code: "mcp_unavailable", message: `The MCP selection for seat "${input.seatRef}" was not saved (this daemon's database has no nodes.codex_mcp_servers column, or no row matched); nothing changed.` };
     }
     return {
       ok: true, seat, server: input.server, from, to: input.state, changed, declaredIn: entry?.declaredIn ?? null,
@@ -782,12 +762,12 @@ export class SeatLifecycleService {
     let fields: RetainedFieldDiff[];
     let envAdded: string[] = [];
     let envRemoved: string[] = [];
-    let write: () => boolean;
+    let retainedWrite: DeclaredRetainedFields;
     if (surgeOf || kernelClaude) {
       // A surge seat's per-seat fields are its own (set when it was added); the base member's do not describe it. A kernel
       // seat's Claude Code fields are not this step's to change (above).
       fields = [];
-      write = () => true;
+      retainedWrite = { runtime: "none" };
     } else if (claude) {
       // remote_control, ask_in_modal and code_mode have no rule beyond the spec load's (a boolean, claude-code only, no ask_in_modal in
       // the kernel rig, no code_mode beside remote_control), and readTrustedSeatSpec has already validated the whole spec with it.
@@ -798,7 +778,7 @@ export class SeatLifecycleService {
         return { ok: false, code: "apply_spec_code_mode_needs_home", message: `The spec ${specPath} enables code_mode on seat ${seat.logicalId}, which has no per-seat Claude home. apply-spec does not set claude_config_dir, so nothing was changed: ${CODE_MODE_REQUIRES_OWN_HOME}.` };
       }
       fields = diffRetainedClaudeFields(this.rigRepo.getNodeClaudeRetainedFields(seat.nodeId), spec);
-      write = () => this.rigRepo.setNodeClaudeRetainedFields(seat.nodeId, spec);
+      retainedWrite = { runtime: "claude-code", fields: spec };
     } else {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
       const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
@@ -815,7 +795,7 @@ export class SeatLifecycleService {
       const spec = specRetainedFields(member);
       fields = diffRetainedPiFields(retained, spec).map((f) => unreadable.has(f.field) ? { ...f, retained: ["unreadable (damaged stored value)"], changed: true } : f);
       ({ added: envAdded, removed: envRemoved } = envNameChanges(retained.envPassthrough, spec.envPassthrough));
-      write = () => this.rigRepo.setNodePiRetainedFields(seat.nodeId, spec);
+      retainedWrite = { runtime: "pi", fields: spec };
     }
     const identity = diffSeatIdentity({ agentRef: node.agentRef, profile: node.profile }, { agentRef: member.agentRef, profile: member.profile });
     const fieldsChanged = fields.some((f) => f.changed);
@@ -835,19 +815,20 @@ export class SeatLifecycleService {
     if (!input.actor?.trim()) return { ok: false, code: "missing_actor", message: "Sender identity is required for the audit; pass --operator <address> when running outside a managed seat." };
     if (!changed) return { ok: true, ...base, dryRun: false, written: false, effect: `No change: the seat already retains what the spec says. Nothing was written and no event was recorded.${kernelNote}` };
 
-    let persisted: PersistedEvent | null = null;
+    let persisted: PersistedEvent;
     try {
-      this.db.transaction(() => {
-        if (fieldsChanged && !write()) throw new ApplySpecNotSaved();
-        if (identityChanged && !this.rigRepo.setNodeIdentityRefs(seat.nodeId, { agentRef: member.agentRef ?? null, profile: member.profile ?? null })) throw new ApplySpecNotSaved();
-        persisted = this.eventBus.persistWithinTransaction({
+      const outcome = this.seatWriter.applyDeclaredFields(seatId(seat.rigId, seat.logicalId),
+        fieldsChanged ? retainedWrite : null,
+        identityChanged ? { agentRef: member.agentRef ?? null, profile: member.profile ?? null } : null, {
           type: "node.spec_fields_applied", rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId,
           fields: fields.filter((f) => f.changed).map((f) => f.field), envAdded, envRemoved,
-          actor: input.actor!.trim(), reason: input.reason?.trim() || null, declaredIn: specPath, specSource: base.specSource, specSha256,
+          actor: input.actor.trim(), reason: input.reason?.trim() || null, declaredIn: specPath, specSource: base.specSource, specSha256,
           ...(identityChanged ? { identity: identity.filter((f) => f.changed).map((f) => ({ field: f.field, from: f.retained, to: f.spec })) } : {}),
           ...(surgeOf ? { surgeOf } : {}),
         });
-      })();
+      // A seat that is gone, or a write that matched no row, is the base's "not saved": nothing was written.
+      if (outcome.kind !== "written") throw new ApplySpecNotSaved();
+      persisted = outcome.event;
     } catch (err) {
       return { ok: false, code: err instanceof ApplySpecNotSaved ? "apply_spec_not_saved" : "apply_spec_fields_refused",
         message: err instanceof ApplySpecNotSaved ? `The retained fields for seat "${input.seatRef}" were not saved (no node row matched); nothing changed.` : `The retained fields for seat "${input.seatRef}" were not saved; nothing changed: ${(err as Error).message}` };
@@ -980,24 +961,13 @@ export class SeatLifecycleService {
       const launch = dynamic ? await managed!.prepare({ nodeId: seat.nodeId, cwd: resolved.entry.cwd ?? undefined }, input.mode) : null;
       const to = input.mode === "inherit" ? null : dynamic ? { runtime: "claude-code" as const, mode: input.mode }
         : validateNativePermissionSelection(runtime, input.mode);
-      const store = new NativePermissionStore(this.db);
-      let persisted: PersistedEvent | null = null;
-      const result = this.db.transaction(() => {
-        launch?.assertCurrent();
-        const currentRuntime = this.db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(seat.nodeId) as { runtime: string } | undefined;
-        if (currentRuntime?.runtime !== runtime) throw new Error("Seat runtime changed while checking native options; selection was not changed.");
-        const from = store.read(seat.nodeId);
-        const changed = from?.runtime !== to?.runtime || from?.mode !== to?.mode;
-        if (changed) {
-          store.write(seat.nodeId, to, input.actor.trim(), input.reason.trim());
-          persisted = this.eventBus.persistWithinTransaction({ type: "node.permissions_changed", rigId: seat.rigId,
-            nodeId: seat.nodeId, from, to, actor: input.actor.trim(), reason: input.reason.trim(), source: "seat_selection", effect: "future_launches_only" });
-        }
-        return { ok: true as const, seat, from, to, changed,
-          effect: "Future managed launches only. The current native process, history, permission rules and work posture are unchanged; no relaunch was requested." };
-      })();
-      if (persisted) this.eventBus.notifySubscribers(persisted);
-      return result;
+      // One command: the managed-launch validation runs inside its transaction, before the runtime re-check and any read or write (CoS 02:25Z).
+      const selected = this.seatWriter.selectPermissions(seatId(seat.rigId, seat.logicalId), {
+        runtime, to, actor: input.actor.trim(), reason: input.reason.trim(), validation: launch,
+      });
+      if (selected.event) this.eventBus.notifySubscribers(selected.event);
+      return { ok: true as const, seat, from: selected.from, to, changed: selected.changed,
+        effect: "Future managed launches only. The current native process, history, permission rules and work posture are unchanged; no relaunch was requested." };
     } catch (error) {
       return { ok: false, code: "permission_selection_refused", message: (error as Error).message };
     }
@@ -1125,39 +1095,11 @@ export class SeatLifecycleService {
     stoppedLatest: string | null,
   ): OlderSessionEnded[] | SeatRefusal {
     const seat = this.describe(resolved);
-    const ended: OlderSessionEnded[] = [];
-    const failed: Array<{ name: string; message: string | undefined }> = [];
-    const persisted: PersistedEvent[] = [];
-    this.db.transaction(() => {
-      const stale: string[] = [];
-      for (const { row, kill, covered } of plan) {
-        const outcome = kills.get(row.id);
-        if (kill && outcome && !outcome.ok) {
-          failed.push({ name: row.session_name, message: outcome.message });
-          continue; // a failed kill leaves that row running: it is still live
-        }
-        // A kill that found no session (it vanished after the probe) ended nothing: stale cleanup, like a probe-absent row.
-        const killed = kill && outcome?.gone !== true;
-        if (killed || covered) {
-          this.sessionRecords.markIntentionallyStopped(row.id);
-          ended.push({ sessionId: row.id, sessionName: row.session_name, killed, staleCleanup: false });
-          persisted.push(this.eventBus.persistWithinTransaction({
-            type: "session.stopped", rigId: seat.rigId, nodeId: seat.nodeId,
-            sessionName: row.session_name, reason: reason.trim(), operator: operator ?? null,
-          }));
-        } else {
-          this.sessionRecords.transition(row.id, "exited");
-          ended.push({ sessionId: row.id, sessionName: row.session_name, killed: false, staleCleanup: true });
-          stale.push(row.session_name);
-        }
-      }
-      if (stale.length > 0) {
-        persisted.push(this.eventBus.persistWithinTransaction({
-          type: "session.cleaned", rigId: seat.rigId, nodeId: seat.nodeId, sessionName: stale[0] ?? null,
-          reason: reason.trim(), operator: operator ?? null, actions: { sessionsExited: stale, bindingCleared: false },
-        }));
-      }
-    })();
+    // The outcome of each planned row is decided here, from the plan and the kills, before anything is written; the command writes it in order.
+    const decided = planOlderSessionEnds({ plan, kills, rigId: seat.rigId, nodeId: seat.nodeId, reason: reason.trim(), operator: operator ?? null });
+    const ended: OlderSessionEnded[] = decided.ended;
+    const failed = decided.failed;
+    const persisted = this.seatWriter.recordOlderSessionEnds(seatId(seat.rigId, seat.logicalId), decided.ends, decided.cleaned);
     this.tmuxAdapter.deliveryGuard?.rebindLifecycle(resolved.nodeId);
     for (const event of persisted) this.eventBus.notifySubscribers(event);
     if (failed.length > 0) {
@@ -1240,27 +1182,18 @@ export class SeatLifecycleService {
       };
     }
 
-    const sessionsExited: string[] = [];
-    let persisted: PersistedEvent | null = null;
-    const tx = this.db.transaction(() => {
-      for (const row of nonTerminal) {
-        this.sessionRecords.transition(row.id, "exited");
-        sessionsExited.push(row.session_name);
-      }
-      this.sessionRecords.clearBinding(resolved.nodeId);
-      persisted = this.eventBus.persistWithinTransaction({
-        type: "session.cleaned",
-        rigId: seat.rigId,
-        nodeId: seat.nodeId,
-        sessionName: session?.session_name ?? null,
-        reason: input.reason.trim(),
-        operator: input.operator ?? null,
-        actions: { sessionsExited, bindingCleared: binding !== null },
-      });
+    const sessionsExited: string[] = nonTerminal.map((row) => row.session_name);
+    const persisted: PersistedEvent = this.seatWriter.cleanStaleOccupants(seatId(seat.rigId, seat.logicalId), nonTerminal.map((row) => row.id), {
+      type: "session.cleaned",
+      rigId: seat.rigId,
+      nodeId: seat.nodeId,
+      sessionName: session?.session_name ?? null,
+      reason: input.reason.trim(),
+      operator: input.operator ?? null,
+      actions: { sessionsExited, bindingCleared: binding !== null },
     });
-    tx();
     this.tmuxAdapter.deliveryGuard?.rebindLifecycle(resolved.nodeId);
-    if (persisted) this.eventBus.notifySubscribers(persisted);
+    this.eventBus.notifySubscribers(persisted);
 
     return { ok: true, seat, actions: { sessionsExited, bindingCleared: binding !== null } };
   }
@@ -1831,7 +1764,7 @@ export class SeatLifecycleService {
     const paneTailField = !startupResult.ok && startupResult.paneTail ? { paneTail: startupResult.paneTail } : {};
     if (!failed) {
       try {
-        writeStartupContext(this.db, {
+        this.startupContext.record({
           nodeId: node.id, entries: startup.plan.entries, resolvedStartupFiles: startup.resolvedStartupFiles,
           startupActions: startup.startupActions, runtime: adapter.runtime,
           ...(startup.resolvedSpec ? { provenance: startup.resolvedSpec } : {}),
@@ -1892,20 +1825,15 @@ export class SeatLifecycleService {
     const attentionRequired = !startupResult.ok || !identity.ok;
     if (!identity.ok) this.sessionRecords.transitionStartup(launch.session.id, "attention_required");
 
-    let persisted: PersistedEvent | null = null;
-    let driftPersisted: PersistedEvent | null = null;
-    const tx = this.db.transaction(() => {
-      this.db.prepare(`
-        UPDATE nodes SET
-          occupant_lifecycle = 'active',
-          continuity_outcome = 'fresh',
-          handover_result = NULL,
-          previous_occupant = ?,
-          handover_at = ?
-        WHERE id = ?
-      `).run(retiringRows.at(-1)?.session_name ?? null, new Date().toISOString(), node.id);
-      const nativeSessionId = this.sessionResumeToken(launch.session.id);
-      persisted = this.eventBus.persistWithinTransaction({
+    // The launch moment is minted here, before the command's transaction opens (CoS 06:46Z), and stored as the base stored it (toISOString).
+    const launchedAt = instantOf(new Date());
+    const recorded = this.seatWriter.recordFreshLaunch(seatId(seat.rigId, seat.logicalId), {
+      sessionId: launch.session.id,
+      previousOccupant: retiringRows.at(-1)?.session_name ?? null,
+      launchedAt,
+      // seat.fresh_launched without its native session id: the adapter reads it from the new row inside the transaction
+      // (freshLaunchedEvent), as the base did.
+      event: {
         type: "seat.fresh_launched",
         rigId: seat.rigId,
         nodeId: node.id,
@@ -1915,8 +1843,6 @@ export class SeatLifecycleService {
         supersededSessionIds,
         retiringGeneration,
         newGeneration: generation,
-        nativeSessionId,
-        ...(nativeSessionId ? {} : { nativeSessionIdReason: "scrape_miss" }),
         model: node.model,
         effort: resolveSeatEffort(node).effective,
         startupPolicyHash: startup.hash,
@@ -1927,17 +1853,13 @@ export class SeatLifecycleService {
         operator: input.operator ?? null,
         ...(despite.length > 0 ? { despite: [...despite] } : {}),
         status: attentionRequired ? "attention_required" : "ready",
-      });
+      },
       // workspaces-o9o.30: the seat's skills against its spec, as this launch found them (a drift, or an in-line launch
-      // that clears a drift `rig seat status` shows).
-      const driftEvent = skillsDriftEventAfterLaunch(
-        { rigId: seat.rigId, nodeId: node.id, logicalId: seat.logicalId, sessionName: canonicalSessionName },
-        skillsAfterLaunch(startup), readSeatSkillDrift(this.eventBus.eventLog, node.id) !== null);
-      if (driftEvent) driftPersisted = this.eventBus.persistWithinTransaction(driftEvent);
+      // that clears a drift `rig seat status` shows); the adapter reads the shown drift inside the transaction.
+      skills: { seat: { rigId: seat.rigId, nodeId: node.id, logicalId: seat.logicalId, sessionName: canonicalSessionName }, after: skillsAfterLaunch(startup) },
     });
-    tx();
-    if (persisted) this.eventBus.notifySubscribers(persisted);
-    if (driftPersisted) this.eventBus.notifySubscribers(driftPersisted);
+    this.eventBus.notifySubscribers(recorded.launched);
+    if (recorded.drift) this.eventBus.notifySubscribers(recorded.drift);
 
     if (attentionRequired) {
       return {
@@ -2242,27 +2164,17 @@ export class SeatLifecycleService {
         message: `tmux kill-session for "${session.session_name}" failed: ${kill.message ?? kill.code}`,
       };
     }
-    let persisted: PersistedEvent | null = null;
-    const tx = this.db.transaction(() => {
-      if (recordStopIntent && kill?.ok) {
-        this.sessionRecords.markIntentionallyStopped(session.id);
-      } else {
-        // An internal replacement stop or an unconfirmed kill must still affect health.
-        this.sessionRecords.transition(session.id, "exited");
-      }
-      this.sessionRecords.clearBinding(resolved.nodeId);
-      persisted = this.eventBus.persistWithinTransaction({
-        type: "session.stopped",
-        rigId: seat.rigId,
-        nodeId: seat.nodeId,
-        sessionName: session.session_name,
-        reason: reason.trim(),
-        operator: operator ?? null,
-      });
+    // Stopped on purpose only when the stop was asked for and the kill confirmed; an internal replacement stop or an unconfirmed kill still exits.
+    const persisted: PersistedEvent = this.seatWriter.recordManagedStop(seatId(seat.rigId, seat.logicalId), session.id, Boolean(recordStopIntent && kill?.ok), {
+      type: "session.stopped",
+      rigId: seat.rigId,
+      nodeId: seat.nodeId,
+      sessionName: session.session_name,
+      reason: reason.trim(),
+      operator: operator ?? null,
     });
-    tx();
     this.tmuxAdapter.deliveryGuard?.rebindLifecycle(resolved.nodeId);
-    if (persisted) this.eventBus.notifySubscribers(persisted);
+    this.eventBus.notifySubscribers(persisted);
     return { ok: true, seat, sessionName: session.session_name, sessionId: session.id, latestSessionStopped: true, olderSessionsEnded: [] };
   }
 
@@ -2296,21 +2208,7 @@ export class SeatLifecycleService {
     const errors = stopped
       ? input.errors
       : [...input.errors, `tmux kill-session failed: ${kill.message ?? kill.code}`];
-    let persisted: PersistedEvent | null = null;
-    const tx = this.db.transaction(() => {
-      if (stopped) {
-        this.sessionRecords.transition(input.launch.session.id, "exited");
-        this.sessionRecords.clearBinding(input.seat.nodeId);
-        this.db.prepare(
-          "UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?",
-        ).run(input.seat.nodeId);
-      } else {
-        this.sessionRecords.transitionStartup(input.launch.session.id, "attention_required");
-        this.db.prepare(
-          "UPDATE nodes SET occupant_lifecycle = 'active', continuity_outcome = 'fresh' WHERE id = ?",
-        ).run(input.seat.nodeId);
-      }
-      persisted = this.eventBus.persistWithinTransaction({
+    const persisted: PersistedEvent = this.seatWriter.recordFailedFreshLaunch(seatId(input.seat.rigId, input.seat.logicalId), input.launch.session.id, stopped ? "stopped" : "attention", {
         type: "seat.fresh_launch_failed",
         rigId: input.seat.rigId,
         nodeId: input.seat.nodeId,
@@ -2327,9 +2225,7 @@ export class SeatLifecycleService {
         operator: input.operator ?? null,
         errors,
       });
-    });
-    tx();
-    if (persisted) this.eventBus.notifySubscribers(persisted);
+    this.eventBus.notifySubscribers(persisted);
     return stopped ? "zero" : "attention";
   }
 

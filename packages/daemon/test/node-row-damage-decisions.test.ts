@@ -61,7 +61,7 @@ async function failedAdd() {
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", member, root);
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
-  const lifecycle = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), db, inventory: inventoryOver(db), tmuxAdapter: tmux });
+  const lifecycle = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux });
   tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);

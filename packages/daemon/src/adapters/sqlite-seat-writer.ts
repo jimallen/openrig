@@ -11,11 +11,24 @@
 import type Database from "better-sqlite3";
 import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
 import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
-import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../domain/seat/seat-writer.js";
+import type {
+  DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, OlderSessionEnd, PermissionSelectionResult, SeatCommandOutcome,
+  SeatLaunchOutcome, SeatWriteOutcome, SeatWriter,
+} from "../domain/seat/seat-writer.js";
+import type { PersistedEvent, RigEvent } from "../domain/types.js";
+import type { NodeId } from "../domain/node-id.js";
+import type { NativePermissionSelection } from "../domain/native-permission-selection.js";
+import { NativePermissionStore } from "../domain/native-permission-store.js";
+import { writeSeatMcpServer, type StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
+import { RigRepository } from "../domain/rig-repository.js";
+import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
+import { freshLaunchedEvent, permissionSelectionChanged } from "../domain/seat-lifecycle-decisions.js";
+import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { mintSessionRowId } from "../domain/session-row-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
@@ -40,12 +53,18 @@ const UPSERT_IDENTITY = `
 
 export class SqliteSeatWriter implements SeatWriter {
   private readonly reader: SqliteSeatReader;
+  /** The Session aggregate's port the registry holds (the registry's constructor checks it shares this connection). */
+  private readonly records: SessionRecords;
+  /** The node-row writes the lifecycle commands make; only its own connection and column probe are used (no rig-creation hook, no reservations). */
+  private readonly rigs: RigRepository;
 
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
   constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
     if (sessions.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
+    this.records = sessions.sessionRecords;
+    this.rigs = new RigRepository(db);
   }
 
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a caller that runs this writer inside its own db.transaction checks it here. */
@@ -162,6 +181,168 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
+  // --- The seat lifecycle's audited commands (workspaces-pocg.9.25b2). Each mirrors the base transaction it replaces in
+  // SeatLifecycleService, write for write and in the same order, and appends the core's event on this connection. Session rows move through the
+  // Session aggregate's port (the registry's own SessionRecords, the same connection), never through SessionRegistry's own writes.
+
+  changeModel(id: SeatId, model: string, event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      this.rigs.setNodeModel(asNodeId(node), model); // the base ignored a 0-row write here
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
+  changeClaudeHome(id: SeatId, dir: string | null, event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      if (!this.rigs.setNodeClaudeConfigDir(asNodeId(node), dir)) return { kind: "not-written" };
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
+  changeEffort(id: SeatId, choice: string | null, event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      if (!this.rigs.setNodeEffortChoice(asNodeId(node), choice)) return { kind: "not-written" };
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
+  changeMcpServer(id: SeatId, server: string, entry: StoredSeatMcpServer | null, event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      if (!writeSeatMcpServer(this.db, asNodeId(node), server, entry)) return { kind: "not-written" };
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
+  applyDeclaredFields(id: SeatId, retained: DeclaredRetainedFields | null, identityRefs: { agentRef: string | null; profile: string | null } | null, event: RigEvent): SeatCommandOutcome {
+    try {
+      return this.db.transaction((): SeatCommandOutcome => {
+        const node = nodeOfSeat(this.db, id);
+        if (node === null) return { kind: "no-seat" };
+        const seat = asNodeId(node);
+        // As the base: the retained fields first, then the identity refs; either one that matched no row rolls both back.
+        if (retained && !this.writeRetained(seat, retained)) throw new NotWritten();
+        if (identityRefs && !this.rigs.setNodeIdentityRefs(seat, identityRefs)) throw new NotWritten();
+        return { kind: "written", event: appendEventInTransaction(this.db, event) };
+      })();
+    } catch (error) {
+      if (error instanceof NotWritten) return { kind: "not-written" };
+      throw error;
+    }
+  }
+
+  selectPermissions(id: SeatId, input: { runtime: string; to: NativePermissionSelection | null; actor: string; reason: string; validation: ManagedLaunchValidation | null }): PermissionSelectionResult {
+    const store = new NativePermissionStore(this.db);
+    return this.db.transaction((): PermissionSelectionResult => {
+      // The managed launch is validated INSIDE the transaction, before the runtime re-check and any read or write (CoS 02:25Z).
+      input.validation?.assertCurrent();
+      const node = nodeOfSeat(this.db, id);
+      const current = node === null ? undefined : this.db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(node) as { runtime: string } | undefined;
+      // A seat that is gone reads no runtime: the base's refusal, word for word.
+      if (node === null || current?.runtime !== input.runtime) throw new Error("Seat runtime changed while checking native options; selection was not changed.");
+      const seat = asNodeId(node);
+      const from = store.read(seat);
+      const changed = permissionSelectionChanged(from, input.to);
+      if (!changed) return { from, changed, event: null };
+      store.write(seat, input.to, input.actor, input.reason);
+      const event = appendEventInTransaction(this.db, {
+        type: "node.permissions_changed", rigId: id.rig, nodeId: seat, from, to: input.to, actor: input.actor, reason: input.reason,
+        source: "seat_selection", effect: "future_launches_only",
+      });
+      return { from, changed, event };
+    })();
+  }
+
+  recordOlderSessionEnds(id: SeatId, ends: readonly OlderSessionEnd[], cleaned: RigEvent | null): PersistedEvent[] {
+    return this.db.transaction((): PersistedEvent[] => {
+      this.requireSeat(id);
+      const persisted: PersistedEvent[] = [];
+      for (const end of ends) {
+        if (end.outcome === "stopped") {
+          this.records.markIntentionallyStopped(end.sessionId);
+          persisted.push(appendEventInTransaction(this.db, end.event));
+        } else {
+          this.records.transition(end.sessionId, "exited");
+        }
+      }
+      if (cleaned) persisted.push(appendEventInTransaction(this.db, cleaned));
+      return persisted;
+    })();
+  }
+
+  cleanStaleOccupants(id: SeatId, sessionIds: readonly string[], event: RigEvent): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      const node = this.requireSeat(id);
+      for (const sessionId of sessionIds) this.records.transition(sessionId, "exited");
+      this.records.clearBinding(node);
+      return appendEventInTransaction(this.db, event);
+    })();
+  }
+
+  recordFreshLaunch(id: SeatId, record: FreshLaunchRecord): { launched: PersistedEvent; drift: PersistedEvent | null } {
+    return this.db.transaction(() => {
+      const node = this.requireSeat(id);
+      this.db.prepare(`
+        UPDATE nodes SET
+          occupant_lifecycle = 'active',
+          continuity_outcome = 'fresh',
+          handover_result = NULL,
+          previous_occupant = ?,
+          handover_at = ?
+        WHERE id = ?
+      `).run(record.previousOccupant, record.launchedAt, node);
+      const launched = appendEventInTransaction(this.db, freshLaunchedEvent(record.event, this.records.resumeTokenOf(record.sessionId)));
+      // workspaces-o9o.30: the seat's skills against its spec, as this launch found them (a drift, or an in-line launch that clears one).
+      const driftEvent = skillsDriftEventAfterLaunch(record.skills.seat, record.skills.after, readSeatSkillDrift(new SqliteRigEventLog(this.db), node) !== null);
+      return { launched, drift: driftEvent ? appendEventInTransaction(this.db, driftEvent) : null };
+    })();
+  }
+
+  recordManagedStop(id: SeatId, sessionId: string, onPurpose: boolean, event: RigEvent): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      const node = this.requireSeat(id);
+      if (onPurpose) this.records.markIntentionallyStopped(sessionId);
+      else this.records.transition(sessionId, "exited"); // an internal replacement stop or an unconfirmed kill must still affect health
+      this.records.clearBinding(node);
+      return appendEventInTransaction(this.db, event);
+    })();
+  }
+
+  recordFailedFreshLaunch(id: SeatId, sessionId: string, outcome: "stopped" | "attention", event: RigEvent): PersistedEvent {
+    return this.db.transaction((): PersistedEvent => {
+      const node = this.requireSeat(id);
+      if (outcome === "stopped") {
+        this.records.transition(sessionId, "exited");
+        this.records.clearBinding(node);
+        this.db.prepare("UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?").run(node);
+      } else {
+        this.records.transitionStartup(sessionId, "attention_required");
+        this.db.prepare("UPDATE nodes SET occupant_lifecycle = 'active', continuity_outcome = 'fresh' WHERE id = ?").run(node);
+      }
+      return appendEventInTransaction(this.db, event);
+    })();
+  }
+
+  /** The seat's node row, inside the command's transaction; a seat that is no longer there writes nothing (the transaction rolls back). */
+  private requireSeat(id: SeatId): NodeId {
+    const node = nodeOfSeat(this.db, id);
+    if (node === null) throw new Error(`Seat ${id.logicalId} in rig ${id.rig} no longer exists; nothing was written.`);
+    return asNodeId(node);
+  }
+
+  private writeRetained(node: NodeId, retained: DeclaredRetainedFields): boolean {
+    if (retained.runtime === "claude-code") return this.rigs.setNodeClaudeRetainedFields(node, retained.fields);
+    if (retained.runtime === "pi") return this.rigs.setNodePiRetainedFields(node, retained.fields);
+    return true;
+  }
+
   private must(result: { ok: boolean; reason?: string }): void {
     if (!result.ok) throw new RefusedMove(result.reason ?? "the session registry refused the move");
   }
@@ -182,3 +363,4 @@ export class SqliteSeatWriter implements SeatWriter {
 }
 
 class RefusedMove extends Error {}
+class NotWritten extends Error {}

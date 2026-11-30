@@ -1,6 +1,8 @@
-// workspaces-pocg.9.25b1: SeatLifecycleService refuses, at construction, each collaborator on a connection other than its own: the three
-// base guards (rigRepo, sessionRecords, eventBus; the session guard unconditional now that the port is required) and the lifecycle ports'
-// guard this unit adds. Each row swaps ONE collaborator for the same kind built over a second database, and expects that guard's own text.
+// workspaces-pocg.9.25b1, b2: SeatLifecycleService refuses, at construction, each collaborator on a connection other than its ports' store: the
+// three base guards (rigRepo, sessionRecords, eventBus; the session guard unconditional now that the port is required) and, since b2 runs the
+// lifecycle's transactions in the seat writer, the writer's. The checks live in the ports factory (adapters/sqlite-seat-lifecycle-ports.ts),
+// reached here through the real construction. Each row swaps ONE collaborator for the same kind over a second database, and expects that
+// guard's own text.
 import { describe, expect, it } from "vitest";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -22,7 +24,7 @@ describe("SeatLifecycleService same-connection guards", () => {
     const other = createFullTestDb();
     try {
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const deps: SeatLifecycleDeps = { ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db,
+      const deps: SeatLifecycleDeps = { ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(),
         inventory: inventoryOver(db), rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
         tmuxAdapter: mockTmuxAdapter() };
       expect(() => new SeatLifecycleService(deps)).not.toThrow();
@@ -30,7 +32,7 @@ describe("SeatLifecycleService same-connection guards", () => {
         ["rigRepo", { rigRepo: new RigRepository(other) }],
         ["sessionRecords", { sessionRecords: new SqliteSessionRecords(other) }],
         ["eventBus", { eventBus: new EventBus(other, new SqliteRigEventLog(other)) }],
-        ["seatLifecyclePorts", { seatLifecyclePorts: seatPersistence(other).seatLifecyclePorts }],
+        ["seatWriter", { seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other, new SqliteSessionRecords(other))) }],
       ];
       for (const [name, swap] of rows) {
         expect(() => new SeatLifecycleService({ ...deps, ...swap }), name).toThrow(`SeatLifecycleService: ${name} must share the same db handle`);

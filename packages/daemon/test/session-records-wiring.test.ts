@@ -379,7 +379,6 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
   it.each([
     ["domain/rig-lifecycle-service.ts", "RigLifecycleService"],
     ["domain/rig-teardown.ts", "RigTeardownOrchestrator"],
-    ["domain/seat-lifecycle-service.ts", "SeatLifecycleService"],
   ])("%s: %s refuses a sessionRecords on another connection", (rel, cls) => {
     const { source } = files.find((f) => f.rel === rel)!;
     const klass = source.statements.find((s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === cls)!;
@@ -388,8 +387,7 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const guards = ctor.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
     const g = guards[0]!;
-    // SeatLifecycleService requires the port (workspaces-pocg.9.25b1), so its guard is unconditional; the others still take it optionally.
-    expect(g.expression.getText(source)).toBe(cls === "SeatLifecycleService" ? "!deps.sessionRecords.sharesConnectionWith(deps.db)" : "deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
+    expect(g.expression.getText(source)).toBe("deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)");
     expect(g.thenStatement.getText(source)).toContain(`${cls}: sessionRecords must share the same db handle`);
     expect(g.thenStatement.getText(source)).toContain("throw new Error");
   });
@@ -399,6 +397,12 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     expect(text).toContain('if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle")');
     const handover = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
     expect(handover).toContain("deps.seatHandoverPersistence(deps)");
+  });
+  it("the seat lifecycle's required session-records guard lives in its ports factory (workspaces-pocg.9.25b2)", () => {
+    const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-lifecycle-ports.ts")!;
+    expect(source.getFullText()).toContain('if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle")');
+    const lifecycle = files.find((f) => f.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
+    expect(lifecycle).toContain("deps.seatLifecyclePorts(deps)");
   });
 });
 

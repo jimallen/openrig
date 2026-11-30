@@ -114,7 +114,7 @@ describe("SeatLifecycleService: the stored resume token it acts on", () => {
   it("is trimmed, and a blank one is none", () => {
     const w = world();
     try {
-      const service = new SeatLifecycleService({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(), db: w.db,
+      const service = new SeatLifecycleService({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
         inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() });
       const tokenOf = Reflect.get(service, "sessionResumeToken") as (sessionId: string) => string | null;
       const padded = w.session("a@ports-rig", "running", "2026-01-01 00:00:00");

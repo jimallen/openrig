@@ -28,7 +28,7 @@ describe("a seat recreated between the inventory listing and the resolve", () =>
 
   function serviceOver(inventory: SeatInventory) {
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    return new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), db,
+    return new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory, rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmuxAdapter() });
   }
 

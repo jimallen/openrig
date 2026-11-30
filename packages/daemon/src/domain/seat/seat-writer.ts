@@ -7,8 +7,18 @@
 // compose the event through the adapter's transaction (appendEventInTransaction) when they take their first write.
 
 import type { SessionName } from "../session-name.js";
+import type { RigId } from "../rig-id.js";
+import type { NodeId } from "../node-id.js";
+import type { LogicalId } from "../logical-id.js";
 import type { StartupStatus } from "../startup-status.js";
 import type { SeatBinding, SeatId, SeatIdentity, StopIntent } from "./seat.js";
+import type { PersistedEvent, RigEvent } from "../types.js";
+import type { Instant } from "../time-values.js";
+import type { NativePermissionSelection } from "../native-permission-selection.js";
+import type { StoredNativePermissionSelection } from "../native-permission-store.js";
+import type { StoredSeatMcpServer } from "../seat-mcp-servers.js";
+import type { RigRepository } from "../rig-repository.js";
+import type { SkillsAfterLaunch } from "../seat-skill-drift.js";
 
 export type SeatWriteOutcome =
   | { readonly kind: "done" }
@@ -20,6 +30,47 @@ export type SeatLaunchOutcome =
   | { readonly kind: "launched"; readonly sessionId: string; readonly superseded: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
+
+/** A lifecycle command's write: the event it appended in the same transaction, or nothing written because the row it would change could not
+ *  take the value (the base path that answered false), or a seat that is no longer there (nothing written; the caller refuses). */
+export type SeatCommandOutcome =
+  | { readonly kind: "written"; readonly event: PersistedEvent }
+  | { readonly kind: "not-written" }
+  | { readonly kind: "no-seat" };
+
+/** The retained spec fields apply-spec writes, by the seat's runtime; `none` writes no field (a surge or kernel seat: its own fields stand). */
+export type DeclaredRetainedFields =
+  | { readonly runtime: "claude-code"; readonly fields: Parameters<RigRepository["setNodeClaudeRetainedFields"]>[1] }
+  | { readonly runtime: "pi"; readonly fields: Parameters<RigRepository["setNodePiRetainedFields"]>[1] }
+  | { readonly runtime: "none" };
+
+/** The managed-launch check a permission selection re-runs inside its transaction, just before it reads and writes (CoS 02:25Z): the launch it
+ *  prepared must still be the current one. It throws a typed refusal when it is not; nothing is written. */
+export interface ManagedLaunchValidation {
+  assertCurrent(): void;
+}
+
+/** What a permission selection decided inside its transaction: the stored selection it found, whether it changed, and the event when it did. */
+export interface PermissionSelectionResult {
+  readonly from: StoredNativePermissionSelection | null;
+  readonly changed: boolean;
+  readonly event: PersistedEvent | null;
+}
+
+/** One planned row of ending a seat's older live sessions: stopped (recorded on purpose, with its session.stopped event) or stale (exited). */
+export type OlderSessionEnd =
+  | { readonly sessionId: string; readonly outcome: "stopped"; readonly event: RigEvent }
+  | { readonly sessionId: string; readonly outcome: "stale" };
+
+/** A fresh launch's record, in the order the base wrote it. The event is complete except its native session id, which the adapter reads from the
+ *  new row inside the transaction (`freshLaunchedEvent` in seat-lifecycle-decisions.ts); the drift input decides the skills-drift event the same way. */
+export interface FreshLaunchRecord {
+  readonly sessionId: string;
+  readonly previousOccupant: string | null;
+  readonly launchedAt: Instant;
+  readonly event: Omit<Extract<RigEvent, { type: "seat.fresh_launched" }>, "nativeSessionId" | "nativeSessionIdReason">;
+  readonly skills: { readonly seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: SessionName }; readonly after: SkillsAfterLaunch };
+}
 
 export interface SeatWriter {
   /** SEAT-INV-3: supersede the live and parked rows, then register a new session under `sessionName`. */
@@ -46,4 +97,33 @@ export interface SeatWriter {
    *  inside its own db.transaction asks at construction and refuses a mismatch, so the write is part of its transaction. It stays until the
    *  last transaction owner (today SessionReconciler's reconcile transaction) has moved; its global delete and census is U12d-4, after U12c. */
   sharesConnectionWith(handle: unknown): boolean;
+
+  // --- The seat lifecycle's audited commands (workspaces-pocg.9.25b2). Each is ONE transaction in the adapter: the write the base made, then the
+  // event the core built, appended in the same transaction. The caller notifies after commit. A seat no longer there writes nothing.
+  /** setModel: the seat's model, and node.model_changed. The base ignored a 0-row write; so does this (`written` with the event). */
+  changeModel(id: SeatId, model: string, event: RigEvent): SeatCommandOutcome;
+  /** setClaudeHome: the seat's Claude home (`not-written` on a database without the column), and node.claude_home_changed. */
+  changeClaudeHome(id: SeatId, dir: string | null, event: RigEvent): SeatCommandOutcome;
+  /** setEffort: the seat's saved effort choice (`not-written` without the column), and node.effort_changed. */
+  changeEffort(id: SeatId, choice: string | null, event: RigEvent): SeatCommandOutcome;
+  /** setMcpServer: the seat's MCP selection (`not-written` without the column), and node.mcp_server_changed. */
+  changeMcpServer(id: SeatId, server: string, entry: StoredSeatMcpServer | null, event: RigEvent): SeatCommandOutcome;
+  /** applySpec: the retained fields, then the identity refs when given; either one that could not be stored writes nothing (`not-written`).
+   *  A failure inside a write throws, as the base's did. */
+  applyDeclaredFields(id: SeatId, retained: DeclaredRetainedFields | null, identityRefs: { agentRef: string | null; profile: string | null } | null, event: RigEvent): SeatCommandOutcome;
+  /** setPermissions: inside one transaction, the managed-launch validation (when given), the runtime re-check, the stored selection and, when it
+   *  changed, the new selection and node.permissions_changed. A refusal throws, and nothing is written. */
+  selectPermissions(id: SeatId, input: { runtime: string; to: NativePermissionSelection | null; actor: string; reason: string; validation: ManagedLaunchValidation | null }): PermissionSelectionResult;
+  /** endOlderLiveSessions: each planned row ended as planned, in order, then the one session.cleaned event for the stale rows (when given). */
+  recordOlderSessionEnds(id: SeatId, ends: readonly OlderSessionEnd[], cleaned: RigEvent | null): PersistedEvent[];
+  /** cleanSeat: the rows exited, the binding cleared, session.cleaned. */
+  cleanStaleOccupants(id: SeatId, sessionIds: readonly string[], event: RigEvent): PersistedEvent;
+  /** launchFreshFrom's final commit: the node active and fresh with the previous occupant and the launch moment, seat.fresh_launched with the new
+   *  row's native session id, and the skills-drift event when the launch changes what `rig seat status` shows. */
+  recordFreshLaunch(id: SeatId, record: FreshLaunchRecord): { launched: PersistedEvent; drift: PersistedEvent | null };
+  /** stopManagedTmuxSeat: the row stopped on purpose or exited, the binding cleared, session.stopped. */
+  recordManagedStop(id: SeatId, sessionId: string, onPurpose: boolean, event: RigEvent): PersistedEvent;
+  /** compensateFailedFreshLaunch: stopped, the row exits, the binding clears and the node is unknown/failed; otherwise the row needs attention and
+   *  the node stays active/fresh. Then seat.fresh_launch_failed. */
+  recordFailedFreshLaunch(id: SeatId, sessionId: string, outcome: "stopped" | "attention", event: RigEvent): PersistedEvent;
 }

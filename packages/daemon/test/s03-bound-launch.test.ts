@@ -1,3 +1,6 @@
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
@@ -18,7 +21,6 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
-import { InMemorySeats } from "./helpers/in-memory-seats.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -57,12 +59,14 @@ function fixture() {
   const daemonBin = path.join(root, "daemon-bin"); mkdirSync(daemonBin); writeFileSync(path.join(daemonBin, "claude"), "different daemon executable"); chmodSync(path.join(daemonBin, "claude"), 0o700);
   const db = new Database(":memory:"); open.push(db);
   // Minimal tables, not a migration or a daemon fixture.
-  db.exec(`CREATE TABLE nodes(id TEXT, runtime TEXT, cwd TEXT);
+  // workspaces-pocg.9.25b2: the selection is now written by the real seat writer, which resolves the seat by (rig_id, logical_id) and appends
+  // its event with the events table's own columns; the schema carries those, still not a migration.
+  db.exec(`CREATE TABLE nodes(id TEXT, rig_id TEXT, logical_id TEXT, runtime TEXT, cwd TEXT);
     CREATE TABLE bindings(id TEXT, node_id TEXT, tmux_session TEXT, tmux_pane TEXT);
     CREATE TABLE occupant_tenures(node_id TEXT, generation_uuid TEXT, generation_ordinal INTEGER);
     CREATE TABLE node_permission_selections(node_id TEXT PRIMARY KEY, runtime TEXT, mode TEXT, actor TEXT, reason TEXT, updated_at TEXT);
-    CREATE TABLE events(payload TEXT);`);
-  db.prepare("INSERT INTO nodes VALUES ('node','claude-code',?)").run(cwd);
+    CREATE TABLE events(seq INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, node_id TEXT, type TEXT, payload TEXT, created_at TEXT DEFAULT (datetime('now')));`);
+  db.prepare("INSERT INTO nodes VALUES ('node','rig','owner','claude-code',?)").run(cwd);
   db.exec("INSERT INTO bindings VALUES ('binding','node','seat','%1'); INSERT INTO occupant_tenures VALUES ('node','generation-1',1)");
   const env: Record<string,string> = { PATH: "./bin" + path.delimiter + daemonBin, HOME: path.join(root, "home"), CLAUDE_CONFIG_DIR: "./config",
     ANTHROPIC_API_KEY: "synthetic-secret-never-in-command", OPENRIG_HOME: path.join(root, "instance") };
@@ -77,7 +81,7 @@ function fixture() {
   const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
     tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
   const eventBus = { db, persistWithinTransaction: (event: unknown) => { db.prepare("INSERT INTO events VALUES (?)").run(JSON.stringify(event)); return event; }, notifySubscribers: vi.fn() };
-  const deps: Record<string,unknown> = { startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, ...seatPersistence(db), eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
+  const deps: Record<string,unknown> = { startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, ...seatPersistence(db), eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
   // Use the production route constructor and its actual adapter/service wiring.
   const service = seatLifecycleService({ get: key => deps[key] });
   vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code", cwd } });

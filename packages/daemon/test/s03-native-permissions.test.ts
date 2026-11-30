@@ -62,7 +62,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   updateResumeToken(registry, session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
-  const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,
+  const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,
     tmuxAdapter: tmux,
     runtimeAdapters: { "claude-code": { claudeManagedLaunch: fakeManaged(["default", "acceptEdits", "auto", "bypassPermissions"]) } as RuntimeAdapter } });
   const store = new NativePermissionStore(db);
@@ -102,7 +102,8 @@ describe("S03 future native permission selections (offline; no native effect cla
     expect(f.db.prepare("SELECT COUNT(*) n FROM events WHERE type='node.permissions_changed'").get()).toEqual({ n: 2 });
   });
   it("rolls back the selection if the audit append fails", async () => {
-    const f = fixture(); vi.spyOn(f.eventBus, "persistWithinTransaction").mockImplementation(() => { throw new Error("audit unavailable"); });
+    const f = fixture(); // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
+    f.db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;");
     expect(await f.service.setPermissions(input("full_bypass"))).toMatchObject({ ok: false, message: "audit unavailable" });
     expect(f.store.read(f.node.id)).toBeNull();
   });

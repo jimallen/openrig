@@ -284,7 +284,7 @@ function world(options: WorldOptions = {}) {
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
     }) : codex) as never;
   const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-    db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
+    inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: runtimeCodex },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));

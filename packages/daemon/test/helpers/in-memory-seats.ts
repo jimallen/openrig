@@ -86,6 +86,20 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   permissionLaunchOverride(): never { throw new Error("InMemorySeats does not model native permission selections"); }
   mcpServersOn(): never { throw new Error("InMemorySeats does not model MCP selections"); }
 
+  // workspaces-pocg.9.25b2: the seat lifecycle's audited commands are SQLite transactions with their events; this fake does not model them, and
+  // a domain test that needs one drives the SQLite writer. Each refuses loudly, never a plausible default.
+  changeModel(): never { throw new Error("InMemorySeats does not model the lifecycle command changeModel"); }
+  changeClaudeHome(): never { throw new Error("InMemorySeats does not model the lifecycle command changeClaudeHome"); }
+  changeEffort(): never { throw new Error("InMemorySeats does not model the lifecycle command changeEffort"); }
+  changeMcpServer(): never { throw new Error("InMemorySeats does not model the lifecycle command changeMcpServer"); }
+  applyDeclaredFields(): never { throw new Error("InMemorySeats does not model the lifecycle command applyDeclaredFields"); }
+  selectPermissions(): never { throw new Error("InMemorySeats does not model the lifecycle command selectPermissions"); }
+  recordOlderSessionEnds(): never { throw new Error("InMemorySeats does not model the lifecycle command recordOlderSessionEnds"); }
+  cleanStaleOccupants(): never { throw new Error("InMemorySeats does not model the lifecycle command cleanStaleOccupants"); }
+  recordFreshLaunch(): never { throw new Error("InMemorySeats does not model the lifecycle command recordFreshLaunch"); }
+  recordManagedStop(): never { throw new Error("InMemorySeats does not model the lifecycle command recordManagedStop"); }
+  recordFailedFreshLaunch(): never { throw new Error("InMemorySeats does not model the lifecycle command recordFailedFreshLaunch"); }
+
   seatsOfRig(rig: RigId): readonly Seat[] {
     return [...this.seats.values()]
       .filter((h) => h.seat.id.rig === rig)
