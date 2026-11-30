@@ -92,7 +92,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
   }
 
   activityForView(opts: { rig?: string; includeFixtures: boolean; limit: number }): QueueActivityRow[] {
-    if (!this.hasLiveTable) return [];
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return [];
     const fixtureClause = opts.includeFixtures ? "1=1" : `(
       q.destination_session NOT LIKE '%@test-%' AND q.destination_session NOT LIKE '%@fixture-%' AND
       q.source_session NOT LIKE '%@test-%' AND q.source_session NOT LIKE '%@fixture-%')`;

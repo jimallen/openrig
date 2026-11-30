@@ -180,6 +180,24 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue activity table changes after construction", () => {
+  it("returns empty when the live history is dropped after construction", () => {
+    const db = database();
+    const beforeDrop = new SqliteQueueTransitions(db);
+    expect(beforeDrop.activityForView({ includeFixtures: false, limit: 10 })).toEqual([]);
+    db.exec("DROP TABLE queue_transitions");
+    expect(beforeDrop.activityForView({ includeFixtures: false, limit: 10 })).toEqual([]);
+  });
+  it("refuses a malformed history created after construction", () => {
+    const db = database();
+    db.exec("DROP TABLE queue_transitions");
+    const beforeCreate = new SqliteQueueTransitions(db);
+    expect(beforeCreate.activityForView({ includeFixtures: false, limit: 10 })).toEqual([]);
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => beforeCreate.activityForView({ includeFixtures: false, limit: 10 })).toThrow();
+  });
+});
+
 describe("Queue activity view facts", () => {
   it("filters literal rigs and fixtures, orders stored instants and IDs, and distinguishes missing from broken history", () => {
     const db = database();
