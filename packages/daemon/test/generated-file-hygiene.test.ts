@@ -83,7 +83,12 @@ describe("generated file Git hygiene", () => {
     fs.symlinkSync(path.join(plugin, "real", "nested"), path.join(plugin, "link"));
     const spelling = `${plugin}/link/../payload.txt`;
     expect(fs.realpathSync.native(spelling)).toBe(generated);
-    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [spelling])).toEqual([]);
+    const repository = createNodeWorkspaceRepository();
+    const inventory = vi.spyOn(repository, "workTreeFiles");
+    const ignored = vi.spyOn(repository, "ignoredAmong");
+    expect(excludeNewGeneratedFiles(repository, repo, [spelling])).toEqual([]);
+    expect(inventory.mock.calls[0]?.[1]).toContain(path.relative(repo, generated));
+    expect(ignored.mock.calls[0]?.[1]).toEqual([generated]);
     const exclude = fs.readFileSync(excludePath(repo), "utf8");
     expect(exclude).toContain("/.codex/plugins/openrig-core/real/payload.txt");
     expect(exclude).not.toContain("\n/.codex/plugins/openrig-core/payload.txt\n");
