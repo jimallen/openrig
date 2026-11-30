@@ -22,7 +22,7 @@ import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { writeSeatMcpServer, type StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
 import { RigRepository } from "../domain/rig-repository.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
-import { freshLaunchedEvent, permissionSelectionChanged } from "../domain/seat-lifecycle-decisions.js";
+import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat-lifecycle-decisions.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { mintSessionRowId } from "../domain/session-row-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -252,10 +252,9 @@ export class SqliteSeatWriter implements SeatWriter {
       const changed = permissionSelectionChanged(from, input.to);
       if (!changed) return { from, changed, event: null };
       store.write(seat, input.to, input.actor, input.reason);
-      const event = appendEventInTransaction(this.db, {
-        type: "node.permissions_changed", rigId: id.rig, nodeId: seat, from, to: input.to, actor: input.actor, reason: input.reason,
-        source: "seat_selection", effect: "future_launches_only",
-      });
+      const event = appendEventInTransaction(this.db, permissionSelectionEvent({
+        rigId: id.rig, nodeId: seat, from, to: input.to, actor: input.actor, reason: input.reason,
+      }));
       return { from, changed, event };
     })();
   }

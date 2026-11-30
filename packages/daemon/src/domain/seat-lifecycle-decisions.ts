@@ -28,6 +28,13 @@ export function permissionSelectionChanged(from: NativePermissionSelection | nul
   return from?.runtime !== to?.runtime || from?.mode !== to?.mode;
 }
 
+/** The audit fact for a permission selection, built from the transaction's previous selection and the core's requested values. */
+export function permissionSelectionEvent(input: {
+  rigId: RigId; nodeId: NodeId; from: NativePermissionSelection | null; to: NativePermissionSelection | null; actor: string; reason: string;
+}): Extract<RigEvent, { type: "node.permissions_changed" }> {
+  return { type: "node.permissions_changed", ...input, source: "seat_selection", effect: "future_launches_only" };
+}
+
 /** One older live row of a seat, as endOlderLiveSessions planned it. */
 export interface OlderRowPlan {
   readonly row: { readonly id: string; readonly session_name: SessionName };

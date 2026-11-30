@@ -1,7 +1,7 @@
 // workspaces-pocg.9.25b2: the seat lifecycle's decisions, driven with values only (no database): how each older row ends, whether a
 // permission selection changes, and the fresh-launch event's native id and key order.
 import { describe, expect, it } from "vitest";
-import { freshLaunchedEvent, permissionSelectionChanged, planOlderSessionEnds } from "../src/domain/seat-lifecycle-decisions.js";
+import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent, planOlderSessionEnds } from "../src/domain/seat-lifecycle-decisions.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -52,6 +52,17 @@ describe("permissionSelectionChanged", () => {
     [{ runtime: "codex" as const, mode: "floor" }, null, true],
   ])("from %j to %j: %s", (from, to, changed) => {
     expect(permissionSelectionChanged(from, to)).toBe(changed);
+  });
+});
+
+describe("permissionSelectionEvent", () => {
+  it("records the previous and requested modes as an audited future-launch selection", () => {
+    const from = { runtime: "codex" as const, mode: "floor" };
+    const to = { runtime: "codex" as const, mode: "full_bypass" };
+    expect(permissionSelectionEvent({ rigId: RIG, nodeId: NODE, from, to, actor: "operator", reason: "change" })).toEqual({
+      type: "node.permissions_changed", rigId: RIG, nodeId: NODE, from, to, actor: "operator", reason: "change",
+      source: "seat_selection", effect: "future_launches_only",
+    });
   });
 });
 
