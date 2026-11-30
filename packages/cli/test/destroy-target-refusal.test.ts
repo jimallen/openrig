@@ -138,7 +138,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     mkdirSync(first);
     mkdirSync(second);
     symlinkSync(first, alias);
-    const d = deps({ stopDaemon: vi.fn(async () => { unlinkSync(alias); symlinkSync(second, alias); }) });
+    const d = deps({ stopDaemon: vi.fn(() => { unlinkSync(alias); symlinkSync(second, alias); return Promise.resolve(); }) });
     const error = await executeDestroy(plan([{ path: alias, kind: "state_root", ...(backup ? { backupPath: `${alias}.backup` } : {}) }], backup), d)
       .then(() => "allowed", (e: Error) => e.message);
     expect(error).toContain("refuses");
@@ -153,7 +153,7 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     const alias = join(scratch, "moving-alias");
     mkdirSync(first);
     symlinkSync(first, alias);
-    const d = deps({ stopDaemon: vi.fn(async () => { unlinkSync(alias); symlinkSync(home, alias); }) });
+    const d = deps({ stopDaemon: vi.fn(() => { unlinkSync(alias); symlinkSync(home, alias); return Promise.resolve(); }) });
     await expect(executeDestroy(plan([{ path: alias, kind: "state_root" }]), d)).rejects.toThrow(/home directory/);
     expect(d.removePath).not.toHaveBeenCalled();
     expect(d.renamePath).not.toHaveBeenCalled();
