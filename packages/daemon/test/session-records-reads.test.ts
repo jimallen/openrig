@@ -79,10 +79,12 @@ describe("session reads: the port and the registry's copy answer alike, and both
   it("returns only intentionally stopped exited sessions in the requested rig", () => {
     const w = world(createFullTestDb());
     w.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id IN ('a1', 'b3')").run();
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, intentionally_stopped) VALUES (?, ?, ?, 'exited', '2020-01-01', ?)").run("unmarked", w.seat("s3"), "unmarked", 0);
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, intentionally_stopped) VALUES (?, ?, ?, 'exited', '2020-01-01', ?)").run("other-rig", w.seat("t1"), "other-rig", 1);
     const legacy = w.db.prepare("SELECT s.id FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'exited' AND s.intentionally_stopped = 1").all(w.rigA) as Array<{ id: string }>;
     expect(w.records.deliberatelyStoppedIdsOfRig(w.rigA)).toEqual(new Set(legacy.map((row) => row.id)));
     expect(w.records.deliberatelyStoppedIdsOfRig(w.rigA)).toEqual(new Set(["a2", "b3"]));
-    expect(w.records.deliberatelyStoppedIdsOfRig(w.rigB)).toEqual(new Set());
+    expect(w.records.deliberatelyStoppedIdsOfRig(w.rigB)).toEqual(new Set(["other-rig"]));
   });
   let w: World;
   beforeEach(() => { w = world(createFullTestDb()); });
