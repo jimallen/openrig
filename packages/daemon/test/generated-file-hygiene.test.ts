@@ -96,6 +96,26 @@ describe("generated file Git hygiene", () => {
     expect(git(repo, "status", "--porcelain", "-uall")).toContain(".codex/plugins/openrig-core/payload.txt");
   });
 
+  it.each(["lexical", "physical"] as const)("uses the OS path when the %s sibling is already ignored", (ignored) => {
+    const plugin = path.join(repo, ".codex", "plugins", "openrig-core");
+    const physicalName = ".codex/plugins/openrig-core/real/payload.txt";
+    const lexicalName = ".codex/plugins/openrig-core/payload.txt";
+    write(physicalName, "generated");
+    write(lexicalName, "user data");
+    fs.mkdirSync(path.join(plugin, "real", "nested"), { recursive: true });
+    fs.symlinkSync(path.join(plugin, "real", "nested"), path.join(plugin, "link"));
+    write(".gitignore", `${ignored === "lexical" ? lexicalName : physicalName}\n`);
+    const beforeStatus = git(repo, "status", "--porcelain", "-uall");
+    const beforeExclude = fs.readFileSync(excludePath(repo));
+    expect(beforeStatus.includes(physicalName)).toBe(ignored === "lexical");
+    const spelling = `${plugin}/link/../payload.txt`;
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [spelling])).toEqual([]);
+    const afterExclude = fs.readFileSync(excludePath(repo));
+    expect(git(repo, "status", "--porcelain", "-uall")).not.toContain(physicalName);
+    if (ignored === "lexical") expect(afterExclude.toString("utf8")).toContain(`/${physicalName}`);
+    else expect(afterExclude).toEqual(beforeExclude);
+  });
+
   it("classifies a link and parent traversal cwd by its OS-resolved directory", () => {
     const physicalCwd = path.join(repo, "actual");
     fs.mkdirSync(path.join(physicalCwd, "nested"), { recursive: true });
