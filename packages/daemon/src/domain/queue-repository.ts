@@ -2558,6 +2558,13 @@ export class QueueRepository {
     return rows.map((r) => this.rowToItem(r));
   }
 
+  /** A queue item entering pending or in-progress carries no closure metadata.
+   * Call inside the same transaction as each state write; transition history is retained. */
+  private clearActiveClosure(qitemId: QitemId, state: QueueState): void {
+    if (state !== "pending" && state !== "in-progress") return;
+    this.db.prepare("UPDATE queue_items SET closure_reason = NULL, closure_target = NULL WHERE qitem_id = ?").run(qitemId);
+  }
+
   /**
    * Mark a qitem `in-progress` (claim). Computes closure_required_at from tier.
    */
@@ -2612,6 +2619,7 @@ export class QueueRepository {
           .run(ts, ts, closureRequiredAt, input.qitemId);
       }
 
+      this.clearActiveClosure(input.qitemId, "in-progress");
       this.transitionLog.append({
         qitemId: input.qitemId,
         state: "in-progress",
@@ -2674,6 +2682,7 @@ export class QueueRepository {
         )
         .run(ts, qitemId);
 
+      this.clearActiveClosure(qitemId, "pending");
       this.transitionLog.append({
         qitemId,
         state: "pending",
@@ -3158,6 +3167,8 @@ export class QueueRepository {
         input.qitemId
       );
 
+    this.clearActiveClosure(input.qitemId, input.state);
+
     // FR-6: summary/evidence_ref are PERSISTED onto the existing item (not
     // merely validated-then-dropped) — visible to the attention query, to
     // Packet 2 and to every reader of the row. Only non-blank values are
@@ -3328,6 +3339,7 @@ export class QueueRepository {
       this.db
         .prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?")
         .run(input.ts, r.qitem_id);
+      this.clearActiveClosure(r.qitem_id, "pending");
       const resumeTransition = this.transitionLog.append({
         qitemId: r.qitem_id,
         state: "pending",
@@ -4276,6 +4288,7 @@ export class QueueRepository {
              WHERE qitem_id = ?`
           )
           .run(ts, qitem_id);
+        this.clearActiveClosure(qitem_id, "pending");
         this.transitionLog.append({
           qitemId: qitem_id,
           state: "pending",

@@ -1,0 +1,74 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { expect, it } from "vitest";
+
+const source = readFileSync(fileURLToPath(new URL("../src/domain/queue-repository.ts", import.meta.url)), "utf8");
+
+// Census SQL state writers by enclosing method. A new writer, even in an existing
+// method, changes the counts and requires classification and invariant coverage.
+function census(text: string): Record<string, number> {
+  const file = ts.createSourceFile("queue-repository.ts", text, ts.ScriptTarget.Latest, true);
+  const found: Record<string, number> = {};
+  function walk(node: ts.Node, method = "<outside method>"): void {
+    if (ts.isMethodDeclaration(node)) method = node.name.getText(file);
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
+      const sql = node.getText(file);
+      const update = /\bUPDATE\s+queue_items\s+SET\s+([\s\S]*?)(?:\bWHERE\b|[`'"]$)/i.exec(sql);
+      if (update && /\bstate\s*=/.test(update[1]!)) found[method] = (found[method] ?? 0) + 1;
+      if (ts.isTemplateExpression(node)) return;
+    }
+    ts.forEachChild(node, child => walk(child, method));
+  }
+  walk(file);
+  return found;
+}
+
+it("classifies every queue state SQL writer and requires the active closure invariant", () => {
+  const expected = { handoff: 1, handoffAndComplete: 1, closeCrossHostHandoffSource: 1, claim: 2, unclaim: 1, updateInTransactionalContext: 1, propagateBlockerCompletion: 1, releaseClaimsByGeneration: 1 };
+  expect(census(source)).toEqual(expected);
+  const file = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true);
+  const activeWriters = new Set(["claim", "unclaim", "updateInTransactionalContext", "propagateBlockerCompletion", "releaseClaimsByGeneration"]);
+  const covered: string[] = [];
+  function visit(node: ts.Node): void {
+    if (ts.isMethodDeclaration(node) && activeWriters.has(node.name.getText(file))) {
+      const calls: ts.CallExpression[] = [];
+      function collect(child: ts.Node): void {
+        if (ts.isCallExpression(child) && ts.isPropertyAccessExpression(child.expression) && child.expression.expression.kind === ts.SyntaxKind.ThisKeyword && child.expression.name.text === "clearActiveClosure") calls.push(child);
+        ts.forEachChild(child, collect);
+      }
+      collect(node);
+      expect(calls, node.name.getText(file)).toHaveLength(1);
+      covered.push(node.name.getText(file));
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  expect(new Set(covered)).toEqual(activeWriters);
+});
+
+it("detects a new direct active-state SQL writer", () => {
+  const mutated = source.replace("class QueueRepository {", "class QueueRepository { probe() { this.db.prepare(\"UPDATE queue_items SET state = 'pending' WHERE qitem_id = ?\"); }");
+  expect(mutated).not.toBe(source);
+  expect(census(mutated).probe).toBe(1);
+});
+
+it("finds direct queue state writers across all daemon source files", () => {
+  const root = fileURLToPath(new URL("../src", import.meta.url));
+  const writers: string[] = [];
+  let scanned = 0;
+  function walk(dir: string): void {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+        scanned++;
+        if (Object.keys(census(readFileSync(path, "utf8"))).length) writers.push(relative(root, path));
+      }
+    }
+  }
+  walk(root);
+  expect(scanned).toBeGreaterThan(100);
+  expect(writers).toEqual(["domain/queue-repository.ts"]);
+});

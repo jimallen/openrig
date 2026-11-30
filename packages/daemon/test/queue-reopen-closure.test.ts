@@ -21,3 +21,38 @@ it("workspaces-fqey: reopening a canceled historical row clears its closure fiel
     expect(repo.getById(row.qitemId)).toMatchObject({ state: "in-progress", closureReason: null, closureTarget: null });
   } finally { db.close(); }
 });
+
+it.each(["claim", "claim without generation stamps", "blocker completion", "explicit update"] as const)(
+  "workspaces-fqey: %s clears a previous park's closure fields", async (action) => {
+    const db = new Database(":memory:");
+    try {
+      migrate(db, action === "claim without generation stamps" ? ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql") : ALL_MIGRATIONS);
+      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const blocker = await repo.create({ sourceSession: "sender@r", destinationSession: "other@r", body: "blocker", nudge: false });
+      const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
+      repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "blocked", blockedOn: blocker.qitemId, closureReason: "blocked_on", closureTarget: blocker.qitemId });
+      expect(repo.getById(row.qitemId)).toMatchObject({ state: "blocked", closureReason: "blocked_on", closureTarget: blocker.qitemId });
+      if (action === "claim" || action === "claim without generation stamps") repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+      if (action === "blocker completion") repo.update({ qitemId: blocker.qitemId, actorSession: "other@r", state: "done", closureReason: "no-follow-on" });
+      if (action === "explicit update") repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "pending" });
+      expect(repo.getById(row.qitemId)).toMatchObject({ state: action.startsWith("claim") ? "in-progress" : "pending", closureReason: null, closureTarget: null });
+    } finally { db.close(); }
+  },
+);
+
+it.each(["unclaim", "release retired generation"] as const)(
+  "workspaces-fqey: %s clears legacy closure fields on return to pending", async (action) => {
+    const db = new Database(":memory:");
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { resolveOccupantGeneration: () => "old-generation" });
+      const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
+      repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+      db.prepare("UPDATE queue_items SET closure_reason = 'blocked_on', closure_target = 'old gate' WHERE qitem_id = ?").run(row.qitemId);
+      expect(repo.getById(row.qitemId)).toMatchObject({ state: "in-progress", closureReason: "blocked_on", closureTarget: "old gate" });
+      if (action === "unclaim") repo.unclaim(row.qitemId, "worker@r", "release");
+      else expect(repo.releaseClaimsByGeneration("old-generation")).toBe(1);
+      expect(repo.getById(row.qitemId)).toMatchObject({ state: "pending", closureReason: null, closureTarget: null });
+    } finally { db.close(); }
+  },
+);
