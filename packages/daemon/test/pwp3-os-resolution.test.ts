@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { FilePathSafetyError, PathSafety } from "../src/domain/files/path-safety.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
+import { userLoginPaths } from "../src/domain/user-login-paths.js";
 
 const scratch: string[] = [];
 afterEach(() => { for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -39,7 +40,7 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     writeFileSync(join(f.root, "links", "instance.sqlite"), "decoy-db");
     writeFileSync(join(f.root, "plain.md"), "plain");
     const io = createNodeFileIo();
-    const safety = PathSafety.fromRaw(`all:${f.root}`, io.reader, instanceCredentialPaths(join(f.root, "home"), { dbPath: `${f.pathViaLink}/instance.sqlite`, transcriptsRoots: [] }));
+    const safety = PathSafety.fromRaw(`all:${f.root}`, io.reader, instanceCredentialPaths(join(f.root, "home"), { dbPath: `${f.pathViaLink}/instance.sqlite`, transcriptsRoots: [], legacyRiggedHome: join(f.root, "legacy") }));
     expect(refusal(() => safety.resolveFile("all", "actual/instance.sqlite"))).toBe("path_protected");
     expect(safety.resolveFile("all", "plain.md")).toBe(realpathSync(join(f.root, "plain.md")));
   });
@@ -52,5 +53,42 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     const io = createNodeFileIo();
     const safety = PathSafety.fromRaw(`all:${f.root}`, io.reader, { files: [], folders: [`${f.pathViaLink}/panes`] });
     expect(refusal(() => safety.resolveFile("all", "actual/panes/seat.log"))).toBe("path_protected");
+  });
+
+  it("matches the instance writer's lexically resolved home through link/..", () => {
+    const f = fixture();
+    writeFileSync(join(f.root, "links", "terminal-token"), "lexical home");
+    writeFileSync(join(f.actual, "terminal-token"), "other file");
+    const paths = instanceCredentialPaths(f.pathViaLink, { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(f.root, "legacy") });
+    const safety = PathSafety.fromRaw(`all:${f.root}`, createNodeFileIo().reader, paths);
+    expect(refusal(() => safety.resolveFile("all", "links/terminal-token"))).toBe("path_protected");
+    expect(refusal(() => safety.resolveFile("all", "actual/terminal-token"))).toBe("allowed");
+  });
+
+  it.each([
+    ["Codex login", "codex", "auth.json"],
+    ["Codex saved login", "codex", "auth-profiles/work.json"],
+    ["Codex conversation", "codex", "sessions/work.jsonl"],
+    ["Claude login", "claude", ".credentials.json"],
+    ["Claude conversation", "claude", "projects/work.jsonl"],
+    ["Pi login", "pi", "auth.json"],
+    ["PDA token", "pda", "token"],
+  ])("protects the physical %s named through link/..", (_name, kind, suffix) => {
+    const f = fixture();
+    const physical = join(f.actual, suffix);
+    mkdirSync(join(physical, ".."), { recursive: true });
+    writeFileSync(physical, "secret");
+    writeFileSync(join(f.root, "plain.md"), "plain");
+    const raw = f.pathViaLink;
+    const paths = userLoginPaths({
+      userHome: join(f.root, "home"),
+      codexHomes: kind === "codex" ? [raw] : [],
+      claudeHomes: kind === "claude" ? [raw] : [],
+      pdaTokenFiles: kind === "pda" ? [`${raw}/token`] : [],
+      piOperatorLoginDir: kind === "pi" ? raw : null,
+    });
+    const safety = PathSafety.fromRaw(`all:${f.root}`, createNodeFileIo().reader, paths);
+    expect(refusal(() => safety.resolveFile("all", `actual/${suffix}`))).toBe("path_protected");
+    expect(refusal(() => safety.resolveFile("all", "plain.md"))).toBe("allowed");
   });
 });

@@ -1907,14 +1907,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
     // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
     // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
-    protectedPaths: { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({
-      userHome: daemonHome,
-      codexHomes: [codexHome, defaultCodexHome],
-      claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
-      // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
-      pdaTokenFiles: [nodePath.resolve(resolvePdaTokenFile(process.env, daemonHome)), resolvePdaTokenFile({}, daemonHome)],
-      piOperatorLoginDir: piOperatorLoginDirOrThrow(),
-    })) },
+    protectedPaths: { current: () => {
+      const pdaToken = resolvePdaTokenFile(process.env, daemonHome);
+      return mergeProtectedPaths(instancePaths, userLoginPaths({
+        userHome: daemonHome,
+        codexHomes: [codexHome, defaultCodexHome],
+        claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
+        // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
+        pdaTokenFiles: [nodePath.isAbsolute(pdaToken) ? pdaToken : `${process.cwd()}${nodePath.sep}${pdaToken}`, resolvePdaTokenFile({}, daemonHome)],
+        piOperatorLoginDir: piOperatorLoginDirOrThrow(),
+      }));
+    } },
     authStatusCommand,
     sessionRecords,
     launchGenerations,

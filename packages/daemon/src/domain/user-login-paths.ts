@@ -63,7 +63,14 @@ export class RelativeUserLoginLocationError extends Error {
 
 function absolute(location: keyof UserLoginLocations, value: string): string {
   if (!path.isAbsolute(value)) throw new RelativeUserLoginLocationError(location, value);
-  return path.normalize(value);
+  return value;
+}
+
+/** Append without collapsing symlink/.. before the filesystem resolves it. */
+function childPath(parent: string, child: string): string {
+  let end = parent.length;
+  while (end > 0 && parent[end - 1] === path.sep) end--;
+  return `${parent.slice(0, end)}${path.sep}${child}`;
 }
 
 /** Runtime login files, saved logins and conversation folders; relative or empty locations throw RelativeUserLoginLocationError. */
@@ -73,20 +80,20 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
   const claudeHomes = locations.claudeHomes.map((home) => absolute("claudeHomes", home));
   const piDirs = [
     ...(locations.piOperatorLoginDir === null ? [] : [absolute("piOperatorLoginDir", locations.piOperatorLoginDir)]),
-    path.join(userHome, PI_DEFAULT_AGENT_DIR),
+    childPath(userHome, PI_DEFAULT_AGENT_DIR),
   ];
   return {
     files: [...new Set([
-      ...codexHomes.flatMap((home) => CODEX_LOGIN_FILES.map((name) => path.join(home, name))),
-      ...claudeHomes.flatMap((home) => [path.join(home, CLAUDE_LOGIN_FILE), path.join(home, CLAUDE_CONFIG_FILE)]),
-      path.join(userHome, CLAUDE_CONFIG_FILE),
+      ...codexHomes.flatMap((home) => CODEX_LOGIN_FILES.map((name) => childPath(home, name))),
+      ...claudeHomes.flatMap((home) => [childPath(home, CLAUDE_LOGIN_FILE), childPath(home, CLAUDE_CONFIG_FILE)]),
+      childPath(userHome, CLAUDE_CONFIG_FILE),
       ...locations.pdaTokenFiles.map((file) => absolute("pdaTokenFiles", file)),
-      ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => path.join(dir, name))),
+      ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => childPath(dir, name))),
     ])],
     folders: [...new Set([
-      ...codexHomes.map((home) => path.join(home, CODEX_SAVED_LOGINS_FOLDER)),
-      ...codexHomes.map((home) => path.join(home, "sessions")),
-      ...claudeHomes.map((home) => path.join(home, "projects")),
+      ...codexHomes.map((home) => childPath(home, CODEX_SAVED_LOGINS_FOLDER)),
+      ...codexHomes.map((home) => childPath(home, "sessions")),
+      ...claudeHomes.map((home) => childPath(home, "projects")),
     ])],
   };
 }

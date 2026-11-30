@@ -246,6 +246,29 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     }
   }));
 
+  it("protects configured runtime logins and conversations through symlink followed by dot-dot", () => withUserHome(async (userHome) => {
+    mkdirSync(join(userHome, "actual", "nested"), { recursive: true });
+    mkdirSync(join(userHome, "links"));
+    symlinkSync(join(userHome, "actual", "nested"), join(userHome, "links", "jump"));
+    const files = ["codex/auth.json", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl", "claude/.credentials.json", "claude/projects/work.jsonl", "pda/token"];
+    for (const file of files) {
+      const target = join(userHome, "actual", file);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, `secret-${file}`);
+    }
+    const raw = `${userHome}/links/jump/..`;
+    const { app, db } = await bootOver(userHome, false, {
+      CODEX_HOME: `${raw}/codex`, CLAUDE_CONFIG_DIR: `${raw}/claude`, OPENRIG_PDA_TOKEN_FILE: `${raw}/pda/token`,
+    });
+    try {
+      for (const file of files) expect(await answer(app, `actual/${file}`), file).toBe("403 path_protected");
+      expect(await answer(app, "plain.md")).toBe("200 ");
+    } finally {
+      db.close();
+      vi.resetModules();
+    }
+  }));
+
   // Ruling 1 for the setting: pi.operator_login_dir is read at every check, and a failed read refuses rather than drops the login.
   it("a settings file that becomes unreadable after startup refuses every read, the ordinary file included", () => withUserHome(async (userHome) => {
     const { app, db } = await bootOver(userHome, false);

@@ -176,3 +176,28 @@ it("protects the physical database and normalized transcript folder through syml
   }
   expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
 });
+
+it("protects physical runtime login and conversation paths through symlink and dot-dot", () => {
+  const instance = path.join(home, "instance");
+  fs.mkdirSync(instance, { recursive: true });
+  fs.mkdirSync(path.join(home, "actual", "nested"), { recursive: true });
+  fs.mkdirSync(path.join(home, "links"));
+  fs.symlinkSync(path.join(home, "actual", "nested"), path.join(home, "links", "jump"));
+  const files = ["codex/auth.json", "codex/sessions/work.jsonl", "claude/projects/work.jsonl", "pda/token"];
+  for (const file of files) {
+    const target = path.join(home, "actual", file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, "secret");
+  }
+  fs.writeFileSync(path.join(home, "plain.md"), "ordinary");
+  const raw = `${home}/links/jump/..`;
+  vi.stubEnv("OPENRIG_HOME", instance);
+  vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
+  vi.stubEnv("CODEX_HOME", `${raw}/codex`);
+  vi.stubEnv("CLAUDE_CONFIG_DIR", `${raw}/claude`);
+  vi.stubEnv("OPENRIG_PDA_TOKEN_FILE", `${raw}/pda/token`);
+  for (const file of files) {
+    expect(() => localRead({ op: "read", root: "all", path: `actual/${file}` }), file).toThrow(expect.objectContaining({ code: "path_protected" }));
+  }
+  expect((localRead({ op: "read", root: "all", path: "plain.md" }) as { content?: string }).content).toContain("ordinary");
+});
