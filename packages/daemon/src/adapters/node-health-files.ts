@@ -15,7 +15,7 @@ export const nodeHealthEvidenceFiles: HealthEvidenceFiles = {
   realPath: realpathSync,
   size: (p) => statSync(p).size,
   read: (p) => readFileSync(p),
-  proofFiles: (p) => readdirSync(p, { withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith(".md")).map((f) => f.name),
+  proofEntries: (p) => readdirSync(p, { withFileTypes: true }).map((f) => ({ name: f.name, isFile: f.isFile() })),
 };
 
 export function nodeHealthPolicyFiles(home: string): HealthPolicyFiles {

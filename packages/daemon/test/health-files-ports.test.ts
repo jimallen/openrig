@@ -35,7 +35,7 @@ describe("health file ports", () => {
       realPath: (p) => p,
       size: () => 6,
       read: () => { reads++; return Buffer.from("secret"); },
-      proofFiles: () => [],
+      proofEntries: () => [],
     };
     expect(readHealthArtifact(files, "/workspace", "link")).toEqual({ path: "link", state: "unavailable" });
     expect(reads).toBe(0);
@@ -67,7 +67,7 @@ describe("health file ports", () => {
       realPath: (p) => p,
       size: () => bytes.length,
       read: () => bytes,
-      proofFiles: () => [],
+      proofEntries: () => [],
     };
     expect(readHealthArtifact(files, "/workspace", "bom.md", 100, true)).toMatchObject({ state: "available", content: "\ufeffx" });
   });

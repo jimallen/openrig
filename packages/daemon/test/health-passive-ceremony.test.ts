@@ -1,7 +1,7 @@
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -66,6 +66,16 @@ async function setup(count = 30) {
     causalStart: null, steering: "Follow the authored outcome boundary", uncertainty: "Check beyond this packet", evidenceRefs: [proof], progress }, "transport:v1");
   return { home, workspace, slice, proof, db, queue, source, projection, service, send, policy, assessment, dispose, readiness, setReady: (value: boolean) => { ready = value; }, time: (at: string) => { now = at; } };
 }
+
+it("only lists regular Markdown proof entries as ceremony evidence", async () => {
+  const t = await setup(); const directory = join(t.slice, "proof");
+  writeFileSync(join(directory, "notes.txt"), "not proof");
+  mkdirSync(join(directory, "folder.md"));
+  symlinkSync(t.proof, join(directory, "alias.md"));
+  const paths = t.source.read()[0]!.ceremony!.context.filter((entry) => entry.role === "proof artifact to inspect, not accepted-outcome count").map((entry) => entry.path);
+  expect(paths).toHaveLength(1);
+  expect(paths[0]).toMatch(/outcome\.md$/);
+});
 
 it("automatically admits suspicion without a checkpoint or denominator; owner judgment confirms the same canonical episode", async () => {
   const t = await setup();

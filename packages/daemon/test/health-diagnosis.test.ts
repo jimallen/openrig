@@ -174,13 +174,16 @@ it("does not publish a policy when its history cannot be written", () => {
   expect(readdirSync(directory)).toEqual(["policy-history"]);
 });
 
-it("health proof discovery keeps only regular Markdown files", () => {
+it("health evidence adapter reports file kinds without following proof links", () => {
   const t = setup(); const directory = join(t.home, "proof"); mkdirSync(directory);
   writeFileSync(join(directory, "receipt.md"), "proof");
   writeFileSync(join(directory, "notes.txt"), "not proof");
   mkdirSync(join(directory, "folder.md"));
   symlinkSync(join(directory, "receipt.md"), join(directory, "link.md"));
-  expect(nodeHealthEvidenceFiles.proofFiles(directory)).toEqual(["receipt.md"]);
+  expect(nodeHealthEvidenceFiles.proofEntries(directory).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+    { name: "folder.md", isFile: false }, { name: "link.md", isFile: false },
+    { name: "notes.txt", isFile: true }, { name: "receipt.md", isFile: true },
+  ]);
 });
 
 async function checkpointSetup() {
