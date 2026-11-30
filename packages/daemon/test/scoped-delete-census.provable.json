@@ -631,7 +631,7 @@
     "daemon/test/seat-activity-retirement.test.ts": 1,
     "daemon/test/seat-apply-spec.test.ts": 1,
     "daemon/test/seat-credential-carry.test.ts": 1,
-    "daemon/test/seat-credential-enforce.test.ts": 1,
+    "daemon/test/seat-credential-enforce.test.ts": 2,
     "daemon/test/seat-credential-links-fix.test.ts": 1,
     "daemon/test/seat-credential-refusal.test.ts": 1,
     "daemon/test/seat-effort.test.ts": 1,
