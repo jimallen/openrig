@@ -15,6 +15,7 @@ import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-tel
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
 import { sqliteSeatHandoverPersistence } from "../src/adapters/sqlite-seat-handover-persistence.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -51,6 +52,9 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { RSI_EVENT_POLICIES } from "../src/domain/rsi/event-policy.js";
+import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js";
+import { RsiReadOnlyConnection } from "../src/domain/rsi/finding-builder.js";
 import { makeHealthFindingWakePolicy, scanFindingState } from "../src/domain/rsi/health-finding-wake.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
@@ -329,6 +333,10 @@ const ROWS: Row[] = [
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
       return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },
+  // ---- RSI: the event facts read inside the finding source's one snapshot. RsiReadOnlyConnection opens lazily, so neither path is opened. ----
+  { site: "domain/rsi/event-sources.ts", text: "RSI event facts must share the source snapshot",
+    act: (db, other) => createCompactionStormSource({ connection: new RsiReadOnlyConnection(db.name), eventFacts: new SqliteRsiEventFacts(new RsiReadOnlyConnection(other.name)),
+      instanceId: "i" }, RSI_EVENT_POLICIES.compactions) },
 ];
 
 /**
@@ -367,10 +375,161 @@ describe("every same-connection guard refuses a collaborator on another connecti
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
-/** The connection questions a guard asks: the transitional method and the three wrappers that ask it (readsSameEventsAs, sharesQueueSnapshot, servesOutbox). */
-const QUESTIONS = new Set(["sharesConnectionWith", "readsSameEventsAs", "sharesQueueSnapshot", "servesOutbox"]);
 
-interface Guard { site: string; line: number; text: string; code?: string; questions: number; form: "if" | "call" }
+type GuardForm = "if" | "helper" | "call";
+interface Guard { site: string; line: number; text: string; code?: string; questions: number; form: GuardForm }
+
+/**
+ * What a guard is made of, derived from the code rather than listed (a hand list goes stale the day a new question or helper lands):
+ * - a connection question: a function whose answer is an identity comparison with one of its own parameters (`handle === this.db`),
+ *   or another question's answer (`return outbox.sharesConnectionWith(this.db)`), to a fixed point;
+ * - a throw helper: a function that throws `new X(<its parameter>)` unconditionally (`function fail(m) { throw new Error(m); }`);
+ * - a guard function: a function that throws `new X(<its parameter>)` when a question or an identity comparison with one of its own
+ *   parameters says the connections differ (`requireSameConnection(own, collaborator, "<text>")`, adapters/sqlite-connection.ts).
+ * Functions are known by name: a call is matched by its callee's name, so two functions sharing a name are one entry.
+ */
+interface Vocabulary {
+  questions: Set<string>;
+  throwers: Map<string, number>;
+  guardFunctions: Map<string, { textAt: number; questions: number }>;
+}
+
+type NamedFunction = { name: string; fn: ts.FunctionLikeDeclaration };
+
+function functionName(node: ts.Node): string | undefined {
+  if ((ts.isMethodDeclaration(node) || ts.isFunctionDeclaration(node)) && node.name && ts.isIdentifier(node.name)) return node.name.text;
+  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+    && (ts.isPropertyAssignment(node.parent) || ts.isPropertyDeclaration(node.parent) || ts.isVariableDeclaration(node.parent))
+    && ts.isIdentifier(node.parent.name)) return node.parent.name.text;
+  return undefined;
+}
+
+function namedFunctions(source: ts.SourceFile): NamedFunction[] {
+  const found: NamedFunction[] = [];
+  const visit = (node: ts.Node): void => {
+    const name = functionName(node);
+    if (name !== undefined && ts.isFunctionLike(node) && "body" in node && node.body) found.push({ name, fn: node });
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** The nodes under `root` that belong to it, not to a function nested inside it. */
+function ownNodes(root: ts.Node, each: (node: ts.Node) => void): void {
+  const visit = (node: ts.Node): void => {
+    each(node);
+    if (node !== root && ts.isFunctionLike(node)) return;
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+}
+
+const strip = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) ? strip(e.expression) : e);
+
+/** The answer of a function whose whole body is one answer: `=> <e>` or `{ return <e>; }` (every connection question has that shape). */
+function soleAnswer(fn: ts.FunctionLikeDeclaration): ts.Expression | undefined {
+  if (!fn.body) return undefined;
+  if (!ts.isBlock(fn.body)) return strip(fn.body);
+  const [only, ...rest] = fn.body.statements;
+  return only && rest.length === 0 && ts.isReturnStatement(only) && only.expression ? strip(only.expression) : undefined;
+}
+
+function returnedExpressions(fn: ts.FunctionLikeDeclaration): ts.Expression[] {
+  if (!fn.body) return [];
+  if (!ts.isBlock(fn.body)) return [fn.body];
+  const found: ts.Expression[] = [];
+  ownNodes(fn.body, (node) => { if (ts.isReturnStatement(node) && node.expression) found.push(node.expression); });
+  return found;
+}
+
+function parameterNames(fn: ts.FunctionLikeDeclaration): string[] {
+  return fn.parameters.map((p) => (ts.isIdentifier(p.name) ? p.name.text : ""));
+}
+
+/** The parameter names of every function enclosing `node` (a closure's captured parameters: `(handle) => handle === db`). */
+function enclosingParameters(node: ts.Node): string[] {
+  const names: string[] = [];
+  for (let p = node.parent; p; p = p.parent) if (ts.isFunctionLike(p)) names.push(...parameterNames(p as ts.FunctionLikeDeclaration));
+  return names;
+}
+
+/**
+ * State a connection is held in: a member (`this.db`, `this.connection`, `collaborator.connection`, rooted at `this` or a parameter) or
+ * a captured parameter of an enclosing function. Not a module constant, a call or a literal: those compare values, not connections.
+ */
+function isHeldState(side: ts.Expression, fn: ts.FunctionLikeDeclaration): boolean {
+  const e = strip(side);
+  if (ts.isIdentifier(e)) return enclosingParameters(fn).includes(e.text);
+  if (!ts.isPropertyAccessExpression(e)) return false;
+  let root: ts.Expression = e;
+  while (ts.isPropertyAccessExpression(root)) root = root.expression;
+  return root.kind === ts.SyntaxKind.ThisKeyword || (ts.isIdentifier(root) && [...parameterNames(fn), ...enclosingParameters(fn)].includes(root.text));
+}
+
+/** `<own parameter> === <held state>` (or `!==`, either order): the comparison a connection question or a guard function makes. */
+function isConnectionComparison(node: ts.Node, fn: ts.FunctionLikeDeclaration): boolean {
+  if (!ts.isBinaryExpression(node)
+    || (node.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken && node.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken)) return false;
+  const params = parameterNames(fn);
+  const isParam = (side: ts.Expression) => { const e = strip(side); return ts.isIdentifier(e) && params.includes(e.text); };
+  return (isParam(node.left) && isHeldState(node.right, fn)) || (isParam(node.right) && isHeldState(node.left, fn));
+}
+
+function calleeName(call: ts.CallExpression): string | undefined {
+  const callee = call.expression;
+  if (ts.isIdentifier(callee)) return callee.text;
+  if (ts.isPropertyAccessExpression(callee)) return callee.name.text;
+  return undefined;
+}
+
+const isQuestionCall = (node: ts.Node, questions: ReadonlySet<string>): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && questions.has(node.expression.name.text);
+
+/** The parameter index of `throw new X(..., <parameter>, ...)`, or undefined. */
+function thrownParameter(statement: ts.Statement | undefined, params: readonly string[]): number | undefined {
+  if (!statement || !ts.isThrowStatement(statement) || !ts.isNewExpression(statement.expression)) return undefined;
+  for (const arg of statement.expression.arguments ?? []) if (ts.isIdentifier(arg) && params.includes(arg.text)) return params.indexOf(arg.text);
+  return undefined;
+}
+
+const firstThrow = (then: ts.Statement): ts.Statement | undefined =>
+  ts.isThrowStatement(then) ? then : ts.isBlock(then) ? then.statements.find(ts.isThrowStatement) : undefined;
+
+function deriveVocabulary(sources: readonly ts.SourceFile[]): Vocabulary {
+  const fns = sources.flatMap(namedFunctions);
+  const questions = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const { name, fn } of fns) {
+      if (questions.has(name)) continue;
+      const answer = soleAnswer(fn);
+      if (answer && (isConnectionComparison(answer, fn) || isQuestionCall(answer, questions))) {
+        questions.add(name);
+        grew = true;
+      }
+    }
+  }
+  const throwers = new Map<string, number>();
+  const guardFunctions = new Map<string, { textAt: number; questions: number }>();
+  for (const { name, fn } of fns) {
+    const params = parameterNames(fn);
+    if (fn.body && ts.isBlock(fn.body)) {
+      const at = fn.body.statements.map((s) => thrownParameter(s, params)).find((i) => i !== undefined);
+      if (at !== undefined) throwers.set(name, at);
+    }
+    if (!fn.body) continue;
+    ownNodes(fn.body, (node) => {
+      if (!ts.isIfStatement(node) || guardFunctions.has(name)) return;
+      const textAt = thrownParameter(firstThrow(node.thenStatement), params);
+      if (textAt === undefined) return;
+      let asked = 0;
+      ownNodes(node.expression, (n) => { if (isQuestionCall(n, questions) || isConnectionComparison(n, fn)) asked++; });
+      if (asked > 0) guardFunctions.set(name, { textAt, questions: asked });
+    });
+  }
+  return { questions, throwers, guardFunctions };
+}
 
 function literalText(node: ts.Expression, source: ts.SourceFile): string | undefined {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -378,61 +537,117 @@ function literalText(node: ts.Expression, source: ts.SourceFile): string | undef
   return undefined;
 }
 
-/** The adapter-side form a guard takes once it leaves the domain (adapters/sqlite-connection.ts): one connection question, its text the third argument. */
-const ADAPTER_GUARD = "requireSameConnection";
+/** The initializer of the `const` an identifier names, in the function (or file) that encloses it. */
+function constInitializer(id: ts.Identifier): ts.Expression | undefined {
+  let scope: ts.Node = id;
+  while (!ts.isSourceFile(scope) && !(scope !== id && ts.isFunctionLike(scope))) scope = scope.parent;
+  let found: ts.Expression | undefined;
+  ownNodes(scope, (n) => {
+    if (found === undefined && ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === id.text && n.initializer
+      && ts.isVariableDeclarationList(n.parent) && (n.parent.flags & ts.NodeFlags.Const) !== 0) found = n.initializer;
+  });
+  return found;
+}
 
 /**
- * The guards of one source file, in either form: `if (<asks a connection question>) throw new X(...)`, with the number of questions its
- * condition asks, or a call `requireSameConnection(own, collaborator, "<text>")`, which asks one. A text that is not a literal reads as
- * "(no literal text)", which no row names, so the census refuses it.
+ * The guards of one source file, in three forms, and every connection question it asks outside one:
+ * - "if": `if (<asks>) throw new X(...)`, where the condition asks a question directly or through a `const` it reads;
+ * - "helper": `if (<asks>) fail("<text>")`, where `fail` is a throw helper;
+ * - "call": a guard function's call, `requireSameConnection(own, collaborator, "<text>")`.
+ * The `if` inside a guard function throws its parameter, so it is the function's definition, not a guard: its calls are the guards.
+ * A text that is not a literal reads as "(no literal text)", which no row names, so the census refuses it. A question asked anywhere
+ * else (an `else` branch, an assert, a variable no guard reads) is `unclassified`, which the census also refuses.
  */
-function guardsInSource(source: ts.SourceFile, site: string): { guards: Guard[]; ifsRead: number } {
+function guardsInSource(source: ts.SourceFile, site: string, vocab: Vocabulary): { guards: Guard[]; ifsRead: number; unclassified: string[] } {
   const guards: Guard[] = [];
+  const classified = new Set<ts.Node>();
   let ifsRead = 0;
+  const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  for (const { name, fn } of namedFunctions(source)) {
+    if (vocab.questions.has(name)) for (const e of returnedExpressions(fn)) ownNodes(e, (n) => { if (isQuestionCall(n, vocab.questions)) classified.add(n); });
+  }
+  /** The question calls a condition asks, directly or through a `const` it reads (one level). */
+  const asked = (condition: ts.Expression): ts.Node[] => {
+    const calls: ts.Node[] = [];
+    ownNodes(condition, (n) => {
+      if (isQuestionCall(n, vocab.questions)) calls.push(n);
+      else if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) {
+        const init = constInitializer(n);
+        if (init) ownNodes(init, (m) => { if (isQuestionCall(m, vocab.questions)) calls.push(m); });
+      }
+    });
+    return calls;
+  };
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === ADAPTER_GUARD) {
-      const message = node.arguments[2];
-      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-      guards.push({ site, line, text: (message && literalText(message, source)) ?? "(no literal text)", questions: 1, form: "call" });
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node);
+      const gf = name === undefined ? undefined : vocab.guardFunctions.get(name);
+      if (gf) {
+        const message = node.arguments[gf.textAt];
+        guards.push({ site, line: line(node), text: (message && literalText(message, source)) ?? "(no literal text)", questions: gf.questions, form: "call" });
+      }
     }
     if (ts.isIfStatement(node)) {
       ifsRead++;
-      let questions = 0;
-      const count = (n: ts.Node): void => {
-        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && QUESTIONS.has(n.expression.name.text)) questions++;
-        ts.forEachChild(n, count);
-      };
-      count(node.expression);
+      const calls = asked(node.expression);
       const then = node.thenStatement;
-      const thrown = ts.isThrowStatement(then) ? then : ts.isBlock(then) ? then.statements.find(ts.isThrowStatement) : undefined;
-      if (questions > 0 && thrown && ts.isNewExpression(thrown.expression)) {
+      const thrown = firstThrow(then);
+      const enclosing = ts.findAncestor(node.parent, ts.isFunctionLike);
+      const ownParams = enclosing && "body" in enclosing ? parameterNames(enclosing) : [];
+      const helperCall = [then, ...(ts.isBlock(then) ? then.statements : [])].map((s) => (ts.isExpressionStatement(s) && ts.isCallExpression(s.expression) ? s.expression : undefined))
+        .find((c): c is ts.CallExpression => c !== undefined && vocab.throwers.has(calleeName(c) ?? ""));
+      if (calls.length > 0 && thrown && thrownParameter(thrown, ownParams) !== undefined) {
+        for (const c of calls) classified.add(c); // a guard function's own condition
+      } else if (calls.length > 0 && thrown && ts.isThrowStatement(thrown) && ts.isNewExpression(thrown.expression)) {
+        for (const c of calls) classified.add(c);
         const texts = (thrown.expression.arguments ?? []).map((a) => literalText(a, source)).filter((t): t is string => t !== undefined);
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        guards.push(texts.length >= 2 ? { site, line, code: texts[0], text: texts[1]!, questions, form: "if" } : { site, line, text: texts[0] ?? "(no literal text)", questions, form: "if" });
+        guards.push(texts.length >= 2
+          ? { site, line: line(node), code: texts[0], text: texts[1]!, questions: calls.length, form: "if" }
+          : { site, line: line(node), text: texts[0] ?? "(no literal text)", questions: calls.length, form: "if" });
+      } else if (calls.length > 0 && helperCall) {
+        for (const c of calls) classified.add(c);
+        const message = helperCall.arguments[vocab.throwers.get(calleeName(helperCall)!)!];
+        guards.push({ site, line: line(node), text: (message && literalText(message, source)) ?? "(no literal text)", questions: calls.length, form: "helper" });
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { guards, ifsRead };
+  const unclassified: string[] = [];
+  const sweep = (node: ts.Node): void => {
+    if (isQuestionCall(node, vocab.questions) && !classified.has(node)) unclassified.push(`${site}:${line(node)} ${node.getText(source).replace(/\s+/g, " ")}`);
+    ts.forEachChild(node, sweep);
+  };
+  sweep(source);
+  return { guards, ifsRead, unclassified };
 }
 
-/** Every guard under src/, in either form (guardsInSource). */
-function guardsInSrc(): { guards: Guard[]; filesRead: number; ifsRead: number } {
-  const guards: Guard[] = [];
-  let ifsRead = 0;
+/** Every guard under src/, in every form (guardsInSource), with the vocabulary derived from all of src first. */
+function guardsInSrc(): { guards: Guard[]; filesRead: number; ifsRead: number; unclassified: string[]; vocab: Vocabulary } {
   const files = walk(SRC);
-  for (const abs of files) {
-    const source = ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true);
-    const found = guardsInSource(source, nodePath.relative(SRC, abs).split(nodePath.sep).join("/"));
+  const sources = files.map((abs) => ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true));
+  const vocab = deriveVocabulary(sources);
+  const guards: Guard[] = [];
+  const unclassified: string[] = [];
+  let ifsRead = 0;
+  for (const source of sources) {
+    const found = guardsInSource(source, nodePath.relative(SRC, source.fileName).split(nodePath.sep).join("/"), vocab);
     guards.push(...found.guards);
+    unclassified.push(...found.unclassified);
     ifsRead += found.ifsRead;
   }
-  return { guards, filesRead: files.length, ifsRead };
+  return { guards, filesRead: files.length, ifsRead, unclassified, vocab };
+}
+
+/** A written source, read the way src is: its own vocabulary, then its guards. */
+function guardsInWritten(text: string) {
+  const source = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
+  const vocab = deriveVocabulary([source]);
+  return { vocab, ...guardsInSource(source, "x.ts", vocab) };
 }
 
 describe("the table is the census of guards in src", () => {
-  const { guards, filesRead, ifsRead } = guardsInSrc();
+  const { guards, filesRead, ifsRead, unclassified, vocab } = guardsInSrc();
   const key = (g: { site: string; text: string }) => `${g.site} | ${g.text}`;
 
   it("reads the whole of src (positive control: the population it filtered)", () => {
@@ -442,17 +657,36 @@ describe("the table is the census of guards in src", () => {
     expect(guards.filter((g) => g.form === "call").length).toBeGreaterThan(0);
   });
 
-  it("finds a guard in both forms and nothing else (controls on a written source)", () => {
-    const text = [
+  it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
+    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "sharesConnectionWith", "sharesQueueSnapshot", "sharesSnapshotWith"]);
+    expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
+  });
+
+  it("finds a guard in every form, refuses a question asked outside one, and finds nothing else (controls on a written source)", () => {
+    const found = guardsInWritten([
+      "class Q { sharesConnectionWith(h: unknown) { return h === this.db; } servesOutbox(o: Q) { return o.sharesConnectionWith(this.db); } }",
+      "function requireSame(own: object, x: { connection: object }, message: string) { if (x.connection !== own) throw new Error(message); }",
+      "function fail(message: string): never { throw new Error(message); }",
       'if (!a.sharesConnectionWith(db) || !b.servesOutbox(db)) throw new Error("domain form");',
-      'requireSameConnection(db, seats, "adapter form");',
-      "requireSameConnection(db, seats, message);",
+      'requireSame(db, seats, "adapter form");',
+      "requireSame(db, seats, message);",
+      'if (!a.sharesConnectionWith(db)) fail("helper form");',
+      'function f() { const same = a.sharesConnectionWith(db); if (!same) throw new Error("variable form"); }',
       'if (!a.sharesConnectionWith(db)) log("no throw");',
+      "const loose = a.sharesConnectionWith(db);",
       'other(db, seats, "not a guard");',
-      "// requireSameConnection(db, seats, \"a comment\");",
-    ].join("\n");
-    const found = guardsInSource(ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true), "x.ts");
-    expect(found.guards.map((g) => [g.line, g.text, g.questions, g.form])).toEqual([[1, "domain form", 2, "if"], [2, "adapter form", 1, "call"], [3, "(no literal text)", 1, "call"]]);
+      '// requireSame(db, seats, "a comment");',
+    ].join("\n"));
+    expect([...found.vocab.questions].sort()).toEqual(["servesOutbox", "sharesConnectionWith"]);
+    expect([...found.vocab.throwers]).toEqual([["fail", 0]]);
+    expect([...found.vocab.guardFunctions]).toEqual([["requireSame", { textAt: 2, questions: 1 }]]);
+    expect(found.guards.map((g) => [g.line, g.text, g.questions, g.form])).toEqual([
+      [4, "domain form", 2, "if"], [5, "adapter form", 1, "call"], [6, "(no literal text)", 1, "call"], [7, "helper form", 1, "helper"], [8, "variable form", 1, "if"]]);
+    expect(found.unclassified).toEqual(["x.ts:9 a.sharesConnectionWith(db)", "x.ts:10 a.sharesConnectionWith(db)"]);
+  });
+
+  it("asks no connection question outside a guard it counts", () => {
+    expect(unclassified).toEqual([]);
   });
 
   it("every guard has one row per connection question in its condition, and every row names a guard", () => {
