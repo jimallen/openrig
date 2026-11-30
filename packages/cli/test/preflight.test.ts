@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, chmodSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, chmodSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import net from "node:net";
@@ -82,6 +82,25 @@ describe("SystemPreflight", () => {
       riggedHome: homeDir,
     });
   }
+
+  it("refuses a split home before probes or directory creation", async () => {
+    const lexical = join(tmpDir, "links");
+    const physical = join(tmpDir, "actual");
+    mkdirSync(lexical);
+    mkdirSync(join(physical, "nested"), { recursive: true });
+    symlinkSync(join(physical, "nested"), join(lexical, "jump"));
+    const exec = vi.fn(makeExec());
+    const pf = new SystemPreflight({ exec, readHcHello: makeHello(),
+      configStore: new ConfigStore(join(tmpDir, "config.json")), getDaemonStatus: makeStatus(),
+      openrigHome: `${lexical}/jump/..` });
+    const result = await pf.run({ port: 0 });
+    expect(result.ready).toBe(false);
+    expect(result.checks[0]?.error).toContain(lexical);
+    expect(result.checks[0]?.error).toContain(physical);
+    expect(exec).not.toHaveBeenCalled();
+    expect(readdirSync(lexical)).toEqual(["jump"]);
+    expect(readdirSync(physical)).toEqual(["nested"]);
+  });
 
   // Test 1
   it("all checks pass → ready: true", async () => {
