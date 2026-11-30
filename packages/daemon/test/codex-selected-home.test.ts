@@ -128,6 +128,9 @@ it("seatless startup, disable and projection preserve the other home's bytes; st
     const result = await a.project({ entries: [{ category: 'runtime_resource', effectiveId: 'fixture', classification: 'safe_projection', resourceType: 'codex_config_fragment', absolutePath: fragment }] } as any, { cwd: f.cwd } as any);
     expect(result.failed).toEqual([]); expect(fs.readFileSync(config, 'utf8')).toContain('network_access = false');
     expect(fs.readFileSync(config, 'utf8')).toContain(f.cwd);
+    const protection = first.deps.protectedPaths;
+    if (!("current" in protection)) throw new Error("expected a live protected-path source");
+    expect(protection.current().files).toContain(path.join(f.selected, "auth.json"));
     expect(first.deps.pluginDiscoveryService!["opts"].codexCacheDir).toBe(path.join(f.selected, 'plugins/cache'));
     seed(f.selected, 'second');
     expect(first.deps.contextUsageStore!["resolveCodexStateDbPaths"]()).toEqual([path.join(f.selected, 'state_5.sqlite')]);
@@ -194,7 +197,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
   const { readCodexAuthMetadata } = await import("../src/domain/provider/codex-auth-reader.js");
   const { ensureCodexSeatHome } = await import("../src/domain/codex-seat-home.js");
   const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
-  const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: async () => "" });
+  const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: () => Promise.resolve("") });
   try {
     expect(daemon.deps.sessionEnv!.CODEX_HOME).toBe(shared);
     const protectedPaths = daemon.deps.protectedPaths;
@@ -203,6 +206,8 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
     expect(readCodexAuthMetadata({ HOME: f.home, CODEX_HOME_DEFAULT: other }).profiles).toEqual(["shared"]);
     const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES });
     expect(fs.realpathSync(path.join(seat.path, "auth.json"))).toBe(fs.realpathSync(path.join(shared, "auth.json")));
+    vi.stubEnv("CODEX_HOME", other);
+    expect((await daemon.deps.providerService!.getReadModel()).accounts).toContainEqual(expect.objectContaining({ accountId: "shared" }));
   } finally { daemon.db.close(); }
 }, 60000);
 

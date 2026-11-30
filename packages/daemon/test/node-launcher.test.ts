@@ -132,7 +132,7 @@ describe("NodeLauncher", () => {
   it("refuses a relative shared Codex home before creating a session", async () => {
     const rig = rigRepo.createRig("relative-home-rig");
     rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    const createSession = vi.fn(async () => ({ ok: true as const }));
+    const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     const result = await createLauncher(mockTmuxAdapter({ createSession }), { CODEX_HOME: "relative-codex-home" }).launchNode(rig.id, mintLogicalId("dev"));
     expect(result).toMatchObject({ ok: false, code: "codex_home_invalid" });
     expect(createSession).not.toHaveBeenCalled();
