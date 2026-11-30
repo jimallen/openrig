@@ -495,5 +495,8 @@ describe("script-safety integration (the compiled front door)", () => {
 
 it("classifies an unverified owner as a connection refusal", async () => {
   const result = await probeFrontDoor({ env: {}, client: { get: () => Promise.reject(new PeerUidUnverifiedError("http://127.0.0.1:1")) } });
-  expect(result).toMatchObject({ state: "diagnostic", diagnostic: { transport: { state: "connect", detail: expect.stringContaining("Could not verify") } } });
+  expect(result.state).toBe("diagnostic");
+  if (result.state !== "diagnostic") throw new Error("Expected a diagnostic");
+  expect(result.diagnostic.transport.state).toBe("connect");
+  expect(result.diagnostic.transport.detail).toContain("Could not verify");
 });
