@@ -1,3 +1,4 @@
+import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type Database from "better-sqlite3";
@@ -297,6 +298,9 @@ export class NodeLauncher {
         } catch (err) {
           // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made; only an ordinary
           // seeding failure falls back to the shared home.
+          if (err instanceof InvalidSharedCodexHomeError) {
+            return { ok: false, code: "codex_home_invalid", message: `${logicalId}: ${err.message}` };
+          }
           if (err instanceof CredentialFileRefusedError) {
             return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
           }

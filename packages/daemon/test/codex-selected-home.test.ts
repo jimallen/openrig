@@ -175,6 +175,37 @@ it.each([
   } finally { process.chdir(originalCwd); }
 }, 60000);
 
+it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata and seat seeding", async () => {
+  const f = fixture();
+  const shared = path.join(f.home, ".codex");
+  const other = path.join(f.root, "other-default");
+  fs.mkdirSync(other);
+  fs.mkdirSync(path.join(shared, "auth-profiles"));
+  fs.writeFileSync(path.join(shared, "auth-profiles", "shared.json"), "{}");
+  fs.writeFileSync(path.join(shared, "auth.json"), "{}", { mode: 0o600 });
+  vi.resetModules();
+  vi.spyOn(os, "homedir").mockReturnValue(f.home);
+  for (const [k, v] of Object.entries(f.env)) vi.stubEnv(k, v);
+  vi.stubEnv("CODEX_HOME", undefined);
+  vi.stubEnv("CODEX_HOME_DEFAULT", other);
+  vi.stubEnv("OPENRIG_NO_KERNEL", "1");
+  vi.stubEnv("OPENRIG_URL", undefined); vi.stubEnv("OPENRIG_PORT", undefined);
+  const { createDaemon } = await import("../src/startup.js");
+  const { readCodexAuthMetadata } = await import("../src/domain/provider/codex-auth-reader.js");
+  const { ensureCodexSeatHome } = await import("../src/domain/codex-seat-home.js");
+  const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
+  const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: async () => "" });
+  try {
+    expect(daemon.deps.sessionEnv!.CODEX_HOME).toBe(shared);
+    const protectedPaths = daemon.deps.protectedPaths;
+    if (!("current" in protectedPaths)) throw new Error("expected a live protected-path source");
+    expect(protectedPaths.current().files).toContain(path.join(shared, "auth.json"));
+    expect(readCodexAuthMetadata({ HOME: f.home, CODEX_HOME_DEFAULT: other }).profiles).toEqual(["shared"]);
+    const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES });
+    expect(fs.realpathSync(path.join(seat.path, "auth.json"))).toBe(fs.realpathSync(path.join(shared, "auth.json")));
+  } finally { daemon.db.close(); }
+}, 60000);
+
 it.each(['   ', 'relative-codex-home'])('keeps the startup refusal for non-absolute home %j', async selection => {
   const f = fixture();
   vi.stubEnv('CODEX_HOME', selection);

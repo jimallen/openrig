@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
+import { resolveSharedCodexHome } from "./domain/shared-codex-home.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
 import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
@@ -469,11 +470,8 @@ export function collectAllowlistedProviderAuthEnv(
 export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> {
   const daemonHome = os.homedir();
   const configuredCodexHome = process.env.CODEX_HOME || undefined;
-  if (configuredCodexHome && !nodePath.isAbsolute(configuredCodexHome)) {
-    throw new Error(`CODEX_HOME must be an absolute path for managed seats: ${configuredCodexHome}`);
-  }
-  const defaultCodexHome = nodePath.join(daemonHome, ".codex");
-  const codexHome = configuredCodexHome || defaultCodexHome;
+  const defaultCodexHome = resolveSharedCodexHome(undefined, daemonHome);
+  const codexHome = resolveSharedCodexHome(configuredCodexHome, daemonHome);
   // Only the explicit selection overrides a pane rc or the legacy PID-home
   // reader. The resolved default remains the writer/network-reader/session root.
   const dbPath = opts?.dbPath ?? ":memory:";
@@ -2007,6 +2005,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       db, inventory: seatInventory,
       host: hostEnvironment,
       env: process.env,
+      sharedCodexHome: codexHome,
       listRigs: () => rigRepo.listRigs(),
       collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(
         providerUsageDirectory(OPENRIG_HOME),

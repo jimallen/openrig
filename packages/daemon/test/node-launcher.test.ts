@@ -76,15 +76,13 @@ describe("NodeLauncher", () => {
     // env-resolved roots at a per-suite temp dir so tests never touch the
     // operator's real ~/.openrig / ~/.codex.
     fakeHomes = await fs.mkdtemp(path.join(os.tmpdir(), "nl-homes-"));
-    await fs.mkdir(path.join(fakeHomes, "codex"), { recursive: true });
-    await fs.writeFile(path.join(fakeHomes, "codex", "auth.json"), "{}", { mode: 0o600 }); // o9o.151 F2: Codex writes its login 0600; others-readable is not linked
+    await fs.mkdir(path.join(fakeHomes, ".codex"), { recursive: true });
+    await fs.writeFile(path.join(fakeHomes, ".codex", "auth.json"), "{}", { mode: 0o600 }); // o9o.151 F2: Codex writes its login 0600; others-readable is not linked
     process.env["OPENRIG_HOME"] = path.join(fakeHomes, "openrig");
-    process.env["CODEX_HOME_DEFAULT"] = path.join(fakeHomes, "codex");
   });
 
   afterAll(async () => {
     delete process.env["OPENRIG_HOME"];
-    delete process.env["CODEX_HOME_DEFAULT"];
     await fs.rm(fakeHomes, { recursive: true, force: true });
   });
 
@@ -105,7 +103,7 @@ describe("NodeLauncher", () => {
     tmuxOptionDefaults?: TmuxOptionDefaultsApplier,
     shimFiles?: ShimFiles,
     launchGenerations = testLaunchGenerations(db, sessionRegistry),
-    host: HostEnvironment = { ...hostOfAdapter(tmux ?? {}), openrigHome: () => path.join(fakeHomes, "openrig") },   // the home the suite's beforeEach also names in OPENRIG_HOME
+    host: HostEnvironment = { ...hostOfAdapter(tmux ?? {}), homeDir: () => fakeHomes, openrigHome: () => path.join(fakeHomes, "openrig") },   // the home the suite's beforeEach also names in OPENRIG_HOME
     seatCredentials?: SeatCredentials,
   ) {
     return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
@@ -130,6 +128,15 @@ describe("NodeLauncher", () => {
     });
     return { rig, node };
   }
+
+  it("refuses a relative shared Codex home before creating a session", async () => {
+    const rig = rigRepo.createRig("relative-home-rig");
+    rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
+    const createSession = vi.fn(async () => ({ ok: true as const }));
+    const result = await createLauncher(mockTmuxAdapter({ createSession }), { CODEX_HOME: "relative-codex-home" }).launchNode(rig.id, mintLogicalId("dev"));
+    expect(result).toMatchObject({ ok: false, code: "codex_home_invalid" });
+    expect(createSession).not.toHaveBeenCalled();
+  });
 
   it("a missing pane at registration immediately projects attention", async () => {
     const { rig } = seedRigWithNode();
@@ -921,7 +928,7 @@ describe("NodeLauncher", () => {
       const home = await fs.mkdtemp(path.join(fakeHomes, "host-home-"));
       const rig = rigRepo.createRig("host-home");
       rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime: "claude-code" });
-      const launcher = createLauncher(mockTmuxAdapter(), {}, undefined, nodeShimFiles, undefined, fixedHostEnvironment({ openrigHome: home }));
+      const launcher = createLauncher(mockTmuxAdapter(), {}, undefined, nodeShimFiles, undefined, fixedHostEnvironment({ openrigHome: home, homeDir: fakeHomes }));
       const result = await launcher.launchNode(rig.id, mintLogicalId("seat-a"));
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
@@ -948,7 +955,7 @@ describe("NodeLauncher", () => {
     // OF-115: a profile withheld for carrying a seat identity, and a shared config.toml that sets one, used to be
     // logged on the daemon console only. The launch result now says it, with names and never values.
     it("a profile withheld for carrying a seat identity is reported in the launch result, never its value", async () => {
-      const shared = process.env["CODEX_HOME_DEFAULT"]!;
+      const shared = path.join(fakeHomes, ".codex");
       const profile = path.join(shared, "of115.config.toml");
       await fs.writeFile(profile, 'approval_policy = "never"\n[shell_environment_policy.set]\nOPENRIG_SESSION_NAME = "other-seat-value@rig"\n');
       try {
@@ -965,7 +972,7 @@ describe("NodeLauncher", () => {
     });
 
     it("a shared config.toml that sets a seat identity is reported in the launch result", async () => {
-      const config = path.join(process.env["CODEX_HOME_DEFAULT"]!, "config.toml");
+      const config = path.join(fakeHomes, ".codex", "config.toml");
       await fs.writeFile(config, '[shell_environment_policy.set]\nOPENRIG_NODE_ID = "other-node-value"\n');
       try {
         const result = await launchWith("codex", await homeWithBlockedDirs({}));

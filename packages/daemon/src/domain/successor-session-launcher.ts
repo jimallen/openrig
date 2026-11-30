@@ -1,3 +1,4 @@
+import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { ulid } from "ulid";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
@@ -259,6 +260,9 @@ export class SuccessorSessionLauncher {
       } catch (err) {
         // workspaces-o9o.151 (ruling (a)): a credential refusal stops the handover before the retiree is touched; only an ordinary
         // seeding failure keeps the shared-home fallback.
+        if (err instanceof InvalidSharedCodexHomeError) {
+          return { ok: false, code: "codex_home_invalid", step: "resolve_pane", replacementStarted: false, message: `${departingSession}: ${err.message}` };
+        }
         if (err instanceof CredentialFileRefusedError) {
           return { ok: false, code: "seat_credential_refused", step: "resolve_pane", replacementStarted: false, message: `${departingSession}: ${err.message}` };
         }

@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
@@ -25,6 +26,16 @@ function code(file: string): string {
   return readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((line) => line.replace(/(^|\s)\/\/.*$/, "")).join("\n");
 }
 const reads = (file: string) => (code(file).match(/process\.env/g) ?? []).length;
+
+it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
+  if (process.env.OPENRIG_E2E_REAL_CODEX === "1") {
+    expect(process.env.OPENRIG_E2E_REAL_CODEX).toBe("1");
+    return;
+  }
+  expect(os.homedir()).toBe(`${process.env.OPENRIG_HOME}-user-home`);
+  expect(process.env.CODEX_HOME).toBeUndefined();
+  expect(path.join(os.homedir(), ".codex")).toBe(path.join(`${process.env.OPENRIG_HOME}-user-home`, ".codex"));
+});
 
 describe("the node host adapter is the one OpenRig-home rule", () => {
   const home = () => createNodeHostEnvironment(() => "tmux").openrigHome();
@@ -72,23 +83,17 @@ describe("the named domain sites read no process environment", () => {
     // workspaces-ilu0, group B: handed the environment they read (the codex-home and native-resume reads are a later group).
     "kernel-boot.ts", "permission-drift-observer.ts", "restore-check-service.ts", "seat-restart-in-place.ts", "whoami-service.ts",
     // workspaces-ilu0, slice E: the Claude config directory is supplied by the composition root.
-    "resume-metadata-refresher.ts",
+    "resume-metadata-refresher.ts", "codex-seat-home.ts", "provider/codex-auth-reader.ts",
     // workspaces-ilu0, slice 5: the Slack secrets are resolved from the environment the caller hands in.
     "gateway/slack/secrets.ts", "gateway/slack/slack-subsystem.ts", "gateway/connections-projection.ts", "health/health-context.ts", "user-settings/settings-browser.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 
-  it("codex-seat-home.ts keeps exactly one read, CODEX_HOME_DEFAULT (a different switch, a follow-up), and no OpenRig-home read", () => {
-    const file = path.join(DOMAIN, "codex-seat-home.ts");
-    expect(reads(file)).toBe(1);
-    expect(code(file)).not.toMatch(/process\.env\[?["'.]*(OPENRIG_HOME|RIGGED_HOME)/);
-  });
-
   // The positional census: every domain file with a process.env read, with its count. An added or removed read fails by name; the other
   // sites are follow-ups of their own (workspaces-ilu0), so this list shrinks as they land and never grows without a decision.
   const READ_SITES: Record<string, number> = {
-    "codex-daemon-support.ts": 1, "codex-network-default.ts": 1, "codex-profile-preflight.ts": 1, "codex-seat-home.ts": 1,
-    "native-resume-probe.ts": 1, "provider/codex-auth-reader.ts": 1, "provider/codex-usage-reader.ts": 1,
+    "codex-daemon-support.ts": 1, "codex-network-default.ts": 1, "codex-profile-preflight.ts": 1,
+    "native-resume-probe.ts": 1, "provider/codex-usage-reader.ts": 1,
   };
   it("census: the exact set of domain files that read process.env, with the population printed", () => {
     const files = domainFiles(DOMAIN);

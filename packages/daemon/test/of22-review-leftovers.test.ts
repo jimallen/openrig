@@ -190,11 +190,9 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     fs.mkdirSync(path.join(homes, "codex"), { recursive: true });
     fs.writeFileSync(path.join(homes, "codex", "auth.json"), "{}", { mode: 0o600 }); // o9o.151: as Codex writes its login
     process.env["OPENRIG_HOME"] = path.join(homes, "openrig");
-    process.env["CODEX_HOME_DEFAULT"] = path.join(homes, "codex");
   });
   afterAll(() => {
     delete process.env["OPENRIG_HOME"];
-    delete process.env["CODEX_HOME_DEFAULT"];
     fs.rmSync(homes, { recursive: true, force: true });
   });
 
@@ -217,7 +215,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
       hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     } as unknown as TmuxAdapter;
-    launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: tmux });
+    launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: tmux });
     // The classifier seat is up and holds the lease.
     const first = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");

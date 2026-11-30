@@ -91,6 +91,16 @@ describe("SuccessorSessionLauncher", () => {
     });
   }
 
+  it("refuses a relative shared Codex home before starting a successor", async () => {
+    const result = await launcher(undefined, "relative-codex-home").createSuccessor({
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+      departingSessionName: mintSessionName("dev-impl@rig"),
+    });
+    expect(result).toMatchObject({ ok: false, code: "codex_home_invalid", replacementStarted: false });
+    expect(createSession).not.toHaveBeenCalled();
+    expect(respawnPane).not.toHaveBeenCalled();
+  });
+
   it("preserves an operator's Beads actor during handover", async () => {
     const result = await launcher(undefined, undefined, { sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { codex: { BEADS_ACTOR: "operator-choice" } } }).createSuccessor({
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },

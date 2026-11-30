@@ -1,10 +1,10 @@
+import { resolveSharedCodexHome } from "../shared-codex-home.js";
 // Slice-04 (OPR.0.5.0.4) C1 (resume) — the production ProviderService. getReadModel is fully
 // wired over the collection seam (real codex-auth reader + node-inventory across rigs + clock).
 // precheck composes the pure precheckSwitch gate (fails closed on unknown auth per BR-3). switch
 // is precheck-gated and NEVER fabricates success — the switch-execution + BR-1 action-record path
 // is the D seam; until it lands, switch returns an honest failed_safely with an operational reason.
 
-import nodePath from "node:path";
 import type { HostEnvironment } from "../host-environment.js";
 import type Database from "better-sqlite3";
 import {
@@ -47,6 +47,8 @@ export interface ProviderServiceImplDeps {
   warn?: (message: string) => void;
   /** The environment the Codex auth metadata is read from. Required: the composition root passes the process environment explicitly. */
   env: NodeJS.ProcessEnv;
+  /** The shared login home selected at daemon composition. */
+  sharedCodexHome?: string;
   now?: () => string;
   /** Slice 01: Codex usage windows, served only while `enabled()` (provider.usage_windows) is true. */
   usageWindows?: { enabled: () => boolean; windows: CodexUsageWindows; claude?: ClaudeUsageWindows };
@@ -62,10 +64,11 @@ export class ProviderServiceImpl implements ProviderService {
 
   async getReadModel(): Promise<FourBlockReadModel> {
     const env = this.deps.env;
+    const codexHome = resolveSharedCodexHome(this.deps.sharedCodexHome ?? env.CODEX_HOME, env.HOME ?? this.deps.host.homeDir());
     const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
     let auth: CodexAuthMetadata | undefined;
     let seats: ProviderSeat[] | undefined;
-    const readAuth = () => auth ??= readCodexAuthMetadata(env);
+    const readAuth = () => auth ??= readCodexAuthMetadata(env, this.deps.host.homeDir(), codexHome);
     const listSeats = () => seats ??= this.listSeats();
     const collectReactiveSignals = (): ProviderSignal[] => {
       if (!this.deps.agentActivityStore) return [];
@@ -109,7 +112,7 @@ export class ProviderServiceImpl implements ProviderService {
       auth: readAuth(),
       usage: allUsage,
       claudeSamples: this.deps.usageWindows!.claude?.seatSamples() ?? null,
-      codexHome: env.CODEX_HOME || nodePath.join(env.HOME ?? this.deps.host.homeDir(), ".codex"),
+      codexHome,
       claudeConfigDir: env.CLAUDE_CONFIG_DIR,
       home: env.HOME ?? this.deps.host.homeDir(),
       claudeHomeLogins: this.claudeHomeLogins,

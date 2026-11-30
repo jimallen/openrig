@@ -64,11 +64,9 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     await fs.mkdir(path.join(homes, "codex"), { recursive: true });
     await fs.writeFile(path.join(homes, "codex", "auth.json"), "{}", { mode: 0o600 }); // o9o.151: Codex writes its login 0600; others-readable refuses the launch
     process.env["OPENRIG_HOME"] = path.join(homes, "openrig");
-    process.env["CODEX_HOME_DEFAULT"] = path.join(homes, "codex");
   });
   afterAll(async () => {
     delete process.env["OPENRIG_HOME"];
-    delete process.env["CODEX_HOME_DEFAULT"];
     await fs.rm(homes, { recursive: true, force: true });
   });
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
@@ -138,7 +136,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     let hop: StubHop;
     let pump: MessagePump;
     let now: number;
-    const launcher = () => new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
+    const launcher = () => new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
     const bodies = () => hop.calls.map((c) => c.body);
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {

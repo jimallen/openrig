@@ -29,6 +29,10 @@ function writeRegistry(rows: string[][]): void {
 }
 
 describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
+  it("rejects a relative CODEX_HOME before reading metadata", () => {
+    expect(() => readCodexAuthMetadata({ CODEX_HOME: "relative-codex-home", HOME: dir })).toThrow("CODEX_HOME must be an absolute path");
+  });
+
   it("lists profile NAMES (sorted) and parses the 6-column seat registry", () => {
     writeProfile("beta", { OPENAI_API_KEY: "sk-SECRET-TOKEN-must-never-surface" });
     writeProfile("alpha", { OPENAI_API_KEY: "sk-ANOTHER-SECRET" });

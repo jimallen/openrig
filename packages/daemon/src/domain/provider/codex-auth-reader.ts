@@ -1,3 +1,4 @@
+import { resolveSharedCodexHome } from "../shared-codex-home.js";
 // Slice-04 (OPR.0.5.0.4) seam C1 — a DAEMON-LOCAL, secret-safe reader of the codex-auth on-disk
 // contract. The daemon cannot import packages/cli (no @openrig/cli dep); this re-reads the same
 // documented format: $CODEX_HOME||~/.codex with auth-profiles/*.json (profile NAMES) and
@@ -39,11 +40,8 @@ export interface CodexAuthMetadata {
 
 const SEAT_COLUMN_COUNT = 6;
 
-function resolveCodexHome(env: NodeJS.ProcessEnv): { profileDir: string; registryPath: string } {
-  const codexHome =
-    typeof env.CODEX_HOME === "string" && env.CODEX_HOME.length > 0
-      ? env.CODEX_HOME
-      : path.join(env.HOME ?? "", ".codex");
+function resolveCodexHome(env: NodeJS.ProcessEnv, homeDir: string, sharedCodexHome?: string): { profileDir: string; registryPath: string } {
+  const codexHome = resolveSharedCodexHome(sharedCodexHome ?? env.CODEX_HOME, homeDir);
   return {
     profileDir: path.join(codexHome, CODEX_SAVED_LOGINS_FOLDER),
     registryPath: path.join(codexHome, "auth-seat-registry.tsv"),
@@ -95,10 +93,10 @@ function readSeats(registryPath: string): { seats: CodexSeatRow[]; registry: Cod
   return { seats: rows, registry: { status: "read", malformedRows } };
 }
 
-/** Read the codex-auth on-disk METADATA (profile names + seat registry). Never throws; never
- *  surfaces token-class content. Absent home/files yield empty arrays. */
-export function readCodexAuthMetadata(env: NodeJS.ProcessEnv = process.env): CodexAuthMetadata {
-  const { profileDir, registryPath } = resolveCodexHome(env);
+/** Read codex-auth metadata (profile names + seat registry), never token-class content.
+ * Invalid home selection is refused; absent home/files yield empty arrays. */
+export function readCodexAuthMetadata(env: NodeJS.ProcessEnv, homeDir: string = env.HOME ?? "", sharedCodexHome?: string): CodexAuthMetadata {
+  const { profileDir, registryPath } = resolveCodexHome(env, homeDir, sharedCodexHome);
   const { seats, registry } = readSeats(registryPath);
   const { profiles, profilesRead } = listProfiles(profileDir);
   return {

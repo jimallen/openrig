@@ -1,3 +1,4 @@
+import { resolveSharedCodexHome } from "./shared-codex-home.js";
 import { createHash, randomBytes } from "node:crypto";
 import fsSync, { promises as fs } from "node:fs";
 import type { HostEnvironment } from "./host-environment.js";
@@ -494,7 +495,7 @@ export async function ensureCodexSeatHome(
   opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader },
 ): Promise<CodexSeatHome> {
   const openrigHome = opts.openrigHome ?? opts.host.openrigHome();
-  const shared = opts.sharedCodexHome ?? process.env["CODEX_HOME_DEFAULT"] ?? path.join(opts.host.homeDir(), ".codex");
+  const shared = resolveSharedCodexHome(opts.sharedCodexHome, opts.host.homeDir());
   const home = codexSeatHomePath(openrigHome, sessionName);
 
   await fs.mkdir(home, { recursive: true });

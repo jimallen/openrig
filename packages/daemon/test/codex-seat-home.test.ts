@@ -445,6 +445,16 @@ describe("seat hook trust follows the shared config's trust", () => {
 });
 
 describe("workspaces-pocg.3: the default OpenRig and shared Codex folders come from the host port", () => {
+  it("ignores CODEX_HOME_DEFAULT when the host supplies the default shared home", async () => {
+    vi.stubEnv("CODEX_HOME_DEFAULT", path.join(tmp, "other-codex"));
+    const home = await ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, log: () => {} });
+    expect(await fs.realpath(path.join(home.path, "auth.json"))).toBe(await fs.realpath(path.join(shared, "auth.json")));
+  });
+
+  it("rejects a relative explicitly supplied shared home", async () => {
+    await expect(ensureCodexSeatHome(mintSessionName("mpgr@r"), { host: fixedHostEnvironment({ homeDir: tmp, openrigHome }), credentialFiles: TMP_CREDENTIAL_FILES, sharedCodexHome: "relative-codex-home", log: () => {} })).rejects.toThrow("CODEX_HOME must be an absolute path");
+  });
+
   afterEach(() => { vi.unstubAllEnvs(); });
 
   it("with no OpenRig home or shared Codex home named, a seat home is made under the host's OpenRig home and links the host's shared login", async () => {
