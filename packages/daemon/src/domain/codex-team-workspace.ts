@@ -18,7 +18,7 @@ export function codexQueueStateRoot(sessionName: string, sharedDocsRoot: string)
  * The real path of an existing folder as the operating system opens it (a link followed before `..`). The composition root
  * supplies the shared resolver's (adapters/os-real-path.ts); it throws when the path cannot be resolved.
  */
-export type OsLocation = (path: string) => string;
+export type OsLocator = (path: string) => string;
 
 /**
  * Only called for the derived team default. No permission/config files are written. Each root is judged at the folder the OS
@@ -26,17 +26,17 @@ export type OsLocation = (path: string) => string;
  * (workspaces-dnko: `link/..` was judged as the folder holding the link while the grant reached the folder above its target).
  */
 export function prepareCodexTeamWorkspace(
-  sessionName: string, workspaceRoot: string, sharedDocsRoot: string, home: string, osLocation: OsLocation,
+  sessionName: string, workspaceRoot: string, sharedDocsRoot: string, home: string, osLocator: OsLocator,
 ): string[] {
   const roots = [workspaceRoot, codexQueueStateRoot(sessionName, sharedDocsRoot)].filter((p): p is string => !!p);
-  const homePath = osLocation(home);
+  const homePath = osLocator(home);
   return [...new Set(roots)].flatMap(root => {
     try {
       if (!path.isAbsolute(root)) throw new Error("workspace path must be absolute");
       // Codex cannot create missing ancestors outside its writable roots. Prepare exactly
       // the selected roots before it starts, including the previously missing pod state leaf.
       fs.mkdirSync(root, { recursive: true });
-      const resolved = osLocation(root);
+      const resolved = osLocator(root);
       const relativeHome = path.relative(resolved, homePath);
       if (!relativeHome || (!relativeHome.startsWith(`..${path.sep}`) && relativeHome !== ".." && !path.isAbsolute(relativeHome))) {
         throw new Error("team default does not grant the home directory or its ancestors");
