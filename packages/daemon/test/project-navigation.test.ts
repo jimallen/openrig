@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { Hono } from "hono";
 import * as fs from "node:fs";
@@ -26,7 +27,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 const reader = createNodeFileIo().reader;
-let root: string, app: Hono, db: ReturnType<typeof createDb>;
+let root: string, app: Hono, db: ReturnType<typeof createDb>, indexer: SliceIndexer;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
 beforeEach(() => {
@@ -43,7 +44,7 @@ beforeEach(() => {
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
   const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)));
   projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
-  const indexer = new SliceIndexer({ db, slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ db, indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
   const detail = new SliceDetailProjector({ db, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
@@ -60,6 +61,24 @@ beforeEach(() => {
 afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 async function get(url: string) { const response = await app.request(url); return { status: response.status, body: await response.json() as any }; }
 describe("catalog project identity across work reads", () => {
+  it("uses the supplied project slice index and preserves project and mission scope", async () => {
+    const forProject = vi.fn(({ slicesRoot, projectId, missionId }: { slicesRoot: string; projectId: string; missionId: string }) =>
+      new SliceIndexer({ db, slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
+    Object.assign(indexer, { indexes: { forProject } });
+    const detail = await get("/api/slices/01-story?mission=release-x&project=a");
+    expect(detail.status).toBe(200);
+    expect(forProject).toHaveBeenCalledOnce();
+    expect(forProject).toHaveBeenCalledWith({ slicesRoot: path.join(root, "a/missions"), projectId: "a", missionId: "release-x" });
+    expect(detail.body).toMatchObject({ qitemIds: ["qitem-a"] });
+  });
+
+  it("reports unavailable when the project slice index port is missing", async () => {
+    Object.assign(indexer, { indexes: undefined });
+    const detail = await get("/api/slices/01-story?mission=release-x&project=a");
+    expect(detail.status).toBe(503);
+    expect(detail.body).toMatchObject({ error: "slices_indexer_unavailable" });
+  });
+
   it("keeps healthy missions and children reachable beside malformed source, then recovers", async () => {
     const bad = path.join(root, "a/missions/release-x/slices/02-bad/SPEC.md");
     file(bad, "---\nstatus: retired by another slice\n  kept for REASONING: preserve the original decision.\n---\n# Bad source\n");

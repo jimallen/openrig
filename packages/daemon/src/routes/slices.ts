@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { readSliceReadiness, readProjectReadiness } from "../domain/proof/judgments.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
+import type { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
 import { findSliceWorkflowBinding } from "../domain/workflow/slice-workflow-binding.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
@@ -187,7 +187,8 @@ export function slicesRoutes(): Hono {
         if (!mission || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) return c.json({ error: "exact_mission_and_slice_required" }, 400);
         const dir = projectMission(fileIoOf(c).reader, project, mission);
         workSource(fileIoOf(c).reader, project.root, path.join(dir, "slices", name));
-        const indexer = new SliceIndexer({ db: deps.indexer.db, slicesRoot: project.missionsRoot, dogfoodEvidenceRoot: null, projectId: project.id, missionId: mission });
+        if (!deps.indexer.indexes) return c.json({ error: "slices_indexer_unavailable" }, 503);
+        const indexer = deps.indexer.indexes.forProject({ slicesRoot: project.missionsRoot, projectId: project.id, missionId: mission });
         deps = { indexer, projector: deps.projector.withIndexer(indexer) };
       }
     } catch (err) { return projectReadResponse(err); }

@@ -1,3 +1,4 @@
+import type { SliceIndexes } from "./slice-indexes.js";
 import { belongsToProject } from "../workspace/project-catalog.js";
 import { compareStoredInstants } from "../time-values.js";
 // Slice Story View v0 — slice indexer.
@@ -114,6 +115,7 @@ export interface SliceListEntry {
 }
 
 export interface SliceIndexerOpts {
+  indexes?: SliceIndexes;
   projectId?: string;
   missionId?: string;
   /** Root directory containing slice folders. */
@@ -265,17 +267,13 @@ const STATUS_TO_BUCKET: Record<string, SliceStatus> = {
 };
 
 export class SliceIndexer {
+  readonly indexes: SliceIndexes | undefined;
   readonly projectId?: string;
   readonly missionId?: string;
   readonly slicesRoot: string;
   readonly additionalSliceRoots: string[];
   readonly dogfoodEvidenceRoot: string | null;
-  /** Workflows in Spec Library v0: exposed read-only so the slices
-   *  route's `boundToWorkflow` lens filter can call
-   *  `findSliceWorkflowBinding(db, qitemIds)` without re-injecting
-   *  the db handle elsewhere. Internal callers continue to use it
-   *  the same way; read-only consumer outside the class. */
-  readonly db: Database.Database;
+  private readonly db: Database.Database;
   private readonly cacheTtlMs: number;
   private listingCache: CachedListing | null = null;
   private detailCache: Map<string, CachedSlice> = new Map();
@@ -291,6 +289,7 @@ export class SliceIndexer {
   } | null = null;
 
   constructor(opts: SliceIndexerOpts) {
+    this.indexes = opts.indexes;
     this.projectId = opts.projectId;
     this.missionId = opts.missionId;
     this.slicesRoot = opts.slicesRoot;

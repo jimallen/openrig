@@ -1,3 +1,4 @@
+import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
 import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
@@ -2544,6 +2545,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { SliceIndexer } = await import("./domain/slices/slice-indexer.js");
     const { SliceDetailProjector } = await import("./domain/slices/slice-detail-projector.js");
     const sliceIndexer = new SliceIndexer({
+      indexes: new SqliteSliceIndexes(db),
       slicesRoot,
       additionalSliceRoots,
       dogfoodEvidenceRoot: resolvedDogfoodRoot || null,
