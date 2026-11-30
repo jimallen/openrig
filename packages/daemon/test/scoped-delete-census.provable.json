@@ -107,6 +107,7 @@
     "cli/test/project-jev-native-input.test.ts": 1,
     "cli/test/proof.test.ts": 4,
     "cli/test/provider-usage-across-hosts.test.ts": 1,
+    "cli/test/qa-c6oi-repro.test.ts": 1,
     "cli/test/qdlz-host-doctor.test.ts": 1,
     "cli/test/queue.test.ts": 11,
     "cli/test/restore-check.test.ts": 1,

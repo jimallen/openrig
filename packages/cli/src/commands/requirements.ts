@@ -7,7 +7,7 @@ import type { StatusDeps } from "./status.js";
 import { buildUpBody } from "../up-request.js";
 
 export function requirementsCommand(depsOverride?: StatusDeps): Command {
-  const cmd = new Command("requirements").description("Check requirements for a rig spec");
+  const cmd = new Command("requirements").description("Check requirements for a rig spec or bundle");
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
   async function getTarget(deps: StatusDeps) {
@@ -18,7 +18,7 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
   }
 
   cmd
-    .argument("<spec>", "Path to rig spec YAML file")
+    .argument("<spec>", "Path to rig spec YAML file or .rigbundle archive")
     .option("--json", "Output as parseable JSON")
     .action(async (spec: string, opts: { json?: boolean }) => {
       const deps = getDeps();
@@ -26,7 +26,11 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
       if (!target) { process.exitCode = 1; return; }
       const { client, local } = target;
 
-      const res = await client.post<Record<string, unknown>>("/api/bootstrap/plan", buildUpBody({ sourceRef: local ? nodePath.resolve(spec) : spec }));
+      const sourceRef = local ? nodePath.resolve(spec) : spec;
+      const res = await client.post<Record<string, unknown>>("/api/bootstrap/plan", buildUpBody({
+        sourceRef,
+        ...(/\.rigbundle$/i.test(sourceRef) ? { sourceKind: "rig_bundle" } : {}),
+      }));
 
       if (res.status >= 400) {
         if (opts.json) console.log(JSON.stringify(res.data));

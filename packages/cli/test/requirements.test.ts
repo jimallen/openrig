@@ -110,13 +110,36 @@ describe("Requirements CLI", () => {
   }
 
   // workspaces-ej8u: the body `rig requirements` posts to the plan carries the CLI's version and skipVersionCheck=false, as every up-family request does
-  // (buildUpBody). This row proves the body only: requirements sends no sourceKind, so whether its plan judges a bundle's min_cli_version is
-  // workspaces-c6oi, not shown here.
+  // (buildUpBody). Bundle source classification and its version judgment have their own rows below.
   it("requirements sends the CLI version and skipVersionCheck=false to the plan", async () => {
     planBodies.length = 0;
     await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", "./team.rigbundle"]); });
     expect(planBodies).toHaveLength(1);
     expect(planBodies[0]).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: false });
+  });
+
+  it.each([
+    ["./team.rigbundle", "rig_bundle"],
+    ["./team.RIGBUNDLE", "rig_bundle"],
+    ["./rig.yaml", undefined],
+    ["./team.rigbundle.yaml", undefined],
+  ])("plans %s with its matching source kind", async (source, kind) => {
+    planBodies.length = 0;
+    await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", source]); });
+    expect(planBodies).toHaveLength(1);
+    if (kind) expect(planBodies[0]).toMatchObject({ sourceKind: kind });
+    else expect(planBodies[0]).not.toHaveProperty("sourceKind");
+    expect(planBodies[0]).toMatchObject({ cliVersion: getCliVersion(), skipVersionCheck: false });
+  });
+
+  it("keeps a remote bundle path unchanged and sends its source kind", async () => {
+    planBodies.length = 0;
+    vi.stubEnv("OPENRIG_URL", `http://127.0.0.1:${port}`);
+    try {
+      await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "requirements", "./team.rigbundle"]); });
+      expect(planBodies).toHaveLength(1);
+      expect(planBodies[0]).toMatchObject({ sourceRef: "./team.rigbundle", sourceKind: "rig_bundle" });
+    } finally { vi.unstubAllEnvs(); }
   });
 
   // T9: requirements prints status table
