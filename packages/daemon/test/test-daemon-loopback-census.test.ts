@@ -90,6 +90,7 @@ const NOT_A_DAEMON_SPAWN: Record<string, string> = {
   "packages/daemon/test/test-daemon-loopback-census.test.ts": "this file: its one raw spawn is the unpinned CONTROL, on purpose, under a fake interface",
   "packages/daemon/test/slow-op-recorder-shutdown.test.ts": "its daemon pin goes through the helper; the remaining spawn imports src/index.ts as a module under --eval (not a direct run, no startServer, no listener)",
   "packages/cli/test/daemon-lifecycle.test.ts": "names daemon/dist/index.js as a path the lifecycle resolves; its spawn is a vi.fn fake, no process starts",
+  "packages/daemon/test/instance-home-spelling-startup.test.ts": "refusal probes require deliberately ambiguous home, database and transcript paths the helper cannot supply; each child gets env-isolated private HOME and XDG, OPENRIG_BIND_HOST=127.0.0.1, port 0, and kernel/core startup disabled",
   "packages/daemon/test/daemon-cwd-anchor.test.ts": "reads src/index.ts as text; its spawnSync runs fixtures/daemon-cwd-anchor-probe.ts, which binds nothing",
   "packages/daemon/test/process-start-clock.test.ts": "reads src/index.ts as text; its spawn is `sleep`",
 };

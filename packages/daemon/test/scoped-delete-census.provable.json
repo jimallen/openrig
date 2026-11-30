@@ -410,6 +410,7 @@
     "daemon/test/instance-credential-files-startup.test.ts": 1,
     "daemon/test/instance-credential-files.test.ts": 1,
     "daemon/test/instance-environment.test.ts": 1,
+    "daemon/test/instance-home-spelling-startup.test.ts": 1,
     "daemon/test/instance-initialization.test.ts": 1,
     "daemon/test/instance-privacy-spelling.test.ts": 1,
     "daemon/test/keep-capture-on-kill-failure.test.ts": 1,
