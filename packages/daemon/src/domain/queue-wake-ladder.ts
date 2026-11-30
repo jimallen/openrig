@@ -261,7 +261,7 @@ interface LadderView {
   firstMarkerTs: number | null;
 }
 
-type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf">;
+type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf" | "hasParkedOwnerWakeFailure">;
 type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter">;
 
 function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
@@ -429,9 +429,7 @@ export function queueRecoveryOwnsWake(db: Database.Database, transitions: Transi
   if (row.state === "pending" && !row.claimedAt && row.handedOffFrom) {
     return mode === "failed" || !hasPickupEvidence(transitions, row);
   }
-  return row.state === "in-progress" && mode === "failed" && Boolean(db.prepare(
-    "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
-  ).get(row.qitemId));
+  return row.state === "in-progress" && mode === "failed" && transitions.hasParkedOwnerWakeFailure(row.qitemId);
 }
 
 /** F2 — derived suspension: the destination's post-swap grace (nodes.handover_at within
@@ -500,9 +498,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
   if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop();
   const mode = unclaimedWakeMode(row);
   const eligible = (row.state === "pending" && !row.claimedAt && row.handedOffFrom)
-    || (row.state === "in-progress" && row.claimedAt && mode === "failed" && db.prepare(
-      "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1",
-    ).get(qitemId));
+    || (row.state === "in-progress" && row.claimedAt && mode === "failed" && transitions.hasParkedOwnerWakeFailure(qitemId));
   if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop() : null;
   const ladder = readLadder(transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop() : {

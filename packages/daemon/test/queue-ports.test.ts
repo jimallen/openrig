@@ -198,6 +198,28 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue parked-owner wake failure", () => {
+  it("matches the wake-failure prefix for the exact item and distinguishes absent from damaged history", () => {
+    const db = database();
+    const log = new SqliteQueueTransitions(db);
+    const add = db.prepare("INSERT INTO queue_transitions (transition_id, qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, ?, 'pending', 'a@rig', ?)");
+    add.run(1, "other", T0, "parked-owner wake delivery failed: refused");
+    add.run(2, "mine", T0, "earlier parked-owner wake delivery failed: unrelated");
+    expect(log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toBe(false);
+    expect(log.hasParkedOwnerWakeFailure(mintQitemId("other"))).toBe(true);
+    add.run(3, "mine", T0, "PARKED-OWNER WAKE DELIVERY FAILED: refused");
+    expect(log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toBe(true);
+    db.exec("DROP TABLE queue_transitions");
+    expect(log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toBe(false);
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toThrow();
+  });
+  it("keeps parked-owner failure lookups behind QueueTransitions", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1");
+  });
+});
+
 describe("Queue pickup transition notes", () => {
   it("returns only the selected item's complete live notes and distinguishes missing from damaged history", () => {
     const db = database();

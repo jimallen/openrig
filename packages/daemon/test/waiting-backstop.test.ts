@@ -50,13 +50,34 @@ describe("waiting face names the next action the existing ladder can actually ta
   const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
   const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
 
+  it("uses the injected parked-owner failure answer for ownership and backstop", async () => {
+    const id = await handoff();
+    queue.claim({ qitemId: id, destinationSession: "worker@rig" });
+    queue.recordNudgeAttempt(id, "failed:synthetic");
+    const row = queue.getById(mintQitemId(id));
+    const hasParkedOwnerWakeFailure = vi.fn((item: ReturnType<typeof mintQitemId>) => item === id);
+    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
+      pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
+      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after), hasParkedOwnerWakeFailure };
+    expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
+    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(hasParkedOwnerWakeFailure).toHaveBeenCalledWith(id);
+    hasParkedOwnerWakeFailure.mockReturnValue(false);
+    expect(queueRecoveryOwnsWake(db, history, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).toBeNull();
+    hasParkedOwnerWakeFailure.mockImplementation(() => { throw new Error("park failure read failed"); });
+    expect(() => queueRecoveryOwnsWake(db, history, row)).toThrow("park failure read failed");
+    expect(() => readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).toThrow("park failure read failed");
+  });
+
   it("uses injected pickup notes for ownership and backstop and propagates a failed read", async () => {
     const id = await handoff();
     queue.recordNudgeAttempt(id, "delivered-ack-pending");
     const row = queue.getById(mintQitemId(id));
     const pickupNotesOf = vi.fn((item: ReturnType<typeof mintQitemId>): Array<string | null> => item === id ? ["created", "handoff", "wake-attempt: 1", "delivery-termination: done"] : []);
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
-      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after), pickupNotesOf };
+      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
+      hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), pickupNotesOf };
     expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
     expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).not.toBeNull();
     expect(pickupNotesOf).toHaveBeenCalledWith(id);
@@ -70,7 +91,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("uses injected ladder history and propagates a failed read", async () => {
     const id = await handoff();
     const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
-    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), ladderHistoryAfter };
+    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), ladderHistoryAfter };
     expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
     const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
