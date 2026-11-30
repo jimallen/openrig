@@ -9,7 +9,7 @@ import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_PO
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
-import { decideHomeToken, safeCredentialFetch, type HomeTokenLookup, type TokenSource } from "@openrig/daemon/credential-transport";
+import { decideHomeToken, requiresCredentialProtection, safeCredentialFetch, type HomeTokenLookup, type TokenSource } from "@openrig/daemon/credential-transport";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
@@ -255,14 +255,17 @@ export function homeDaemonAddresses(): HomeDaemonAddresses {
  * the host the home daemon.json records, from any CLI or TUI path): the home token for a request that does not go through a
  * DaemonClient (doctor's host-rows fetch, the TUI's client). Decided once for `targetUrl`; the token itself is read on each call.
  */
-export function homeTerminalHeaderSource(targetUrl: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): (method?: string) => Record<string, string> {
-  const allowed = homeTokenMaySendTo(targetUrl, addresses);
-  return (method): Record<string, string> => {
-    if (!allowed) return {};
-    const decision = decideHomeToken(resolveTerminalToken(), method !== undefined && method !== "GET" && method !== "HEAD");
-    if (decision.kind === "refuse") throw new PeerUidUnverifiedError(new URL(targetUrl).origin, false, decision.reason, decision.source);
-    return decision.kind === "send" ? { Authorization: `Bearer ${decision.token}` } : {};
-  };
+export function homeTerminalHeaderDecision(targetUrl: string, method?: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): { headers: Record<string, string>; missing?: { source: TokenSource; tokenPath: string } } {
+  if (!homeTokenMaySendTo(targetUrl, addresses)) return { headers: {} };
+  const decision = decideHomeToken(resolveTerminalToken(), method !== undefined && method !== "GET" && method !== "HEAD");
+  if (decision.kind === "refuse") throw new PeerUidUnverifiedError(new URL(targetUrl).origin, false, decision.reason, decision.source);
+  return decision.kind === "send" ? { headers: { Authorization: `Bearer ${decision.token}` } } : { headers: {}, ...(decision.missing ? { missing: decision.missing } : {}) };
+}
+
+export function homeTerminalHeaderSource(targetUrl: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): ((method?: string) => Record<string, string>) & { takeMissing: () => { source: TokenSource; tokenPath: string } | undefined } {
+  let missing: { source: TokenSource; tokenPath: string } | undefined;
+  const source = (method?: string) => { const decision = homeTerminalHeaderDecision(targetUrl, method, addresses); missing = decision.missing; return decision.headers; };
+  return Object.assign(source, { takeMissing: () => { const value = missing; missing = undefined; return value; } });
 }
 
 /** Routing state published by daemon start, not a health check or sibling-home discovery. */
@@ -475,8 +478,7 @@ export class DaemonClient {
             : homeTokenAdded || seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
               : verifiedLocalFetch(this.fetchImpl, this.connectionOwnership);
         } else {
-          const method = (init.method ?? "GET").toUpperCase();
-          if ((homeTokenAdded || seatCredentialAdded) && method !== "GET" && method !== "HEAD") throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
+          if (requiresCredentialProtection(init.method, homeTokenAdded || seatCredentialAdded)) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
           const headers = new Headers(init.headers);
           if (homeTokenAdded) headers.delete("authorization");
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
@@ -539,15 +541,22 @@ export class DaemonClient {
     if (res.status === 204) return { status: res.status, data: undefined as T };
     try {
       const data: unknown = JSON.parse(text);
-      if (typeof data !== "object" || data === null || Array.isArray(data)) return { status: res.status, data: data as T };
-      const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
       const missingToken = missingTokenByResponse.get(res);
-      if (missingToken) recordMissingToken(data, missingToken);
+      if (typeof data !== "object" || data === null || Array.isArray(data)) {
+        if (!missingToken) return { status: res.status, data: data as T };
+        const enriched = { error: data, withheld_reason: "token-file-missing", withheld_token_path: missingToken.tokenPath, withheld_token_source: missingToken.source };
+        recordMissingToken(enriched, missingToken);
+        return { status: res.status, data: enriched as T };
+      }
+      const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
       // A 401 to a write this client sent to a daemon that is not this home's carried no home token: say so (CoS 2026-11-29 15:36Z).
       const nonHome = res.status === 401 && writes && !this.remoteTarget && !this.mayCarryHomeToken()
         && !hasAuthorizationHeader(init.headers) && !hasAuthorizationHeader(options?.headers);
       const withheldReason = responseWithheldReason(res) ?? (nonHome ? "not-eligible-destination" : undefined);
-      return { status: res.status, data: (withheldReason ? { ...data, withheld_reason: withheldReason } : data) as T };
+      const enriched = withheldReason ? { ...data, withheld_reason: withheldReason }
+        : missingToken ? { ...data, withheld_reason: "token-file-missing", withheld_token_path: missingToken.tokenPath, withheld_token_source: missingToken.source } : data;
+      if (missingToken) recordMissingToken(enriched, missingToken);
+      return { status: res.status, data: enriched as T };
     } catch {
       throw new DaemonResponseError(res.status, text);
     }

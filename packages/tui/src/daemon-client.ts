@@ -1,3 +1,4 @@
+import { PeerUidUnverifiedError, requiresCredentialProtection } from "@openrig/daemon/credential-transport";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
@@ -16,11 +17,19 @@ export interface DaemonClientOptions {
   headers?: Record<string, string> | ((method?: string) => Record<string, string>);
 }
 
+function missingTokenDescription(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const value = body as Record<string, unknown>;
+  return value["withheld_reason"] === "token-file-missing" && typeof value["withheld_token_path"] === "string" && typeof value["withheld_token_source"] === "string"
+    ? `token-file-missing: ${value["withheld_token_path"]} (source: ${value["withheld_token_source"]})` : null;
+}
+
 export class StartupRequestError extends Error {
   constructor(readonly status: number, readonly result: Record<string, unknown>) {
     // OF-38: a refusal's `guidance` is the operator's next step (for a refused fresh re-read, the CLI command that starts
     // the seat on its saved startup files); the notice shows it with the message, as it shows the warnings.
     super([String(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
+      ...(missingTokenDescription(result) ? [missingTokenDescription(result)] : []),
       ...(typeof result.guidance === "string" && result.guidance !== "" ? [result.guidance] : []),
       ...(Array.isArray(result.warnings) ? result.warnings.filter((w): w is string => typeof w === "string") : []),
     ].join("\n"));
@@ -153,7 +162,8 @@ export class DaemonClient {
     const parsed = await res.json().catch(() => null);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
-      throw new Error(`daemon write failed: POST ${route} → ${res.status}${detail}`);
+      const missing = missingTokenDescription(parsed);
+      throw new Error(`daemon write failed: POST ${route} → ${res.status}${detail}${missing ? ` — ${missing}` : ""}`);
     }
     return parsed;
   }
@@ -474,19 +484,29 @@ export class DaemonClient {
  */
 export function homeTokenDaemonClient(
   baseUrl: string | undefined,
-  headerSourceFor: (resolvedBaseUrl: string) => (method?: string) => Record<string, string>,
+  headerSourceFor: (resolvedBaseUrl: string) => ((method?: string) => Record<string, string>) & { takeMissing?: () => { source: string; tokenPath: string } | undefined },
   fetchImpl?: typeof fetch,
   protect?: (fetchImpl: typeof fetch) => typeof fetch,
 ): DaemonClient {
-  let source: (method?: string) => Record<string, string> = () => ({});
+  let source: ((method?: string) => Record<string, string>) & { takeMissing?: () => { source: string; tokenPath: string } | undefined } = () => ({});
   const transport = fetchImpl ?? fetch;
-  const safeTransport: typeof fetch = protect ? protect(transport) : (input, init) => {
+  const protectedTransport: typeof fetch = protect ? protect(transport) : (input, init) => {
     const headers = new Headers(init?.headers);
-    if (headers.has("authorization") && init?.method && !["GET", "HEAD"].includes(init.method.toUpperCase())) {
-      throw Object.assign(new Error("The home token and request were not sent: connection ownership protection is unavailable (inspection-unavailable)."), { code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
+    if (requiresCredentialProtection(init?.method, headers.has("authorization"))) {
+      const target = typeof input === "string" || input instanceof URL ? input : input.url;
+      throw new PeerUidUnverifiedError(new URL(target).origin, false, "inspection-unavailable");
     }
     headers.delete("authorization");
     return transport(input, { ...init, headers });
+  };
+  const safeTransport: typeof fetch = async (input, init) => {
+    const missing = source.takeMissing?.();
+    const response = await protectedTransport(input, init);
+    if (!missing || response.status !== 401 || !requiresCredentialProtection(init?.method, true)) return response;
+    const body: unknown = await response.clone().json().catch(() => null);
+    const fields = typeof body === "object" && body !== null && !Array.isArray(body) ? body : { error: body };
+    const headers = new Headers(response.headers); headers.delete("content-length"); headers.delete("content-encoding");
+    return new Response(JSON.stringify({ ...fields, withheld_reason: "token-file-missing", withheld_token_path: missing.tokenPath, withheld_token_source: missing.source }), { status: response.status, statusText: response.statusText, headers });
   };
   const client = new DaemonClient({ baseUrl, headers: (method) => source(method), fetchImpl: safeTransport });
   source = headerSourceFor(client.baseUrl);

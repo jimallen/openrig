@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 // workspaces-glpc (CoS threat line, 2026-11-27): the home terminal token is never sent to an address that is not loopback, this host's
 // tailnet address, or the host the home daemon.json records, from any CLI or TUI path. The TUI handed its client the CLI's
 // terminalAuthHeaders for every request, whatever --url or OPENRIG_URL named. Now the CLI's rule decides for the address the client
@@ -71,4 +74,37 @@ it("refuses the write if the protected transport is unavailable", async () => {
   const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
   await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
   expect(r.seen).toEqual([]);
+});
+
+it("names a missing home token on a rejected TUI write", async () => {
+  const home = mkdtempSync(path.join(tmpdir(), "clkz-tui-"));
+  try {
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", undefined);
+    const transport: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json" } }));
+    const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), transport, (fake) => fake);
+    const expected = `token-file-missing: ${path.join(home, "terminal-token")} (source: OPENRIG_HOME)`;
+    await expect(client.openTerminal("rig:acme")).rejects.toThrow(expected);
+    await expect(client.startupRequest("/fixture", {})).rejects.toThrow(expected);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+it("keeps missing-token details with each concurrent rejected TUI write", async () => {
+  let index = 0;
+  let missing: { tokenPath: string; source: string } | undefined;
+  const source = Object.assign(() => { index++; missing = { tokenPath: `/fixture/token-${index}`, source: `source-${index}` }; return {}; }, {
+    takeMissing: () => { const value = missing; missing = undefined; return value; },
+  });
+  const replies: Array<(response: Response) => void> = [];
+  const transport: typeof fetch = () => new Promise<Response>((resolve) => { replies.push(resolve); });
+  const client = homeTokenDaemonClient("http://127.0.0.1:7433", () => source, transport, (fake) => fake);
+  const first = client.openTerminal("rig:first");
+  const second = client.openTerminal("rig:second");
+  expect(replies).toHaveLength(2);
+  replies[1]!(new Response('{"error":"unauthorized"}', { status: 401 }));
+  replies[0]!(new Response('{"error":"unauthorized"}', { status: 401 }));
+  await Promise.all([
+    expect(first).rejects.toThrow("token-file-missing: /fixture/token-1 (source: source-1)"),
+    expect(second).rejects.toThrow("token-file-missing: /fixture/token-2 (source: source-2)"),
+  ]);
 });

@@ -7,7 +7,7 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
+import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderDecision, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
 import { homeTokenMaySendTo } from "@openrig/daemon/terminal-token-destination";
 import { ConfigStore } from "../config-store.js";
 import type { ConnectionOwnership } from "../connection-ownership.js";
@@ -94,7 +94,7 @@ export interface DoctorDeps {
   /** workspaces-o9o.11: this machine's reads for the host rows (default: the real ones). */
   localHostFacts?: LocalHostFacts;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
-  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null } | null>;
+  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; missingToken?: { tokenPath: string; source: string } } | null>;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
    *  Required (workspaces-o9o.185): the real reader reads every live process's environment, so no default can reach it unasked. */
   readSeatProcesses: () => SeatProcess[] | null;
@@ -459,8 +459,10 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
 export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
   const addresses = homeDaemonAddresses();
-  const response = await fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, homeTerminalHeaderSource(base, addresses)("POST"), input);
-  return !homeTokenMaySendTo(base, addresses) ? { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" } : response;
+  const token = homeTerminalHeaderDecision(base, "POST", addresses);
+  const response = await fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, token.headers, input);
+  if (!homeTokenMaySendTo(base, addresses)) return { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" };
+  return response?.status === 401 && token.missing ? { ...response, missingToken: token.missing } : response;
 }
 
 export function doctorCommand(depsOverride?: DoctorDeps): Command {

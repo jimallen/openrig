@@ -35,6 +35,12 @@ export type TokenSource = "bearer-env" | "OPENRIG_HOME" | "HOME" | "passwd-home"
 /** Every reason a credential was withheld from, or not sent to, a request: one stable code per path (workspaces-clkz). */
 export type WithheldReason = InspectionReason | TokenWithheldReason | "socket-coordinates-missing" | "cross-origin-redirect" | "not-eligible-destination";
 
+/** A credential-bearing write cannot use an opaque transport without ownership protection. */
+export function requiresCredentialProtection(method: string | undefined, hasCredential: boolean): boolean {
+  const verb = (method ?? "GET").toUpperCase();
+  return hasCredential && verb !== "GET" && verb !== "HEAD";
+}
+
 /** One lookup of the home terminal token. */
 export type HomeTokenLookup =
   | { token: string; source: TokenSource }

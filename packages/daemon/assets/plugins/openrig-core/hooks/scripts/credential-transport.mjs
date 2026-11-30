@@ -7,6 +7,10 @@ function ownershipVerdict(connection, rows, uid) {
 function serverOwnedByUser(connection, rows, uid) {
   return ownershipVerdict(connection, rows, uid).ok;
 }
+function requiresCredentialProtection(method, hasCredential) {
+  const verb = (method ?? "GET").toUpperCase();
+  return hasCredential && verb !== "GET" && verb !== "HEAD";
+}
 function decideHomeToken(lookup, writes) {
   if (lookup.token !== null) return { kind: "send", token: lookup.token };
   if (lookup.reason === "token-file-missing") return { kind: "anonymous", missing: { source: lookup.source, tokenPath: lookup.tokenPath } };
@@ -292,7 +296,7 @@ function connectedFetch(url, init, headers, ownership, locality) {
           }
         } catch {
           verified = false;
-          reason = "inspection-spawn-failed";
+          reason = "inspection-unavailable";
         }
       }
       if (signal?.aborted) return abort();
@@ -362,6 +366,7 @@ export {
   lsofEstablished,
   ownershipVerdict,
   procEstablished,
+  requiresCredentialProtection,
   responseWithheldReason,
   safeCredentialFetch,
   serverOwnedByUser,

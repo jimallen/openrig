@@ -33,6 +33,8 @@ it("checks the resolved local peer even for an explicit remote-style target", as
     expect(seen).toEqual(["Bearer synthetic-host-token", "Bearer synthetic-host-token"]);
     const unknown = verifiedLocalFetch(fetch, { ownedByCurrentUser: () => true }, { isLocal: () => { throw new Error("unavailable"); } });
     await expect(unknown(url, { headers })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+    const throwing = verifiedLocalFetch(fetch, { ownedByCurrentUser: () => { throw new Error("ownership adapter failed"); } }, { isLocal: () => true });
+    await expect(throwing(url, { method: "POST", headers })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
     expect(seen).toHaveLength(2);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

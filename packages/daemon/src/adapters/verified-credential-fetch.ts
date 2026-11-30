@@ -135,7 +135,7 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
             }
           }
         }
-        catch { verified = false; reason = "inspection-spawn-failed"; }
+        catch { verified = false; reason = "inspection-unavailable"; }
       }
       if (signal?.aborted) return abort();
       if (socket.destroyed) return reject(new TypeError("fetch failed"));

@@ -97,8 +97,12 @@ it("a 401 after a missing-token write names the file and its source", async () =
     vi.stubEnv("OPENRIG_HOME", home);
     const fetchImpl = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })));
     const result = await new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
-    expect(result.data).toEqual({ error: "unauthorized" });
+    expect(result.data).toEqual({ error: "unauthorized", withheld_reason: "token-file-missing", withheld_token_path: path.join(home, "terminal-token"), withheld_token_source: "OPENRIG_HOME" });
     expect(missingTokenForRefusal(result.data as object)).toEqual({ tokenPath: path.join(home, "terminal-token"), source: "OPENRIG_HOME" });
+    const scalarTransport = vi.fn(() => Promise.resolve(new Response(JSON.stringify("denied"), { status: 401 })));
+    const scalar = await new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl: scalarTransport, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
+    expect(scalar.data).toEqual({ error: "denied", withheld_reason: "token-file-missing", withheld_token_path: path.join(home, "terminal-token"), withheld_token_source: "OPENRIG_HOME" });
+
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       printRefusalHint(result.data);
