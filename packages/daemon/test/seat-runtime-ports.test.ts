@@ -119,6 +119,19 @@ describe("the seats the pump serves", () => {
     }
   });
 
+  it("finds an unbound seat by its dashed logical id and rig, while honoring an explicit binding", () => {
+    const rigs = new RigRepository(db);
+    const rig = rigs.createRig("fallback");
+    const node = rigs.addNode(rig.id, mintLogicalId("build.impl.alpha"), { role: "worker", runtime: "claude-code" });
+    declareHook("build-impl-alpha@fallback");
+    expect(ports.gateFor("build-impl-alpha@fallback")?.version).toBe(3);
+    expect(ports.gateFor("build-impl-alpha@other")).toBeNull();
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: "custom@fallback" });
+    declareHook("custom@fallback");
+    expect(ports.gateFor("custom@fallback")?.version).toBe(3);
+    expect(ports.gateFor("build-impl-alpha@fallback")).toBeNull();
+  });
+
   it("a seat nobody knows is not gated; an archived rig's seat keeps its gate, because a record beats the seat's end", () => {
     expect(ports.gateFor("ghost@none")).toBeNull();
     const { name, rigId } = seat("claude-code");

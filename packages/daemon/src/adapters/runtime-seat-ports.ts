@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import type Database from "better-sqlite3";
 import { codexSeatGate } from "./codex-seat-gate.js";
+import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import type { HookSeenStore } from "./hook-seen-store.js";
 import { piSeatGate } from "./seat-gate-readers.js";
@@ -68,7 +69,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
 
   private runtimeOf(seat: string): string | null {
     const rows = this.deps.db.prepare(`SELECT n.runtime AS runtime, r.archived_at AS archivedAt FROM nodes n JOIN rigs r ON r.id = n.rig_id LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE b.tmux_session = ? OR (b.tmux_session IS NULL AND replace(n.logical_id, '.', '-') || '@' || r.name = ?) ORDER BY r.created_at DESC`).all(seat, seat) as Array<{ runtime: string | null; archivedAt: string | null }>;
+      WHERE b.tmux_session = ? OR (b.tmux_session IS NULL AND ${composeSeatNameSql("n.logical_id", "r.name")} = ?) ORDER BY r.created_at DESC`).all(seat, seat) as Array<{ runtime: string | null; archivedAt: string | null }>;
     const live = rows.filter((row) => row.archivedAt === null);
     if (live.length > 0) return live.length === 1 ? live[0]!.runtime : null;
     // An archived rig's seat keeps its gate: a record beats the seat's end, and its messages go back to their senders through the pump.
