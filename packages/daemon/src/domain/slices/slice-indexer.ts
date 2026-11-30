@@ -483,6 +483,7 @@ export class SliceIndexer implements SliceIndex {
     const locations: SliceLocation[] = [];
     const seen = new Set<string>();
     const addLocation = (location: SliceLocation) => {
+      if (this.missionId && location.missionId !== this.missionId) return;
       if (seen.has(location.name)) return;
       seen.add(location.name);
       locations.push(location);
@@ -871,7 +872,9 @@ export class SliceIndexer implements SliceIndex {
       );
       for (const r of stmt.iterate() as Iterable<{ qitem_id: QitemId; tags: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
-        for (const tagged of parseScopeTags(r.tags).slices) {
+        const scope = parseScopeTags(r.tags);
+        if (this.missionId && [...scope.missions].some((mission) => mission !== this.missionId)) continue;
+        for (const tagged of scope.slices) {
           const bucket = typedBySlice.get(tagged);
           if (!bucket) typedBySlice.set(tagged, [r.qitem_id]);
           else if (bucket.length < 500) bucket.push(r.qitem_id);
@@ -943,6 +946,7 @@ export class SliceIndexer implements SliceIndex {
         : this.db.prepare(`SELECT qitem_id, body FROM queue_items`);
       for (const r of scan.iterate() as Iterable<{ qitem_id: QitemId; body: string; tags?: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
+        if (this.missionId && [...parseScopeTags(r.tags).missions].some((mission) => mission !== this.missionId)) continue;
         const hayBody = asciiFold(sqliteVisiblePrefix(r.body));
         const hayTags = r.tags != null ? asciiFold(sqliteVisiblePrefix(r.tags)) : null;
         if (!prefilter.test(hayBody) && !(hayTags !== null && prefilter.test(hayTags))) continue;
