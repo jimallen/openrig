@@ -22,6 +22,7 @@ import {
   selectCodexProviderAuth,
   classifyClaudeAuthStatus,
   defaultProbeRuntimes,
+  defaultCodexHome,
   type KernelBootDeps,
   type RuntimeAuthStatus,
 } from "../src/domain/kernel-boot.js";
@@ -31,6 +32,10 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+
+it("rejects a relative configured Codex home in the kernel readiness resolver", () => {
+  expect(() => defaultCodexHome(fixedHostEnvironment(), { CODEX_HOME: "relative-codex-home" })).toThrow("CODEX_HOME must be an absolute path");
+});
 
 function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRepository {
   return {

@@ -28,13 +28,9 @@ function code(file: string): string {
 const reads = (file: string) => (code(file).match(/process\.env/g) ?? []).length;
 
 it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
-  if (process.env.OPENRIG_E2E_REAL_CODEX === "1") {
-    expect(process.env.OPENRIG_E2E_REAL_CODEX).toBe("1");
-    return;
-  }
+  if (process.env.OPENRIG_E2E_REAL_CODEX === "1") return;
   expect(os.homedir()).toBe(`${process.env.OPENRIG_HOME}-user-home`);
   expect(process.env.CODEX_HOME).toBeUndefined();
-  expect(path.join(os.homedir(), ".codex")).toBe(path.join(`${process.env.OPENRIG_HOME}-user-home`, ".codex"));
 });
 
 describe("the node host adapter is the one OpenRig-home rule", () => {

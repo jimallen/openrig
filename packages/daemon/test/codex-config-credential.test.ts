@@ -26,6 +26,12 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(dir, { recursive: true, force: true }); });
 
+it("refuses a relative shared Codex home before judging a seat credential link", () => {
+  const host = fixedHostEnvironment({ homeDir: dir, environment: { CODEX_HOME: "relative-codex-home" } });
+  const restart = defaultInPlaceRestartIo(host, UNAVAILABLE_HOME_RESOLVER);
+  expect(() => restart.readCredentialStore(seat)).toThrow("CODEX_HOME must be an absolute path");
+});
+
 const STORE = 'cli_auth_credentials_store = "file"\n';
 const put = (p: string, text: string, mode: number) => { fs.writeFileSync(p, text); fs.chmodSync(p, mode); };
 

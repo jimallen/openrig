@@ -1,10 +1,10 @@
-import { resolveSharedCodexHome } from "../shared-codex-home.js";
 // Slice-04 (OPR.0.5.0.4) C1 (resume) — the production ProviderService. getReadModel is fully
 // wired over the collection seam (real codex-auth reader + node-inventory across rigs + clock).
 // precheck composes the pure precheckSwitch gate (fails closed on unknown auth per BR-3). switch
 // is precheck-gated and NEVER fabricates success — the switch-execution + BR-1 action-record path
 // is the D seam; until it lands, switch returns an honest failed_safely with an operational reason.
 
+import { resolveSharedCodexHome } from "../shared-codex-home.js";
 import type { HostEnvironment } from "../host-environment.js";
 import type Database from "better-sqlite3";
 import {

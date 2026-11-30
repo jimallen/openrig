@@ -1,4 +1,3 @@
-import { resolveSharedCodexHome } from "../shared-codex-home.js";
 // Slice-04 (OPR.0.5.0.4) seam C1 — a DAEMON-LOCAL, secret-safe reader of the codex-auth on-disk
 // contract. The daemon cannot import packages/cli (no @openrig/cli dep); this re-reads the same
 // documented format: $CODEX_HOME||~/.codex with auth-profiles/*.json (profile NAMES) and
@@ -6,6 +5,7 @@ import { resolveSharedCodexHome } from "../shared-codex-home.js";
 // column). It reads profile NAMES and the TSV ONLY — never the profile *.json contents, which hold
 // token-class material (BR-6: no secret ever surfaces).
 
+import { resolveSharedCodexHome } from "../shared-codex-home.js";
 import fs from "node:fs";
 import path from "node:path";
 import { CODEX_SAVED_LOGINS_FOLDER } from "../credential-file.js";

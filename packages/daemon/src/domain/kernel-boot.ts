@@ -17,6 +17,7 @@
 // rather than "daemon failed to start".
 
 import nodePath from "node:path";
+import { resolveSharedCodexHome } from "./shared-codex-home.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import type { AuthProbeOutput, AuthStatusCommand } from "./auth-status-command.js";
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
@@ -237,7 +238,7 @@ export function selectVariant(probe: RuntimeProbeResult): string {
 /** Default auth probe — shells out to the runtime CLIs. */
 /** The Codex home the readiness probe reads: CODEX_HOME when set, else `.codex` under the host's home. */
 export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: NodeJS.ProcessEnv): string {
-  return env["CODEX_HOME"] || nodePath.join(host.homeDir(), ".codex");
+  return resolveSharedCodexHome(env["CODEX_HOME"], host.homeDir());
 }
 
 export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, env: HostEnvVars, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
