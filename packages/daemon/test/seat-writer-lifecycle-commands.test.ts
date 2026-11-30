@@ -81,6 +81,13 @@ describe("each command writes and appends its event in one transaction", () => {
     expect(sessionRow(b.raw, b.session.id)).toMatchObject({ status: "running", startup_status: "attention_required" });
     expect(bindingCount(b.raw, b.node.id)).toBe(1);
   });
+
+  it("changeMcpServer on a database without the MCP column writes nothing and appends nothing (not-written)", () => {
+    const w = world();
+    w.raw.exec("ALTER TABLE nodes DROP COLUMN codex_mcp_servers");
+    expect(w.writer.changeMcpServer(w.id, "srv", null, ev(w, "mcp"))).toEqual({ kind: "not-written" });
+    expect(events(w.raw)).toEqual([]);
+  });
 });
 
 describe("a seat that is gone is refused by every command: nothing written, no event (CoS 07:28Z: no dead-id success)", () => {
