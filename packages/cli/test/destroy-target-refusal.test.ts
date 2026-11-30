@@ -3,7 +3,7 @@
 // touched: no daemon stop, no seat kill, no remove and no move. The deletes here are fakes that record their calls; nothing real is
 // removed, and the "home" is a directory this test made.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { executeDestroy, unsafeDestroyTarget, type DestroyDeps, type DestroyPlan } from "../src/destroy-helpers.js";
@@ -47,6 +47,82 @@ function plan(targets: DestroyPlan["targets"], backup = false): DestroyPlan {
 }
 
 describe("rig destroy never removes or moves the root, the home directory or an ancestor of it (workspaces-42t)", () => {
+  function splitPath() {
+    const actual = join(scratch, "actual");
+    const links = join(scratch, "links");
+    mkdirSync(join(actual, "nested"), { recursive: true });
+    mkdirSync(join(actual, "panes"));
+    mkdirSync(join(links, "panes"), { recursive: true });
+    symlinkSync(join(actual, "nested"), join(links, "jump"));
+    return { raw: `${links}/jump/../panes`, lexical: join(links, "panes"), physical: join(actual, "panes") };
+  }
+
+  it.each(["state_root", "db_file", "db_shm", "db_wal", "transcripts_dir"] as const)("refuses an ambiguous %s before any effects", async (kind) => {
+    const paths = splitPath();
+    const d = deps();
+    const targets: DestroyPlan["targets"] = kind === "state_root"
+      ? [{ path: paths.raw, kind }]
+      : [{ path: join(scratch, "state"), kind: "state_root" }, { path: paths.raw, kind }];
+    const error = await executeDestroy(plan(targets), d).then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain("refuses");
+    expect(error).toContain(paths.lexical);
+    expect(error).toContain(paths.physical);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
+    expect(d.stopDaemon).not.toHaveBeenCalled();
+  });
+
+  it("refuses an OS-resolved home even when the lexical spelling names a different directory", async () => {
+    const paths = splitPath();
+    const d = deps({ homeDir: () => paths.physical });
+    const error = await executeDestroy(plan([{ path: paths.raw, kind: "transcripts_dir" }]), d).then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain(paths.lexical);
+    expect(error).toContain(paths.physical);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses ambiguous missing tails and backup moves", async () => {
+    const paths = splitPath();
+    const missing = `${paths.raw}/missing/child`;
+    const reason = unsafeDestroyTarget(missing, home);
+    expect(reason).toContain(join(paths.lexical, "missing", "child"));
+    expect(reason).toContain(join(paths.physical, "missing", "child"));
+    const d = deps();
+    await expect(executeDestroy(plan([{ path: paths.raw, kind: "state_root", backupPath: `${paths.raw}.backup` }], true), d)).rejects.toThrow(/refuses/);
+    expect(d.renamePath).not.toHaveBeenCalled();
+    expect(d.removePath).not.toHaveBeenCalled();
+  });
+
+  it("checks the lexical home too when the OS path is elsewhere", () => {
+    const elsewhere = join(scratch, "elsewhere");
+    mkdirSync(join(elsewhere, "nested"), { recursive: true });
+    symlinkSync(join(elsewhere, "nested"), join(home, "jump"));
+    const reason = unsafeDestroyTarget(`${home}/jump/..`, home);
+    expect(reason).toContain(home);
+    expect(reason).toContain(elsewhere);
+  });
+
+  it("protects both home locations when home itself contains symlink and dot-dot", () => {
+    const paths = splitPath();
+    expect(unsafeDestroyTarget(paths.physical, paths.raw)).toBe("it is the home directory");
+    expect(unsafeDestroyTarget(paths.lexical, paths.raw)).toBe("it is the home directory");
+  });
+
+  it("refuses when a dangling symlink makes the OS location unknowable", () => {
+    const dangling = join(scratch, "dangling");
+    symlinkSync(join(scratch, "absent"), dangling);
+    expect(unsafeDestroyTarget(`${dangling}/child`, home)).toContain("could not be safely resolved");
+  });
+
+  it("allows a normal symlink whose two resolution orders agree", () => {
+    const target = join(scratch, "ordinary");
+    const alias = join(scratch, "alias");
+    mkdirSync(target);
+    symlinkSync(target, alias);
+    expect(unsafeDestroyTarget(alias, home)).toBeNull();
+  });
+
   it.each([
     ["the home directory as the state root", () => [{ path: home, kind: "state_root" as const }]],
     ["an ancestor of home as the state root", () => [{ path: dirname(home), kind: "state_root" as const }]],

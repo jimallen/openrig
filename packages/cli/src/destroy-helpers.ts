@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, parse, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
@@ -113,9 +113,25 @@ export interface DestroyDeps {
   findOpenFileHolders: (paths: string[], scope?: "files" | "tree") => OpenFileHolders;
 }
 
-/** A path as it lies on disk: its real path when it exists, else the absolute path. */
+/** Resolve the existing prefix in OS order; append only genuinely absent tail components. */
 function onDisk(p: string): string {
-  try { return realpathSync(p); } catch { return resolve(p); }
+  let current = isAbsolute(p) ? p : `${process.cwd()}${sep}${p}`;
+  const missing: string[] = [];
+  for (;;) {
+    try { return join(realpathSync.native(current), ...missing); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      let dangling = false;
+      try { dangling = lstatSync(current).isSymbolicLink(); } catch (statError) {
+        if ((statError as NodeJS.ErrnoException).code !== "ENOENT") throw statError;
+      }
+      // A dangling link is present but has no target to judge: do not treat it as a missing directory.
+      if (dangling) throw error;
+      const parent = dirname(current);
+      if (parent === current) throw error;
+      missing.unshift(basename(current));
+      current = parent;
+    }
+  }
 }
 
 /**
@@ -124,13 +140,22 @@ function onDisk(p: string): string {
  * directory or an ancestor of it would take the account's files with it.
  */
 export function unsafeDestroyTarget(targetPath: string, home: string): string | null {
-  const target = onDisk(targetPath);
-  const h = onDisk(home);
-  if (target === parse(target).root) return "it is the filesystem root";
-  if (target === h) return "it is the home directory";
-  if (isWithinPath(h, target)) return "it contains the home directory";
-  if (dirname(target) === target) return "it is a filesystem root";
-  return null;
+  try {
+    const lexical = onDisk(resolve(targetPath));
+    const physical = onDisk(targetPath);
+    const homes = new Set([onDisk(resolve(home)), onDisk(home)]);
+    const difference = lexical === physical ? "" : ` (lexical: ${lexical}; OS-resolved: ${physical})`;
+    for (const target of new Set([lexical, physical])) {
+      if (target === parse(target).root || dirname(target) === target) return `it is the filesystem root${difference}`;
+      for (const h of homes) {
+        if (target === h) return `it is the home directory${difference}`;
+        if (isWithinPath(h, target)) return `it contains the home directory${difference}`;
+      }
+    }
+    return difference ? `it resolves to different locations${difference}` : null;
+  } catch (error) {
+    return `its path could not be safely resolved: ${error instanceof Error ? error.message : String(error)}`;
+  }
 }
 
 function normalizePathForPrefix(path: string): string {
