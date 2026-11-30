@@ -17,7 +17,7 @@ const seen = vi.hoisted(() => ({
   sentinel: (async (url: string) => { throw new Error(`the startup-wiring sentinel transport was called for ${url}`); }),
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
-  wireFiles: [] as [unknown, unknown, unknown][],
+  wireFiles: [] as [unknown, SlackWireOpts["readLocalImage"], unknown][],
   readinessFiles: [] as unknown[],
   diagnosisDeps: [] as unknown[],
 }));
