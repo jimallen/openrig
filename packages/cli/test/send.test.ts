@@ -1134,8 +1134,34 @@ describe("Send CLI", () => {
       const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent"]); });
       expect(sent()?.["urgent"]).toBe(true);
       expect(typeof posted?.["deliveryId"]).toBe("string");
+      expect(out.stdout.join("\n")).toContain("Sent to dev-impl@my-rig");
+      expect(write).not.toHaveBeenCalled();
       expect(out.stderr.join("\n").includes("urgency unconfirmed")).toBe(!confirms);
     } finally { write.mockRestore(); }
+  });
+  it.each([
+    [{ messageId: "m1", urgency: "urgent", warning: "careful" }, "Advisory: careful"],
+    [{ messageId: "m1", urgency: "urgent", outcome: "retained", reason: "handed_to_pump", warning: "pending" }, "Accepted for dev-impl@my-rig (m1). pending"],
+    [{ messageId: "m1", urgency: "urgent", outcome: "retained", reason: "typing_guard", warning: "wait" }, "Retained, not delivered to dev-impl@my-rig. wait"],
+  ])("q9sc: urgent SSH human rendering preserves remote outcome %#", async (data, expected) => {
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: () => Promise.resolve({ ok: true, failedStep: "none", stdout: JSON.stringify(data), stderr: "", remoteExitCode: 0 }),
+    };
+    const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent"]); });
+    expect(out.stdout.join("\n")).toContain(expected);
+    expect(out.stderr).toEqual([]);
+  });
+  it("q9sc: urgent SSH renders verification from an older response", async () => {
+    const deps: SendDeps = {
+      ...runningDeps(port),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
+      crossHostRun: () => Promise.resolve({ ok: true, failedStep: "none", stdout: JSON.stringify({ messageId: "m1", verified: true }), stderr: "", remoteExitCode: 0 }),
+    };
+    const out = await captureChannels(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig@vm-test", "hello", "--urgent", "--verify"]); });
+    expect(out.stdout.join("\n")).toContain("Verified: yes");
+    expect(out.stderr.join("\n")).toContain("urgency unconfirmed");
   });
   it("45hp (control): an ssh send without --urgent puts no --urgent in the remote argv", async () => {
     let captured: readonly string[] | null = null;

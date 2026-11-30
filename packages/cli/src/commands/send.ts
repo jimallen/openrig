@@ -912,19 +912,18 @@ async function runCrossHostSend(
     ? { hostId: selfHostId, label: resolveOperatorLabel() } : undefined;
   const result = await runner(host, argv, { ...(originTriple ? { originTriple } : {}), ...(shellOrigin ? { shellOrigin } : {}) });
 
-  let relayUrgencyConfirmed = false;
+  let relayData: Record<string, unknown> | undefined;
   if (opts.urgent && result.ok) {
     try {
       const ack: unknown = JSON.parse(result.stdout);
-      relayUrgencyConfirmed = typeof ack === "object" && ack !== null &&
-        typeof (ack as Record<string, unknown>)["messageId"] === "string" &&
-        Boolean((ack as Record<string, unknown>)["messageId"]) &&
-        (opts.id === undefined || (ack as Record<string, unknown>)["messageId"] === opts.id) &&
-        (ack as Record<string, unknown>)["urgency"] === "urgent";
+      if (typeof ack === "object" && ack !== null && !Array.isArray(ack)) relayData = ack as Record<string, unknown>;
     } catch {
       // Older remote CLIs may not provide a structured acknowledgement.
     }
   }
+  const relayUrgencyConfirmed = typeof relayData?.["messageId"] === "string" &&
+    Boolean(relayData["messageId"]) && (opts.id === undefined || relayData["messageId"] === opts.id) &&
+    relayData["urgency"] === "urgent";
   const relayUrgencyUnconfirmed = opts.urgent === true && result.ok && !relayUrgencyConfirmed;
   if (opts.json) {
     console.log(JSON.stringify({
@@ -939,7 +938,24 @@ async function runCrossHostSend(
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
   if (result.ok) {
     if (relayUrgencyUnconfirmed) console.error(URGENCY_UNCONFIRMED);
-    if (result.stdout) process.stdout.write(result.stdout);
+    if (relayData) {
+      const remoteId = typeof relayData["messageId"] === "string" ? relayData["messageId"] : "";
+      const remoteWarning = typeof relayData["warning"] === "string" ? relayData["warning"] : "";
+      if (relayData["outcome"] === "retained") {
+        console.log(`${relayData["reason"] === "handed_to_pump" ? `Accepted for ${session} (${remoteId}).` : `Retained, not delivered to ${session}.`} ${remoteWarning}`);
+      } else {
+        console.log(`Sent to ${session}`);
+        if (remoteWarning) console.log(`Advisory: ${remoteWarning}`);
+        if (opts.verify) {
+          console.log(`Verified: ${relayData["verified"] ? "yes" : "no"}`);
+          if (relayData["outcome"] === "delivered") console.log("Delivery: delivered (message landed; render confirmed)");
+          else if (relayData["outcome"] === "rendered-unconfirmed") console.log(`Delivery: rendered-unconfirmed (landed; pane re-render not confirmed; confirm with ${setOff(`rig capture ${shellWord(session)}`)})`);
+          if (relayData["effectCheck"]) {
+            for (const line of effectHumanLines(relayData["effectCheck"] as EffectCheck, session)) console.log(line);
+          }
+        }
+      }
+    } else if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     return;
   }
