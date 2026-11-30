@@ -1617,7 +1617,7 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
         ...(selected ? { cwd: selected.cwd, env: { ...process.env, CODEX_HOME: selected.codexHome, ...(selected.launchPath ? { PATH: selected.launchPath } : {}) } } : {}),
       })
     );
-  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome);
+  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (process.env.CODEX_HOME || "~/.codex"));
 }
 
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives

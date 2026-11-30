@@ -102,7 +102,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
           })
         );
       });
-      const probeResult = await verifyCodexProfileLoads(codexConfigProfile, execFn, undefined, this.options.codexHome);
+      const probeResult = await verifyCodexProfileLoads(codexConfigProfile, execFn, undefined, this.options.codexHome ?? (process.env.CODEX_HOME || "~/.codex"));
       if (!probeResult.ok) {
         return {
           ok: false,

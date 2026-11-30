@@ -1,6 +1,6 @@
 // Slice 01 (OPR.0.7.0.1) — Codex usage windows: the native read, the in-memory last reading, and
 // the served rows (U2 level vs freshness, U3 failed refresh keeps the last reading).
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -255,6 +255,19 @@ describe("codexUsageReader against a fake codex app-server", () => {
     expect(fake.spawns()).toBe(1);
     // Plugins and apps off for this read, as the #275 network reader starts the app-server.
     expect(fs.readFileSync(path.join(fake.codexHome, "spawns.log"), "utf8")).toBe("-c features.plugins=false -c features.apps=false app-server\n");
+  });
+
+  it("passes the inherited host environment to the actual usage child", async () => {
+    const fake = makeFakeCodex();
+    fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({}) });
+    const executable = path.join(fake.binDir, "codex");
+    const script = fs.readFileSync(executable, "utf8");
+    const anchor = 'const home = process.env.CODEX_HOME;';
+    expect(script).toContain(anchor);
+    fs.writeFileSync(executable, script.replace(anchor, `${anchor} if (process.env.ILU0_PARENT !== "inherited") process.exit(23);`));
+    vi.stubEnv("ILU0_PARENT", "inherited");
+    try { expect(await reader(fake)()).toMatchObject({ ok: true }); }
+    finally { vi.unstubAllEnvs(); }
   });
 
   it("U3 failure reasons: rpc error, timeout, child exit", async () => {

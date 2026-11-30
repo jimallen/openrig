@@ -536,7 +536,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
   // OPR.0.3.4.7 — Codex profile-LOAD probe, integrated into preflight.
   // Runs only when exec is provided and the sync checks passed.
   if (errors.length === 0 && preflightCtx.exec) {
-    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.exec);
+    const profileErrors = await verifyCodexProfiles(rigSpec, preflightCtx.exec, () => preflightCtx.host.environment().CODEX_HOME || "~/.codex");
     errors.push(...profileErrors);
     // The daemon's PATH may differ from the pane's login-shell PATH.
     const piErrors = await verifyPiRuntimeAvailable(rigSpec, preflightCtx.exec, warnings, preflightCtx.probeSeatRuntime);
@@ -624,6 +624,7 @@ export async function verifyOmpRuntimeAvailable(rigSpec: PodRigSpec, exec: Shell
 export async function verifyCodexProfiles(
   rigSpec: PodRigSpec,
   exec: (cmd: string) => Promise<string>,
+  codexHome: () => string,
 ): Promise<string[]> {
   const { verifyCodexProfileLoads } = await import("./codex-profile-preflight.js");
   const errors: string[] = [];
@@ -635,7 +636,7 @@ export async function verifyCodexProfiles(
       if (!profile) continue;
       if (checkedProfiles.has(profile)) continue;
       checkedProfiles.add(profile);
-      const result = await verifyCodexProfileLoads(profile, exec);
+      const result = await verifyCodexProfileLoads(profile, exec, undefined, codexHome());
       if (!result.ok) {
         errors.push(`${pod.id}.${member.id}: ${result.error}${result.migrationHint ? ` Fix: ${result.migrationHint}` : ""}`);
       }

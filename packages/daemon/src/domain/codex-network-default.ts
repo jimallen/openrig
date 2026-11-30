@@ -127,7 +127,6 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
   return async (cwd) => {
     const started = performance.now();
     const env = {
-      ...process.env,
       ...(options.launchPath ? { PATH: options.launchPath } : {}),
       ...(options.home ? { HOME: options.home } : {}),
       ...(options.codexHome ? { CODEX_HOME: options.codexHome } : {}),
@@ -136,7 +135,7 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
     // switched off for the reader only. app-server serves stdio by default.
     const args = ["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"];
     const answers = new Map<number, Record<string, unknown>>();
-    const decision = await conversation.converse<CodexNetworkDecision>({ args, cwd, env, deadlineMs, graceMs, maxOutputBytes }, {
+    const decision = await conversation.converse<CodexNetworkDecision>({ args, cwd, env, inheritEnvironment: true, deadlineMs, graceMs, maxOutputBytes }, {
       start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_network_default", version: "1.0.0" }, capabilities: { experimentalApi: true } } }); },
       onResponse: (message, send) => {
         if (message.error !== undefined) return no(`codex app-server returned an error for request ${message.id}`);

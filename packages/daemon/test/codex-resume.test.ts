@@ -176,6 +176,16 @@ describe("CodexResumeAdapter", () => {
       expect(sendKeys).not.toHaveBeenCalled();
     });
 
+    it("uses the ambient Codex home in profile failure guidance when no home was selected", async () => {
+      vi.stubEnv("CODEX_HOME", "/fixture/resume-codex");
+      try {
+        const adapter = new CodexResumeAdapter(mockTmux(), { exec: () => Promise.reject(new Error("invalid")) });
+        const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", "bad-profile");
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.message).toContain("/fixture/resume-codex/bad-profile.config.toml");
+      } finally { vi.unstubAllEnvs(); }
+    });
+
     it("sendKeys(Enter) fails after sendText -> C-c sent to clear buffer", async () => {
       const sendText = vi.fn(async () => ({ ok: true as const }));
       const sendKeys = vi.fn()

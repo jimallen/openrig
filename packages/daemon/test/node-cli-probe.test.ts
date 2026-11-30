@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
 import { CliProbeTimeoutError } from "../src/domain/cli-probe.js";
 
 /**
@@ -29,6 +30,22 @@ describe("toolHelp", () => {
     const exe = tool("helper", 'echo "args=$* cwd=$(pwd) marker=$PROBE_MARKER"');
     const out = await createNodeCliProbe().toolHelp({ executable: exe, cwd: scratch, env: { PATH: "/usr/bin:/bin", PROBE_MARKER: "m1" }, timeoutMs: 5000 });
     expect(out.trim()).toBe(`args=--help cwd=${fs.realpathSync(scratch)} marker=m1`);
+  });
+
+  it("inherits the current host environment only when requested, with overrides winning", async () => {
+    const exe = tool("environment", 'echo "$ILU0_PARENT/$ILU0_OVERRIDE"');
+    const probe = createNodeCliProbe();
+    vi.stubEnv("ILU0_PARENT", "first"); vi.stubEnv("ILU0_OVERRIDE", "parent");
+    expect((await probe.toolHelp({ executable: exe, env: { ILU0_OVERRIDE: "child" }, inheritEnvironment: true, timeoutMs: 5000 })).trim()).toBe("first/child");
+    vi.stubEnv("ILU0_PARENT", "second");
+    expect((await probe.toolHelp({ executable: exe, env: { ILU0_OVERRIDE: "child" }, inheritEnvironment: true, timeoutMs: 5000 })).trim()).toBe("second/child");
+    expect((await probe.toolHelp({ executable: exe, env: { ILU0_OVERRIDE: "child" }, timeoutMs: 5000 })).trim()).toBe("/child");
+  });
+
+  it("the Codex daemon-support probe passes inherited environment and the selected home to the real child", async () => {
+    tool("codex", 'if [ "$ILU0_PARENT" = inherited ] && [ "$CODEX_HOME" = /selected ]; then printf "Usage: codex [OPTIONS]\\n  --no-daemon\\n"; else echo wrong-environment; fi');
+    vi.stubEnv("ILU0_PARENT", "inherited");
+    expect(await codexDaemonSupportProbe(createNodeCliProbe(), scratch, 5000, "/selected")(scratch)).toEqual({ kind: "supported" });
   });
 
   it("rejects with CliProbeTimeoutError, naming the bound, when the tool runs past it", async () => {

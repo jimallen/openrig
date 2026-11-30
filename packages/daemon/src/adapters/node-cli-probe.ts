@@ -13,7 +13,7 @@ function toolHelp(request: ToolHelpRequest): Promise<string> {
     deadline = setTimeout(() => reject(new CliProbeTimeoutError(request.timeoutMs)), request.timeoutMs);
     execFile(request.executable, ["--help"], {
       ...(request.cwd !== undefined ? { cwd: request.cwd } : {}),
-      ...(request.env !== undefined ? { env: request.env } : {}),
+      ...(request.inheritEnvironment ? { env: { ...process.env, ...request.env } } : request.env !== undefined ? { env: request.env } : {}),
       timeout: request.timeoutMs,
       ...(request.forceKill ? { killSignal: "SIGKILL" as const } : {}),
       encoding: "utf8",

@@ -37,8 +37,8 @@ export async function probeCodexDaemonSupport(runHelp: () => Promise<string>): P
 /** The production detector: asks the CLI probe for `codex --help` asynchronously, so the daemon keeps serving. */
 export function codexDaemonSupportProbe(probe: CliProbe, launchPath?: string, timeoutMs = 10_000, codexHome?: string): CodexDaemonSupportDetector {
   return (cwd) => probeCodexDaemonSupport(() => {
-    const env = { ...process.env, ...(launchPath ? { PATH: launchPath } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
-    return probe.toolHelp({ executable: "codex", cwd, env, timeoutMs, forceKill: true });
+    const env = { ...(launchPath ? { PATH: launchPath } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
+    return probe.toolHelp({ executable: "codex", cwd, env, inheritEnvironment: true, timeoutMs, forceKill: true });
   });
 }
 

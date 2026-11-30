@@ -292,6 +292,14 @@ const RIG_ROOT = "/project/rigs/my-rig";
 const EXISTING_CWD = os.tmpdir();
 
 describe("Rebooted rig preflight", () => {
+  it("uses the host's Codex home in profile failure guidance", async () => {
+    const files: Record<string, string> = { [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl") };
+    const rigSpecYaml = makeRigYaml({ pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "codex", cwd: ".", codexConfigProfile: "private-profile" }], edges: [] }] });
+    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment({ environment: { CODEX_HOME: "/host-selected-codex" } }), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files), exec: () => Promise.reject(new Error("invalid")) });
+    expect(result.ready).toBe(false);
+    expect(result.errors.join("\n")).toContain("/host-selected-codex/private-profile.config.toml");
+  });
+
   it("resolves a selector-only profile from the configured managed skill catalog", async () => {
     const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-preflight-skill-catalog-"));
     try {

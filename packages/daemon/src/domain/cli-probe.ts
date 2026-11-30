@@ -8,6 +8,8 @@ export interface ToolHelpRequest {
   cwd?: string;
   /** The environment the tool runs with; absent: the daemon's own. */
   env?: NodeJS.ProcessEnv;
+  /** Merge these overrides over the host environment at the moment the probe starts. */
+  inheritEnvironment?: boolean;
   /** The longest the probe may take. Past it the probe is ended and the read rejects with CliProbeTimeoutError. */
   timeoutMs: number;
   /** Ends the probe with SIGKILL, not SIGTERM, at the bound (for a tool that may ignore SIGTERM). */

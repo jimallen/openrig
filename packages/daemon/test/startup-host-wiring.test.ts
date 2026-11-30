@@ -61,6 +61,10 @@ const APP_SERVER_TAKERS: Array<[name: string, calls: number]> = [
 ];
 
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
+  it.each(["createNodeCliProbe", "createNodeCodexAppServer"])("constructs the production %s adapter once", (name) => {
+    expect(argumentTexts(name)).toHaveLength(1);
+  });
+
   it.each(HOST_TAKERS)("%s is given hostEnvironment, in each of its %i construction(s)", (name, calls) => {
     const texts = argumentTexts(name);
     expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);

@@ -7,6 +7,8 @@ export interface AppServerRequest {
   args: readonly string[];
   cwd?: string;
   env: NodeJS.ProcessEnv;
+  /** Merge these overrides over the host environment when starting the child. */
+  inheritEnvironment?: boolean;
   /** The answers must all arrive within this. */
   deadlineMs: number;
   /** How long the process group gets at each stop step (and for the reap) once the conversation ends. */

@@ -57,7 +57,6 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
   const now = options.now ?? (() => new Date().toISOString());
   return async () => {
     const env = {
-      ...process.env,
       ...(options.launchPath ? { PATH: options.launchPath } : {}),
       ...(options.home ? { HOME: options.home } : {}),
       ...(options.codexHome ? { CODEX_HOME: options.codexHome } : {}),
@@ -65,7 +64,7 @@ export function codexUsageReader(conversation: CodexAppServerConversation, optio
     const fail = (reason: CodexUsageFailureReason, detail: string): CodexUsageReadOutcome => ({ ok: false, at: now(), reason, detail });
     let account: unknown;
     // Plugins and apps off, as the #275 network reader starts it: no plugin sync during a usage read.
-    return conversation.converse<CodexUsageReadOutcome>({ args: CODEX_USAGE_READER_ARGS, cwd: options.home, env, deadlineMs, graceMs, maxOutputBytes }, {
+    return conversation.converse<CodexUsageReadOutcome>({ args: CODEX_USAGE_READER_ARGS, cwd: options.home, env, inheritEnvironment: true, deadlineMs, graceMs, maxOutputBytes }, {
       start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_usage_windows", version: "1.0.0" }, capabilities: null } }); },
       onResponse: (message, send) => {
         if (message.error !== undefined) {

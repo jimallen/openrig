@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import type { AppServerEnd, AppServerRequest, AppServerResponse } from "../src/domain/codex-app-server-conversation.js";
 
@@ -23,6 +23,7 @@ function request(over: Partial<AppServerRequest> = {}): AppServerRequest {
 
 beforeEach(() => { scratch = fs.mkdtempSync(path.join(os.tmpdir(), "node-codex-app-server-")); });
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const name of fs.readdirSync(scratch)) fs.unlinkSync(path.join(scratch, name));
   fs.rmdirSync(scratch);
 });
@@ -38,6 +39,20 @@ describe("createNodeCodexAppServer", () => {
     });
     expect(answer).toBe("done");
     expect(seen).toEqual([{ id: 1, result: { ok: true } }]);
+  });
+
+  it("inherits the current host environment only on request, with overrides winning", async () => {
+    stubCodex(`printf '{"id":1,"result":{"value":"%s/%s"}}\n' "$ILU0_PARENT" "$ILU0_OVERRIDE"; exec sleep 5`);
+    const read = async (inheritEnvironment: boolean) => createNodeCodexAppServer().converse<string>(request({ env: { PATH: `${scratch}:/usr/bin:/bin`, ILU0_OVERRIDE: "child" }, inheritEnvironment }), {
+      start: () => undefined,
+      onResponse: (response) => String((response.result as { value: string }).value),
+      onEnd: (end) => `ended:${end.kind}`,
+    });
+    vi.stubEnv("ILU0_PARENT", "first"); vi.stubEnv("ILU0_OVERRIDE", "parent");
+    expect(await read(true)).toBe("first/child");
+    vi.stubEnv("ILU0_PARENT", "second");
+    expect(await read(true)).toBe("second/child");
+    expect(await read(false)).toBe("/child");
   });
 
   it("ends a conversation whose output passes the bound, with output_too_large", async () => {

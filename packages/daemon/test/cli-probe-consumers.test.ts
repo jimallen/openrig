@@ -15,7 +15,7 @@ describe("codexDaemonSupportProbe asks for `codex --help` in the seat's folder w
     const detect = codexDaemonSupportProbe(seen.probe, "/launch/bin", 7_000, "/home/codex");
     expect(await detect("/seat/cwd")).toEqual({ kind: "supported" });
     expect(seen.requests).toHaveLength(1);
-    expect(seen.requests[0]).toMatchObject({ executable: "codex", cwd: "/seat/cwd", timeoutMs: 7_000, forceKill: true });
+    expect(seen.requests[0]).toMatchObject({ executable: "codex", cwd: "/seat/cwd", timeoutMs: 7_000, forceKill: true, inheritEnvironment: true });
     expect(seen.requests[0]!.env).toMatchObject({ PATH: "/launch/bin", CODEX_HOME: "/home/codex" });
   });
 

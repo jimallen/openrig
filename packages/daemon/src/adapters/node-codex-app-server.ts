@@ -12,7 +12,7 @@ async function converse<T>(request: AppServerRequest, script: AppServerScript<T>
   let child: ReturnType<typeof spawn>;
   try {
     // Its own process group, so cleanup reaches the reader's descendants and nothing else.
-    child = spawn("codex", [...request.args], { cwd: request.cwd, env: request.env, stdio: ["pipe", "pipe", "ignore"], detached: true });
+    child = spawn("codex", [...request.args], { cwd: request.cwd, env: request.inheritEnvironment ? { ...process.env, ...request.env } : request.env, stdio: ["pipe", "pipe", "ignore"], detached: true });
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     return script.onEnd({ kind: "spawn_failed", ...(code !== undefined ? { code } : {}), message: firstLine(error) });

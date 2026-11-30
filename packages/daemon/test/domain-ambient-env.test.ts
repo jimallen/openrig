@@ -80,6 +80,8 @@ describe("the named domain sites read no process environment", () => {
     "kernel-boot.ts", "permission-drift-observer.ts", "restore-check-service.ts", "seat-restart-in-place.ts", "whoami-service.ts",
     // workspaces-ilu0, slice E: the Claude config directory is supplied by the composition root.
     "resume-metadata-refresher.ts", "codex-seat-home.ts", "provider/codex-auth-reader.ts",
+    // workspaces-ilu0 codex group: host environment is supplied to each probe.
+    "codex-daemon-support.ts", "codex-network-default.ts", "codex-profile-preflight.ts", "provider/codex-usage-reader.ts",
     // workspaces-ilu0, slice 5: the Slack secrets are resolved from the environment the caller hands in.
     "gateway/slack/secrets.ts", "gateway/slack/slack-subsystem.ts", "gateway/connections-projection.ts", "health/health-context.ts", "user-settings/settings-browser.ts",
   ];
@@ -88,8 +90,7 @@ describe("the named domain sites read no process environment", () => {
   // The positional census: every domain file with a process.env read, with its count. An added or removed read fails by name; the other
   // sites are follow-ups of their own (workspaces-ilu0), so this list shrinks as they land and never grows without a decision.
   const READ_SITES: Record<string, number> = {
-    "codex-daemon-support.ts": 1, "codex-network-default.ts": 1, "codex-profile-preflight.ts": 1,
-    "native-resume-probe.ts": 1, "provider/codex-usage-reader.ts": 1,
+    "native-resume-probe.ts": 1,
   };
   it("census: the exact set of domain files that read process.env, with the population printed", () => {
     const files = domainFiles(DOMAIN);

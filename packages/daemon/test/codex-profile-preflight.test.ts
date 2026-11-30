@@ -9,7 +9,7 @@ import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 describe("verifyCodexProfileLoads", () => {
   it("PASS: valid profile loads successfully", async () => {
     const exec = vi.fn(async () => "");
-    const result = await verifyCodexProfileLoads("openrig_pm", exec);
+    const result = await verifyCodexProfileLoads("openrig_pm", exec, undefined, "~/.codex");
     expect(result.ok).toBe(true);
     expect(result.profile).toBe("openrig_pm");
     expect(exec).toHaveBeenCalledWith("codex -p openrig_pm mcp list");
@@ -20,7 +20,7 @@ describe("verifyCodexProfileLoads", () => {
     // (default-config layering). Failing preflight on this would be a false
     // negative — preflight rejecting a config that launch ACCEPTS.
     const exec = vi.fn(async () => "");
-    const result = await verifyCodexProfileLoads("missing", exec);
+    const result = await verifyCodexProfileLoads("missing", exec, undefined, "~/.codex");
     expect(result.ok).toBe(true);
     expect(result.profile).toBe("missing");
   });
@@ -29,7 +29,7 @@ describe("verifyCodexProfileLoads", () => {
     const exec = vi.fn(async () => {
       throw new Error("Error: failed to load configuration: --profile openrig_pm cannot be used while config.toml contains legacy [profiles.openrig_pm] config; move those settings into ~/.codex/openrig_pm.config.toml and remove the legacy selector/table.");
     });
-    const result = await verifyCodexProfileLoads("openrig_pm", exec);
+    const result = await verifyCodexProfileLoads("openrig_pm", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.error).toContain("failed to load");
     expect(result.migrationHint).toContain("Move the profile settings");
@@ -43,7 +43,7 @@ describe("verifyCodexProfileLoads", () => {
       err.stderr = "Error: failed to load configuration: --profile test cannot be used while config.toml contains legacy [profiles.test] config";
       throw err;
     });
-    const result = await verifyCodexProfileLoads("test", exec);
+    const result = await verifyCodexProfileLoads("test", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.error).toContain("failed to load");
     expect(result.migrationHint).toContain("Move the profile settings");
@@ -55,7 +55,7 @@ describe("verifyCodexProfileLoads", () => {
       err.stderr = "Error: failed to load configuration\nexpected newline, found a period at line 3 column 12\n  in /Users/x/.codex/qa_invalid.config.toml";
       throw err;
     });
-    const result = await verifyCodexProfileLoads("qa_invalid", exec);
+    const result = await verifyCodexProfileLoads("qa_invalid", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.error).toContain("expected newline");
     expect(result.migrationHint).not.toContain("[profiles.qa_invalid]");
@@ -64,21 +64,21 @@ describe("verifyCodexProfileLoads", () => {
 
   it("honest failure: unknown error carries generic hint", async () => {
     const exec = vi.fn(async () => { throw new Error("permission denied"); });
-    const result = await verifyCodexProfileLoads("test", exec);
+    const result = await verifyCodexProfileLoads("test", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.migrationHint).toContain("manually to diagnose");
   });
 
   it("FAIL: probe is bounded by timeout (never hangs indefinitely)", async () => {
     const exec = vi.fn(() => new Promise<string>(() => {}));
-    const result = await verifyCodexProfileLoads("stuck", exec, 50);
+    const result = await verifyCodexProfileLoads("stuck", exec, 50, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.error).toContain("timed out");
   });
 
   it("profile name with special characters is shell-quoted", async () => {
     const exec = vi.fn(async () => "");
-    await verifyCodexProfileLoads("my profile", exec);
+    await verifyCodexProfileLoads("my profile", exec, undefined, "~/.codex");
     expect(exec).toHaveBeenCalledWith("codex -p 'my profile' mcp list");
   });
 });
@@ -104,11 +104,25 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
     } as unknown as PodRigSpec;
   }
 
+  it("reads the injected profile home for each profile instead of the process environment", async () => {
+    const homes = ["/first-home", "/second-home"];
+    const readHome = vi.fn(() => homes.shift()!);
+    const exec = vi.fn(() => Promise.reject(new Error("invalid")));
+    const errors = await verifyCodexProfiles(makeSpec([
+      { id: "one", runtime: "codex", codexConfigProfile: "one" },
+      { id: "two", runtime: "codex", codexConfigProfile: "two" },
+    ]), exec, readHome);
+    expect(readHome).toHaveBeenCalledTimes(2);
+    expect(errors[0]).toContain("/first-home/one.config.toml");
+    expect(errors[1]).toContain("/second-home/two.config.toml");
+  });
+
   it("skips non-codex members", async () => {
     const exec = vi.fn(async () => "");
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "claude-code" }]),
       exec,
+      () => "~/.codex",
     );
     expect(errors).toHaveLength(0);
     expect(exec).not.toHaveBeenCalled();
@@ -119,6 +133,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex" }]),
       exec,
+      () => "~/.codex",
     );
     expect(errors).toHaveLength(0);
     expect(exec).not.toHaveBeenCalled();
@@ -129,6 +144,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex", codexConfigProfile: "openrig_pm" }]),
       exec,
+      () => "~/.codex",
     );
     expect(errors).toHaveLength(0);
     expect(exec).toHaveBeenCalledWith("codex -p openrig_pm mcp list");
@@ -142,6 +158,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
         { id: "ops", runtime: "codex", codexConfigProfile: "shared" },
       ]),
       exec,
+      () => "~/.codex",
     );
     expect(errors).toHaveLength(0);
     expect(exec).toHaveBeenCalledTimes(1);
@@ -152,6 +169,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex", codexConfigProfile: "broken" }]),
       exec,
+      () => "~/.codex",
     );
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("dev.impl");

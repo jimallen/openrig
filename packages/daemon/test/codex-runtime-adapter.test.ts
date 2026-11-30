@@ -1005,6 +1005,21 @@ describe("Codex runtime adapter", () => {
   // or sending any launch command — i.e. tmux.sendText is never called. The rich
   // real-probe failure vectors (legacy table, TOML, timeout, quoting) stay owned by
   // codex-profile-preflight.test.ts; this pins only the adapter's join + ordering.
+  it("uses the ambient Codex home in real profile preflight failure guidance", async () => {
+    const bin = fs.mkdtempSync(nodePath.join(os.tmpdir(), "ilu0-codex-profile-"));
+    try {
+      fs.writeFileSync(nodePath.join(bin, "codex"), "#!/bin/sh\necho invalid-profile >&2\nexit 1\n", { mode: 0o700 });
+      vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
+      vi.stubEnv("CODEX_HOME", "/fixture/runtime-codex");
+      const tmux = mockTmux();
+      const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), listProcesses: () => [], sleep: () => Promise.resolve() });
+      const result = await adapter.launchHarness({ ...makeBinding(), codexConfigProfile: "fleet" }, { name: mintSessionName("dev-qa@test-rig") });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toContain("/fixture/runtime-codex/fleet.config.toml");
+      expect(tmux.sendText).not.toHaveBeenCalled();
+    } finally { fs.rmSync(bin, { recursive: true, force: true }); }
+  });
+
   it("launchHarness rejects with the composed error and sends nothing when the profile preflight fails", async () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({

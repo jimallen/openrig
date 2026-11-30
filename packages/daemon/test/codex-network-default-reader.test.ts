@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { spawn } from "node:child_process";
-import { afterEach, describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { codexNetworkDefaultReader } from "../src/domain/codex-network-default.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
@@ -14,7 +14,7 @@ const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path"), { spawn } = require("node:child_process");
 const dir = __dirname, mode = JSON.parse(fs.readFileSync(path.join(dir, "mode.json"), "utf8"));
 fs.writeFileSync(path.join(dir, "seen.json"), JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(),
-  HOME: process.env.HOME, CODEX_HOME: process.env.CODEX_HOME, PATH: process.env.PATH, pid: process.pid }));
+  HOME: process.env.HOME, CODEX_HOME: process.env.CODEX_HOME, PATH: process.env.PATH, marker: process.env.ILU0_PARENT, pid: process.pid }));
 if (mode.grandchild) {
   const g = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
   fs.writeFileSync(path.join(dir, "grandchild.pid"), String(g.pid));
@@ -53,7 +53,7 @@ const USER_FALSE_CONFIG = {
 };
 
 const cleanups: Array<() => void> = [];
-afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
+afterEach(() => { vi.unstubAllEnvs(); while (cleanups.length) cleanups.pop()!(); });
 
 function fakeCodex(mode: Record<string, unknown>) {
   const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or275-"));
@@ -91,10 +91,12 @@ const NO_ANSWER_DEADLINE_MS = 1_000;
 describe("#275 codexNetworkDefaultReader (fake codex)", () => {
   it("runs the seat's executable with its PATH, HOME, CODEX_HOME and cwd, and asks only for config", async () => {
     const f = fakeCodex({});
+    vi.stubEnv("ILU0_PARENT", "inherited");
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, home: f.home, codexHome: f.codexHome, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result.apply).toBe(true);
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
     const seen = f.read("seen.json");
+    expect(seen.marker).toBe("inherited");
     expect(seen.argv).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"]);
     expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(f.cwd));
     expect({ HOME: seen.HOME, CODEX_HOME: seen.CODEX_HOME, PATH: seen.PATH }).toEqual({ HOME: f.home, CODEX_HOME: f.codexHome, PATH: f.launchPath });

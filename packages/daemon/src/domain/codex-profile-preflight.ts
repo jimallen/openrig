@@ -17,7 +17,7 @@ export async function verifyCodexProfileLoads(
   profile: string,
   exec: (cmd: string) => Promise<string>,
   timeoutMs: number = PROFILE_PROBE_TIMEOUT_MS,
-  codexHome: string = process.env.CODEX_HOME || "~/.codex",
+  codexHome: string,
 ): Promise<CodexProfileProbeResult> {
   const cmd = `codex -p ${shellQuote(profile)} mcp list`;
   try {
