@@ -1,7 +1,6 @@
 import type { RsiA2aFacts } from "./a2a-facts.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { PARKED_OWNER_POLICY_NAME, rigFromAnchor } from "../policies/parked-owner-consumer.js";
-import { parseSqliteUtcMs } from "../sqlite-time.js";
 import { RSI_ORPHANED_PARKED_OWNER_JOB } from "./detector-ids.js";
 import { rsiFingerprint } from "./fingerprint.js";
 import {
@@ -72,6 +71,7 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
     const limit = this.deps.rowLimit ?? RSI_JOB_ROW_LIMIT;
     let total = 0;
     let evaluated = 0;
+    let unreadableRegistrationTimes = 0;
     let distinctRigNames = 0;
     const liveNames = new Set<string>();
     /** `instantMs` is when the job BECAME an orphan: its rig was archived (a job keeps its original
@@ -81,6 +81,7 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
      * a newer generation of the name may have been orphaned after the fix). */
     const orphans: Array<{ seq: number; instantMs: number | null; seenMs: number }> = [];
     const latestArchivedMs = new Map<string, number>();
+    const unknownArchived = new Set<string>();
     let liveRigJobs = 0;
     const fingerprint = rsiFingerprint(RSI_ORPHANED_PARKED_OWNER_JOB, SUBJECT_KEY);
     const verdict = anchorFor(fixes, fingerprint);
@@ -90,27 +91,31 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
      * LATEST INSTANT, max(created_at), not the newest row by seq: a clock that stepped back would give a later
      * seq an earlier created_at and hide a later deletion (OF-79 N1-1). idx_events_type_created_at serves it. */
     let latestDeletedMs: number | null = null;
+    let deletionTimeUnknown = false;
     facts.inSnapshot(() => {
       if (verdict.anchor !== null) {
         const deleted = facts.latestRigDeletion();
-        latestDeletedMs = deleted === null ? null : parseSqliteUtcMs(deleted);
+        deletionTimeUnknown = deleted !== null && deleted.at === null;
+        latestDeletedMs = deleted?.at ? Date.parse(deleted.at) : null;
       }
       for (const row of facts.rigs()) {
-        if (row.archived_at === null) liveNames.add(row.name);
-        else latestArchivedMs.set(row.name, Math.max(latestArchivedMs.get(row.name) ?? Number.NEGATIVE_INFINITY, parseSqliteUtcMs(row.archived_at)));
+        if (row.archivedAt === null) liveNames.add(row.name);
+        else if (row.archivedAt.at === null) unknownArchived.add(row.name);
+        else latestArchivedMs.set(row.name, Math.max(latestArchivedMs.get(row.name) ?? Number.NEGATIVE_INFINITY, Date.parse(row.archivedAt.at)));
       }
       distinctRigNames = facts.distinctRigNames();
       total = facts.activeJobs(PARKED_OWNER_POLICY_NAME);
       this.budget.start();
       for (const row of facts.jobRows(PARKED_OWNER_POLICY_NAME, limit)) {
         if (this.budget.exceeded()) break;
-        const rigName = rigFromAnchor(row.target_session);
+        const rigName = rigFromAnchor(row.targetSession);
         if (liveNames.has(rigName)) liveRigJobs++;
         else {
-          const registeredMs = parseSqliteUtcMs(row.registered_at);
+          if (row.registeredAt.at === null) { unreadableRegistrationTimes++; continue; }
+          const registeredMs = Date.parse(row.registeredAt.at);
           const archivedMs = latestArchivedMs.get(rigName);
-          const orphanedMs = archivedMs === undefined ? null : Math.max(registeredMs, archivedMs);
-          const deletedAfter = archivedMs !== undefined && latestDeletedMs !== null && latestDeletedMs > archivedMs;
+          const orphanedMs = archivedMs === undefined || unknownArchived.has(rigName) ? null : Math.max(registeredMs, archivedMs);
+          const deletedAfter = deletionTimeUnknown || (archivedMs !== undefined && latestDeletedMs !== null && latestDeletedMs > archivedMs);
           orphans.push({ seq: row.seq, instantMs: deletedAfter ? null : orphanedMs, seenMs: orphanedMs ?? registeredMs });
         }
         evaluated++;
@@ -127,7 +132,8 @@ export class OrphanedParkedOwnerJobSource implements HealthObservationSource {
     this.lastCoverage = [{
       source: this.name, evaluatedAt, unit: "watchdog jobs", limit, total, evaluated,
       omitted: Math.max(0, total - evaluated), partial: evaluated < total, order: "job rowid, newest first",
-      note: [`controls: ${total} active parked-owner jobs, ${liveRigJobs} on a live rig, ${distinctRigNames} distinct rig names`, anchorNote]
+      note: [`controls: ${total} active parked-owner jobs, ${liveRigJobs} on a live rig, ${distinctRigNames} distinct rig names`,
+        unreadableRegistrationTimes ? `${unreadableRegistrationTimes} job registration time(s) unreadable` : undefined, anchorNote]
         .filter((part): part is string => part !== undefined).join("; "),
     }];
     if (active.length === 0) return [];

@@ -24,10 +24,10 @@ describe("orphaned-job snapshot", () => {
         return prepare(sql);
       });
       facts.inSnapshot(() => {
-        expect(facts.latestRigDeletion()).toBe("2026-01-02 00:00:00");
+        expect(facts.latestRigDeletion()).toEqual({ text: "2026-01-02 00:00:00", at: "2026-01-02T00:00:00.000Z" });
         expect(facts.rigs()).toHaveLength(1);
         expect(facts.activeJobs("parked-owner-consumer")).toBe(1);
-        expect([...facts.jobRows("parked-owner-consumer", 10)]).toMatchObject([{ registered_at: "2026-01-03 00:00:00" }]);
+        expect([...facts.jobRows("parked-owner-consumer", 10)]).toMatchObject([{ registeredAt: { text: "2026-01-03 00:00:00", at: "2026-01-03T00:00:00.000Z" } }]);
       });
       expect([...tables.keys()].sort()).toEqual(["events", "rigs", "watchdog_jobs"]);
       expect([...tables.values()].flat().every(Boolean)).toBe(true);
@@ -43,7 +43,7 @@ describe("orphaned-job snapshot", () => {
       const facts = new SqliteRsiA2aFacts(":memory:");
       vi.spyOn(facts, "readonlyHandle").mockReturnValue(db);
       expect(facts.inSnapshot(() => [...facts.jobRows("parked-owner-consumer", 1)]))
-        .toMatchObject([{ registered_at: "bad time" }]);
+        .toMatchObject([{ registeredAt: { text: "bad time", at: null } }]);
     } finally { db.close(); }
   });
 });

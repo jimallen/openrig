@@ -99,14 +99,19 @@ it("A2a facts match complete original rows, counts and order in one snapshot", (
       expect([...facts.eventRows(type, since, 10)]).toEqual(originalRows);
       expect(JSON.stringify([...facts.eventRows(type, since, 10)])).toBe(JSON.stringify(originalRows));
       expect(facts.eventCount(type, since)).toBe((f.db.prepare("SELECT count(*) AS n FROM events WHERE type = ? AND created_at >= ?").get(type, since) as { n: number }).n);
-      expect(facts.latestRigDeletion()).toBe((f.db.prepare("SELECT max(created_at) AS created_at FROM events WHERE type = 'rig.deleted'").get() as { created_at: string | null }).created_at);
-      expect(facts.rigs()).toEqual(f.db.prepare("SELECT name, archived_at FROM rigs").all());
+      expect(facts.latestRigDeletion()).toEqual({ text: "2031-03-02 04:00:00", at: "2031-03-02T04:00:00.000Z" });
+      expect(facts.rigs()).toEqual([
+        { name: "alpha", archivedAt: null },
+        { name: "beta", archivedAt: { text: "2031-03-01 00:00:00", at: "2031-03-01T00:00:00.000Z" } },
+      ]);
       expect(facts.distinctRigNames()).toBe((f.db.prepare("SELECT count(DISTINCT name) AS n FROM rigs").get() as { n: number }).n);
       expect(facts.activeJobs(policy)).toBe((f.db.prepare("SELECT count(*) AS n FROM watchdog_jobs WHERE state = 'active' AND policy = ?").get(policy) as { n: number }).n);
       const originalJobs = f.db.prepare("SELECT rowid AS seq, target_session, registered_at FROM watchdog_jobs WHERE state = 'active' AND policy = ? ORDER BY rowid DESC LIMIT ?").all(policy, 10);
       expect(originalJobs).toHaveLength(2);
-      expect([...facts.jobRows(policy, 10)]).toEqual(originalJobs);
-      expect(JSON.stringify([...facts.jobRows(policy, 10)])).toBe(JSON.stringify(originalJobs));
+      expect([...facts.jobRows(policy, 10)]).toEqual([
+        { seq: 2, targetSession: "worker@beta", registeredAt: { text: "2031-03-02 02:00:00", at: "2031-03-02T02:00:00.000Z" } },
+        { seq: 1, targetSession: "worker@alpha", registeredAt: { text: "2031-03-01 01:00:00", at: "2031-03-01T01:00:00.000Z" } },
+      ]);
     });
   } finally { facts.readonlyHandle().close(); }
 });
@@ -389,6 +394,44 @@ describe("D3 orphaned parked-owner jobs", () => {
     f.job("delivery-digest-flush", "delivery-digest-4h@kernel");
     f.job("delivery-digest-flush", "delivery-digest-daily@kernel");
   }
+
+  it.each(["bad time", "2031-02-30 12:00:00"])("skips unreadable registration %s and still finds the valid orphan", (badTime) => {
+    const f = fixture();
+    f.job("parked-owner-consumer", "parked-owner-consumer@valid", "active", "2031-01-01 00:00:00");
+    f.job("parked-owner-consumer", "parked-owner-consumer@bad", "active", badTime);
+    const source = f.d3();
+    expect(() => source.read()).not.toThrow();
+    const found = records(source);
+    expect(found).toHaveLength(1);
+    expect(span(found[0]!)).toMatchObject({ count: 1, population: 2 });
+    expect(source.coverage()[0]).toMatchObject({ total: 2, evaluated: 1, omitted: 1, partial: true });
+    const coverage = source.coverage()[0];
+    expect(coverage && "note" in coverage ? coverage.note : null).toContain("1 job registration time(s) unreadable");
+  });
+
+  it("does not mark an orphan historical when one archive time for its name is unreadable", () => {
+    const f = fixture();
+    const fingerprint = `${RSI_ORPHANED_PARKED_OWNER_JOB}/parked-owner-jobs-without-live-rig`;
+    f.writeFixes([{ fingerprint, ref: "OF-D3", fixSha: "abc1234", deployedAt: "2031-03-01T00:00:00Z", recordedAt: "2031-03-02T00:00:00Z" }]);
+    f.rig("good", "shared", "2031-02-01 00:00:00");
+    f.rig("bad", "shared", "bad time");
+    f.job("parked-owner-consumer", "parked-owner-consumer@shared", "active", "2031-01-01 00:00:00");
+    const source = f.d3();
+    expect(records(source)).toHaveLength(1);
+    expect(source.historicalFixed()).toEqual([]);
+  });
+
+  it("does not mark an orphan historical when the latest deletion time is unreadable", () => {
+    const f = fixture();
+    const fingerprint = `${RSI_ORPHANED_PARKED_OWNER_JOB}/parked-owner-jobs-without-live-rig`;
+    f.writeFixes([{ fingerprint, ref: "OF-D3", fixSha: "abc1234", deployedAt: "2031-03-01T00:00:00Z", recordedAt: "2031-03-02T00:00:00Z" }]);
+    f.rig("old", "old", "2031-02-01 00:00:00");
+    f.job("parked-owner-consumer", "parked-owner-consumer@old", "active", "2031-01-01 00:00:00");
+    f.event("rig.deleted", null, "bad time");
+    const source = f.d3();
+    expect(records(source)).toHaveLength(1);
+    expect(source.historicalFixed()).toEqual([]);
+  });
 
   it("counts 16 of 18 parked-owner jobs, leaves the 2 digest jobs out, and reports both controls", () => {
     const f = fixture();
