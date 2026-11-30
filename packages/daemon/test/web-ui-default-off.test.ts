@@ -28,6 +28,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
     rigRepo: s.rigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
     tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.restoreOrchestrator,
+    rigEdges: s.rigEdges, archivedRigReconciler: s.archivedRigReconciler,
     rigSpecExporter: s.rigSpecExporter, rigSpecPreflight: s.rigSpecPreflight, rigInstantiator: s.rigInstantiator,
     packageRepo: s.packageRepo, installRepo: s.installRepo, installEngine: s.installEngine, installVerifier: s.installVerifier,
     bootstrapOrchestrator: s.bootstrapOrchestrator, bootstrapRepo: s.bootstrapRepo,
@@ -77,6 +78,16 @@ const UPGRADE = {
   Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13",
   "Sec-WebSocket-Key": Buffer.from("web-ui-off-key16").toString("base64"),
 };
+
+it("the web UI fixture supplies rig edge route dependencies", async () => {
+  const app = createApp(fixture({}));
+  const res = await app.request("/api/rigs/missing/edges", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ from: "a", to: "b", kind: "delegates_to" }),
+  });
+  expect(res.status).toBe(404);
+  expect(await res.json()).toMatchObject({ code: "rig_not_found" });
+});
 
 describe("web UI default off (ui.enabled)", () => {
   it("defaults to false and turns on through the existing setting", () => {

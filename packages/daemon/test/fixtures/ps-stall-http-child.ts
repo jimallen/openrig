@@ -21,6 +21,7 @@ import { psRoutes } from "../../src/routes/ps.js";
 import { rigsRoutes } from "../../src/routes/rigs.js";
 import { createMigratedDb, seedHostShaped } from "../helpers/seed-host-shaped.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
+import { createTestApp } from "../helpers/test-app.js";
 import { inventoryOver, seatInventoryMiddleware } from "../helpers/seat-inventory.js";
 
 export function buildStallApp(db: Database.Database): Hono {
@@ -30,9 +31,12 @@ export function buildStallApp(db: Database.Database): Hono {
   const inventory = inventoryOver(db);
   const psService = new PsProjectionService({ db, inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
+  const { rigEdges, archivedRigReconciler } = createTestApp(db);
   const app = new Hono();
   app.use("*", seatInventoryMiddleware(inventory));
   app.use("*", async (c, next) => {
+    c.set("rigEdges" as never, rigEdges as never);
+    c.set("archivedRigReconciler" as never, archivedRigReconciler as never);
     c.set("psProjectionService" as never, psService as never);
     c.set("rigRepo" as never, repo as never);
     c.set("eventBus" as never, eventBus as never);

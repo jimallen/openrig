@@ -1,3 +1,4 @@
+import { createTestApp } from "./helpers/test-app.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { createDb } from "../src/db/connection.js";
@@ -378,7 +379,9 @@ describe("real queue transaction and retained delivery",()=>{
 function setContextValue(c:{ set(key:string,value:unknown):void },key:string,value:unknown){c.set(key,value);}
 function httpFixture(withOutbox = true) {
   const f=queueFixture();const app=new Hono();
+  const { rigEdges, archivedRigReconciler } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
+    setContextValue(c,"rigEdges",rigEdges);setContextValue(c,"archivedRigReconciler",archivedRigReconciler);
     c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecyclePorts",seatPersistence(f.db).seatLifecyclePorts);
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
@@ -387,6 +390,13 @@ function httpFixture(withOutbox = true) {
   const post=async(path:string,body:unknown)=>app.request(path,{method:"POST",headers:{"content-type":"application/json","x-openrig-session":"human@test"},body:JSON.stringify(body)});
   return {...f,app,post};
 }
+it("the delivery fixture can add a rig edge through its configured route ports", async () => {
+  const f = httpFixture();
+  try {
+    const response = await f.post("/api/rigs/rig/edges", { from: "worker", to: "sibling", kind: "delegates_to" });
+    expect(response.status).toBe(201);
+  } finally { f.db.close(); }
+});
 describe("the seat routes read held messages through the outbox in their context, not a handle borrowed from the guard (U13a)",()=>{
   it("held-messages and retire-held-message answer 503 where no outbox is wired, and status leaves heldCount out (the guard's own fields stay)",async()=>{
     const f=httpFixture(false);

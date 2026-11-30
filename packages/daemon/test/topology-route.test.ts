@@ -1,4 +1,6 @@
-import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
+import type Database from "better-sqlite3";
 // OPR.0.4.4.11 — routes/up.ts topology branch (S11-6).
 //
 // Pins: the branch classifies through the REAL router, validates through the
@@ -46,7 +48,14 @@ interface BootstrapCall {
   autoApprove?: boolean;
 }
 
+const databases: Database.Database[] = [];
+
 function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: string; errors: string[] } } = {}) {
+  const db = createFullTestDb();
+  databases.push(db);
+  const startupPorts = testSeatStartupPorts(db).startupStore;
+  let startupPortReads = 0;
+  const observedStartupPorts = new Proxy(startupPorts, { get(target, key, receiver) { if (key === "startupRecords") startupPortReads++; return Reflect.get(target, key, receiver); } });
   const calls: BootstrapCall[] = [];
   const locks: string[] = [];
   const orchestrator = {
@@ -68,7 +77,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("bootstrapOrchestrator", orchestrator);
     set("seatInventory", refusingSeatInventory());
-    set("startupReadPorts", { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames });
+    set("startupReadPorts", observedStartupPorts);
     set("bootstrapRepo", {});
     set("eventBus", { emit: () => {} });
     set("upRouter", new UpCommandRouter({ fsOps: realFsOps() }));
@@ -76,7 +85,7 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
     await next();
   });
   app.route("/api/up", upRoutes);
-  return { app, calls, locks };
+  return { app, calls, locks, startupPortReads: () => startupPortReads };
 }
 
 describe("POST /api/up — topology branch", () => {
@@ -88,6 +97,7 @@ describe("POST /api/up — topology branch", () => {
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+    for (const db of databases.splice(0)) db.close();
   });
 
   function writeManifest(content: string, name = "factory.rigtopology"): string {
@@ -100,7 +110,7 @@ describe("POST /api/up — topology branch", () => {
     fs.writeFileSync(path.join(tmpDir, "a.yaml"), VALID_SPEC);
     fs.writeFileSync(path.join(tmpDir, "b.yaml"), VALID_SPEC);
     const manifest = writeManifest("rigs:\n  - source: ./a.yaml\n  - source: ./b.yaml\n");
-    const { app, calls, locks } = makeApp();
+    const { app, calls, locks, startupPortReads } = makeApp();
 
     const res = await app.request("/api/up", {
       method: "POST",
@@ -108,6 +118,7 @@ describe("POST /api/up — topology branch", () => {
       body: JSON.stringify({ sourceRef: manifest, autoApprove: true }),
     });
     expect(res.status).toBe(200);
+    expect(startupPortReads()).toBeGreaterThan(0);
     const data = (await res.json()) as Record<string, unknown>;
     expect(data["ok"]).toBe(true);
     expect(data["topology"]).toBe(manifest);

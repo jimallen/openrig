@@ -14,6 +14,7 @@ import { arrivalOfNodeRequest, nodeRequestListener } from "../src/adapters/node-
 import { observeInventoryHandler, requestPhaseMiddleware } from "../src/middleware/request-phase.js";
 import { trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
 const token = "11111111-1111-4111-8111-111111111111";
@@ -40,9 +41,16 @@ function database(file = ":memory:") {
 it("observes actual root handler and SQLite boundaries, response finish, and normal close separately", async () => {
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
   const app = new Hono<{ Variables: { rigRepo: RigRepository } }>(); app.use("*", requestPhaseMiddleware(observer));
-  const repo = new RigRepository(database());
-  app.use("*", async (c, next) => { c.set("rigRepo", repo); await next(); }); app.route("/api/rigs", rigsRoutes);
+  const db = createFullTestDb();
+  cleanups.push(() => { if (db.open) db.close(); });
+  const repo = new RigRepository(db);
+  repo.createRig("fixture");
+  const { rigEdges, archivedRigReconciler } = createTestApp(db);
+  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("rigEdges" as never, rigEdges as never); c.set("archivedRigReconciler" as never, archivedRigReconciler as never); await next(); }); app.route("/api/rigs", rigsRoutes);
   const url = await listen(app, observer);
+  const edge = await fetch(url + "/api/rigs/r/edges", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
+  expect(edge.status).toBe(400);
+  expect(await edge.json()).toMatchObject({ code: "validation_failed" });
   const response = await fetch(url + "/api/rigs", { headers: { [header]: token } });
   expect(response.status).toBe(200); expect(await response.json()).toMatchObject([{ name: "fixture" }]);
   await vi.waitFor(() => expect(records.some(r => r.phase === "response_close")).toBe(true));

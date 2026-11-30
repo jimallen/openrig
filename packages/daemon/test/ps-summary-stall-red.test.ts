@@ -63,6 +63,18 @@ function tcpClosed(host: string, port: number, timeoutMs: number): Promise<boole
   });
 }
 
+it("the stall fixture exposes the configured edge service", async () => {
+  const db = createFullTestDb();
+  try {
+    const response = await buildStallApp(db).request("/api/rigs/missing/edges", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ from: "a", to: "b", kind: "delegates_to" }),
+    });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "rig_not_found" });
+  } finally { db.close(); }
+});
+
 describe("slice-04 ps/summary event-loop regression", () => {
   // ---------- D1 (regression pin): split-classifier scan counts ----------
   it("D1 regression: summary performs exactly ONE fleet startup-orientation + ONE restore-outcome scan", async () => {

@@ -5,7 +5,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
-import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
+import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -204,8 +204,9 @@ describe("rig edge add / list", () => {
 
   describe("HTTP", () => {
     function app(rigEdges: Pick<RigEdgeService, "add"> = service) {
+      const { archivedRigReconciler } = createTestApp(db);
       const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords; rigEdges: Pick<RigEdgeService, "add"> } }>();
-      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); await next(); });
+      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); c.set("archivedRigReconciler" as never, archivedRigReconciler as never); await next(); });
       a.route("/api/rigs", rigsRoutes);
       return a;
     }
