@@ -5,10 +5,30 @@
 // OS cannot be made to repeat a port on demand. The census row keeps every new probe-then-release site on the helper.
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
-import { claimPort, claimTestPort, probeFreePort, releasePort, TEST_PORT_CLAIMS_DIR } from "./helpers/test-ports.js";
+import { afterAll, describe, expect, it } from "vitest";
+import { mkTemp } from "./helpers/temp-roots.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+
+// Only this file and its child processes share these claims: another suite's sweeper must not remove a staged dead claim.
+const previousTmp = process.env.TMPDIR;
+const privateTmp = mkTemp(join(tmpdir(), "j793-claims-"));
+process.env.TMPDIR = privateTmp;
+const { claimPort, claimTestPort, probeFreePort, releasePort, TEST_PORT_CLAIMS_DIR } = await import("./helpers/test-ports.js");
+if (TEST_PORT_CLAIMS_DIR !== join(privateTmp, "openrig-test-ports")) throw new Error("port claims were loaded before the private test directory");
+afterAll(() => { if (previousTmp === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = previousTmp; });
+
+// Above Linux PID_MAX_LIMIT and Darwin PID_MAX, yet within Node's signed pid range. Check ESRCH rather than assume the host agrees.
+const NEVER_ALLOCATED_PID = 2147483647;
+function neverLivePid(): string {
+  try { process.kill(NEVER_ALLOCATED_PID, 0); } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ESRCH") return String(NEVER_ALLOCATED_PID);
+    throw err;
+  }
+  throw new Error(`expected pid ${NEVER_ALLOCATED_PID} to be unavailable`);
+}
 
 const HELPER = resolve(import.meta.dirname, "helpers/test-ports.ts");
 const DAEMON_PKG = resolve(import.meta.dirname, "..");
@@ -44,24 +64,26 @@ function makeOwnClaimStale(port: number): void {
   const file = join(TEST_PORT_CLAIMS_DIR, String(port));
   const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
   if (owner !== String(process.pid)) throw new Error(`port ${port} is not this process's claim (owner ${owner || "none"})`);
-  const gone = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+  const gone = neverLivePid();
   writeFileSync(file, gone);
 }
 
 /** Another test process: imports the same helper and runs `body` (an async function body with `h` bound to the helper module). */
-function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise<{ out: string; pid: number; code: number | null }> {
+function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise<{ out: string; pid: number; code: number | null; exited: Promise<number | null>; stop(): void }> {
   const code = `const h = await import(${JSON.stringify(pathToFileURL(HELPER).href)});\n(async () => { ${body} })().then(` +
-    `(v) => { process.stdout.write(JSON.stringify(v ?? null) + "\\n"); ${opts.keepAlive ? "setInterval(() => {}, 1 << 30);" : "process.exit(0);"} }, ` +
+    `(v) => { process.stdout.write(JSON.stringify(v ?? null) + "\\n"); ${opts.keepAlive ? "setTimeout(() => process.exit(0), 60000);" : "process.exit(0);"} }, ` +
     `(e) => { process.stdout.write(JSON.stringify({ error: String(e && e.message || e) }) + "\\n"); process.exit(0); });`;
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { cwd: DAEMON_PKG, stdio: ["ignore", "pipe", "pipe"] });
+    const stop = () => { if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); };
+    const exited = new Promise<number | null>((resolveExit) => child.once("close", resolveExit));
     let out = "";
     child.stdout.on("data", (c) => {
       out += c;
-      if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: child.pid!, code: null });
+      if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: child.pid!, code: null, exited, stop });
     });
     child.on("error", fail);
-    child.on("close", (exit) => done({ out: out.trim(), pid: child.pid!, code: exit }));
+    child.on("close", (exit) => done({ out: out.trim(), pid: child.pid!, code: exit, exited, stop }));
   });
 }
 
@@ -91,7 +113,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       const port = JSON.parse(holder.out) as number;
       expect(Number.isInteger(port)).toBe(true);
       await expect(claimTestPort({ probe: () => Promise.resolve(port), attempts: 2 })).rejects.toThrow(/no unclaimed loopback port/);
-    } finally { process.kill(holder.pid, "SIGKILL"); }
+    } finally { holder.stop(); }
   });
 
   it("a claim whose process is gone is reclaimed", async () => {
@@ -103,6 +125,81 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     } finally { releasePort(port); }
   });
 
+  it("two processes racing for one dead claim have exactly one winner", async () => {
+    const { p: port, file } = await stagedClaim(neverLivePid());
+    const settled = await Promise.allSettled([
+      otherProcess(`return h.claimPort(${port});`, { keepAlive: true }),
+      otherProcess(`return h.claimPort(${port});`, { keepAlive: true }),
+    ]);
+    const children = settled.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
+    try {
+      expect(children).toHaveLength(2);
+      const winners = children.filter((c) => JSON.parse(c.out) === true);
+      expect(winners).toHaveLength(1);
+      expect(readFileSync(file, "utf8").trim()).toBe(String(winners[0]!.pid));
+    } finally {
+      for (const c of children) c.stop();
+      rmSync(file, { force: true }); // private fixture directory; the claim is one we staged
+    }
+  });
+
+  it("a gate left by a killed claimant is visible, skipped, and does not block other ports", async () => {
+    const blocked = await claimTestPort();
+    const spare = await claimTestPort();
+    releasePort(blocked);
+    releasePort(spare);
+    const gate = join(TEST_PORT_CLAIMS_DIR, `${blocked}.gate`);
+    const holder = await otherProcess(`const fs = await import('node:fs'); fs.writeFileSync(${JSON.stringify(gate)}, String(process.pid), { flag: 'wx' }); return true;`, { keepAlive: true });
+    try {
+      holder.stop();
+      await holder.exited;
+      expect(readFileSync(gate, "utf8")).toBe(String(holder.pid));
+      expect(claimPort(blocked)).toBe(false);
+      const offers = [blocked, spare];
+      const got = await claimTestPort({ probe: () => Promise.resolve(offers.shift()!), attempts: 2 });
+      try { expect(got).toBe(spare); } finally { releasePort(got); }
+      expect(readFileSync(gate, "utf8")).toBe(String(holder.pid));
+    } finally { holder.stop(); rmSync(gate, { force: true }); }
+  });
+
+  it("synchronized contenders never both win a dead claim", async () => {
+    const rounds = 20;
+    const contenders = 20;
+    const failures: string[] = [];
+    for (let round = 0; round < rounds; round++) {
+      const { p: port, file } = await stagedClaim(neverLivePid());
+      const gate = join(privateTmp, `go-${round}`);
+      const ready = Array.from({ length: contenders }, (_, i) => join(privateTmp, `ready-${round}-${i}`));
+      const attempts = ready.map((marker) => otherProcess(
+        `const fs = await import('node:fs'); fs.writeFileSync(${JSON.stringify(marker)}, 'ready'); ` +
+        `const deadline = Date.now() + 30000; while (!fs.existsSync(${JSON.stringify(gate)})) { ` +
+        `if (Date.now() > deadline) throw new Error('barrier timeout'); await new Promise(r => setTimeout(r, 10)); } ` +
+        `return h.claimPort(${port});`, { keepAlive: true },
+      ));
+      try {
+        const bound = waitBound(10_000);
+        while (!ready.every((marker) => existsSync(marker))) {
+          if (bound.expired()) throw waitTimedOut("contenders did not reach the barrier", bound);
+          await new Promise((resolveWait) => setTimeout(resolveWait, 10));
+        }
+        writeFileSync(gate, "go");
+        const settled = await Promise.allSettled(attempts);
+        const children = settled.flatMap((r) => r.status === "fulfilled" ? [r.value] : []);
+        const winners = children.filter((c) => JSON.parse(c.out) === true);
+        const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : "missing";
+        if (children.length !== contenders || winners.length !== 1 || owner !== String(winners[0]?.pid)) {
+          failures.push(`round ${round}: children=${children.length} winners=${winners.length} owner=${owner}`);
+        }
+      } finally {
+        if (!existsSync(gate)) writeFileSync(gate, "go");
+        for (const result of await Promise.allSettled(attempts)) if (result.status === "fulfilled") result.value.stop();
+        for (const marker of [...ready, gate, file]) rmSync(marker, { force: true });
+      }
+    }
+    console.log(`j793 synchronized race: ${rounds} rounds, ${contenders} contenders, ${failures.length} failing round(s)`);
+    expect(failures).toEqual([]);
+  }, 120_000);
+
   // verify-qa FAIL of 33dcd26c0 (fix 1): the reclaim row overwrote <claims>/<port> for a port it had only probed, so it could rewrite a live
   // process's claim. It now makes only its OWN claim stale, and refuses anyone else's.
   it("RED (review): making a claim stale refuses a claim this process does not hold (a live process's claim is left alone)", async () => {
@@ -111,7 +208,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       const port = JSON.parse(holder.out) as number;
       expect(() => makeOwnClaimStale(port)).toThrow(/not this process's claim/);
       expect(readFileSync(join(TEST_PORT_CLAIMS_DIR, String(port)), "utf8")).toBe(String(holder.pid));
-    } finally { process.kill(holder.pid, "SIGKILL"); }
+    } finally { holder.stop(); }
   });
 
   // verify-qa FAIL of 49f186f65 (fix 1): a claim was an exclusive open plus a SEPARATE write, and an empty or unparseable claim read as dead.
@@ -138,7 +235,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
 
   it("the census of claim states, each with its answer: absent, own, held-live, held-dead, writing, unparseable (fresh and old)", async () => {
     const aged = (file: string) => { const t = (Date.now() - 10 * 60_000) / 1000; utimesSync(file, t, t); };
-    const gone = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+    const gone = neverLivePid();
     const holder = await otherProcess(`return await h.claimTestPort();`, { keepAlive: true });
     const live = JSON.parse(holder.out) as number;
     try {
@@ -157,11 +254,11 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       expect(claimPort(old.p), "empty, older than the grace").toBe(true);
       releasePort(old.p);
       for (const f of [writing.file, garbled.file]) rmSync(f, { force: true });
-    } finally { process.kill(holder.pid, "SIGKILL"); }
+    } finally { holder.stop(); }
   });
 
   it("workspaces-cpx: staging survives a claims folder full of dead claims: every offer a port whose claim file holds a pid that is gone", async () => {
-    const gone = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+    const gone = neverLivePid();
     const port = await claimTestPort();
     const file = join(TEST_PORT_CLAIMS_DIR, String(port));
     writeFileSync(file, gone);   // what a test process killed before its exit hook leaves: its pid, now gone

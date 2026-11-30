@@ -14,7 +14,7 @@
 // What it cannot stop: a process that does not use this helper (an in-process server's own listen(0), anything outside the suites)
 // taking the number in the window. It closes the case that was measured: one test process against another.
 import { spawnSync } from "node:child_process";
-import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,6 +139,20 @@ function create(file) {
   }
 }
 
+/** Serialize every create or reclaim of one port. A crash may leave `<port>.gate` behind: it remains visible and strands only that port
+ *  until an operator clears the claims directory. A busy gate is never waited on or reclaimed, so a paused owner cannot be mistaken for dead. */
+function withPortGate(file, operation) {
+  const gate = `${file}.gate`;
+  let fd;
+  try { fd = openSync(gate, "wx", 0o600); } catch (err) { if (err.code === "EEXIST") return false; throw err; }
+  try {
+    writeFileSync(fd, String(process.pid));
+    return operation();
+  } finally {
+    try { closeSync(fd); } finally { try { unlinkSync(gate); } catch { /* a leftover gate stays fail-closed */ } }
+  }
+}
+
 /**
  * Claims `port` for this process; false when another test process holds it. The states of a claim file, each with its answer:
  *  - absent: claimed now (atomically, above);
@@ -152,14 +166,16 @@ export function claimPort(port) {
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return false;
   mkdirSync(TEST_PORT_CLAIMS_DIR, { recursive: true });
   const file = join(TEST_PORT_CLAIMS_DIR, String(port));
-  if (create(file)) { remember(port); return true; }
-  const seen = claimState(file);
-  if (seen.state === "absent") return false;   // released meanwhile: the next offer will do
-  if (seen.state === "held" && (seen.owner === process.pid || alive(seen.owner))) return false;
-  if (seen.state === "unreadable" && seen.ageMs < CLAIM_WRITE_GRACE_MS) return false;
-  if (!takeAsideIfDead(file)) return false;
-  if (create(file)) { remember(port); return true; }
-  return false;
+  return withPortGate(file, () => {
+    if (create(file)) { remember(port); return true; }
+    const seen = claimState(file);
+    if (seen.state === "absent") return false;   // released meanwhile: the next offer will do
+    if (seen.state === "held" && (seen.owner === process.pid || alive(seen.owner))) return false;
+    if (seen.state === "unreadable" && seen.ageMs < CLAIM_WRITE_GRACE_MS) return false;
+    if (!takeAsideIfDead(file)) return false;
+    if (create(file)) { remember(port); return true; }
+    return false;
+  });
 }
 
 /** Removes a dead claimant's file (a pid that is gone, or empty or not a pid past CLAIM_WRITE_GRACE_MS): moved aside first, so only one
@@ -203,10 +219,13 @@ export function sweepDeadClaims(limit = SWEEP_MAX_PER_CALL) {
     try { st = lstatSync(file); } catch { continue; }
     if (!st.isFile()) continue;
     if (PORT_NAME.test(name)) {
-      const seen = claimState(file);
-      const dead = (seen.state === "held" && seen.owner !== process.pid && !alive(seen.owner))
-        || (seen.state === "unreadable" && seen.ageMs >= CLAIM_WRITE_GRACE_MS);
-      if (dead && takeAsideIfDead(file)) removed += 1;
+      const removedClaim = withPortGate(file, () => {
+        const seen = claimState(file);
+        const dead = (seen.state === "held" && seen.owner !== process.pid && !alive(seen.owner))
+          || (seen.state === "unreadable" && seen.ageMs >= CLAIM_WRITE_GRACE_MS);
+        return dead && takeAsideIfDead(file);
+      });
+      if (removedClaim) removed += 1;
     } else if (TEMP_NAME.test(name) && Date.now() - st.mtimeMs >= CLAIM_WRITE_GRACE_MS) {
       try { unlinkSync(file); removed += 1; } catch { /* gone */ }
     }
