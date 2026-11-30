@@ -1,3 +1,5 @@
+import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
+import { runProgram } from "../src/cli-error.js";
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import http from "node:http";
 import * as fs from "node:fs";
@@ -781,6 +783,18 @@ describe("Send CLI", () => {
       const out = await send(w.deps, "--json");
       expect(w.far().map((p) => p.path)).toEqual(["/api/transport/send"]);
       expect(JSON.parse(out.stdout.trim())).toMatchObject({ binding: "far_unbound" });
+    });
+
+    it("never falls back to direct send when local ownership is unverified", async () => {
+      const w = wired(() => { throw new PeerUidUnverifiedError("http://127.0.0.1:1"); });
+      const errors: string[] = [];
+      const code = await runProgram(makeCmd(w.deps), ["node", "rig", "send", "dev@rig", "hello", "--host", "sparky"], {
+        out: () => {}, err: (line) => errors.push(line), exit: () => {},
+      });
+      expect(w.near()).toHaveLength(1);
+      expect(w.far()).toEqual([]);
+      expect(code).not.toBe(0);
+      expect(errors.join(" ")).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     });
 
     it("a local daemon with no such route (an older build) runs today's path, with no advisory", async () => {

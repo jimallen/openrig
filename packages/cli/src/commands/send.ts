@@ -949,6 +949,7 @@ async function sendThroughLocalDaemon(
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
     }, transportRequestOptions(undefined));
   } catch (err) {
+    if (err instanceof PeerUidUnverifiedError) throw err;
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
     if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && err.causeCode !== "ECONNREFUSED")) {
       const fact = `This host's daemon may hold the message for ${session}: its answer was lost (${(err as Error).message}).`;
@@ -1289,3 +1290,4 @@ export function transportBroadcastOptions(recipients?: number): { timeoutMs: num
 export function printTransportFailureForTest(err: DaemonConnectionError, opts?: { json?: boolean; rechecks?: readonly string[] }): void {
   printTransportFailure(err, opts);
 }
+import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";
