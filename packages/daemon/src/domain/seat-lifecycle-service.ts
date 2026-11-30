@@ -15,7 +15,7 @@ import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
-import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
+import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
@@ -91,8 +91,8 @@ export interface SeatLifecycleDeps {
   rigRepo: RigRepository;
   /** Where the pane identity check after a fresh launch, and the in-place restart it builds, record what they observed (workspaces-pocg.10.5.6). */
   seatWriter: SeatWriter;
-  /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
-  sessionRecords?: SessionRecords;
+  /** The Session aggregate's port (U12c): the seat's sessions, bindings, tenures and resume tokens. Required (workspaces-pocg.9.25b1). */
+  sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
@@ -437,7 +437,7 @@ export class SeatLifecycleService {
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
-    if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
+    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
     this.db = deps.db;
     this.inventory = deps.inventory;
@@ -445,7 +445,7 @@ export class SeatLifecycleService {
     this.claudeHomeRead = deps.claudeHomeRead;
     this.rigRepo = deps.rigRepo;
     this.seatWriter = deps.seatWriter;
-    this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
+    this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.listProcesses = deps.listProcesses;
