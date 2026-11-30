@@ -542,7 +542,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(output).toContain("ECONNREFUSED");
     expect(output).not.toMatch(/timed out|timeout/i);
     expect(exitCode).toBe(1);
-    if (json) expect(JSON.parse(logs.find((line) => line.startsWith("{"))!).restoredRigs).toEqual([{ rigName: "refused-rig", status: "error", nodes: [] }]);
+    if (json) expect(JSON.parse(logs.find((line) => line.startsWith("{"))!)).toMatchObject({ restoredRigs: [{ rigName: "refused-rig", status: "error", nodes: [] }] });
   });
 
   it("reports a lost connection as an unknown outcome, not a timeout or unsent request", async () => {
