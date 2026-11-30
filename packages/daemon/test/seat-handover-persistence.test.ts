@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
-import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 import { sqliteSeatHandoverPersistence } from "../src/adapters/sqlite-seat-handover-persistence.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -25,11 +24,6 @@ describe("handover persistence connection", () => {
       };
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
-      const foreignFacts = new SqliteSeatHandoverFacts(other);
-      const connectionCheck = vi.spyOn(SqliteSeatHandoverFacts.prototype, "sharesConnectionWith")
-        .mockImplementationOnce((handle) => foreignFacts.sharesConnectionWith(handle));
-      expect(() => make(deps)).toThrow("SeatHandoverService: facts must share the same db handle");
-      connectionCheck.mockRestore();
       const mismatches = [
         { ...deps, rigRepo: new RigRepository(other) },
         { ...deps, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) },

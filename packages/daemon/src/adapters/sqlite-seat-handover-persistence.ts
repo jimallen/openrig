@@ -11,8 +11,6 @@ export function sqliteSeatHandoverPersistence(db: Database.Database): SeatHandov
     if (!deps.discoveryRepo.sharesConnectionWith(db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");
     if (db !== deps.eventBus.db) throw new Error("SeatHandoverService: eventBus must share the same db handle");
     if (!deps.launchGenerations.sharesConnectionWith(db)) throw new Error("SeatHandoverService: launchGenerations must share the same db handle");
-    const facts = new SqliteSeatHandoverFacts(db);
-    if (!facts.sharesConnectionWith(db)) throw new Error("SeatHandoverService: facts must share the same db handle");
-    return { facts, transitions: new SqliteSeatHandoverTransitions(db, deps) };
+    return { facts: new SqliteSeatHandoverFacts(db), transitions: new SqliteSeatHandoverTransitions(db, deps) };
   };
 }

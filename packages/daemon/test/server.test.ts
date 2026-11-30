@@ -2,7 +2,7 @@ import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -38,7 +38,7 @@ function createTempUiDist() {
   return dir;
 }
 
-function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: { terminalBearerToken?: string | null; missionControlBearerToken?: string | null } = {}) {
+function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: { terminalBearerToken?: string | null; missionControlBearerToken?: string | null; launchGenerations?: ReturnType<typeof testLaunchGenerations> } = {}) {
   const fullSetup = createTestApp(db);
   return createApp({ ...seatPersistence(db), bundleIo: fullSetup.bundleIo, hostEnvironment: fixedHostEnvironment(), fileIo: createNodeFileIo(), protectedPaths: fullSetup.protectedPaths, listProcesses: fullSetup.listProcesses, resolveHomeDirByPid: fullSetup.resolveHomeDirByPid, generationCensus: fullSetup.generationCensus, generationThreadIds: fullSetup.generationThreadIds, seatInventory: fullSetup.seatInventory, authStatusCommand: fullSetup.authStatusCommand,
     rigRepo: fullSetup.rigRepo,
@@ -135,6 +135,40 @@ describe("the terminal token never authorises an operator (mission-control) rout
     expect((await post(app, TERMINAL)).status).toBe(401);
     expect((await post(app, OPERATOR)).status).not.toBe(401);
     fs.rmSync(dir, { recursive: true, force: true }); db.close();
+  });
+});
+
+// workspaces-pocg.9.25a: the handover route builds its service through the composed persistence factory, so a collaborator
+// on another connection is refused there with the base error text and no handover runs. LaunchGenerations is the guard this unit adds.
+describe("the handover route refuses a launch-generation ledger on another connection", () => {
+  it("answers 500 with the factory's guard error and leaves the event log as it was", async () => {
+    const db = createFullTestDb(); const other = createFullTestDb(); const dir = createTempUiDist();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const foreign = testLaunchGenerations(other, new SessionRegistry(other, new SqliteSessionRecords(other)));
+      const app = createAppWithUiDist(db, dir, { launchGenerations: foreign });
+      const before = (db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
+      const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect(res.status).toBe(500);
+      const thrown = errors.mock.calls.map(([e]) => (e as Error)?.message);
+      expect(thrown).toContain("SeatHandoverService: launchGenerations must share the same db handle");
+      expect((db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(before);
+    } finally {
+      errors.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); other.close(); db.close();
+    }
+  });
+
+  it("control: the same composition on one connection constructs and answers with a seat refusal, not a guard error", async () => {
+    const db = createFullTestDb(); const dir = createTempUiDist();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const app = createAppWithUiDist(db, dir);
+      const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      expect(res.status).not.toBe(500);
+      expect(errors.mock.calls.map(([e]) => (e as Error)?.message).filter((m) => /must share the same db handle/.test(m ?? ""))).toEqual([]);
+    } finally {
+      errors.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); db.close();
+    }
   });
 });
 
