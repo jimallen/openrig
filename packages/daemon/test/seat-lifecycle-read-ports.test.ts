@@ -110,6 +110,31 @@ describe("SeatReader: the lifecycle's seat questions", () => {
   });
 });
 
+describe("the per-seat Claude home: supported only where the store keeps it (9.25b1 review R10)", () => {
+  it("claudeHomeSupported answers the column's presence", () => {
+    const w = world();
+    try {
+      expect(new SqliteSeatReader(w.db).claudeHomeSupported()).toBe(true);
+      w.db.exec("ALTER TABLE nodes DROP COLUMN claude_config_dir");
+      expect(new SqliteSeatReader(w.db).claudeHomeSupported()).toBe(false);
+    } finally { w.db.close(); }
+  });
+
+  it("setClaudeHome on a store without the column refuses claude_home_unavailable and writes nothing", async () => {
+    const w = world();
+    try {
+      w.rigRepo.addNode(w.rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code", cwd: "/seat" });
+      w.db.exec("ALTER TABLE nodes DROP COLUMN claude_config_dir");
+      const service = new SeatLifecycleService({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
+        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() });
+      const result = await service.setClaudeHome({ seatRef: "dev.claude@ports-rig", dir: "/srv/claude-home", reason: "pin" });
+      expect(result).toMatchObject({ ok: false, code: "claude_home_unavailable" });
+      expect((result as { message: string }).message).toMatch(/^This daemon's database has no per-seat Claude home \(checked: nodes\.claude_config_dir column\)/);
+      expect((w.db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(0);
+    } finally { w.db.close(); }
+  });
+});
+
 describe("SeatLifecycleService: the stored resume token it acts on", () => {
   it("is trimmed, and a blank one is none", () => {
     const w = world();

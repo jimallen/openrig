@@ -27,6 +27,8 @@ import ts from "typescript";
 // 2026-11-24 17:44Z (CoS ruling on pocg.9.7 U12c-3): session-registry.ts#OccupantTenure.bootAt became a port type when SessionRecords gained currentTenureOf and mintTenure; its declaration is unchanged.
 // 2026-11-24 18:56Z (CoS ruling on pocg.9.7 U12c-4a): native-process-lineage.ts#ClaudeLaunchedProcess.startedAt became a port type when SessionRecords gained recordResumeLaunchProcess; its declaration is unchanged.
 // (2026-11-24, pocg.17 -> workspaces-pocg.15.1: six outbox and seat-messaging fields were listed as base debt for one commit and converted to Instant by pocg.15.1.)
+// 2026-11-30 07:31Z (CoS ruling on pocg.9.25b2): two existing fields became port types when the seat lifecycle commands named their types on
+// SeatWriter; the type text is unchanged from base. Base debt for workspaces-pocg.15, as above.
 const PENDING_OWNER = "workspaces-pocg.15";
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
@@ -45,6 +47,7 @@ const PENDING: readonly string[] = [
   "mission-control/mission-control-write-contract.ts#AnnotationApplied.evaluatedAt",
   "mission-control/mission-control-write-contract.ts#ClosureApplied.evaluatedAt",
   "mission-control/mission-control-write-contract.ts#ResolutionApplied.evaluatedAt",
+  "native-permission-store.ts#StoredNativePermissionSelection.updatedAt", // base debt, made a port type by pocg.9.25b2 (SeatWriter.selectPermissions returns it); field unchanged; CoS ruling 2026-11-30 07:31Z
   "native-process-lineage.ts#ClaudeLaunchedProcess.startedAt", // base debt, made a port type by pocg.9.7 U12c-4a (recordResumeLaunchProcess); field unchanged; CoS ruling 2026-11-24 18:56Z; converted by workspaces-pocg.15.1
   "openrouter-charge.ts#PiProviderCharge.generationCreatedAt",
   "pda-usage-ledger.ts#PdaUsageEntry.entryTimestamp",
@@ -62,6 +65,7 @@ const PENDING: readonly string[] = [
   "rig-mode/rig-mode-store.ts#RigModeBindingStore.setAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
   "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
+  "seat-mcp-servers.ts#StoredSeatMcpServer.switchedOnAt", // base debt, made a port type by pocg.9.25b2 (SeatWriter.changeMcpServer takes it); field unchanged; CoS ruling 2026-11-30 07:31Z
   "seat-messaging/message-store.ts#RetiringOccupantHandOver.gateRecordedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
   "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",

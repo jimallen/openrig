@@ -83,6 +83,38 @@ describe("each command writes and appends its event in one transaction", () => {
   });
 });
 
+describe("a seat that is gone is refused by every command: nothing written, no event (CoS 07:28Z: no dead-id success)", () => {
+  type W = ReturnType<typeof world>;
+  const launched = (w: W) => ({ type: "seat.fresh_launched" as const, rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: "s",
+    sessionId: w.session.id, supersededSessionIds: [], retiringGeneration: null, newGeneration: "g", model: null, effort: null, startupPolicyHash: "h",
+    reason: "r", operator: null, status: "ready" as const });
+  it.each([
+    ["changeModel", (w: W) => w.writer.changeModel(w.id, "m", ev(w, "x")), "no-seat"],
+    ["changeClaudeHome", (w: W) => w.writer.changeClaudeHome(w.id, "/h", ev(w, "x")), "no-seat"],
+    ["changeEffort", (w: W) => w.writer.changeEffort(w.id, "high", ev(w, "x")), "no-seat"],
+    ["changeMcpServer", (w: W) => w.writer.changeMcpServer(w.id, "srv", null, ev(w, "x")), "no-seat"],
+    ["applyDeclaredFields", (w: W) => w.writer.applyDeclaredFields(w.id, { runtime: "none" }, null, ev(w, "x")), "no-seat"],
+    ["selectPermissions", (w: W) => w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "a", reason: "r", validation: null }), "Seat runtime changed while checking native options; selection was not changed."],
+    ["recordOlderSessionEnds", (w: W) => w.writer.recordOlderSessionEnds(w.id, [{ sessionId: w.session.id, outcome: "stale" }], null), "no longer exists; nothing was written"],
+    ["cleanStaleOccupants", (w: W) => w.writer.cleanStaleOccupants(w.id, [w.session.id], ev(w, "x")), "no longer exists; nothing was written"],
+    ["recordFreshLaunch", (w: W) => w.writer.recordFreshLaunch(w.id, { sessionId: w.session.id, previousOccupant: null, launchedAt: "2001-02-03T04:05:06.789Z" as Instant, event: launched(w),
+      skills: { seat: { rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: mintSessionName("s") }, after: { kind: "unknown" } } }), "no longer exists; nothing was written"],
+    ["recordManagedStop", (w: W) => w.writer.recordManagedStop(w.id, w.session.id, true, ev(w, "x")), "no longer exists; nothing was written"],
+    ["recordFailedFreshLaunch", (w: W) => w.writer.recordFailedFreshLaunch(w.id, w.session.id, "stopped", ev(w, "x")), "no longer exists; nothing was written"],
+  ] as const)("%s", (_name, act, refusal) => {
+    const w = world();
+    // The node goes with its session and binding rows (foreign keys); a seat id held from before now names nothing.
+    w.raw.prepare("DELETE FROM nodes WHERE id = ?").run(w.node.id);
+    const sessionsOf = () => JSON.stringify(w.raw.prepare("SELECT * FROM sessions ORDER BY id").all());
+    const sessionsBefore = sessionsOf();
+    if (refusal === "no-seat") expect(act(w)).toEqual({ kind: "no-seat" });
+    else expect(() => act(w)).toThrow(refusal);
+    expect(events(w.raw)).toEqual([]);
+    expect(sessionsOf(), "no session row changed").toBe(sessionsBefore);
+    expect(new NativePermissionStore(w.raw).read(w.node.id)).toBeNull();
+  });
+});
+
 describe("a failure after the first write rolls the command back", () => {
   // The trigger makes the event append abort; each command's earlier write must not survive it.
   it.each([

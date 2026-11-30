@@ -138,7 +138,6 @@ src/domain/seat-handover-service.ts node:fs value upstream
 src/domain/seat-identity-reconciler.ts better-sqlite3 type upstream
 src/domain/seat-identity-store.ts better-sqlite3 type upstream
 src/domain/seat-launch-environment.ts node:fs value upstream
-src/domain/seat-lifecycle-service.ts better-sqlite3 type upstream
 src/domain/seat-lost-health.ts better-sqlite3 type fork
 src/domain/seat-mcp-servers.ts better-sqlite3 type fork
 src/domain/seat-messaging/message-ledger.ts better-sqlite3 type fork
