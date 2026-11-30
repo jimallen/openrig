@@ -132,7 +132,7 @@ const ROWS: Row[] = [
   { id: "S11", deny: false, note: "variables and arithmetic only: nothing executes", cmd: `rig send a@b "home $HOME user \${USER} sum $((1+2))"` },
   { id: "S12", deny: false, note: "--file value may itself be a substitution (a path, not text)", cmd: `rig send a@b --file "$(mktemp)"` },
   { id: "S13", deny: false, note: "queue --body-file - <<'EOF'", cmd: `rig queue create --source a --destination b --body-file - <<'EOF'\n${T}x${T} $(y)\nEOF` },
-  { id: "S14", deny: false, note: "queue --body-file path", cmd: `rig queue update q-1 --actor a --body-file ./m.md` },
+  { id: "S14", deny: false, note: "queue --body-file path", cmd: `rig queue create --destination a@rig --body-file ./m.md` },
   { id: "S15", deny: false, note: "unquoted heredoc with a plain variable only", cmd: `rig send a@b --file - <<EOF\nuser $USER\nEOF` },
   { id: "S16", deny: false, note: "unquoted heredoc with an escaped backtick", cmd: `rig send a@b --file - <<EOF\nuse \\${T}x\\${T}\nEOF` },
   { id: "S17", deny: false, note: "a non-message rig command with a deliberate substitution", cmd: `rig up spec.yaml --cwd "$(pwd)"` },

@@ -1180,12 +1180,18 @@ function refusal(violations) {
   const lines = [
     "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
     `Why: ${why}. The shell runs a command substitution BEFORE rig starts, so it would execute on this host and its output would replace your text (a double-quoted message once ran \`rig down\`, another ran an unbounded test run in a repository).`,
+  ];
+  if (first.command === "queue") {
+    lines.push("Fix: rig queue create, handoff, handoff-and-complete, inbox-drop and outbox-record accept --body-file - <<'EOF'; put the literal body in that quoted here-document. For rig queue update, quote the value of the option you are using literally (for example, rig queue update <qitem-id> --note 'literal text'); update has no --body-file. For other queue subcommands, check their --help and quote text literally.");
+    lines.push("For a separate message, use rig send <session> --file - <<'EOF'. The quotes around 'EOF' prevent shell expansion.");
+    return lines.join("\n");
+  }
+  lines.push(
     "Fix: put the text in a quoted here-document so it reaches rig literally: " +
       (spec && spec.stdin ? `rig ${first.command} ... ${spec.stdin}` : "rig send <session> --file - <<'EOF'") +
       "\n<your text, backticks and $(...) included>\nEOF\n" +
-      "The quotes around 'EOF' are what stop the shell from expanding the text. Equivalent: --file <path> (write the file first), or single quotes for a short plain body that holds no single quote.",
-  ];
-  lines.push("The flag is --file - <<'EOF' for rig send and --body-file - <<'EOF' for rig queue create/update/handoff.");
+      "The quotes around 'EOF' are what stop the shell from expanding the text. Equivalent: --file <path> (write the file first), or single quotes for a short plain body that holds no single quote."
+  );
   if (spec && !spec.stdin) lines.push(`rig ${first.command} has no --file option: send the text with \`rig send <session> --file - <<'EOF'\`, or put it in single quotes.`);
   return lines.join("\n");
 }
