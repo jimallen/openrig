@@ -7,7 +7,10 @@ import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import type { CodexInPlaceRestart, InPlaceRestartDeps } from "./seat-restart-in-place.js";
-import type { writeStartupContext } from "./startup-orchestrator.js";
+import type { NodeId } from "./node-id.js";
+import type { ProjectionEntry } from "./projection-planner.js";
+import type { ResolvedStartupFile } from "./runtime-adapter.js";
+import type { StartupAction } from "./startup-block.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
@@ -22,9 +25,19 @@ export interface SeatInPlaceRestart {
   restarter(deps: Omit<InPlaceRestartDeps, "db">): CodexInPlaceRestart;
 }
 
+/** The startup context delivered to a seat, including the source spec when one was resolved. */
+export interface SeatStartupContext {
+  nodeId: NodeId;
+  entries: ProjectionEntry[];
+  resolvedStartupFiles: ResolvedStartupFile[];
+  startupActions: StartupAction[];
+  runtime: string;
+  provenance?: { name: string; version: string; hash: string };
+}
+
 /** Records what a successful startup delivered, after it, and outside the fresh launch's commit (as the base: not made atomic with it). */
 export interface SeatStartupContextWriter {
-  record(input: Parameters<typeof writeStartupContext>[1]): void;
+  record(input: SeatStartupContext): void;
 }
 
 export interface SeatLifecyclePorts {
