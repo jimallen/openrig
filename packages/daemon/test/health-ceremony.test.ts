@@ -1,3 +1,4 @@
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +36,7 @@ async function setup() {
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
+  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
   const all = [parent];
@@ -49,7 +50,7 @@ async function setup() {
   let now = new Date().toISOString();
   writeFileSync(join(workspace, "outcome.md"), "One delivered outcome, all review corrections belong to it.");
   writeFileSync(join(workspace, "expectation.md"), "One whole-outcome review at completion; no per-increment gates.");
-  const source = new HealthCheckpointSource(home, queue, policy, () => now);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now);
   const projection = new HealthProjectionService(source, () => policy.read());
   const cp = { schema: "openrig.health-checkpoint/v0alpha1", lineageQitemId: root.qitemId, includeHandoffs: true,
     scope: { type: "rig", rigId: "rig" }, startedAt: transitions[0]!.tsText, observedAt: now,
@@ -116,7 +117,7 @@ it("resolves diagnosis authority by episode when the root has no transition insi
     transitionIds: t.cp.transitionIds.slice(1), authorityPaths: { project: [], mission: [], slice: ["missions/mission/slices/work/SPEC.md"] } }, "author@rig");
   const finding = t.projection.list().records[0]!;
   expect(finding.evidence.some((e) => e.type === "queue-transition" && e.qitemId === t.cp.lineageQitemId)).toBe(false);
-  expect(healthAuthority(t.workspace, t.source, finding)).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
+  expect(healthAuthority(nodeHealthEvidenceFiles, t.workspace, t.source, finding)).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
 });
 
 it("bounds recursive traversal even when the handoff family exceeds the admitted size", async () => {

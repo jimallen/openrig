@@ -1,3 +1,4 @@
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -38,7 +39,7 @@ function setup() {
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
+  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now as Instant, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },
@@ -165,6 +166,23 @@ it("policy changes are versioned and audited, invalid or replayed changes write 
   expect(readdirSync(join(t.home, "health", "policy-history"))).toEqual(files);
 });
 
+it("does not publish a policy when its history cannot be written", () => {
+  const t = setup(); const policy = t.policy.read().policy;
+  const directory = join(t.home, "health"); mkdirSync(directory);
+  writeFileSync(join(directory, "policy-history"), "not a directory");
+  expect(() => t.policy.apply({ ...policy, freshnessSeconds: policy.freshnessSeconds + 1 }, "editor@rig")).toThrow();
+  expect(readdirSync(directory)).toEqual(["policy-history"]);
+});
+
+it("health proof discovery keeps only regular Markdown files", () => {
+  const t = setup(); const directory = join(t.home, "proof"); mkdirSync(directory);
+  writeFileSync(join(directory, "receipt.md"), "proof");
+  writeFileSync(join(directory, "notes.txt"), "not proof");
+  mkdirSync(join(directory, "folder.md"));
+  symlinkSync(join(directory, "receipt.md"), join(directory, "link.md"));
+  expect(nodeHealthEvidenceFiles.proofFiles(directory)).toEqual(["receipt.md"]);
+});
+
 async function checkpointSetup() {
   const t = setup(); let now = "2026-09-04T04:51:31.138Z";
   // Synthetic lifecycle mechanics, not a historical product-outcome calibration.
@@ -183,11 +201,31 @@ async function checkpointSetup() {
     productOutcomes: [{ id: "closure", observedAt: now, evidenceRef: evidencePath }],
     productCensusRef: evidencePath, sdlc: { expectation: "Keep the graph moving; wait on named live boundaries", evidenceRef: evidencePath }, boundedAuthority: { applies: false, evidenceRef: evidencePath },
     authorityPaths: { project: [], mission: [], slice: [] } };
-  const source = new HealthCheckpointSource(t.home, t.queue, t.policy, () => now);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy, () => now);
   const projection = new HealthProjectionService(source, () => t.policy.read(), delegatedPostureFixture);
   const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: () => [] });
   return { ...t, source, projection, service, cp, time: (value: string) => { now = value; } };
 }
+
+it("a checkpoint stores its audit record and a replay writes no new record", async () => {
+  const t = await checkpointSetup();
+  const stored = t.source.submit(t.cp, "actor@rig");
+  const history = join(t.home, "health", "checkpoints", "history");
+  const files = readdirSync(history);
+  expect(files).toHaveLength(1);
+  expect(JSON.parse(readFileSync(join(history, files[0]!), "utf8"))).toMatchObject({ previous: null, current: stored });
+  expect(t.source.submit(t.cp, "actor@rig")).toEqual(stored);
+  expect(readdirSync(history)).toEqual(files);
+});
+
+it("does not publish a checkpoint when its history cannot be written", async () => {
+  const t = await checkpointSetup();
+  const directory = join(t.home, "health", "checkpoints");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "history"), "not a directory");
+  expect(() => t.source.submit(t.cp, "actor@rig")).toThrow();
+  expect(readdirSync(directory)).toEqual(["history"]);
+});
 
 it("drives synthetic checkpoint ingestion, clear and recurrence without a wake storm", async () => {
   const t = await checkpointSetup(); const p = t.policy.read().policy;
@@ -384,7 +422,7 @@ it("embeds only canonical authority files with contained real paths", async () =
   symlinkSync(outside, join(mission, "SPEC.md"));
   t.source.submit({ ...t.cp, authorityPaths: { project: [outside, arbitrary, spec], mission: [join(mission, "SPEC.md")], slice: [] } }, "author@rig");
   const record = t.projection.list().records[0]!;
-  const authority = healthAuthority(workspace, t.source, record);
+  const authority = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, record);
   expect(authority.find((a) => a.path === spec)).toMatchObject({ state: "available", content: "# Project authority" });
   for (const path of [outside, arbitrary, join(workspace, "project.yaml"), join(mission, "SPEC.md")]) {
     expect(authority.find((a) => a.path === path)).toMatchObject({ state: "unavailable" });
@@ -428,7 +466,7 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
     authorityPaths: { project: [project, mission], mission: [mission, otherMission, spec], slice: [spec, yaml, mission, otherMission, sibling, missingId, malformed] } };
   t.source.submit(cp, "author@rig");
   const finding = t.projection.list().records[0]!;
-  const results = healthAuthority(workspace, t.source, finding);
+  const results = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, finding);
   expect(results.find((a) => a.path === otherMission)).toMatchObject({ state: "unavailable" });
   // Scope category stays observable when a path is submitted at two different levels.
   const entry = (level: string, path: string) => results.find((a) => (a as { level?: string }).level === level && a.path === path);
@@ -436,9 +474,9 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
   for (const [level, path] of [["project", mission], ["mission", spec], ["mission", otherMission], ["slice", mission], ["slice", otherMission], ["slice", sibling], ["slice", missingId], ["slice", malformed]]) expect(entry(level!, path!)).toMatchObject({ state: "unavailable" });
   for (const marker of ["Unrelated mission marker", "Sibling marker", "declared ID marker", "Malformed marker"]) expect(JSON.stringify(results)).not.toContain(marker);
   write(spec, "---\nid: OPR.8\nmission: current\n---\n# Changed identity marker");
-  const changed = healthAuthority(workspace, t.source, finding);
+  const changed = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, finding);
   expect(changed.find((a) => a.path === yaml)).toMatchObject({ state: "unavailable" });
   expect(JSON.stringify(changed)).not.toContain("Changed identity marker");
-  const unscoped = healthAuthority(workspace, t.source, { ...finding, scope: { type: "rig", rigId: mintRigId("rig") } });
+  const unscoped = healthAuthority(nodeHealthEvidenceFiles, workspace, t.source, { ...finding, scope: { type: "rig", rigId: mintRigId("rig") } });
   expect(unscoped.filter((a) => (a as { level?: string }).level !== "project").every((a) => a.state === "unavailable")).toBe(true);
 });

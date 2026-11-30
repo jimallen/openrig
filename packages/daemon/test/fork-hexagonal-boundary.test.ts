@@ -41,6 +41,18 @@ describe("egy6.1 S5c: review filesystem boundary", () => {
   });
 });
 
+describe("egy6.1 S5a: health filesystem boundary", () => {
+  it("keeps health domain files free of filesystem imports", () => {
+    const health = new Set([
+      "src/domain/health/health-checkpoints.ts",
+      "src/domain/health/health-context.ts",
+      "src/domain/health/health-passive-ceremony.ts",
+      "src/domain/health/health-policy.ts",
+    ]);
+    expect(scan.violations.filter((v) => health.has(v.file) && (v.target === "node:fs" || v.target === "node:fs/promises")).map(violationKey)).toEqual([]);
+  });
+});
+
 describe("egy6.1 S4a: Slack file I/O boundary", () => {
   it("keeps config and attachment orchestration free of filesystem imports", () => {
     const affected = new Set([

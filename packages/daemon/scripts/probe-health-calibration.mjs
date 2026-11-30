@@ -18,6 +18,7 @@ import { EventBus } from '../dist/domain/event-bus.js';
 import { SqliteRigEventLog } from "../dist/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from '../dist/domain/queue-repository.js';
 import { sqliteQueuePorts } from '../dist/adapters/sqlite-queue-ports.js';
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from '../dist/adapters/node-health-files.js';
 import { HealthPolicyStore } from '../dist/domain/health/health-policy.js';
 import { HealthCheckpointSource } from '../dist/domain/health/health-checkpoints.js';
 import { HealthProjectionService } from '../dist/domain/health/health-detectors.js';
@@ -60,13 +61,13 @@ for (const test of replay.cases) {
   }
   mkdirSync(join(workspace, 'censuses')); writeFileSync(join(workspace, 'censuses', `${test.name}.json`), JSON.stringify(test.census));
   let now = test.checkpoint.observedAt;
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
+  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'owner@fixture', cooldownSeconds: 60 } }, 'author@fixture');
-  const checkpoints = new HealthCheckpointSource(home, queue, policy, () => now);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now);
   const projection = new HealthProjectionService(checkpoints, () => policy.read());
   let wakes = 0; queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
-  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now: () => now, authority: (f) => healthAuthority(workspace, checkpoints, f) });
+  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now: () => now, authority: (f) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, f) });
   const app = new Hono(); app.get('/healthz', (c) => c.json({ status: 'ok' }));
   app.use('*', async (c, next) => { c.set('healthProjection', projection); c.set('healthPolicy', policy); c.set('healthCheckpoints', checkpoints); c.set('healthDiagnosis', diagnosis); await next(); });
   app.route('/api/health', healthRoutes()); app.route('/api/health-diagnosis', healthDiagnosisRoutes());

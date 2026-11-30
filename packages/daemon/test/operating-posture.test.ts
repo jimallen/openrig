@@ -1,3 +1,4 @@
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -184,7 +185,7 @@ async function diagnosisSetup() {
     source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now as Instant, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   });
   const observations = [observation("alpha"), observation("beta"), observation("unlinked")];
-  const policy = new HealthPolicyStore(t.home, () => ({ warningPercent: 95, criticalPercent: 99 }));
+  const policy = new HealthPolicyStore(t.home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(t.home));
   const p = policy.read().policy; policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@demo", cooldownSeconds: 60 } }, "isolated-operator");
   const projection = new HealthProjectionService({ read: () => observations }, () => policy.read(), r => t.service.forHealth(r));
   const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy, now: () => now, authority: () => [] });
@@ -239,10 +240,10 @@ it("discovers simultaneous catalog projects through the automatic source and sup
   for (const id of ["alpha", "beta", "unlinked"]) for (let n = 0; n < 22; n++) {
     t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,'in-progress','owner@demo')").run(id, now);
   }
-  const source = new PassiveCeremonySource(t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, t.home, t.queue, t.policy, new SqliteCeremonyEvidence(t.db), () => now, undefined, { reader: t.service, instanceId: t.home });
   const projection = new HealthProjectionService(source, () => t.policy.read(), r => t.service.forHealth(r));
-  const checkpoints = new HealthCheckpointSource(t.home, t.queue, t.policy);
-  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: r => healthAuthority(t.home, checkpoints, r) });
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy);
+  const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, now: () => now, authority: r => healthAuthority(nodeHealthEvidenceFiles, t.home, checkpoints, r) });
   expect(projection.list().records.map(r => r.operatingPosture?.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const result = await diagnosis.evaluate("system:health", true);
   expect(result.actions.filter(a => a.action === "create")).toHaveLength(1);

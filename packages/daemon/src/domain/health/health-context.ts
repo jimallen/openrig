@@ -1,9 +1,8 @@
-import { readFileSync, statSync, realpathSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
 import { resolveAllowedFile } from "../files/path-safety.js";
-import type { PathResolution } from "../files/files-ports.js";
+import type { HealthEvidenceFiles } from "./health-files.js";
 import type { HealthRecord } from "./health-projection.js";
 import { healthEpisodeId } from "./health-projection.js";
 import type { AuthorityReference } from "./health-diagnosis.js";
@@ -16,27 +15,15 @@ import type { CredentialFileReader } from "../credential-file.js";
 import { resolveHumanDeliveryReadiness } from "../gateway/human-readiness.js";
 import type { SlackTransport } from "../gateway/slack/slack-api.js";
 
-// workspaces-egy6.1 S2a interim: this module still reads the file system itself (S2b, then the health slice, give it its own port); until then
-// it hands path-safety the resolution built from the fs functions it already imports, so path-safety stays free of node:fs.
-const fsResolution: PathResolution = {
-  realPath: (p) => { try { return realpathSync(p); } catch { return undefined; } },
-  facts: (p) => {
-    try {
-      const s = statSync(p);
-      return { kind: s.isFile() ? "file" : s.isDirectory() ? "directory" : "other", mtime: s.mtime.toISOString(), size: s.size, mode: s.mode };
-    } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err), absent: (err as NodeJS.ErrnoException).code === "ENOENT" }; }
-  },
-};
-
 /** Local evidence files only. Unsupported addresses retain unavailable truth.
  * Reuse the file surface's realpath resolver; callers choose whether to embed bytes. */
-export function readHealthArtifact(workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference {
+export function readHealthArtifact(files: HealthEvidenceFiles, workspace: string, path: string, maxBytes = 1048576, embed = false): AuthorityReference {
   try {
-    const root = realpathSync(workspace);
-    const canonical = resolveAllowedFile([{ name: "workspace", canonicalPath: root }], fsResolution, "workspace", relative(resolve(workspace), resolve(workspace, path)));
-    const size = statSync(canonical).size;
+    const root = files.realPath(workspace);
+    const canonical = resolveAllowedFile([{ name: "workspace", canonicalPath: root }], files.resolution, "workspace", relative(resolve(workspace), resolve(workspace, path)));
+    const size = files.size(canonical);
     if (size === 0 || size > maxBytes) return { path, state: "unavailable" };
-    const bytes = readFileSync(canonical);
+    const bytes = files.read(canonical);
     return { path, state: "available", ...(embed ? { content: bytes.toString("utf8") } : {}), sha256: createHash("sha256").update(bytes).digest("hex") };
   } catch { return { path, state: "unavailable" }; }
 }
@@ -44,18 +31,18 @@ export function readHealthArtifact(workspace: string, path: string, maxBytes = 1
 type AuthorityLevel = NonNullable<AuthorityReference["level"]>;
 
 /** Only read a canonical file at the selected work-tree node; aliases are unavailable. */
-function readAuthorityFile(workspace: string, path: string): AuthorityReference {
+function readAuthorityFile(files: HealthEvidenceFiles, workspace: string, path: string): AuthorityReference {
   try {
     const selected = relative(resolve(workspace), resolve(workspace, path));
-    const actual = relative(realpathSync(workspace), realpathSync(resolve(workspace, path)));
+    const actual = relative(files.realPath(workspace), files.realPath(resolve(workspace, path)));
     if (actual !== selected) return { path, state: "unavailable" };
-    return readHealthArtifact(workspace, path, 65536, true);
+    return readHealthArtifact(files, workspace, path, 65536, true);
   } catch { return { path, state: "unavailable" }; }
 }
 
 /** Reuse authored context selections, including project planning before a mission exists.
  * No filename guesses, recursive link following, or executable workflow adoption. */
-export function healthSelectedContext(workspace: string, missionRoot?: string): AuthorityReference[] {
+export function healthSelectedContext(files: HealthEvidenceFiles, workspace: string, missionRoot?: string): AuthorityReference[] {
   const result: AuthorityReference[] = [];
   let remaining = 131072;
   let count = 0;
@@ -72,7 +59,7 @@ export function healthSelectedContext(workspace: string, missionRoot?: string): 
         // Only explicitly selected local project files; unsupported transports stay visible.
         if (/^(?:[a-z]+:|\$)/i.test(ref)) throw Error("Unsupported local context address");
         const path = resolve(root, ref);
-        const file = readAuthorityFile(workspace, path);
+        const file = readAuthorityFile(files, workspace, path);
         if (!file.content) throw Error("Selected file unavailable, aliased, outside project, or larger than 64 KiB");
         const content = headerPath.length ? resolveAddress(file.content, headerPath).text : file.content;
         if (Buffer.byteLength(content) > remaining) throw Error("Selected context exceeds 128 KiB total read budget");
@@ -85,7 +72,7 @@ export function healthSelectedContext(workspace: string, missionRoot?: string): 
   for (const [root, name] of [[workspace, "project.yaml"], ...(missionRoot ? [[missionRoot, "mission.yaml"]] : [])] as Array<[string, string]>) {
     const path = join(root, name);
     try {
-      const file = readAuthorityFile(workspace, path);
+      const file = readAuthorityFile(files, workspace, path);
       if (!file.content) throw Error("Selection manifest unavailable");
       const doc = parseYaml(file.content);
       if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw Error("Invalid selection manifest");
@@ -102,7 +89,7 @@ export function healthSelectedContext(workspace: string, missionRoot?: string): 
   return result;
 }
 
-export function healthAuthority(workspace: string, checkpoints: HealthCheckpointSource, record: HealthRecord): AuthorityReference[] {
+export function healthAuthority(files: HealthEvidenceFiles, workspace: string, checkpoints: HealthCheckpointSource, record: HealthRecord): AuthorityReference[] {
   if (record.operatingPosture?.posture === "unknown") return [{ path: "operatingPosture", state: "unavailable", role: "scope", reason: record.operatingPosture.reason }];
   // The shared reader has already resolved the declared project catalog and real paths.
   const paths = record.operatingPosture?.context?.paths;
@@ -124,7 +111,7 @@ export function healthAuthority(workspace: string, checkpoints: HealthCheckpoint
     if (level === "mission") return workParts.length === 1 && ["SPEC.md", "mission.yaml"].includes(workParts[0]!);
     if (scope.type !== "slice" || workParts.length !== 3 || workParts[0] !== "slices" || !["SPEC.md", "slice.yaml"].includes(workParts[2]!)) return false;
     // Directory names are not slice IDs. The canonical sibling SPEC owns identity.
-    const spec = readAuthorityFile(workspace, join(missionDir, ...workParts.slice(0, 2), "SPEC.md"));
+    const spec = readAuthorityFile(files, workspace, join(missionDir, ...workParts.slice(0, 2), "SPEC.md"));
     const frontmatter = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
     if (!frontmatter) return false;
     const identity = parseYaml(frontmatter) as { id?: unknown; mission?: unknown } | null;
@@ -132,10 +119,10 @@ export function healthAuthority(workspace: string, checkpoints: HealthCheckpoint
   };
   const authority = (Object.keys(groups) as AuthorityLevel[]).flatMap((level) => [...new Set(groups[level])].map((path) => {
     try {
-      return { ...(belongs(level, path) ? readAuthorityFile(workspace, path) : { path, state: "unavailable" as const }), level };
+      return { ...(belongs(level, path) ? readAuthorityFile(files, workspace, path) : { path, state: "unavailable" as const }), level };
     } catch { return { path, state: "unavailable" as const, level }; }
   }));
-  return [...authority, ...healthSelectedContext(workspace, missionDir ?? undefined)];
+  return [...authority, ...healthSelectedContext(files, workspace, missionDir ?? undefined)];
 }
 
 /** Connector-specific readiness lives behind the transport-neutral diagnosis port.

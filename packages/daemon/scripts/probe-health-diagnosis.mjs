@@ -22,6 +22,7 @@ const { EventBus } = await import("../dist/domain/event-bus.js");
 const { SqliteRigEventLog } = await import("../dist/adapters/sqlite-rig-event-log.js");
 const { QueueRepository } = await import("../dist/domain/queue-repository.js");
 const { sqliteQueuePorts } = await import("../dist/adapters/sqlite-queue-ports.js");
+const { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } = await import("../dist/adapters/node-health-files.js");
 const { HealthPolicyStore } = await import("../dist/domain/health/health-policy.js");
 const { HealthCheckpointSource } = await import("../dist/domain/health/health-checkpoints.js");
 const { HealthProjectionService } = await import("../dist/domain/health/health-detectors.js");
@@ -32,8 +33,8 @@ const { healthDiagnosisRoutes } = await import("../dist/routes/health-diagnosis.
 const db = createDb(process.env.OPENRIG_DB);
 migrate(db, ALL_MIGRATIONS);
 const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
-const checkpoints = new HealthCheckpointSource(home, queue, policy);
+const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy);
 const projection = new HealthProjectionService(checkpoints, () => policy.read());
 let wakes = 0;
 queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
@@ -41,7 +42,7 @@ const workspace = join(home, "workspace"); mkdirSync(workspace);
 writeFileSync(join(home, "outside.yaml"), "outside-authority-marker");
 symlinkSync(join(home, "outside.yaml"), join(workspace, "project.yaml"));
 writeFileSync(join(workspace, "SPEC.md"), "# Intent\nBuild a useful outcome; reserve judgment for the agent.\n");
-const diagnosis = new HealthDiagnosisService({ queue, projection, policy, authority: (finding) => healthAuthority(workspace, checkpoints, finding) });
+const diagnosis = new HealthDiagnosisService({ queue, projection, policy, authority: (finding) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, finding) });
 const app = new Hono();
 app.get("/healthz", (c) => c.json({ status: "ok" }));
 app.use("*", async (c, next) => {

@@ -1,3 +1,4 @@
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { SqliteCeremonyEvidence } from "../src/adapters/sqlite-ceremony-evidence.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
@@ -40,7 +41,7 @@ async function setup(count = 30) {
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
+  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   let now = "2026-09-05T12:00:00.000Z";
   const tags = ["mission:mission", "slice:slice-1"];
   const row = await queue.create({ qitemId: mintQitemId("root"), sourceSession: "builder@rig", destinationSession: "owner@rig", body: "Build product", tags, nudge: false });
@@ -48,13 +49,13 @@ async function setup(count = 30) {
   db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(now, row.qitemId);
   for (let i = 1; i < count; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run(row.qitemId, new Date(Date.parse(now) + i * 1000).toISOString(), "in-progress", "builder@rig");
   now = new Date(Date.parse(now) + count * 1000).toISOString();
-  const source = new PassiveCeremonySource(workspace, queue, policy, new SqliteCeremonyEvidence(db), () => now);
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, workspace, queue, policy, new SqliteCeremonyEvidence(db), () => now);
   const projection = new HealthProjectionService(source, () => policy.read(), delegatedPostureFixture);
-  const checkpoints = new HealthCheckpointSource(home, queue, policy, () => now, workspace);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now, workspace);
   let ready = false;
   const readiness = vi.fn(async () => ({ ready, reason: "isolated fixture readiness" }));
   const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now, humanReadiness: readiness,
-    authority: (r) => healthAuthority(workspace, checkpoints, r), resolveEvidence: (path) => readHealthArtifact(workspace, path) });
+    authority: (r) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, r), resolveEvidence: (path) => readHealthArtifact(nodeHealthEvidenceFiles, workspace, path) });
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "operator@rig");
@@ -540,7 +541,7 @@ it.each(["health_checkpoint_source_limit", "health_checkpoint_too_large"])("#613
   if (reason === "health_checkpoint_source_limit") {
     for (let i = 0; i < 201; i++) writeFileSync(join(dir, `${i.toString(16).padStart(64, "0")}.json`), "{}");
   } else writeFileSync(join(dir, `${"0".repeat(64)}.json`), "x".repeat(1048577));
-  const source = new HealthCheckpointSource(t.home, t.queue, t.policy);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy);
   expect(() => source.read()).toThrow(reason);
   expect(new HealthProjectionService(source).list().coverage).toEqual([{ source: "health-checkpoints",
     evaluatedAt: expect.any(String), status: "unavailable", partial: true, reason }]);
@@ -561,7 +562,7 @@ it("#613 additional: disabled real checkpoint source never opens malformed files
   writeFileSync(join(dir, `${"0".repeat(64)}.json`), "malformed");
   const p = t.policy.read().policy;
   t.policy.apply({ ...p, disabledDetectors: ["process.ceremony-amplification"] }, "operator@rig");
-  const source = new HealthCheckpointSource(t.home, t.queue, t.policy);
+  const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles, t.home, t.queue, t.policy);
   const read = vi.spyOn(source, "read");
   expect(new HealthProjectionService(source, () => t.policy.read()).list().records).toEqual([]);
   expect(read).not.toHaveBeenCalled();

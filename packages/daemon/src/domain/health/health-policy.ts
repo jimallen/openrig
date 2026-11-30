@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { HealthPolicyFiles } from "./health-files.js";
 
 export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
 /** Ids a policy may list in `disabledDetectors`. */
@@ -87,11 +87,12 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
 }
 export class HealthPolicyStore {
   readonly path: string;
-  constructor(private readonly home: string, private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"]) {
+  constructor(home: string, private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"], private readonly files: HealthPolicyFiles) {
     this.path = join(home, "health", "policy.json");
   }
   read(): EffectiveHealthPolicy {
-    const policy = existsSync(this.path) ? validateHealthPolicy(JSON.parse(readFileSync(this.path, "utf8"))) : structuredClone(DEFAULT_HEALTH_POLICY);
+    const stored = this.files.read();
+    const policy = stored !== undefined ? validateHealthPolicy(JSON.parse(stored)) : structuredClone(DEFAULT_HEALTH_POLICY);
     const contextPressure = this.contextPressure();
     return { policy, contextPressure, version: healthHash({ policy, contextPressure }) };
   }
@@ -100,14 +101,9 @@ export class HealthPolicyStore {
     const policy = validateHealthPolicy(value);
     const previous = this.read();
     if (healthHash(policy) === healthHash(previous.policy)) return previous;
-    const dir = join(this.home, "health");
-    mkdirSync(join(dir, "policy-history"), { recursive: true });
     const id = randomUUID();
     // Retain the proposed bytes and predecessor before atomically replacing the live policy.
-    writeFileSync(join(dir, "policy-history", `${id}.json`), JSON.stringify({ actor, at: new Date().toISOString(), previous, policy }, null, 2), { flag: "wx" });
-    const temporary = join(dir, `policy-${id}.tmp`);
-    writeFileSync(temporary, JSON.stringify(policy, null, 2) + "\n");
-    renameSync(temporary, this.path);
+    this.files.publish(id, JSON.stringify({ actor, at: new Date().toISOString(), previous, policy }, null, 2), JSON.stringify(policy, null, 2) + "\n");
     return this.read();
   }
 }

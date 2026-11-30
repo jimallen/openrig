@@ -18,6 +18,7 @@ import { EventBus } from '../dist/domain/event-bus.js';
 import { SqliteRigEventLog } from "../dist/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from '../dist/domain/queue-repository.js';
 import { sqliteQueuePorts } from '../dist/adapters/sqlite-queue-ports.js';
+import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from '../dist/adapters/node-health-files.js';
 import { HealthPolicyStore } from '../dist/domain/health/health-policy.js';
 import { HealthCheckpointSource } from '../dist/domain/health/health-checkpoints.js';
 import { PassiveCeremonySource } from '../dist/domain/health/health-passive-ceremony.js';
@@ -57,13 +58,13 @@ for (const test of replay.cases) {
     mkdirSync(resolve(destination, '..'), { recursive: true }); writeFileSync(destination, a.content);
   }
   const now = () => test.now;
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 })); const p = policy.read().policy;
+  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home)); const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'diagnoser@fixture', cooldownSeconds: 60 }, human: { address: 'fixture@external', conditions: ['confirmed ceremony'] } }, 'operator@fixture');
-  const checkpoints = new HealthCheckpointSource(home, queue, policy, now, workspace);
-  const source = new PassiveCeremonySource(workspace, queue, policy, new SqliteCeremonyEvidence(db), now, checkpoints);
+  const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, now, workspace);
+  const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, workspace, queue, policy, new SqliteCeremonyEvidence(db), now, checkpoints);
   const projection = new HealthProjectionService(source, () => policy.read());
   let wakes = 0; let readiness = 0; queue.attachTransport({ send: async () => { wakes++; return { ok: true, verified: true }; } });
-  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now, authority: (f) => healthAuthority(workspace, checkpoints, f), resolveEvidence: (path) => readHealthArtifact(workspace, path), humanReadiness: async () => { readiness++; return { ready: true, reason: 'isolated fixture; no external transport' }; } });
+  const diagnosis = new HealthDiagnosisService({ queue, projection, policy, now, authority: (f) => healthAuthority(nodeHealthEvidenceFiles, workspace, checkpoints, f), resolveEvidence: (path) => readHealthArtifact(nodeHealthEvidenceFiles, workspace, path), humanReadiness: async () => { readiness++; return { ready: true, reason: 'isolated fixture; no external transport' }; } });
   const app = new Hono(); app.get('/healthz', (c) => c.json({ status: 'ok' }));
   app.use('*', async (c, next) => { c.set('healthProjection', projection); c.set('healthPolicy', policy); c.set('healthCheckpoints', checkpoints); c.set('healthDiagnosis', diagnosis); await next(); });
   app.route('/api/health', healthRoutes()); app.route('/api/health-diagnosis', healthDiagnosisRoutes());

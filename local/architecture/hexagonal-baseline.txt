@@ -43,10 +43,6 @@ src/domain/fresh-occupant-relation.ts better-sqlite3 type upstream
 src/domain/gateway/channel-operations.ts node:fs value upstream
 src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
-src/domain/health/health-checkpoints.ts node:fs value upstream
-src/domain/health/health-context.ts node:fs value upstream
-src/domain/health/health-passive-ceremony.ts node:fs value upstream
-src/domain/health/health-policy.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream
 src/domain/inbox-handler.ts better-sqlite3 type upstream

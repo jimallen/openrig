@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { HealthCheckpointFiles, HealthEvidenceFiles } from "./health-files.js";
 import { randomUUID } from "node:crypto";
 import { readHealthArtifact } from "./health-context.js";
 import type { QueueRepository } from "../queue-repository.js";
@@ -38,7 +38,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
   readonly name = "health-checkpoints";
   readonly detectors = ["process.ceremony-amplification"];
   private readonly dir: string;
-  constructor(home: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly now = () => new Date().toISOString(), private readonly workspace = join(home, "workspace")) {
+  constructor(private readonly files: HealthCheckpointFiles, private readonly evidence: HealthEvidenceFiles, home: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly now = () => new Date().toISOString(), private readonly workspace = join(home, "workspace")) {
     this.dir = join(home, "health", "checkpoints");
   }
   private validate(value: unknown, allowDerive = false): HealthCheckpoint {
@@ -94,8 +94,8 @@ export class HealthCheckpointSource implements HealthObservationSource {
     const checkpoint = this.validate(structuredClone(value), true);
     text(actor);
     const file = this.file(checkpoint.lineageQitemId);
-    if (!existsSync(file) && existsSync(this.dir) && readdirSync(this.dir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name)).length >= 200) throw new Error("health_checkpoint_source_limit");
-    const previous = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) as StoredCheckpoint : null;
+    if (!this.files.exists(file) && this.files.directoryExists() && this.files.names().filter((name) => /^[a-f0-9]{64}\.json$/.test(name)).length >= 200) throw new Error("health_checkpoint_source_limit");
+    const previous = this.files.exists(file) ? JSON.parse(this.files.read(file)) as StoredCheckpoint : null;
     if (previous && healthHash(previous.checkpoint) === healthHash(checkpoint)) return previous;
     if (previous && Date.parse(checkpoint.observedAt) <= Date.parse(previous.checkpoint.observedAt)) throw new Error("Checkpoint must advance observation time");
     const p = this.policy.read().policy.thresholds;
@@ -107,18 +107,16 @@ export class HealthCheckpointSource implements HealthObservationSource {
     // Recurrence starts at the first new qualifying checkpoint, not the previous episode's window.
     if (active && previous && !previous.active) stored.episodeStartedAt = checkpoint.observedAt;
     if (Buffer.byteLength(JSON.stringify(stored)) > 1048576) throw new Error("health_checkpoint_too_large");
-    mkdirSync(join(this.dir, "history"), { recursive: true });
     const id = randomUUID();
-    writeFileSync(join(this.dir, "history", `${id}.json`), JSON.stringify({ previous, current: stored }, null, 2), { flag: "wx" });
-    const tmp = join(this.dir, `${id}.tmp`); writeFileSync(tmp, JSON.stringify(stored, null, 2)); renameSync(tmp, file);
+    this.files.publish(id, file, JSON.stringify({ previous, current: stored }, null, 2), JSON.stringify(stored, null, 2));
     return stored;
   }
   entries(): StoredCheckpoint[] {
-    if (!existsSync(this.dir)) return [];
-    const names = readdirSync(this.dir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
+    if (!this.files.directoryExists()) return [];
+    const names = this.files.names().filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (names.length > 200) throw new Error("health_checkpoint_source_limit");
     return names.map((name) => {
-      const bytes = readFileSync(join(this.dir, name), "utf8");
+      const bytes = this.files.read(join(this.dir, name));
       if (Buffer.byteLength(bytes) > 1048576) throw new Error("health_checkpoint_too_large");
       const stored = JSON.parse(bytes) as StoredCheckpoint;
       this.validate(stored.checkpoint);
@@ -147,7 +145,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
         ...(current.sdlc ? [{ id: current.sdlc.evidenceRef, at: current.observedAt, outcome: `selected SDLC expectation: ${current.sdlc.expectation}` }] : [])];
       const resolved = new Map([...new Set([...c.productOutcomes, ...current.productOutcomes].map((p) => p.evidenceRef)
         .concat(c.productCensusRef, c.boundedAuthority.evidenceRef, current.productCensusRef, current.boundedAuthority.evidenceRef, current.sdlc?.evidenceRef ?? ""))]
-        .map((ref) => [ref, readHealthArtifact(this.workspace, ref)]));
+        .map((ref) => [ref, readHealthArtifact(this.evidence, this.workspace, ref)]));
       const missing = [...resolved].filter(([, result]) => result.state !== "available").map(([ref]) => ref);
       const outcomeCount = resolved.get(c.productCensusRef)?.state === "available"
         && c.productOutcomes.every((p) => resolved.get(p.evidenceRef)?.state === "available") ? c.productOutcomes.length : null;

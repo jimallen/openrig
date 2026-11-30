@@ -1,5 +1,5 @@
 import type { CeremonyEvidence, CeremonyLineageMember } from "./ceremony-evidence.js";
-import { readdirSync, realpathSync } from "node:fs";
+import type { HealthEvidenceFiles } from "./health-files.js";
 import { dirname, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type { QueueRepository } from "../queue-repository.js";
@@ -24,7 +24,7 @@ const tagged = (tags: string[], prefix: string) => tags.filter((t) => t.startsWi
 export class PassiveCeremonySource implements HealthObservationSource {
   readonly name = "passive-ceremony";
   readonly detectors = ["process.ceremony-amplification"];
-  constructor(private readonly workspace: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly facts: CeremonyEvidence,
+  constructor(private readonly files: HealthEvidenceFiles, private readonly workspace: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly facts: CeremonyEvidence,
     private readonly now = () => new Date().toISOString(), private readonly checkpoints?: HealthCheckpointSource,
     private readonly posture?: { reader: OperatingPostureService; instanceId: string }) {}
 
@@ -108,7 +108,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         } else scope = { type: "instance", instanceId: this.posture.instanceId };
       } else {
         if (!missionId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(missionId)) continue;
-        const project = readHealthArtifact(workspace, "project.yaml", 65536, true);
+        const project = readHealthArtifact(this.files, workspace, "project.yaml", 65536, true);
         const projectId = project.content ? (parseYaml(project.content) as { metadata?: { id?: unknown } })?.metadata?.id : undefined;
         if (typeof projectId !== "string" || !projectId) continue;
         const sliceId = one(slices);
@@ -200,7 +200,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       try {
         const r = JSON.parse(t.transitionNote ?? "null") as { kind?: string; action?: string; disposition?: { progress?: CeremonyProgressAssessment }; progressEvidence?: Array<{ path: string; sha256?: string }> } | null;
         if (r?.kind === "health-diagnosis" && r.action === "disposition" && r.disposition?.progress) {
-          return { evidenceChanged: !r.progressEvidence?.length || r.progressEvidence.some((e) => readHealthArtifact(workspace, e.path).sha256 !== e.sha256), result: r.disposition.progress, actor: t.actorSession, at: t.tsText, transitionId: t.transitionId, identityProvenance: t.identityProvenance };
+          return { evidenceChanged: !r.progressEvidence?.length || r.progressEvidence.some((e) => readHealthArtifact(this.files, workspace, e.path).sha256 !== e.sha256), result: r.disposition.progress, actor: t.actorSession, at: t.tsText, transitionId: t.transitionId, identityProvenance: t.identityProvenance };
         }
       } catch { /* Ordinary queue prose is not an assessment. */ }
     }
@@ -209,31 +209,31 @@ export class PassiveCeremonySource implements HealthObservationSource {
 
   private projectContext(workspace: string, missionRoot?: string): PassiveCeremony["context"] {
     return [
-      ...["SPEC.md", "project.yaml"].map(path => ({ ...readHealthArtifact(workspace, join(workspace, path), 65536), role: "project authority / selected SDLC" })),
-      ...healthSelectedContext(workspace, missionRoot).map(({ content: _content, ...ref }) => ({ ...ref, role: ref.role ?? "selected context" })),
+      ...["SPEC.md", "project.yaml"].map(path => ({ ...readHealthArtifact(this.files, workspace, join(workspace, path), 65536), role: "project authority / selected SDLC" })),
+      ...healthSelectedContext(this.files, workspace, missionRoot).map(({ content: _content, ...ref }) => ({ ...ref, role: ref.role ?? "selected context" })),
     ];
   }
 
   private context(scope: Extract<HealthScope, { type: "mission" | "slice" }>, workspace = this.workspace, missionRoot = join(workspace, "missions", scope.missionId)): PassiveCeremony["context"] {
     const result = this.projectContext(workspace, missionRoot);
-    const add = (path: string, role: string) => { const r = readHealthArtifact(workspace, join(workspace, path), 65536); result.push({ ...r, role }); };
+    const add = (path: string, role: string) => { const r = readHealthArtifact(this.files, workspace, join(workspace, path), 65536); result.push({ ...r, role }); };
     const missionDir = relative(workspace, missionRoot);
     ["SPEC.md", "mission.yaml", "PROGRESS.md"].forEach((name) => add(join(missionDir, name), "mission authority / selected SDLC / progress"));
     const manifestPath = join(missionDir, "mission.yaml");
-    const manifest = readHealthArtifact(workspace, manifestPath, 65536, true);
+    const manifest = readHealthArtifact(this.files, workspace, manifestPath, 65536, true);
     if (scope.type === "slice" && manifest.content) {
       const members = validateMissionComposition(parseYaml(manifest.content), join(workspace, manifestPath));
       if (members.length > 200) throw new Error("health_passive_scope_membership_limit");
       for (const member of members) {
-        const dir = relative(realpathSync(workspace), dirname(member.path));
-        const spec = readHealthArtifact(workspace, join(dir, "SPEC.md"), 65536, true);
+        const dir = relative(this.files.realPath(workspace), dirname(member.path));
+        const spec = readHealthArtifact(this.files, workspace, join(dir, "SPEC.md"), 65536, true);
         const fm = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
         if (!fm || (parseYaml(fm) as { id?: string })?.id !== scope.sliceId) continue;
         ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"].forEach((name) => add(join(dir, name), "slice authority / selected SDLC / progress / proof"));
         try {
-          const proofs = readdirSync(join(workspace, dir, "proof"), { withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith(".md"));
+          const proofs = this.files.proofFiles(join(workspace, dir, "proof"));
           if (proofs.length > 100) throw new Error("health_passive_proof_directory_limit");
-          proofs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => add(join(dir, "proof", f.name), "proof artifact to inspect, not accepted-outcome count"));
+          proofs.sort((a, b) => a.localeCompare(b)).forEach((f) => add(join(dir, "proof", f), "proof artifact to inspect, not accepted-outcome count"));
         } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
       }
     }
