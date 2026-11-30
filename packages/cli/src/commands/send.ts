@@ -22,6 +22,7 @@ import { setOff, shellWord } from "@openrig/daemon/command-text";
 /** The shared composer glyph set (Claude `❯`, Codex `›`, Codex 0.153 `»`) from the daemon's
  * composer-prompts surface, so the CLI staged check can never disagree with the daemon guard. */
 const PROMPT_LINE_PATTERN = new RegExp(`^\\s*[${COMPOSER_PROMPT_CLASS}]`);
+const URGENCY_UNCONFIRMED = "urgency unconfirmed: the far daemon may have queued this as routine";
 
 /**
  * Wrap a `rig send` body with an email-style envelope so the recipient
@@ -964,7 +965,7 @@ async function sendThroughLocalDaemon(
   if (data["outcome"] === "far_legacy") return { kind: "direct", reason: String(data["reason"] ?? "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
   if (res.status === 404 && data["outcome"] === undefined) return { kind: "direct" };
   if (opts.json) {
-    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: res.status < 400, status: res.status, data } }));
+    console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: res.status < 400, status: res.status, data }, ...(opts.urgent && res.status < 400 && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
     if (res.status >= 400) process.exitCode = 1;
     return { kind: "done" };
   }
@@ -975,6 +976,7 @@ async function sendThroughLocalDaemon(
     return { kind: "done" };
   }
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
+  if (opts.urgent && data["urgency"] !== "urgent") console.error(URGENCY_UNCONFIRMED);
   if (data["binding"] === "far_unbound") console.error("far_unbound: the remote daemon could not verify the destination node.");
   const id = String(data["messageId"] ?? "");
   console.log(data["outcome"] === "received"
@@ -1048,6 +1050,7 @@ async function runHttpHostSend(
   // A send that may have reached the remote is unconfirmed, not unreachable: it may have been delivered, and a
   // resend without checking risks a duplicate.
   const unconfirmed = !result.ok && result.outcomeUnknown === true;
+  const urgencyUnconfirmed = opts.urgent === true && result.ok && (result.data as Record<string, unknown> | undefined)?.["urgency"] !== "urgent";
   const shown = unconfirmed ? { ...result, failedStep: "remote-outcome-unknown" as const } : result;
   const unconfirmedGuidance = {
     consequence: "Delivery UNCONFIRMED — the remote daemon may have received and delivered the message.",
@@ -1058,6 +1061,7 @@ async function runHttpHostSend(
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },
       result: shown,
+      ...(urgencyUnconfirmed ? { urgency_warning: URGENCY_UNCONFIRMED } : {}),
       ...(unconfirmed ? { error: { fact: result.error, ...unconfirmedGuidance } } : {}),
       // S3 wave-1 fix (r2 F2): the origin host cannot run the pane-effect
       // check on a remote seat — say so, never imply effect verification.
@@ -1082,6 +1086,7 @@ async function runHttpHostSend(
   }
 
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
+  if (urgencyUnconfirmed) console.error(URGENCY_UNCONFIRMED);
   const data = (result.data ?? {}) as Record<string, unknown>;
   if (data["outcome"] === "retained") {
     console.log(`${data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${String(data["messageId"] ?? "")}).` : `Retained for ${session}; not delivered.`} ${data["warning"] ?? ""}`);

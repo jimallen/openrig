@@ -107,7 +107,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
         || existing.body !== arrivedText(c, id, accept, opts?.hosts) || existing.messageClass !== accept.class || !sameNode) {
         return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
       }
-      return c.json({ ok: true, id });
+      return c.json({ ok: true, id, urgency: existing.urgency });
     }
     if (!bound) {
       return c.json({ error: "far_unbound: a first remote acceptance requires the original target node", code: "far_unbound" }, 409);
@@ -127,7 +127,10 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
       ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
       ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
     });
-    if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") return c.json({ ok: true, id });
+    if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") {
+      const stored = (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id);
+      return c.json({ ok: true, id, ...(stored ? { urgency: stored.urgency } : {}) });
+    }
     if (result.reason === "delivery_identity_conflict") return c.json({ error: result.error, code: result.reason }, 409);
     return c.json({ error: result.error ?? "The message was not accepted.", code: result.reason ?? "not_accepted" }, result.reason === "message_too_large" ? 413 : 400);
   };
@@ -169,6 +172,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
       if (state === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
       if (state === "unknown") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
       return c.json({ outcome: state === "received" ? "received" : "accepted", messageId: old.outboxId, host,
+        ...(body.urgent === true && far.takeUrgencyAcknowledgement(host, old.outboxId) ? { urgency: "urgent" as const } : {}),
         ...(old.farBindingMode ? { binding: old.farBindingMode } : {}) });
     }
     const answer = await far.boundTarget(host, session);
@@ -197,8 +201,10 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const waitMs = typeof body.waitMs === "number" ? Math.min(Math.max(body.waitMs, 0), FAR_WAIT_MS) : FAR_WAIT_MS;
     const outcome = accepted.kind === "ended" ? (accepted.received ? "received" : "undeliverable") : await handOff.awaitReceived(messageId(id), waitMs);
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
-    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
+    const urgency = body.urgent === true && far.takeUrgencyAcknowledgement(host, id) ? { urgency: "urgent" as const } : {};
+    if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...urgency, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
     return c.json({ outcome: (c.get("seatMessages" as never) as SeatMessages).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,
+      ...urgency,
       ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
   });
 

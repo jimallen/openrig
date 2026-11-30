@@ -70,6 +70,7 @@ export class FarDaemons {
   private readonly clock: () => number;
   private readonly capabilityTtlMs: number;
   private readonly capabilities = new Map<string, { capable: boolean; readAtMs: number }>();
+  private readonly urgentAcknowledgements = new Set<string>();
 
   constructor(private readonly deps: FarDaemonsDeps) {
     this.clock = deps.clock ?? Date.now;
@@ -77,6 +78,14 @@ export class FarDaemons {
   }
 
   get selfHost(): string | null { return this.deps.selfHost(); }
+
+  /** Acknowledgements are ephemeral: after restart or before the far reply, urgency is unconfirmed. */
+  takeUrgencyAcknowledgement(host: string, id: string): boolean {
+    const key = JSON.stringify([host, id]);
+    const confirmed = this.urgentAcknowledgements.has(key);
+    this.urgentAcknowledgements.delete(key);
+    return confirmed;
+  }
 
   private httpHost(hostId: string): HttpHostEntry | null {
     const registry = (this.deps.loadRegistry ?? (() => loadHostRegistry(this.deps.credentialFiles, this.deps.hostRegistryPath())))();
@@ -151,7 +160,14 @@ export class FarDaemons {
       ...(delivery.targetNodeId ? { targetNodeId: delivery.targetNodeId } : {}),
       ...(delivery.urgency === "urgent" ? { urgency: "urgent" } : {}),
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      const ack = res.payload as { id?: unknown; urgency?: unknown } | null | undefined;
+      if (delivery.urgency === "urgent" && ack?.id === crossHostMessageId(self, delivery.id) && ack.urgency === "urgent") {
+        if (this.urgentAcknowledgements.size >= 1024) this.urgentAcknowledgements.delete(this.urgentAcknowledgements.values().next().value!);
+        this.urgentAcknowledgements.add(JSON.stringify([hostId, delivery.id]));
+      }
+      return { ok: true };
+    }
     const reason = `${res.kind}${res.status === undefined ? "" : ` ${res.status}`}: ${res.detail}`;
     const code = res.kind !== "http" ? undefined : res.status === 404 && res.detail.startsWith(`${SEAT_UNRESOLVED}:`) ? SEAT_UNRESOLVED : res.status === 409 && res.detail.startsWith(`${SEAT_NOT_GATED}:`) ? SEAT_NOT_GATED : res.status === 409 && res.detail.startsWith(`${TARGET_REPLACED}:`) ? TARGET_REPLACED : undefined;
     return { ok: false, reason, ...(code ? { code } : {}) };

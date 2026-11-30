@@ -706,12 +706,12 @@ describe("Send CLI", () => {
     const httpRegistry = { hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "sparky", transport: "http" as const, url: FAR }] } }) };
     type Post = { base: string; path: string; body: Record<string, unknown> };
     /** The local daemon answers `local`, which may throw; the far daemon's `/api/transport/send` records and answers ok. */
-    function wired(local: () => { status: number; data: Record<string, unknown> }) {
+    function wired(local: () => { status: number; data: Record<string, unknown> }, farData: Record<string, unknown> = { ok: true, sessionName: "dev@rig" }) {
       const posts: Post[] = [];
       const factory = (base: string) => ({
         post: async (path: string, body: Record<string, unknown>) => {
           posts.push({ base, path, body });
-          return base === FAR ? { status: 200, data: { ok: true, sessionName: "dev@rig" } } : local();
+          return base === FAR ? { status: 200, data: farData } : local();
         },
         get: async () => ({ status: 200, data: {} }),
       } as unknown as DaemonClient);
@@ -739,6 +739,31 @@ describe("Send CLI", () => {
       await send(w.deps);
       expect(w.near().map((p) => p.body["urgent"])).toEqual([true, undefined]);
       expect(w.far()).toEqual([]);
+    });
+    it("q9sc: warns on each urgent send when the far urgency is unconfirmed, but not for routine sends", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
+      expect((await send(w.deps, "--urgent")).stderr).toContain("urgency unconfirmed: the far daemon may have queued this as routine");
+      expect((await send(w.deps, "--urgent")).stderr).toContain("urgency unconfirmed: the far daemon may have queued this as routine");
+      expect((await send(w.deps)).stderr).not.toContain("urgency unconfirmed");
+    });
+    it("q9sc: a confirmed urgent acknowledgement suppresses the warning", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky", urgency: "urgent" } }));
+      expect((await send(w.deps, "--urgent")).stderr).not.toContain("urgency unconfirmed");
+    });
+    it("q9sc: an unconfirmed urgent send puts the warning in the JSON envelope", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "accepted", messageId: "m1", host: "sparky" } }));
+      const out = await send(w.deps, "--urgent", "--json");
+      expect((JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning).toContain("urgency unconfirmed");
+      expect(out.stderr).toBe("");
+    });
+    it.each([false, true])("q9sc: direct urgent send warns without an acknowledgement (json=%s)", async (json) => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old" } }));
+      const out = await send(w.deps, "--urgent", ...(json ? ["--json"] : []));
+      expect(json ? (JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning : out.stderr).toContain("urgency unconfirmed");
+    });
+    it("q9sc: a direct urgent acknowledgement suppresses the warning", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "old" } }), { ok: true, urgency: "urgent" });
+      expect((await send(w.deps, "--urgent")).stderr).not.toContain("urgency unconfirmed");
     });
     it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));

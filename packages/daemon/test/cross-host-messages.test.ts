@@ -196,6 +196,14 @@ describe("the far daemon's accept", () => {
 
   // workspaces-45hp: the sender's urgency crosses with the message, as the far daemon's own word; nothing else makes it urgent.
   const urgencyOf = (db: Database.Database, id: string) => rowOf(db, id)?.["urgency"];
+  it("q9sc: acknowledges the urgency actually stored, including an idempotent repeat", async () => {
+    const first = await postBound(far, originBody({ id: "ack-u", urgency: "urgent" }));
+    expect(await first.json()).toMatchObject({ ok: true, urgency: "urgent" });
+    const repeat = await postBound(far, originBody({ id: "ack-u", urgency: "routine" }));
+    expect(await repeat.json()).toMatchObject({ ok: true, urgency: "urgent" });
+    const routine = await postBound(far, originBody({ id: "ack-r" }));
+    expect(await routine.json()).toMatchObject({ ok: true, urgency: "routine" });
+  });
   it("45hp: takes urgency urgent, and stores the row urgent; an accept naming routine, or without it, is routine", async () => {
     expect((await postBound(far, originBody({ id: "u1", urgency: "urgent" }))).status).toBe(200);
     expect((await postBound(far, originBody({ id: "n1", urgency: "routine" }))).status).toBe(200);
@@ -534,11 +542,51 @@ describe("the sender's daemon", () => {
 
   // workspaces-45hp: urgent: true from `rig send --host --urgent` is the local row's urgency, and the hop carries it to the far row.
   it("45hp: urgent: true makes the local row urgent, and the far row is urgent too; a send without it is routine at both ends", async () => {
-    expect((await sendFar({ deliveryId: "u1", urgent: true, waitMs: 2000 })).status).toBe(200);
+    const urgent = await sendFar({ deliveryId: "u1", urgent: true, waitMs: 2000 });
+    expect(urgent.status).toBe(200);
+    expect(await urgent.json()).toMatchObject({ urgency: "urgent" });
     expect((await sendFar({ deliveryId: "r1", waitMs: 2000 })).status).toBe(200);
     const urgency = (db: Database.Database, id: string) => rowOf(db, id)?.["urgency"];
     expect([urgency(near.db, "u1"), urgency(near.db, "r1")]).toEqual(["urgent", "routine"]);
     expect([urgency(farSide.db, FAR_ID("u1")), urgency(farSide.db, FAR_ID("r1"))]).toEqual(["urgent", "routine"]);
+    near.pump.stop();
+  });
+  it("q9sc: an old far daemon that drops urgency yields no acknowledgement and stores routine", async () => {
+    near.pump.stop();
+    const current = bridge(() => farSide.app);
+    const old: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (init?.method !== "POST" || !new URL(url).pathname.endsWith("/accept-bound")) return current(input, init);
+      if (typeof init.body !== "string") throw new Error("expected a JSON request body");
+      const body = JSON.parse(init.body) as Record<string, unknown>;
+      delete body.urgency;
+      const response = await current(input, { ...init, body: JSON.stringify(body) });
+      const ack = await response.json() as { id: string };
+      return new Response(JSON.stringify({ ok: true, id: ack.id }), { status: response.status, headers: { "content-type": "application/json" } });
+    };
+    near = side({ gated: false, far: daemons(old) });
+    near.pump.start();
+    const response = await sendFar({ deliveryId: "old-urgent", urgent: true, waitMs: 2000 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty("urgency");
+    expect(rowOf(farSide.db, FAR_ID("old-urgent"))?.urgency).toBe("routine");
+    near.pump.stop();
+  });
+  it("q9sc: an urgent acknowledgement for a different id cannot confirm this send", async () => {
+    near.pump.stop();
+    const current = bridge(() => farSide.app);
+    const wrongId: typeof fetch = async (input, init) => {
+      const response = await current(input, init);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (init?.method !== "POST" || !new URL(url).pathname.endsWith("/accept-bound")) return response;
+      return new Response(JSON.stringify({ ok: true, id: "another-id", urgency: "urgent" }), { status: response.status, headers: { "content-type": "application/json" } });
+    };
+    near = side({ gated: false, far: daemons(wrongId) });
+    near.pump.start();
+    const response = await sendFar({ deliveryId: "wrong-ack", urgent: true, waitMs: 2000 });
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty("urgency");
+    expect(rowOf(farSide.db, FAR_ID("wrong-ack"))?.urgency).toBe("urgent");
     near.pump.stop();
   });
   it.each([["yes"], [1], [null]])("45hp: send-far refuses urgent %j, and commits nothing", async (urgent) => {

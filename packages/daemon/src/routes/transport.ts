@@ -159,7 +159,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
 
-    const answer = messageId ? { ...result, messageId } : result;
+    const stored = messageId ? (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(messageId) : null;
+    const answer = messageId ? { ...result, messageId, ...(stored ? { urgency: stored.urgency } : {}) } : result;
     if (result.outcome === "retained") return c.json(answer);
 
     if (!result.ok) {

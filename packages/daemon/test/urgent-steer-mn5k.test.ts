@@ -245,8 +245,8 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
-    const hono = new Hono<{ Variables: { sessionTransport: SessionTransport } }>();
-    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); await next(); });
+    const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
+    hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
     hono.route("/", transportRoutes());
     return hono;
   }
@@ -255,7 +255,9 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
 
   it("R1: urgent: true is stored urgent and reaches the hop as urgent; a send without it is routine", async () => {
     const hono = app();
-    expect((await post(hono, { session: SEAT, text: "stop now", deliveryId: "u1", urgent: true })).status).toBe(200);
+    const urgent = await post(hono, { session: SEAT, text: "stop now", deliveryId: "u1", urgent: true });
+    expect(urgent.status).toBe(200);
+    expect(await urgent.json()).toMatchObject({ urgency: "urgent" });
     expect((await post(hono, { session: SEAT, text: "later", deliveryId: "r1" })).status).toBe(200);
     await new Promise((r) => setImmediate(r));
     expect([urgencyOf("u1"), urgencyOf("r1")]).toEqual(["urgent", "routine"]);
