@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-69 (review F3): a seat whose recorded folder was deleted is refused by the launcher (tmux would start it in $HOME).
 // Production consequence: `rig restore-check` stayed green and `rig up --existing <rig> --plan` forecast the seat as started,
@@ -12,7 +13,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, collectPreviewSessionRows, previewContinuity } from "../src/domain/restore-plan-preview.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -32,7 +33,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
   function plan(rigId: string, snapshotId: string | null) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
-    return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig))
+    return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig))
       .nodes.find((n) => n.logicalId === SEAT)!;
   }
 
@@ -198,7 +199,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
   function plan(rigId: string, snapshotId: string) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
-    return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig))
+    return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig))
       .nodes.find((n) => n.logicalId === SEAT)!;
   }
   const restoreNode = async (snapshotId: string) => {

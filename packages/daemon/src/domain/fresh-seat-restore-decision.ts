@@ -5,7 +5,7 @@ import type { StartupRigNames } from "./rig-ref.js";
 // (restoreNodeUnisolated) acts on this decision; `rig up --existing --plan` and restore-check ask the same function
 // what restore WOULD decide (`predictListedSeatRefusals`), so a prediction cannot be looser than the restore it
 // predicts: they run one code path over the same inputs.
-import type Database from "better-sqlite3";
+import type { ContinuityStates } from "./continuity-states.js";
 import { resolveFreshSeatStartup, specSourceUntrusted, startupFromSnapshotId, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { liveSeatGateInputs } from "./restore-seat-gates.js";
@@ -190,7 +190,7 @@ export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input:
  *  - otherwise say that leaving it out does not help, and that the listed restore still restores the other seats.
  */
 export function listedRefusalRemedy(
-  deps: { db: Database.Database; startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
+  deps: { continuityStates: ContinuityStates; startupRecords: SeatStartupRecords; rigNames: StartupRigNames; rigRepo: { getRig(rigId: RigId): LiveRig | null; getRigSpecSource(rigId: RigId): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
   input: { rigId: RigId; logicalId: LogicalId; snapshot: SnapshotData | null; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;

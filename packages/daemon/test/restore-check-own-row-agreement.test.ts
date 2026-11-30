@@ -282,7 +282,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
 
     const { listedRefusalRemedy } = await import("../src/domain/fresh-seat-restore-decision.js");
     const remedy = listedRefusalRemedy(
-      { db: h.db, ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
+      { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec", exists },
     );
 

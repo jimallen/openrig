@@ -113,6 +113,7 @@ describe("Restore check routes", () => {
     const compose = (given: { startupStore?: typeof ports.startupStore }) =>
       createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, { runtimeAdapters: {}, ...given });
     expect(() => compose({})).toThrow("required for restore parity");
+    expect(() => compose({ startupStore: ports.startupStore })).toThrow("continuity states are required");
     expect(() => compose(ports)).not.toThrow();
     const rig = rigRepo.createRig("startup-composition");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });

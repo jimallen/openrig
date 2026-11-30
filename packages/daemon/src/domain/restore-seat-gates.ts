@@ -11,12 +11,12 @@ import type { SeatStartupRecords } from "./seat-startup-records.js";
 // (the same pattern as fresh-seat-restore-decision.ts, which owns the gate after these).
 import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveSnapshotSessionResolution } from "./active-occupant.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
-import type Database from "better-sqlite3";
+import type { ContinuityStates } from "./continuity-states.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { readSnapshotStartupCopy, startupFromSnapshotId, type StartupFrom } from "./seat-startup-source.js";
 import type { SnapshotData } from "./snapshot-repository.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
-import { rigAdviceHandleIn } from "./rig-ref.js";
+import { rigAdviceHandle, type StartupRigNames } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -139,11 +139,6 @@ export function decideSeatLaunchOutcome(input: SeatPreLaunchInput): SeatLaunchOu
   return snapshotSeatResumes(session, false) ? { kind: "resume" } : { kind: "fresh", why: "records no resume source for this seat" };
 }
 
-/** The seat's continuity row, read where restore reads it. */
-export function readContinuityRow(db: Database.Database, podId: string, nodeId: NodeId): { status: string } | undefined {
-  return db.prepare("SELECT status FROM continuity_state WHERE pod_id = ? AND node_id = ?").get(podId, nodeId) as { status: string } | undefined;
-}
-
 export type SeatStop = Extract<SeatPreLaunchDecision, { kind: "stop" }>;
 
 /** What the seat gates read that is not in the snapshot, plus the live cwd a checkpoint is delivered into (OF-25: a seat
@@ -160,17 +155,17 @@ export interface SeatGateInputs {
  * this, so what they validate is what restore will do.
  */
 export function liveSeatGateInputs(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
+  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
   input: { rigId: RigId; fallbackRigName: string },
 ): (node: { id: NodeId; logicalId: LogicalId }) => SeatGateInputs {
   return (node) => {
     const rig = deps.rigRepo.getRig(input.rigId);
     const live = rig?.nodes.find((candidate) => candidate.logicalId === node.logicalId) ?? null;
-    const continuityRow = live?.podId ? readContinuityRow(deps.db, live.podId, live.id) : undefined;
+    const continuityStatus = live?.podId ? deps.continuityStates.statusOf(live.podId, live.id) : undefined;
     return {
       live: live ? { runtime: live.runtime ?? null, cwd: live.cwd ?? null } : null,
-      continuityStatus: continuityRow?.status ?? null,
-      rigName: rig ? rigAdviceHandleIn(deps.db, input.rigId, rig.rig.name) : input.fallbackRigName,
+      continuityStatus: continuityStatus ?? null,
+      rigName: rig ? rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name) : input.fallbackRigName,
     };
   };
 }
@@ -181,25 +176,25 @@ export function liveSeatGateInputs(
  * rig and the continuity table exactly where restore does.
  */
 export function predictSeatStops(
-  deps: { db: Database.Database; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
+  deps: { continuityStates: ContinuityStates; rigNames: Pick<StartupRigNames, "refs">; startupRecords: SeatStartupRecords; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
   input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
 ): Map<LogicalId, SeatStop> {
   const stops = new Map<LogicalId, SeatStop>();
   const rig = deps.rigRepo.getRig(input.rigId);
   for (const node of resolveSnapshotRestoreTopology(input.data).intendedNodes) {
     const live = rig?.nodes.find((candidate) => candidate.logicalId === node.logicalId) ?? null;
-    const continuityRow = live?.podId ? readContinuityRow(deps.db, live.podId, live.id) : undefined;
+    const continuityStatus = live?.podId ? deps.continuityStates.statusOf(live.podId, live.id) : undefined;
     const decision = decideSeatPreLaunchGate({
       data: input.data, snapshotNodeId: node.id, logicalId: node.logicalId, live: live ? { runtime: live.runtime ?? null } : null,
       freshRequested: input.freshLogicalIds?.includes(node.logicalId) ?? false,
-      rigName: rig ? rigAdviceHandleIn(deps.db, input.rigId, rig.rig.name) : input.data.rig.name,
+      rigName: rig ? rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name) : input.data.rig.name,
       // OF-36 G1: snapshot:<id> is named in this seat's advice only when that snapshot's copy is usable for it.
       startupFrom: (() => {
         const id = startupFromSnapshotId(input.startupFrom);
         if (!id) return input.startupFrom;
         return readSnapshotStartupCopy(deps.startupRecords, { rigId: input.rigId, logicalId: node.logicalId, runtime: live?.runtime ?? null, cwd: "." }, id).ok ? input.startupFrom : undefined;
       })(),
-      continuityStatus: continuityRow?.status ?? null,
+      continuityStatus: continuityStatus ?? null,
     });
     if (decision.kind === "stop") stops.set(node.logicalId, decision);
   }

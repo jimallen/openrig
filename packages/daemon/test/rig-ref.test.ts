@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-135: how advice names a rig (rigAdviceHandle) and how a seat ref's rig part resolves (seatRefRigs). Advice gives the
 // rig's name while that name reaches it and only it, else its id; the precedence it mirrors is an exact id first (archived
 // included), then a name among unarchived rigs (cli/src/rig-handle.ts).
@@ -75,10 +76,10 @@ describe("rig refs and the rig advice names (OF-135)", () => {
   it("the seat gates' advice names a rig that shares its name by id (restore and restore-check both use these inputs)", () => {
     const solo = rigRepo.createRig("solo");
     const soloNode = rigRepo.addNode(solo.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: solo.id, fallbackRigName: "x" })({ id: soloNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe("solo");
+    expect(liveSeatGateInputs({ ...testSeatStartupPorts(db), rigRepo }, { rigId: solo.id, fallbackRigName: "x" })({ id: soloNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe("solo");
     const twin = rigRepo.createRig("twin");
     const twinNode = rigRepo.addNode(twin.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     rigRepo.createRig("twin");
-    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: twin.id, fallbackRigName: "x" })({ id: twinNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe(twin.id);
+    expect(liveSeatGateInputs({ ...testSeatStartupPorts(db), rigRepo }, { rigId: twin.id, fallbackRigName: "x" })({ id: twinNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe(twin.id);
   });
 });

@@ -41,7 +41,6 @@ src/domain/execution-view.ts better-sqlite3 type upstream
 src/domain/execution-view.ts node:fs value upstream
 src/domain/external-install-executor.ts better-sqlite3 type upstream
 src/domain/fresh-occupant-relation.ts better-sqlite3 type upstream
-src/domain/fresh-seat-restore-decision.ts better-sqlite3 type fork
 src/domain/gateway/channel-operations.ts node:fs value upstream
 src/domain/gateway/connections-projection.ts node:fs value upstream
 src/domain/gateway/dispatch-buffer.ts node:fs value upstream
@@ -100,7 +99,6 @@ src/domain/restore-check-service.ts node:fs value upstream
 src/domain/restore-orchestrator.ts better-sqlite3 type upstream
 src/domain/restore-orchestrator.ts node:fs value upstream
 src/domain/restore-plan-preview.ts better-sqlite3 type upstream
-src/domain/restore-seat-gates.ts better-sqlite3 type fork
 src/domain/resume-metadata-refresher.ts node:fs value upstream
 src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream

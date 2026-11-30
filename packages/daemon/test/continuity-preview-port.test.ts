@@ -4,7 +4,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
-import { previewContinuity, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
+import { previewContinuity } from "../src/domain/restore-plan-preview.js";
 
 describe("preview continuity port", () => {
   it("matches each base pair query, ignoring rows for another pod or seat", () => {
@@ -30,10 +30,9 @@ describe("preview continuity port", () => {
         expect(states.statusOf(p, n)).toBe(base(p, n)?.status);
       }
       const current = rigs.getRig(rig.id)!;
-      expect(readPreviewContinuity(db, current)).toEqual({ [a.id]: "restoring" });
-      expect(previewContinuity(states, current)).toEqual(readPreviewContinuity(db, current));
+      expect(previewContinuity(states, current)).toEqual({ [a.id]: base(pod.id, a.id)!.status });
       db.exec("DROP TABLE continuity_state");
-      expect(() => readPreviewContinuity(db, current)).toThrow();
+      expect(() => base(pod.id, a.id)).toThrow();
       expect(() => previewContinuity(states, current)).toThrow();
     } finally { db.close(); }
   });

@@ -17,7 +17,7 @@ import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { predictListedSeatRefusals, type ListedSeatDecisionDeps } from "./fresh-seat-restore-decision.js";
 import type { StartupFrom } from "./seat-startup-source.js";
-import { decideSeatLaunchOutcome, readContinuityRow } from "./restore-seat-gates.js";
+import { decideSeatLaunchOutcome } from "./restore-seat-gates.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
@@ -255,7 +255,7 @@ export function buildRestorePlanPreview(
   recorded: Record<string, string | null> = {},
   /** Listed seats apply mode would refuse (see `predictedPlanRefusals`), by logical id. */
   refusals: ReadonlyMap<string, string> = new Map(),
-  /** Each live seat's `continuity_state.status` by node id (see `readPreviewContinuity`). */
+  /** Each live seat's `continuity_state.status` by node id (see `previewContinuity`). */
   continuity: Readonly<Record<string, string>> = {},
   /** OF-135: how the plan's advice names the rig (`rigAdviceHandle`: its name while that reaches it alone, else its id). */
   adviceRig: string = rig.rig.name,
@@ -413,16 +413,6 @@ export function previewContinuity(states: import("./continuity-states.js").Conti
   for (const node of rig.nodes) {
     const status = node.podId ? states.statusOf(node.podId, node.id) : undefined;
     if (status !== undefined) out[node.id] = status;
-  }
-  return out;
-}
-
-/** The `continuity_state.status` of each live seat, by node id, read where restore reads it (readContinuityRow). */
-export function readPreviewContinuity(db: Database.Database, rig: RigWithRelations): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const node of rig.nodes) {
-    const row = node.podId ? readContinuityRow(db, node.podId, node.id) : undefined;
-    if (row) out[node.id] = row.status;
   }
   return out;
 }

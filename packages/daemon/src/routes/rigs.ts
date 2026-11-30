@@ -335,6 +335,7 @@ rigsRoutes.get("/:id/status", async (c) => {
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
       startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
+      continuityStates: c.get("continuityStates" as never) as ContinuityStates,
       queueItems: getQueueRepo(c)?.itemReads,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))

@@ -1,7 +1,8 @@
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
-import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, readContinuityRow, snapshotSeatResumes } from "./restore-seat-gates.js";
+import { decideSeatLaunchOutcome, decideSeatPreLaunchGate, liveSeatGateInputs, noFreshStartRemedy, snapshotSeatResumes } from "./restore-seat-gates.js";
+import type { ContinuityStates } from "./continuity-states.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { classifyRunningSessions, type RunningSessionClassification } from "./restore-running-sessions.js";
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
@@ -185,6 +186,7 @@ interface RestoreOrchestratorDeps {
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
+  continuityStates: ContinuityStates;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupStore: StartupReadPorts;
   rigRepo: RigRepository;
@@ -235,6 +237,7 @@ type RestoreSeatOpts = {
 
 export class RestoreOrchestrator {
   readonly db: Database.Database;
+  private readonly continuityStates: ContinuityStates;
   readonly startupStore: StartupReadPorts;
   readonly startupRecords: SeatStartupRecords;
   readonly rigNames: StartupRigNames;
@@ -268,6 +271,7 @@ export class RestoreOrchestrator {
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
+    this.continuityStates = deps.continuityStates;
     this.startupStore = deps.startupStore;
     this.startupRecords = deps.startupStore.startupRecords;
     this.rigNames = deps.startupStore.rigNames;
@@ -422,7 +426,7 @@ export class RestoreOrchestrator {
         freshLogicalIds: opts?.freshLogicalIds,
         // OF-57: the live facts the seat gates read, found where restoreNodeUnisolated finds them (by logical id), so a
         // seat restore will stop or skip is not checked for startup files restore will never read.
-        seatGateInputs: liveSeatGateInputs({ db: this.db, rigRepo: this.rigRepo }, { rigId, fallbackRigName: snapshot.data.rig.name }),
+        seatGateInputs: liveSeatGateInputs({ continuityStates: this.continuityStates, rigNames: this.rigNames, rigRepo: this.rigRepo }, { rigId, fallbackRigName: snapshot.data.rig.name }),
         // OF-32: a seat started fresh replays the snapshot's copy of its startup files only when nothing newer exists;
         // otherwise its source is decided and checked per seat before its launch (restoreNodeUnisolated), and the
         // snapshot's copy (which may name a release since deleted) cannot block the restore.
@@ -731,7 +735,7 @@ export class RestoreOrchestrator {
         // stop-then-launch is offered as a resume only when this snapshot can resume the seat; otherwise the
         // message says what that launch would do instead. The command pins the snapshot that was checked.
         const outcome = snapshotLaunchOutcome(snapshot.data, node, { runtime: liveTarget ? liveTarget.runtime : node.runtime },
-          liveTarget?.podId ? readContinuityRow(this.db, liveTarget.podId, liveTarget.id)?.status ?? null : null, rig.rig.name);
+          liveTarget?.podId ? this.continuityStates.statusOf(liveTarget.podId, liveTarget.id) ?? null : null, rig.rig.name);
         const launchCommand = `rig launch ${rigId} ${node.logicalId} --snapshot-id ${snapshot.id}`;
         const relaunch = outcome.kind === "resume"
           ? `To resume its conversation: rig seat stop ${idleSession} --reason "<why>", then ${launchCommand} (this closes the pane, and launch resumes from that snapshot's resume token). `
@@ -1122,14 +1126,14 @@ export class RestoreOrchestrator {
     // OF-40: the gates before the seat's startup files (removed seat, ambiguous occupant, runtime mismatch, earlier
     // occupant's token, `restoring` continuity, resumable seat with no token) are decided by restore-seat-gates.ts,
     // the function restore-check asks, so the check cannot be greener than this.
-    const continuityRow = liveNode?.podId ? readContinuityRow(this.db, liveNode.podId, liveNode.id) : undefined;
+    const continuityStatus = liveNode?.podId ? this.continuityStates.statusOf(liveNode.podId, liveNode.id) : undefined;
     const freshRequested = opts?.freshLogicalIds?.includes(node.logicalId) ?? false;
     const gate = decideSeatPreLaunchGate({
       data, snapshotNodeId: node.id, logicalId: node.logicalId, live: liveNode ?? null, freshRequested,
       rigName: rigAdviceHandleIn(this.db, rigId, this.rigRepo.getRig(rigId)?.rig.name ?? data.rig.name), startupFrom: this.adviceStartupFrom(rigId, node.logicalId, opts?.startupFrom),
-      continuityStatus: continuityRow?.status ?? null,
+      continuityStatus: continuityStatus ?? null,
     });
-    if (continuityRow?.status === "degraded" && (gate.kind === "proceed" || (gate.kind === "stop" && gate.gate === "no_token"))) {
+    if (continuityStatus === "degraded" && (gate.kind === "proceed" || (gate.kind === "stop" && gate.gate === "no_token"))) {
       warnings?.push(`Node ${node.logicalId}: continuity state is 'degraded', proceeding with caution`);
     }
     if (gate.kind === "stop") {

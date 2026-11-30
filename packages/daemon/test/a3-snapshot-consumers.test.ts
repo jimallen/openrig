@@ -71,7 +71,7 @@ describe("listed remedy: listedRefusalRemedy (restore-check)", () => {
     if (withDamaged) damagedNewer(seat.rigId);
     const snapshot = h.snapshotRepo.getSnapshot(s0)!.data;
     return { s0, remedy: listedRefusalRemedy(
-      { db: h.db, ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
+      { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "stored", exists },
     ) };
   }

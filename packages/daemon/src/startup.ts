@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
 import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
@@ -1042,7 +1043,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
   const startupStore = sqliteStartupReadPorts(db);
   const { startupRecords } = startupStore;
-  const restoreOrchestrator = new RestoreOrchestrator({ startupStore, seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
+  const restoreOrchestrator = new RestoreOrchestrator({ startupStore, continuityStates: new SqliteContinuityStates(db), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),

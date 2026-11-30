@@ -165,17 +165,17 @@ function getStartupContext(db: Database.Database, nodeId: NodeId): StartupContex
 export const RESTORE_CHECK_PROBE_TIMEOUT_MS = SESSION_LIVENESS_DEADLINE_MS;
 
 /** Restore's own decisions, for the check and the plan: the functions RestoreOrchestrator calls. */
-export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Record<string, RuntimeAdapter | undefined>, specReader: SeatStartupSpecReader | null, startupRecords: SeatStartupRecords, rigNames: StartupRigNames): RestoreParityDeps {
+export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Record<string, RuntimeAdapter | undefined>, specReader: SeatStartupSpecReader | null, startupRecords: SeatStartupRecords, rigNames: StartupRigNames, continuityStates: import("../domain/continuity-states.js").ContinuityStates): RestoreParityDeps {
   return {
     startupToValidate: (rigId, logicalId, listed, selectedCopy) => startupToValidateForSeat({ startupRecords, rigNames, rigRepo, specReader }, { rigId, logicalId, adapters: runtimeAdapters, ...listed, selectedCopy }),
-    predictSeatStops: (rigId, snapshotData, listed) => predictSeatStops({ db: rigRepo.db, startupRecords, rigRepo }, { rigId, data: snapshotData, ...listed }),
-    seatGateInputs: (rigId, snapshotData) => liveSeatGateInputs({ db: rigRepo.db, rigRepo }, { rigId, fallbackRigName: snapshotData.rig.name }),
+    predictSeatStops: (rigId, snapshotData, listed) => predictSeatStops({ continuityStates, rigNames, startupRecords, rigRepo }, { rigId, data: snapshotData, ...listed }),
+    seatGateInputs: (rigId, snapshotData) => liveSeatGateInputs({ continuityStates, rigNames, rigRepo }, { rigId, fallbackRigName: snapshotData.rig.name }),
     predictListedSeatRefusals: (rigId, snapshotData, listed) => predictListedSeatRefusals(
       { startupRecords, rigNames, rigRepo, specReader, runtimeAdapters },
       { rigId, ...listed, snapshot: snapshotData, exists: existsSync },
     ),
     listedRefusalRemedy: (rigId, logicalId, snapshotData, listed) => listedRefusalRemedy(
-      { db: rigRepo.db, startupRecords, rigNames, rigRepo, runtimeAdapters },
+      { continuityStates, startupRecords, rigNames, rigRepo, runtimeAdapters },
       { rigId, logicalId, snapshot: snapshotData, ...listed, exists: existsSync },
     ),
   };
@@ -204,6 +204,7 @@ export function createRestoreCheckService(
     runtimeAdapters?: Record<string, RuntimeAdapter | undefined>;
     specReader?: SeatStartupSpecReader | null;
     startupStore?: StartupReadPorts;
+    continuityStates?: import("../domain/continuity-states.js").ContinuityStates;
     /** The process lister the liveness probe reads an agent seat's program through (the app's `listProcesses`); none handed: the table is unavailable. */
     listProcesses?: NativeProcessLister;
     /** The Session aggregate's port (the app's `sessionRecords`), asked who else owns a live session's name; none handed: the question throws. */
@@ -211,6 +212,7 @@ export function createRestoreCheckService(
   },
 ): RestoreCheckService {
   if (!opts?.startupStore) throw new Error("restore-check: startup bundle is required for restore parity and rehydrate");
+  if (!opts.continuityStates) throw new Error("restore-check: continuity states are required for restore parity");
   const rehydrate = opts.startupStore.rehydrateSnapshotFacts;
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
   // This host: the OpenRig home and the state paths the check judges; the terminal kind is the adapter's, tmux when none is handed.
@@ -309,7 +311,7 @@ export function createRestoreCheckService(
         return { ...classification, sessionNames, sessionOwners, sessionOwnerRigIds };
       }
       : undefined,
-    restoreParity: opts?.runtimeAdapters && opts.startupStore ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupStore.startupRecords, opts.startupStore.rigNames) : undefined,
+    restoreParity: opts?.runtimeAdapters && opts.startupStore ? restoreParityDeps(rigRepo, opts.runtimeAdapters, opts.specReader ?? null, opts.startupStore.startupRecords, opts.startupStore.rigNames, opts.continuityStates) : undefined,
   };
   return new RestoreCheckService(serviceDeps);
 }
@@ -344,6 +346,7 @@ restoreCheckRoutes.get("/", async (c) => {
       listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
       sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
       startupStore: c.get("startupReadPorts" as never) as StartupReadPorts,
+      continuityStates: c.get("continuityStates" as never) as import("../domain/continuity-states.js").ContinuityStates,
       queueItems: deps.queueRepo?.itemReads,
     });
     const result = await service.checkWithLiveness({
