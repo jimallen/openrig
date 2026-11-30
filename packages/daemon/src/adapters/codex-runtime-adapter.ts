@@ -498,9 +498,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       if (!parentId) {
         return { ok: false, error: "codex fork: forkSource.value is required (parent native_id)" };
       }
-      // OPR.0.4.8.2: the FORK path uses the SAME posture decision (codexPostureArg) — YOLO forces
-      // -s danger-full-access on every seat; otherwise the named profile, or OpenRig's explicit
-      // -s workspace-write floor flag.
+      // The FORK path uses the same posture decision as every other Codex launch.
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
       const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name), undefined, { asTerminalProgram: true });
@@ -521,9 +519,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       return { ok: true, resumeToken: threadId, resumeType: "codex_id", appliedLaunch };
     }
 
-    // OPR.0.4.8.2: one posture decision (codexPostureArg) for the fresh launch too — YOLO forces
-    // -s danger-full-access (overrides even a named profile); otherwise the named profile, or
-    // OpenRig's explicit -s workspace-write floor flag.
+    // The fresh path uses the same posture decision as fork and resume.
     // Issue #121: only the fresh launch adds git metadata dirs; resume and fork never did.
     const gitDirArg = opts.resumeToken
       ? ""

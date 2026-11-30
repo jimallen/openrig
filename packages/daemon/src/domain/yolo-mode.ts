@@ -4,7 +4,7 @@
 // two-surface rule: launch flags may be deterministic code; config-file policy may NOT). When ON,
 // every managed seat boots at its harness's maximally-permissive LAUNCH FLAG:
 //   - Claude: --dangerously-skip-permissions  (permission bypass)
-//   - Codex:  -s danger-full-access           (maximally-permissive sandbox; OFF floor = the
+//   - Codex:  -s danger-full-access -a never  (full bypass; OFF floor = the
 //             explicit -s workspace-write flag, NOT a harness default)
 //   - Pi:     --approve                       (full RESOURCE TRUST — Pi's
 //             --approve/--no-approve govern RESOURCE TRUST, not a permission policy)
@@ -53,11 +53,10 @@ export function claudePostureFlag(
 /**
  * Codex launch posture segment (leading space included), applied on EVERY managed Codex path
  * (fresh / resume / native-fork). `profileArg` is the already-formatted ` -p <profile>` string or "".
- * - YOLO ON → ` -s danger-full-access` (maximally-permissive sandbox), overriding even a named profile.
+ * - Legacy YOLO ON → the named profile (if any), followed by ` -s danger-full-access -a never`.
  * - OFF + named profile → the profile (it governs its own sandbox).
  * - OFF + no profile → OpenRig's explicit workspace-only floor ` -s workspace-write`.
- * Explicit resolved full_bypass selects both sandbox and approval behavior. The legacy
- * environment-only YOLO path remains sandbox-only; unselected defaults are unchanged.
+ * Explicit resolved full_bypass retains its existing profile-override behavior; unselected defaults are unchanged.
  */
 export function codexPostureArg(
   profileArg: string,
@@ -65,7 +64,7 @@ export function codexPostureArg(
   resolvedPosture?: ResolvedLaunchPosture,
 ): string {
   if (resolvedPosture === "full_bypass") return " -s danger-full-access -a never";
-  if (yoloEnabled(env, resolvedPosture)) return " -s danger-full-access";
+  if (yoloEnabled(env, resolvedPosture)) return `${profileArg} -s danger-full-access -a never`;
   return profileArg ? profileArg : " -s workspace-write";
 }
 

@@ -89,7 +89,8 @@ export function observeCodexSandbox(arg: string): AppliedLaunchObservation {
   if (normalized === "-s danger-full-access") {
     return { runtime: "codex", axis: "sandbox", state: "observed", value: "danger-full-access", reason: "emitted_launch_arguments" };
   }
-  if (normalized === "-s danger-full-access -a never") {
+  if (normalized === "-s danger-full-access -a never"
+    || (normalized.startsWith("-p ") && normalized.endsWith(" -s danger-full-access -a never"))) {
     return { runtime: "codex", axis: "sandbox", state: "observed", value: "danger-full-access", approvalPolicy: "never", reason: "emitted_launch_arguments" };
   }
   if (normalized.startsWith("-p ")) {

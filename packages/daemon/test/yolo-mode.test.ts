@@ -79,7 +79,7 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(on).not.toContain("--permission-mode acceptEdits");
   });
 
-  it("Codex resume: OFF -> explicit -s workspace-write floor flag; ON -> -s danger-full-access", () => {
+  it("Codex resume: OFF -> explicit -s workspace-write floor flag; ON -> profile and full bypass", () => {
     delete process.env.OPENRIG_YOLO;
     const off = buildCodexResumeCore("tok-1", null, false);
     expect(off).toBe("codex -s workspace-write resume 'tok-1'");
@@ -89,11 +89,12 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(on).toContain("-s danger-full-access");
   });
 
-  it("Codex resume ON overrides even a named config profile (every seat -s danger-full-access)", () => {
+  it("Codex resume ON retains the named config profile and sets full bypass", () => {
     process.env.OPENRIG_YOLO = "1";
     const on = buildCodexResumeCore("tok-1", "my-profile", false);
     expect(on).toContain("-s danger-full-access");
-    expect(on).not.toContain("-p 'my-profile'");
+    expect(on).toContain("-p 'my-profile'");
+    expect(on).toContain("-a never");
   });
 
   // ── The three managed launch paths the fresh-only wiring missed (guard finding) ──
@@ -141,10 +142,10 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(on).toContain("fork");
   });
 
-  it("codexPostureArg: OFF no-profile -> explicit -s workspace-write floor; OFF profile passes through; ON -> -s danger-full-access", () => {
+  it("codexPostureArg: OFF no-profile -> explicit -s workspace-write floor; OFF profile passes through; ON -> profile and full bypass", () => {
     expect(codexPostureArg(" -p 'x'", {} as NodeJS.ProcessEnv)).toBe(" -p 'x'");
     expect(codexPostureArg("", {} as NodeJS.ProcessEnv)).toBe(" -s workspace-write");
-    expect(codexPostureArg(" -p 'x'", { OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe(" -s danger-full-access");
+    expect(codexPostureArg(" -p 'x'", { OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe(" -p 'x' -s danger-full-access -a never");
   });
 
   it("piTrust (RESOURCE TRUST, not permission policy): OFF keeps configured/no-approve; ON forces approve", () => {
