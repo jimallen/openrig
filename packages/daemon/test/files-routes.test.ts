@@ -14,6 +14,7 @@ import type { FileIo } from "../src/domain/files/files-ports.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-acting-routes.js";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -23,9 +24,11 @@ import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 
+type IdentityFixture = { enforce: boolean; answer: unknown };
+
 type Vars = { Variables: { filesAllowlist: AllowlistRoot[]; fileWriteService: FileWriteService | null; fileIo: FileIo; protectedPaths: ProtectedPaths } };
 
-function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null } | null): Hono<Vars> {
+function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteService | null; identity?: IdentityFixture } | null): Hono<Vars> {
   const app = new Hono<Vars>();
   app.use("*", async (c, next) => {
     if (opts) {
@@ -33,6 +36,12 @@ function buildApp(opts: { allowlist: AllowlistRoot[]; writeService: FileWriteSer
       c.set("fileIo", createNodeFileIo());
       c.set("protectedPaths", NO_PROTECTED_PATHS);
       c.set("fileWriteService", opts.writeService);
+      if (opts.identity) {
+        const set = c.set.bind(c) as (key: string, value: unknown) => void;
+        set("seatCredentialEnforce", parseSeatCredentialEnforce(opts.identity.enforce ? "files.write" : "").routes);
+        set("seatCredentialAnswer", opts.identity.answer);
+        set("heldBearerTokens", ["test-bearer"]);
+      }
     }
     await next();
   });
@@ -239,6 +248,36 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
     // P21 I5 — files write is a founder-visible surface; resolveActorWithDeferral splits the two paths:
     // header present (CLI/DaemonClient) => derive + transport:v1 + 409-on-mismatch; header absent
     // (browser UI) => claimed-era (NULL provenance), never-break (the named deferral, owner=dev50).
+    it.each([
+      { name: "unproven header", enforce: true, answer: { kind: "absent" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+      { name: "other credential", enforce: true, answer: { kind: "seat", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+      { name: "missing identity", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null },
+      { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
+      { name: "held bearer", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
+      { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
+    ])("credential boundary: $name", async ({ enforce, answer, headers, status, actor }) => {
+      const target = join(tempDir, "workspace", "STEERING.md");
+      const before = readFileSync(target, "utf8");
+      const secured = buildApp({ allowlist, writeService, identity: { enforce, answer } });
+      const requestHeaders = new Headers({ "Content-Type": "application/json" });
+    for (const [key, value] of Object.entries(headers)) if (typeof value === "string") requestHeaders.set(key, value);
+    const res = await secured.request("/api/files/write", {
+        method: "POST", headers: requestHeaders,
+        body: JSON.stringify({ root: "workspace", path: "STEERING.md", content: "changed", expectedMtime: statSync(target).mtime.toISOString(), expectedContentHash: sha256(before), actor: "other@rig" }),
+      });
+      expect(res.status).toBe(status);
+      if (actor === null) {
+        expect((await res.json()) as { error: string }).toMatchObject({ error: status === 400 ? "actor_required" : "seat_credential_required" });
+        expect(readFileSync(target, "utf8")).toBe(before);
+        expect(() => readFileSync(join(tempDir, "audit.jsonl"))).toThrow();
+      } else {
+        expect(readFileSync(target, "utf8")).toBe("changed");
+        const row = JSON.parse(readFileSync(join(tempDir, "audit.jsonl"), "utf8").trim()) as { actor: string; identity_provenance: string };
+        expect(row.actor).toBe(actor);
+        expect(row.identity_provenance).toBe(actor === "me@rig" ? "seat-credential:v1" : "claimed:v1");
+      }
+    });
+
     it("write — header present derives the actor + stamps the audit identity_provenance transport:v1", async () => {
       const target = join(tempDir, "workspace", "STEERING.md");
       const expectedMtime = statSync(target).mtime.toISOString();

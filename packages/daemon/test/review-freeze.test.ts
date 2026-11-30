@@ -5,6 +5,7 @@ import type { FileIo } from "../src/domain/files/files-ports.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { parseSeatCredentialEnforce } from "../src/domain/seat-identity/seat-acting-routes.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { realpathSync, writeFileSync } from "node:fs";
@@ -35,6 +36,7 @@ describe("POST /api/review/freeze", () => {
   let db: Database.Database;
   let app: Hono<Vars>;
   let gatherer: ReviewGatherer;
+  let identity: { enforce: boolean; answer: unknown } | undefined;
 
   function insertApproveAudit(sliceId: string) {
     db.prepare(
@@ -48,6 +50,7 @@ describe("POST /api/review/freeze", () => {
   }
 
   beforeEach(() => {
+    identity = undefined;
     ws = makeFixtureWorkspace();
     db = createDb(":memory:");
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema]);
@@ -62,6 +65,12 @@ describe("POST /api/review/freeze", () => {
       c.set("filesAllowlist", allowlist);
       c.set("fileIo", createNodeFileIo());
       c.set("protectedPaths", NO_PROTECTED_PATHS);
+      if (identity) {
+        const set = c.set.bind(c) as (key: string, value: unknown) => void;
+        set("seatCredentialEnforce", parseSeatCredentialEnforce(identity.enforce ? "review.freeze" : "").routes);
+        set("seatCredentialAnswer", identity.answer);
+        set("heldBearerTokens", ["test-bearer"]);
+      }
       await next();
     });
     app.route("/api/review", reviewRoutes());
@@ -104,6 +113,59 @@ describe("POST /api/review/freeze", () => {
     const lines = fs.readFileSync(path.join(ws.root, "audit.jsonl"), "utf8").trim().split("\n");
     return JSON.parse(lines[lines.length - 1]!) as { actor: string; identity_provenance: string | null };
   }
+
+  it.each([
+    { name: "unproven header", enforce: true, answer: { kind: "absent" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+    { name: "other credential", enforce: true, answer: { kind: "seat", sessionName: "other@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 403, actor: null },
+    { name: "missing identity", enforce: true, answer: { kind: "absent" }, headers: {}, status: 400, actor: null },
+    { name: "proven header wins", enforce: true, answer: { kind: "seat", sessionName: "me@rig" }, headers: { "X-OpenRig-Session": "me@rig" }, status: 200, actor: "me@rig" },
+    { name: "held bearer", enforce: true, answer: { kind: "absent" }, headers: { Authorization: "Bearer test-bearer" }, status: 200, actor: "other@rig" },
+    { name: "label mode", enforce: false, answer: { kind: "absent" }, headers: {}, status: 200, actor: "other@rig" },
+  ])("credential boundary: $name", async ({ enforce, answer, headers, status, actor }) => {
+    identity = { enforce, answer };
+    const dir = approvedSlice("50-identity");
+    writeFullGateSet(dir, "50-identity", "cand50");
+    const requestHeaders = new Headers({ "Content-Type": "application/json" });
+    for (const [key, value] of Object.entries(headers)) if (typeof value === "string") requestHeaders.set(key, value);
+    const res = await app.request("/api/review/freeze", {
+      method: "POST", headers: requestHeaders,
+      body: JSON.stringify({ scope: "slice", name: "50-identity", actor: "other@rig" }),
+    });
+    expect(res.status).toBe(status);
+    if (actor === null) {
+      expect((await res.json()) as { error: string }).toMatchObject({ error: status === 400 ? "actor_required" : "seat_credential_required" });
+      expect(fs.readdirSync(dir).filter((name) => name.endsWith(".html"))).toEqual([]);
+      expect(fs.existsSync(path.join(ws.root, "audit.jsonl"))).toBe(false);
+    } else {
+      expect(fs.readdirSync(dir).filter((name) => name.endsWith(".html"))).toHaveLength(1);
+      expect(lastAuditRow()).toMatchObject({ actor, identity_provenance: actor === "me@rig" ? "seat-credential:v1" : "claimed:v1" });
+    }
+  });
+
+  it.each([false, true])("freeze brief write follows the same acting identity (proven=%s)", async (proven) => {
+    identity = { enforce: true, answer: proven ? { kind: "seat", sessionName: "me@rig" } : { kind: "absent" } };
+    const dir = approvedSlice("51-brief");
+    writeFullGateSet(dir, "51-brief", "cand51");
+    const briefPath = path.join(ws.missionDir("release-t"), "MISSION_BRIEF.md");
+    const brief = "# Brief\n\n## What & why\n\nIntent\n\n## Building\n\nold\n\n## Progress\n\nold\n\n## Proven\n\nold\n\n## Needs you\n\nold\n\n## Pointers\n\nkeep\n";
+    fs.writeFileSync(briefPath, brief);
+    const res = await app.request("/api/review/freeze", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig" },
+      body: JSON.stringify({ scope: "slice", name: "51-brief", actor: "other@rig" }),
+    });
+    expect(res.status).toBe(proven ? 200 : 403);
+    if (!proven) {
+      expect(fs.readFileSync(briefPath, "utf8")).toBe(brief);
+      expect(fs.readdirSync(dir).filter((name) => name.endsWith(".html"))).toEqual([]);
+      expect(fs.existsSync(path.join(ws.root, "audit.jsonl"))).toBe(false);
+    } else {
+      expect(await res.json()).toMatchObject({ briefWrite: "spine updated" });
+      expect(fs.readFileSync(briefPath, "utf8")).not.toBe(brief);
+      const rows = fs.readFileSync(path.join(ws.root, "audit.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { actor: string; identity_provenance: string });
+      expect(rows).toHaveLength(2);
+      expect(rows.map((row) => [row.actor, row.identity_provenance])).toEqual([["me@rig", "seat-credential:v1"], ["me@rig", "seat-credential:v1"]]);
+    }
+  });
 
   it("freeze — header present derives the actor + stamps the audit identity_provenance transport:v1", async () => {
     const dir = approvedSlice("40-id");

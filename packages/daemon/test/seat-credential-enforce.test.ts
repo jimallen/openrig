@@ -31,9 +31,17 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { FileWriteService } from "../src/domain/files/file-write-service.js";
+import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { ReviewGatherer } from "../src/domain/review/gather.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+const scratch: string[] = [];
+afterEach(() => { while (open.length) open.pop()!.close(); while (scratch.length) rmSync(scratch.pop()!, { recursive: true, force: true }); });
 
 /** One request per acting route: method, path, body. The ids name nothing; the refusal comes before any read. */
 const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; body?: Record<string, unknown> }> = {
@@ -57,6 +65,8 @@ const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; 
   "workflow.instantiate": { method: "POST", path: "/api/workflow/instantiate", body: { specPath: "p", rootObjective: "goal", createdBySession: "me@rig" } },
   "workflow.instantiate-lifecycle": { method: "POST", path: "/api/workflow/instantiate-lifecycle", body: { missionPath: "p", operationKey: "key", rootObjective: "goal", createdBySession: "me@rig" } },
   "workflow.revision": { method: "POST", path: "/api/workflow/i/revision", body: { actorSession: "me@rig", operationKey: "key", expectedVersion: 1, expectedDigest: "d", reason: "r" } },
+  "files.write": { method: "POST", path: "/api/files/write", body: { root: "none", path: "none", content: "x", expectedMtime: "x", expectedContentHash: "x", actor: "me@rig" } },
+  "review.freeze": { method: "POST", path: "/api/review/freeze", body: { scope: "slice", name: "none", actor: "me@rig" } },
   "mission-control.action": { method: "POST", path: "/api/mission-control/action", body: { verb: "resolve", qitemId: "q", actorSession: "me@rig", decision: "yes" } },
 };
 
@@ -90,7 +100,13 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const bus = new EventBus(db, new SqliteRigEventLog(db));
   const inboxHandler = new InboxHandler(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
   const directory = new DbSeatDirectory(db, records);
-  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler } });
+  const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
+  scratch.push(dir);
+  const fileIo = createNodeFileIo();
+  const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
+  const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+  const reviewGatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
+  const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
     const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...(route === "mission-control.action" ? { Authorization: "Bearer operator-test-token" } : {}), ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
@@ -140,7 +156,7 @@ it("a paired remote's unproved local header does not become the transport sender
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
 });
 
-const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify", "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision", "mission-control.action"];
+const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify", "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision", "mission-control.action", "files.write", "review.freeze"];
 
 it("label mode keeps the headerless body actor with bad and live credentials", async () => {
   const w = world(new Set());

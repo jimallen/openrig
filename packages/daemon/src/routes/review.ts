@@ -19,7 +19,7 @@ import * as path from "node:path";
 import type { ReviewGatherer } from "../domain/review/gather.js";
 import type { AgentsScope } from "../domain/review/types.js";
 import { FileWriteService, sha256Hex } from "../domain/files/file-write-service.js";
-import { resolveActorWithDeferral } from "./require-sender-identity.js";
+import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
 import type { AllowlistRoot } from "../domain/files/path-safety.js";
 import { freezeSliceExport, resolveAllowlisted } from "../domain/review/freeze.js";
 import { applyBriefSpine } from "../domain/review/brief-spine.js";
@@ -144,10 +144,11 @@ export function reviewRoutes(): Hono {
       // end-to-end (Packet 1 FR-9 mission semantics); slice is the v1 surface.
       return c.json({ error: "freeze_request_invalid", hint: 'required: {"scope":"slice","name":"<slice>","actor":"<session>"}' }, 400);
     }
-    // P21 I5: review freeze is a founder-visible surface — resolveActorWithDeferral, P18 deliver-and-label:
-    // header present ⇒ derive + transport:v1, the wire SUPERSEDES a mismatched body (409 retired, ruling A);
-    // header absent (browser UI) ⇒ claimed:v1, never-break.
-    const identity = resolveActorWithDeferral(c, { verb: "review freeze", bodyClaim: body.actor });
+    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a held bearer.
+    // Resolve before composing or writing the export and optional brief.
+    const identity = enforcesSeatCredential(c, "review.freeze")
+      ? requireActingIdentity(c, { verb: "review freeze", route: "review.freeze", bodyClaim: body.actor })
+      : resolveActorWithDeferral(c, { verb: "review freeze", bodyClaim: body.actor });
     if (!identity.ok) return identity.response;
     const ctx = gatherer.composeSliceWithContext(body.name);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);

@@ -21,7 +21,7 @@
 import { Hono } from "hono";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { resolveActorWithDeferral } from "./require-sender-identity.js";
+import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
 import {
   PathSafety,
   FilePathSafetyError,
@@ -236,10 +236,11 @@ export function filesRoutes(): Hono {
     if (typeof body.content !== "string") return c.json({ error: "content_required" }, 400);
     if (!body.expectedMtime) return c.json({ error: "expectedMtime_required" }, 400);
     if (!body.expectedContentHash) return c.json({ error: "expectedContentHash_required" }, 400);
-    // P21 I5: files write is a founder-visible surface — the transport header rules when present
-    // (transport:v1); when absent (the browser UI path) the body actor is recorded CLAIMED-era
-    // (identity_provenance null) rather than refused — the named deferral (owner=dev50, d00c468d).
-    const identity = resolveActorWithDeferral(c, { verb: "files write", bodyClaim: body.actor });
+    // Label mode preserves the founder-visible deferral; enforcement requires a proven seat or a held bearer.
+    // Resolve before writing so both the content and audit record share the same acting identity.
+    const identity = enforcesSeatCredential(c, "files.write")
+      ? requireActingIdentity(c, { verb: "files write", route: "files.write", bodyClaim: body.actor })
+      : resolveActorWithDeferral(c, { verb: "files write", bodyClaim: body.actor });
     if (!identity.ok) return identity.response;
     try {
       const result = deps.writeService.writeAtomic({
