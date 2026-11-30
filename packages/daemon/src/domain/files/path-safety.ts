@@ -292,7 +292,7 @@ function fold(p: string): string {
 }
 
 /** Throws path_protected when `resolved` (a real path, as the resolvers return it) is a protected file or lies in a protected folder. */
-function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string, options: ProtectedPathOptions): void {
+export function refuseProtected(resolution: Pick<PathResolution, "realPath">, input: ProtectedPathsInput, resolved: string, rootName: string, relativePath: string, options: ProtectedPathOptions): void {
   const protectedPaths = protectedPathsNow(input, rootName, relativePath);
   const hit = protectedPaths.files.some((f) => fold(realpathOfNearestAncestor(resolution, f)) === fold(resolved))
     || protectedPaths.folders.some((d) => underOrAt(fold(resolved), fold(realpathOfNearestAncestor(resolution, d))));

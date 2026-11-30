@@ -3457,7 +3457,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       queueRepo: queueRepoInstance,
       credentialFiles: nodeCredentialFileReader,
       slackFiles: nodeSlackConfigFiles,
-      readLocalImage: defaultReadLocalImage,
+      readLocalImage: (refPath) => defaultReadLocalImage(refPath, deps.protectedPaths),
       inboundFiles: nodeSlackInboundFiles,
       env: process.env,
       transport: slackHttpTransport,

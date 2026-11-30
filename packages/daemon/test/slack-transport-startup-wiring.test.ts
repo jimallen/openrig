@@ -8,7 +8,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import type { SlackWireOpts } from "../src/domain/gateway/slack/slack-subsystem.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
-import { defaultReadLocalImage } from "../src/adapters/node-slack-local-attachment.js";
+import * as localAttachment from "../src/adapters/node-slack-local-attachment.js";
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
 
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
@@ -17,7 +17,7 @@ const seen = vi.hoisted(() => ({
   sentinel: (async (url: string) => { throw new Error(`the startup-wiring sentinel transport was called for ${url}`); }),
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
-  wireFiles: [] as unknown[],
+  wireFiles: [] as [unknown, unknown, unknown][],
   readinessFiles: [] as unknown[],
   diagnosisDeps: [] as unknown[],
 }));
@@ -64,11 +64,13 @@ const tmuxExec: ExecFn = async () => "";
 describe("workspaces-09u: the daemon's startup sites hand the domain the production Slack transport", () => {
   let close: (() => void) | undefined;
   let diagnosis: DiagnosisDeps | undefined;
+  let protectedPaths: unknown;
 
   beforeAll(async () => {
     process.env.OPENRIG_NO_KERNEL = "1";
     const { createDaemon } = await import("../src/startup.js");
-    const { db } = await createDaemon({ tmuxExec });
+    const { db, deps } = await createDaemon({ tmuxExec });
+    protectedPaths = deps.protectedPaths;
     close = () => db.close();
     diagnosis = seen.diagnosisDeps.at(-1) as DiagnosisDeps | undefined;
   }, 30_000);
@@ -93,7 +95,23 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
   it("health and gateway receive the production Slack file ports", () => {
     expect(seen.readinessFiles).toEqual([nodeSlackConfigFiles]);
     expect(seen.wireFiles.length).toBeGreaterThan(0);
-    for (const ports of seen.wireFiles) expect(ports).toEqual([nodeSlackConfigFiles, defaultReadLocalImage, nodeSlackInboundFiles]);
+    for (const ports of seen.wireFiles) {
+      expect(ports[0]).toBe(nodeSlackConfigFiles);
+      expect(ports[1]).toBeTypeOf("function");
+      expect(ports[2]).toBe(nodeSlackInboundFiles);
+    }
+  });
+
+  it("gateway attachment reader receives the same dynamic protected paths as file routes", () => {
+    const spy = vi.spyOn(localAttachment, "defaultReadLocalImage");
+    try {
+      for (const ports of seen.wireFiles) {
+        const reader = ports[1];
+        if (typeof reader !== "function") throw new Error("attachment reader missing");
+        reader("/nonexistent-startup-wiring-fixture.png");
+        expect(spy).toHaveBeenLastCalledWith("/nonexistent-startup-wiring-fixture.png", protectedPaths);
+      }
+    } finally { spy.mockRestore(); }
   });
 
   it("gateway subsystem: the Slack wire is built with the adapter's transport", () => {
