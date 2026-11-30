@@ -1221,6 +1221,9 @@
     }
   },
   "packages/cli/test/client-headers.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
     "@typescript-eslint/require-await": {
       "count": 7
     }

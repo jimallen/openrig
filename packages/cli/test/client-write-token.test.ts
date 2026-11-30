@@ -95,7 +95,7 @@ it("a 401 after a missing-token write names the file and its source", async () =
   try {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
     vi.stubEnv("OPENRIG_HOME", home);
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }));
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 })));
     const result = await new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
     expect(result.data).toEqual({ error: "unauthorized" });
     expect(missingTokenForRefusal(result.data as object)).toEqual({ tokenPath: path.join(home, "terminal-token"), source: "OPENRIG_HOME" });
