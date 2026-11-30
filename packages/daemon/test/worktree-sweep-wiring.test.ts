@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe("worktree sweep wiring (startup.ts)", () => {
-  it.skipIf(process.platform !== "linux")("reports a removed seat's surviving child on removal and on the subsequent private sweep", async () => {
+  it.skipIf(process.platform !== "linux").each([true, false])("reports a removed seat's surviving child with owner marker=%s", async (marked) => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "7ph1-private-")));
     let child: ReturnType<typeof spawn> | undefined;
     try {
@@ -38,11 +38,11 @@ describe("worktree sweep wiring (startup.ts)", () => {
       git(repoDir, "worktree", "add", "-q", "--detach", tree);
       const { deps } = await createDaemon({ dbPath: ":memory:" });
       const rig = deps.rigRepo.createRig("7ph1-private");
-      const node = deps.rigRepo.addNode(rig.id, logicalId("build.removed"), { cwd: repoDir });
+      const node = deps.rigRepo.addNode(rig.id, logicalId("build.removed"), { cwd: tree });
       deps.rigRepo.addNode(rig.id, logicalId("build.remaining"), { cwd: repoDir });
       const gitDir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir").trim();
-      writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
-      child = spawn("sleep", ["60"], { cwd: tree, stdio: "ignore" });
+      if (marked) writeFileSync(path.join(gitDir, "openrig-owner"), `node=${node.id}\nsession=build-removed@7ph1-private\n`);
+      child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: "ignore" });
       await new Promise<void>((resolve, reject) => { child!.once("spawn", resolve); child!.once("error", reject); });
       const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
       expect(result.ok).toBe(true);
@@ -52,7 +52,9 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
       expect(swept.rendered?.body).toContain(`pid ${child.pid} parent ${process.pid}`);
       expect(swept.rendered?.body).toContain(`cwd ${tree}`);
-      expect(swept.rendered?.body).toContain("command sleep 60");
+      expect(swept.rendered?.body).toContain(`command ${path.basename(process.execPath)};`);
+      expect(swept.rendered?.body).not.toContain("fixture-not-a-secret");
+      expect(result.warnings?.join("\n")).not.toContain("fixture-not-a-secret");
       expect(child.exitCode).toBeNull();
     } finally {
       if (child && child.exitCode === null) {
@@ -86,7 +88,11 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const items = queue!.list().filter((q) => q.sourceSession === "daemon@kernel" && (q.tags ?? []).includes("worktree-sweep"));
       expect(items).toHaveLength(1);
       expect(items[0]!.destinationSession).toBe("human@kernel");
-      expect(items[0]!.body).toContain(`${tree} | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree sweep --repo ${repoDir}`);
+      if (items[0]!.body.includes("the process table could not be read")) {
+        expect(items[0]!.body).toContain(`${tree} | unknown | UNREADABLE |`);
+      } else {
+        expect(items[0]!.body).toContain(`${tree} | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree sweep --repo ${repoDir}`);
+      }
       expect(items[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
       // The same leftovers again: nothing new is filed.
       expect(await sweep.sweepAndFile(rig.id, "a test")).toMatchObject({ filed: false, reason: "same as the last notice" });

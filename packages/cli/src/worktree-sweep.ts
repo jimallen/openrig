@@ -49,7 +49,7 @@ export interface RepoReport {
 export interface SweepReport {
   apply: boolean;
   olderThanMs: number;
-  /** Processes whose cwd could not be read (other users'); not counted as "not in use". */
+  /** Processes whose cwd could not be read; some may belong to other users. */
   unreadableProcesses: number;
   processDetailsError?: string;
   repos: RepoReport[];
@@ -194,12 +194,12 @@ export async function defaultCwdProbe(deps: CwdProbeDeps = {}): Promise<CwdProbe
       }
     }
     const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
-    return details.ok ? { cwds, unreadable, processes: details.processes } : { cwds, unreadable, processDetailsError: details.reason };
+    return details.ok ? { cwds, unreadable, processes: details.processes } : { cwds, unreadable, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
   }
   const result = await lsofCwdProbe(deps.lsof ?? (() => runLsof(deps.lsofMaxBuffer ?? LSOF_MAX_BUFFER)));
   if (deps.platform || deps.lsof) return result;
   const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
-  return details.ok ? { ...result, processes: details.processes } : { ...result, processDetailsError: details.reason };
+  return details.ok ? { ...result, processes: details.processes } : { ...result, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
 }
 
 async function dirSizeKiB(dir: string): Promise<number | null> {
@@ -480,7 +480,7 @@ export function renderSweepReport(report: SweepReport): string {
   lines.push(report.apply ? "rig worktree sweep: APPLY" : "rig worktree sweep: DRY RUN (nothing removed)");
   if (report.processDetailsError) lines.push(`warning: process identities could not be inspected: ${report.processDetailsError}`);
   if (report.unreadableProcesses > 0) {
-    lines.push(`note: ${report.unreadableProcesses} process working directories were unreadable (other users); in-use is judged from the rest.`);
+    lines.push(`note: ${report.unreadableProcesses} process working directories were unreadable (including other users); in-use is judged from the rest.`);
   }
   let removable = 0;
   let removed = 0;

@@ -1690,10 +1690,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { seatWorktreeProcessWarnings } = await import("./domain/seat-worktree-processes.js");
   const rigLifecycleService = new RigLifecycleService({
     db, rigRepo, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
-    worktreeProcessWarnings: (rigId, nodeId, sessionNames) => seatWorktreeProcessWarnings({
-      cwds: (rigRepo.getRig(rigId)?.nodes ?? []).map((n) => n.cwd).filter((cwd): cwd is string => Boolean(cwd)),
-      nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds(),
-    }),
+    worktreeProcessWarnings: (rigId, nodeId, sessionNames) => {
+      const nodes = rigRepo.getRig(rigId)?.nodes ?? [];
+      const cwd = nodes.find((n) => n.id === nodeId)?.cwd;
+      let seatCwd = cwd;
+      if (cwd) { try { seatCwd = fs.realpathSync(cwd); } catch { /* the unresolved path is still useful if canonical */ } }
+      return seatWorktreeProcessWarnings({ cwds: nodes.map((n) => n.cwd).filter((c): c is string => Boolean(c)),
+        seatCwd, nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds() });
+    },
   });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 

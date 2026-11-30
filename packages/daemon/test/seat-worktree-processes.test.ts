@@ -24,6 +24,14 @@ describe("removed seat worktree process reporting", () => {
 
   it("reports an inspection failure instead of saying no processes exist", async () => {
     const warnings = await seatWorktreeProcessWarnings({ cwds: [], nodeId: "one", sessionNames: [], inventory: { repoOf: () => Promise.resolve(null), list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }) }, processCwds: () => Promise.resolve({ ok: false, reason: "unavailable" }) });
-    expect(warnings).toEqual(["Could not inspect seat worktree processes: unavailable"]);
+    expect(warnings).toEqual(["Could not inspect all seat worktree processes: unavailable"]);
+  });
+  it("reports a readable held process as well as an incomplete survey", async () => {
+    const tree: WorktreeFacts = { path: "/r/.rig-worktrees/a", ownerMarker: "node=one", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null };
+    const p = { pid: 12, ppid: 1, startedAt: "time", cwd: tree.path, command: "sleep" };
+    const inventory: WorktreeInventory = { repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r" }), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) };
+    const warnings = await seatWorktreeProcessWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory, processCwds: () => Promise.resolve({ ok: false, reason: "EACCES", cwds: [p.cwd], processes: [p] }) });
+    expect(warnings.join("\n")).toContain("EACCES");
+    expect(warnings.join("\n")).toContain("pid 12 parent");
   });
 });

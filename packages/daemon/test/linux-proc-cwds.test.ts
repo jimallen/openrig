@@ -16,6 +16,26 @@ function io(over: Partial<ProcCwdsIo> = {}): ProcCwdsIo {
 }
 
 describe("linux proc cwds", () => {
+  it.each(["EACCES", "EPERM", "EIO"])("reports %s reading a same-user cwd", async (code) => {
+    const result = await linuxProcCwds(io({ cwdOf: () => Promise.reject(Object.assign(new Error(code), { code })) }))();
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.reason).toContain(code);
+  });
+  it("reports an unreadable owner and skips only a process that vanished", async () => {
+    const denied = await linuxProcCwds(io({ ownerUid: () => Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" })) }))();
+    expect(denied.ok).toBe(false);
+    const gone = await linuxProcCwds(io({ ownerUid: () => Promise.reject(Object.assign(new Error("ESRCH"), { code: "ESRCH" })) }))();
+    expect(gone).toEqual({ ok: true, cwds: [] });
+  });
+  it("keeps readable process records beside an incomplete survey", async () => {
+    const out = await linuxProcCwds(io({
+      details: () => Promise.resolve(new Map([[10, { pid: 10, ppid: 3, startedAt: "time", command: "sleep" }]])),
+      cwdOf: (pid) => pid === "10" ? Promise.resolve("/r/.rig-worktrees/a") : Promise.reject(Object.assign(new Error("EACCES"), { code: "EACCES" })),
+    }))();
+    expect(out.ok).toBe(false);
+    expect(out.cwds).toContain("/r/.rig-worktrees/a");
+    expect(out.processes).toContainEqual({ pid: 10, ppid: 3, startedAt: "time", command: "sleep", cwd: "/r/.rig-worktrees/a" });
+  });
   it("joins identities only for this uid and preserves a PID when details are unavailable", async () => {
     const out = await linuxProcCwds(io({ details: () => Promise.resolve(new Map([
       [1, { pid: 1, ppid: 0, startedAt: "time", command: "other user" }],
@@ -39,7 +59,7 @@ describe("linux proc cwds", () => {
 
   it.skipIf(process.platform !== "linux")("on Linux (skipped elsewhere: /proc is Linux's) the real reader finds this process's own cwd", async () => {
     const out = await linuxProcCwds()();
-    expect(out.ok).toBe(true);
-    expect(out.ok && out.cwds).toContain(process.cwd());
+    expect(out.cwds).toContain(process.cwd());
+    if (!out.ok) expect(out.reason).toContain("could not be inspected");
   });
 });

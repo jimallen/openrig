@@ -111,6 +111,17 @@ function verdict(rep: RepoReport, p: string): WorktreeVerdict {
 const codes = (v: WorktreeVerdict): string[] => v.reasons.map((r) => r.code);
 
 describe("worktree process reports", () => {
+  it("reports available PIDs and an incomplete process survey together", async () => {
+    const f = makeFixture();
+    const tree = f.addWorktree("partial");
+    const p = { pid: 321, ppid: 123, startedAt: "time", cwd: tree, command: "sleep" };
+    const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, now: TEN_DAYS_LATER, cwdProbe: () => Promise.resolve({ cwds: [tree], unreadable: 0, processes: [p], processDetailsError: "EACCES" }) });
+    const output = renderSweepReport(report);
+    expect(output).toContain("process identities could not be inspected: EACCES");
+    expect(output).toContain("pid 321 parent 123");
+    expect(codes(verdict(report.repos[0]!, tree))).toContain("in-use");
+    expect(fs.existsSync(tree)).toBe(true);
+  });
   it.each([true, false])("lists the matching PID even when merge target availability is %s", async (originHead) => {
     const f = makeFixture({ originHead });
     const tree = f.addWorktree("held");

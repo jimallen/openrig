@@ -89,7 +89,7 @@ export type LiveSeatsRead = LiveSeats | { ok: false; reason: string };
 
 /** The process table's working directories, or why it could not be read (then no tree is called idle). */
 export interface WorktreeProcess { pid: number; ppid: number; startedAt: string; cwd: string; command: string }
-export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] } | { ok: false; reason: string };
+export type ProcessCwds = { ok: true; cwds: readonly string[]; processes?: readonly WorktreeProcess[] } | { ok: false; reason: string; cwds?: readonly string[]; processes?: readonly WorktreeProcess[] };
 
 export interface SweepRow {
   cls: SweepClass;
@@ -134,7 +134,7 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
   if (owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)))) {
     return { cls: "LIVE", why: "its owner seat is running" };
   }
-  if (processes.ok && processes.cwds.some((cwd) => within(tree.path, cwd))) return { cls: "LIVE", why: "a process has its cwd inside it" };
+  if (processes.cwds?.some((cwd) => within(tree.path, cwd))) return { cls: "LIVE", why: "a process has its cwd inside it" };
   if (tree.locked) return { cls: "LOCKED", why: "locked with git worktree lock" };
   // Any fact that failed (the status, or the owner marker: an unreadable marker is not "no marker") makes the tree UNREADABLE.
   if (tree.dirtyEntries === null || tree.factError !== null) return { cls: "UNREADABLE", why: tree.factError ?? "a fact could not be read" };
@@ -186,7 +186,7 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     const { cls, why } = classifyWorktree(tree, repo, live, processes);
     const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
     const ownerLive = owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)));
-    const held = !ownerLive && processes.ok ? processes.processes?.filter((p) => surelyWithin(tree.path, p.cwd)) : undefined;
+    const held = !ownerLive ? processes.processes?.filter((p) => surelyWithin(tree.path, p.cwd)) : undefined;
     return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path), ...(held?.length ? { processes: held } : {}) };
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
@@ -227,7 +227,10 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   const live = all.length - listedRows.length;
   const errors = [...report.repos.flatMap((r) => (r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : [])), ...report.errors]
     .map((e) => escapeSweepField(e, SWEEP_FIELD_MAX * 2));
-  const shown = listedRows.slice(0, SWEEP_ROWS_MAX).map(rowLine);
+  // Never hide a process behind the ordinary worktree-row cap: every PID must be actionable in the notice.
+  const withProcesses = listedRows.filter((r) => (r.processes?.length ?? 0) > 0);
+  const ordinary = listedRows.filter((r) => !r.processes?.length);
+  const shown = [...withProcesses, ...ordinary.slice(0, Math.max(0, SWEEP_ROWS_MAX - withProcesses.length))].map(rowLine);
   const hidden = listedRows.length - shown.length;
   const fingerprintLines = [...listedRows.map(rowLine), ...errors.map((e) => `error: ${e}`)];
   const fingerprint = fingerprintLines.join("\n");

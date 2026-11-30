@@ -95,6 +95,13 @@ describe("worktree sweep core: the owner marker and paths", () => {
 });
 
 describe("worktree sweep core: the notice is data-safe and capped", () => {
+  it("reports every PID even beyond the ordinary worktree row cap", () => {
+    const trees = Array.from({ length: SWEEP_ROWS_MAX + 1 }, (_, i) => tree({ path: `/r/.rig-worktrees/p${String(i).padStart(3, "0")}`, ownerMarker: null }));
+    const processes = trees.map((t, i) => ({ pid: i + 100, ppid: 1, startedAt: "time", cwd: t.path, command: "sleep" }));
+    const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees, rigWorktreeEntries: [] }, none, { ok: true, cwds: processes.map((p) => p.cwd), processes })] };
+    const body = renderSweep(report, "test", "time", "footer").body;
+    for (const p of processes) expect(body).toContain(`pid ${p.pid} parent`);
+  });
   it("control characters, C1, DEL, bidi controls and the column bar are escaped; a long field is cut", () => {
     expect(escapeSweepField("a\x1b[31mb\nc\x7f\x85|d‮e")).toBe("a\\x1b[31mb\\x0ac\\x7f\\x85\\x7cd\\u{202e}e");
     expect(escapeSweepField("x".repeat(300), 10)).toBe(`${"x".repeat(9)}…`);
