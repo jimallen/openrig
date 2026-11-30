@@ -316,7 +316,7 @@ const ROWS: Row[] = [
   })),
 
   // ---- createApp ----
-  ...(["snapshotRepo", "discoveryRepo"] as const).map((member): Row => ({
+  ...(["snapshotRepo", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
     act: (db, other) => createApp({ ...createTestApp(db), [member]: on(other)[member] }),
   })),
@@ -455,25 +455,30 @@ function enclosingParameters(node: ts.Node): string[] {
 }
 
 /**
- * State a connection is held in: a member (`this.db`, `this.connection`, `collaborator.connection`, rooted at `this` or a parameter) or
- * a captured parameter of an enclosing function. Not a module constant, a call or a literal: those compare values, not connections.
+ * The root a side of a comparison reads from: `this`, an own parameter, or a captured parameter of an enclosing function, through any
+ * member chain (`this.db`, `repo.db`, `collaborator.connection`, `db`). Undefined for a call, a literal, a module constant or anything
+ * else: those compare values, not connections.
  */
-function isHeldState(side: ts.Expression, fn: ts.FunctionLikeDeclaration): boolean {
-  const e = strip(side);
-  if (ts.isIdentifier(e)) return enclosingParameters(fn).includes(e.text);
-  if (!ts.isPropertyAccessExpression(e)) return false;
-  let root: ts.Expression = e;
-  while (ts.isPropertyAccessExpression(root)) root = root.expression;
-  return root.kind === ts.SyntaxKind.ThisKeyword || (ts.isIdentifier(root) && [...parameterNames(fn), ...enclosingParameters(fn)].includes(root.text));
+function rootOf(side: ts.Expression, fn: ts.FunctionLikeDeclaration): string | undefined {
+  let e = strip(side);
+  while (ts.isPropertyAccessExpression(e)) e = strip(e.expression);
+  if (e.kind === ts.SyntaxKind.ThisKeyword) return "this";
+  if (ts.isIdentifier(e) && (parameterNames(fn).includes(e.text) || enclosingParameters(fn).includes(e.text))) return e.text;
+  return undefined;
 }
 
-/** `<own parameter> === <held state>` (or `!==`, either order): the comparison a connection question or a guard function makes. */
+/**
+ * The comparison a connection question or a guard function makes: `===` or `!==` between two sides with different roots, at least
+ * one of them the function's own parameter (`handle === this.db`, `repo.db === this.db`, `collaborator.connection !== own`,
+ * `(handle) => handle === db`).
+ */
 function isConnectionComparison(node: ts.Node, fn: ts.FunctionLikeDeclaration): boolean {
   if (!ts.isBinaryExpression(node)
     || (node.operatorToken.kind !== ts.SyntaxKind.EqualsEqualsEqualsToken && node.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken)) return false;
-  const params = parameterNames(fn);
-  const isParam = (side: ts.Expression) => { const e = strip(side); return ts.isIdentifier(e) && params.includes(e.text); };
-  return (isParam(node.left) && isHeldState(node.right, fn)) || (isParam(node.right) && isHeldState(node.left, fn));
+  const left = rootOf(node.left, fn);
+  const right = rootOf(node.right, fn);
+  const own = parameterNames(fn);
+  return left !== undefined && right !== undefined && left !== right && (own.includes(left) || own.includes(right));
 }
 
 function calleeName(call: ts.CallExpression): string | undefined {
@@ -658,13 +663,13 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "sharesConnectionWith", "sharesQueueSnapshot", "sharesSnapshotWith"]);
+    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot", "sharesSnapshotWith"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 
   it("finds a guard in every form, refuses a question asked outside one, and finds nothing else (controls on a written source)", () => {
     const found = guardsInWritten([
-      "class Q { sharesConnectionWith(h: unknown) { return h === this.db; } servesOutbox(o: Q) { return o.sharesConnectionWith(this.db); } }",
+      "class Q { sharesConnectionWith(h: unknown) { return h === this.db; } servesOutbox(o: Q) { return o.sharesConnectionWith(this.db); } servesRepository(r: Q) { return r.db === this.db; } same(a: Q) { return a.db === a.other; } }",
       "function requireSame(own: object, x: { connection: object }, message: string) { if (x.connection !== own) throw new Error(message); }",
       "function fail(message: string): never { throw new Error(message); }",
       'if (!a.sharesConnectionWith(db) || !b.servesOutbox(db)) throw new Error("domain form");',
@@ -677,7 +682,7 @@ describe("the table is the census of guards in src", () => {
       'other(db, seats, "not a guard");',
       '// requireSame(db, seats, "a comment");',
     ].join("\n"));
-    expect([...found.vocab.questions].sort()).toEqual(["servesOutbox", "sharesConnectionWith"]);
+    expect([...found.vocab.questions].sort()).toEqual(["servesOutbox", "servesRepository", "sharesConnectionWith"]);
     expect([...found.vocab.throwers]).toEqual([["fail", 0]]);
     expect([...found.vocab.guardFunctions]).toEqual([["requireSame", { textAt: 2, questions: 1 }]]);
     expect(found.guards.map((g) => [g.line, g.text, g.questions, g.form])).toEqual([
