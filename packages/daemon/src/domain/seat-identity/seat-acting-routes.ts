@@ -12,6 +12,8 @@ export const SEAT_ACTING_ROUTES = [
   "inbox.absorb", "inbox.deny",
   "scope.approve", "proof.judge", "projects.classify",
   "transport.cancel-message", "transport.cancel-redeliveries", "seat.queued-body",
+  "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision",
+  "mission-control.action",
 ] as const;
 export type SeatActingRoute = (typeof SEAT_ACTING_ROUTES)[number];
 

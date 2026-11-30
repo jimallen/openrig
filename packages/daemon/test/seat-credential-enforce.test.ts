@@ -50,6 +50,14 @@ const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; 
   "transport.cancel-message": { method: "POST", path: "/api/transport/cancel-message/dest@rig/m-none", body: { reason: "r" } },
   "transport.cancel-redeliveries": { method: "POST", path: "/api/transport/cancel-redeliveries/dest@rig", body: { reason: "r" } },
   "seat.queued-body": { method: "GET", path: "/api/seat/queued/dest@rig?id=m-none" },
+  "workflow.project": { method: "POST", path: "/api/workflow/project", body: { instanceId: "i", currentPacketId: "q", exit: "done", actorSession: "me@rig" } },
+  "workflow.route": { method: "POST", path: "/api/workflow/i/route", body: { toSession: "other@rig", actorSession: "me@rig" } },
+  "workflow.resume": { method: "POST", path: "/api/workflow/i/resume", body: { actorSession: "me@rig" } },
+  "workflow.abort": { method: "POST", path: "/api/workflow/i/abort", body: { reason: "r", actorSession: "me@rig" } },
+  "workflow.instantiate": { method: "POST", path: "/api/workflow/instantiate", body: { specPath: "p", rootObjective: "goal", createdBySession: "me@rig" } },
+  "workflow.instantiate-lifecycle": { method: "POST", path: "/api/workflow/instantiate-lifecycle", body: { missionPath: "p", operationKey: "key", rootObjective: "goal", createdBySession: "me@rig" } },
+  "workflow.revision": { method: "POST", path: "/api/workflow/i/revision", body: { actorSession: "me@rig", operationKey: "key", expectedVersion: 1, expectedDigest: "d", reason: "r" } },
+  "mission-control.action": { method: "POST", path: "/api/mission-control/action", body: { verb: "resolve", qitemId: "q", actorSession: "me@rig", decision: "yes" } },
 };
 
 function world(enforce: ReadonlySet<SeatActingRoute>) {
@@ -85,7 +93,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];
-    const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
+    const res = await app.request(r.path, { method: r.method, headers: { "Content-Type": "application/json", ...(route === "mission-control.action" ? { Authorization: "Bearer operator-test-token" } : {}), ...headers }, ...(r.body ? { body: JSON.stringify(r.body) } : {}) });
     const text = await res.text();
     let error: unknown = null;
     try { error = (JSON.parse(text) as { error?: unknown }).error ?? null; } catch { /* not JSON */ }
@@ -132,7 +140,7 @@ it("a paired remote's unproved local header does not become the transport sender
   expect(w.db.prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? ORDER BY rowid DESC LIMIT 1").get(item.qitemId)).toEqual({ identity_provenance: "claimed:v1" });
 });
 
-const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify"];
+const BODY_ACTOR_ROUTES: SeatActingRoute[] = ["queue.claim", "queue.unclaim", "queue.update", "queue.handoff", "queue.handoff-and-complete", "inbox.absorb", "inbox.deny", "scope.approve", "proof.judge", "projects.classify", "workflow.project", "workflow.route", "workflow.resume", "workflow.abort", "workflow.instantiate", "workflow.instantiate-lifecycle", "workflow.revision", "mission-control.action"];
 
 it("label mode keeps the headerless body actor with bad and live credentials", async () => {
   const w = world(new Set());

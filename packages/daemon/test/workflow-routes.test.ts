@@ -63,11 +63,14 @@ const SPEC = `workflow:
       - done
 `;
 
-function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime }): Hono {
+function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime; enforceCredential?: boolean; credentialAnswer?: unknown }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus" as never, opts.eventBus);
     c.set("workflowRuntime" as never, opts.runtime);
+    const setContext = c.set.bind(c) as (key: string, value: unknown) => void;
+    if (opts.enforceCredential) setContext("seatCredentialEnforce", new Set(["workflow.instantiate"]));
+    if (opts.credentialAnswer) setContext("seatCredentialAnswer", opts.credentialAnswer);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -127,6 +130,22 @@ describe("workflow routes (PL-004 Phase D)", () => {
       body: JSON.stringify({ specPath: join(tmp, "missing.yaml") }),
     });
     expect(res.status).toBe(404);
+  });
+
+  it("enforced instantiate refuses before writes and records the proven actor on a real queue item", async () => {
+    const deniedApp = buildApp({ eventBus: bus, runtime, enforceCredential: true });
+    const body = { specPath, rootObjective: "secure test", createdBySession: "claimed@rig" };
+    const request = (target: Hono) => target.request("/api/workflow/instantiate", {
+      method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "ops@rig" }, body: JSON.stringify(body),
+    });
+    const before = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
+    expect((await request(deniedApp)).status).toBe(403);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n).toBe(before);
+    const allowedApp = buildApp({ eventBus: bus, runtime, enforceCredential: true, credentialAnswer: { kind: "seat", sessionName: "ops@rig" } });
+    const response = await request(allowedApp);
+    expect(response.status).toBe(201);
+    const result = await response.json() as { entryQitemId: string };
+    expect(db.prepare("SELECT source_session FROM queue_items WHERE qitem_id = ?").get(result.entryQitemId)).toEqual({ source_session: "ops@rig" });
   });
 
   it("POST /instantiate returns 201 with instance + entry qitem", async () => {

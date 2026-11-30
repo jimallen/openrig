@@ -31,7 +31,7 @@ import {
   type MissionControlAuditBrowse,
 } from "../domain/mission-control/audit-browse.js";
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
-import { resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { listDestinations, type MissionControlDestinationSources } from "../domain/mission-control/destinations.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
@@ -215,12 +215,12 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
       );
     }
     if (!body.qitemId) return c.json({ error: "qitemId is required" }, 400);
-    // P21 I2 + review-actions deferral: mission-control /action is a FOUNDER-VISIBLE surface — the browser
-    // UI fires approve/deny/etc HEADERLESS (bearer only, body actorSession). resolveActorWithDeferral,
-    // P18 deliver-and-label: CLI header ⇒ transport:v1, the wire SUPERSEDES a mismatched body (the 409 is
-    // retired, ruling A); UI headerless ⇒ the body actor recorded claimed:v1 (declared-but-unverified),
-    // never refused, never laundered. Runs BEFORE the local write AND the cross-host forward.
-    const identity = resolveActorWithDeferral(c, { verb: `mission-control ${body.verb}`, bodyClaim: body.actorSession });
+    // In label mode preserve the existing founder-visible deferral: a header wins over the body, while a headerless UI actor
+    // is recorded as claimed:v1. When this route enforces, the shared acting-identity rule requires a proven seat or a held
+    // bearer for the headerless UI. Resolve before either the local write or cross-host forward.
+    const identity = enforcesSeatCredential(c, "mission-control.action")
+      ? requireActingIdentity(c, { verb: `mission-control ${body.verb}`, route: "mission-control.action", bodyClaim: body.actorSession })
+      : resolveActorWithDeferral(c, { verb: `mission-control ${body.verb}`, bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     // The SOLE provenance decider (rail 2): transport:v1 ONLY when transport proved it at THIS hop; relay:v1
     // one hop away; claimed:v1 for the UI deferral OR an unpropagatable/legacy marker (degrade-down default).

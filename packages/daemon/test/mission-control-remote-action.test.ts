@@ -20,7 +20,7 @@ const REGISTRY: HostRegistry = {
   ],
 };
 
-function makeApp(opts: { fetchImpl?: typeof fetch } = {}) {
+function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: unknown } = {}) {
   const localActs: unknown[] = [];
   const writeContract = {
     act: async (req: unknown) => {
@@ -32,6 +32,8 @@ function makeApp(opts: { fetchImpl?: typeof fetch } = {}) {
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (key: string, value: unknown) => void;
     set("missionControlWriteContract", writeContract);
+    if (opts.enforce) set("seatCredentialEnforce", new Set(["mission-control.action"]));
+    if (opts.answer) set("seatCredentialAnswer", opts.answer);
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
     set("remoteFetchProtection", fakeCredentialProtection);
     if (opts.fetchImpl) set("remoteFetchImpl", opts.fetchImpl);
@@ -129,6 +131,33 @@ describe("POST /action — FR-4 remote forwarding", () => {
     expect(fwdHeaders["X-OpenRig-Provenance"]).toBe("claimed:v1"); // PRESERVED — the origin cannot launder it to verified
     expect(JSON.parse(String(capture.init?.body))).not.toHaveProperty("actorSession"); // body claim still stripped
     expect(localActs).toEqual([]);
+  });
+
+  it("enforces locally before forwarding and preserves the existing forward headers and body", async () => {
+    const captures: RequestInit[] = [];
+    const fetchImpl = ((_url: string | URL | Request, init?: RequestInit) => {
+      captures.push(init ?? {});
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }) as typeof fetch;
+    const denied = makeApp({ fetchImpl, enforce: true });
+    expect((await post(denied.app, { ...BASE_BODY, hostId: "vps-b" })).status).toBe(403);
+    expect(captures).toEqual([]);
+    expect(denied.localActs).toEqual([]);
+
+    const answer = { kind: "seat", sessionName: "human@host" };
+    const label = makeApp({ fetchImpl, answer });
+    const enforced = makeApp({ fetchImpl, answer, enforce: true });
+    const body = { ...BASE_BODY, hostId: "vps-b", annotation: "audit" };
+    expect((await post(label.app, body)).status).toBe(200);
+    expect((await post(enforced.app, body)).status).toBe(200);
+    expect(captures).toHaveLength(2);
+    expect(captures[1]?.headers).toEqual(captures[0]?.headers);
+    expect(captures[1]?.body).toEqual(captures[0]?.body);
+    const forwardedBody = captures[1]?.body;
+    expect(typeof forwardedBody).toBe("string");
+    if (typeof forwardedBody !== "string") throw new Error("expected serialized forward body");
+    expect(JSON.parse(forwardedBody)).toEqual({ verb: "resolve", qitemId: "qitem-1", annotation: "audit" });
+    expect(enforced.localActs).toEqual([]);
   });
 
   it("origin REFUSAL passes through as structured failure — no fake success, local contract untouched", async () => {

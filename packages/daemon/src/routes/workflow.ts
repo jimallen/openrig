@@ -12,6 +12,9 @@ import { WorkflowSpecError } from "../domain/workflow-spec-cache.js";
 import { WorkflowHumanDestinationError } from "../domain/workflow-human-destination.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
+import { enforcesSeatCredential, requireActingIdentity } from "./require-sender-identity.js";
+import type { Context } from "hono";
 
 /**
  * Workflow runtime HTTP routes (PL-004 Phase D). Backs `rig workflow` CLI.
@@ -32,6 +35,11 @@ import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
  */
 export function workflowRoutes(): Hono {
   const app = new Hono();
+
+  function actor(c: Context, route: SeatActingRoute, claim: string | undefined) {
+    if (enforcesSeatCredential(c, route)) return requireActingIdentity(c, { verb: route, route, bodyClaim: claim });
+    return claim ? { ok: true as const, session: claim } : null;
+  }
 
   function getRuntime(c: { get: (key: string) => unknown }): WorkflowRuntime {
     return c.get("workflowRuntime" as never) as WorkflowRuntime;
@@ -163,13 +171,15 @@ export function workflowRoutes(): Hono {
     if (!body.missionPath) return c.json({ error: "missionPath is required" }, 400);
     if (!body.operationKey) return c.json({ error: "operationKey is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
-    if (!body.createdBySession) return c.json({ error: "createdBySession is required" }, 400);
+    const identity = actor(c, "workflow.instantiate-lifecycle", body.createdBySession);
+    if (!identity) return c.json({ error: "createdBySession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
       const result = await getRuntime(c).instantiateLifecycle({
         missionPath: body.missionPath,
         operationKey: body.operationKey,
         rootObjective: body.rootObjective,
-        createdBySession: body.createdBySession,
+        createdBySession: identity.session,
         entryOwnerSession: body.entryOwnerSession,
         targetRig: body.targetRig,
       });
@@ -193,7 +203,9 @@ export function workflowRoutes(): Hono {
 
   app.post("/:instance_id/revision", async (c) => {
     const body = await c.req.json<Parameters<WorkflowRuntime["reviseGraph"]>[0]>().catch(() => ({} as never));
-    try { return c.json(getRuntime(c).reviseGraph({ ...body, instanceId: c.req.param("instance_id") })); }
+    const identity = enforcesSeatCredential(c, "workflow.revision") ? actor(c, "workflow.revision", body.actorSession) : null;
+    if (identity && !identity.ok) return identity.response;
+    try { return c.json(getRuntime(c).reviseGraph({ ...body, ...(identity ? { actorSession: identity.session } : {}), instanceId: c.req.param("instance_id") })); }
     catch (err) { return errorResponse(c, err); }
   });
 
@@ -210,12 +222,14 @@ export function workflowRoutes(): Hono {
       .catch(() => ({} as never));
     if (!body.specPath) return c.json({ error: "specPath is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
-    if (!body.createdBySession) return c.json({ error: "createdBySession is required" }, 400);
+    const identity = actor(c, "workflow.instantiate", body.createdBySession);
+    if (!identity) return c.json({ error: "createdBySession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
       const result = await getRuntime(c).instantiate({
         specPath: body.specPath,
         rootObjective: body.rootObjective,
-        createdBySession: body.createdBySession,
+        createdBySession: identity.session,
         entryOwnerSession: body.entryOwnerSession,
         targetRig: body.targetRig,
       });
@@ -241,7 +255,9 @@ export function workflowRoutes(): Hono {
     if (!body.instanceId) return c.json({ error: "instanceId is required" }, 400);
     if (!body.currentPacketId) return c.json({ error: "currentPacketId is required" }, 400);
     if (!body.exit) return c.json({ error: "exit is required" }, 400);
-    if (!body.actorSession) return c.json({ error: "actorSession is required" }, 400);
+    const identity = actor(c, "workflow.project", body.actorSession);
+    if (!identity) return c.json({ error: "actorSession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
       const result = await getRuntime(c).project({
         instanceId: body.instanceId,
@@ -250,7 +266,7 @@ export function workflowRoutes(): Hono {
         resultNote: body.resultNote,
         blockedOn: body.blockedOn,
         closureEvidence: body.closureEvidence,
-        actorSession: body.actorSession,
+        actorSession: identity.session,
         nextOwnerSession: body.nextOwnerSession,
       });
       return c.json(result);
@@ -337,13 +353,15 @@ export function workflowRoutes(): Hono {
       .json<{ packetId?: QitemId; toSession?: string; actorSession?: string; reason?: string }>()
       .catch(() => ({}) as never);
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
-    if (!body.actorSession) return c.json({ error: "actorSession is required" }, 400);
+    const identity = actor(c, "workflow.route", body.actorSession);
+    if (!identity) return c.json({ error: "actorSession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
       const result = await getRuntime(c).route({
         instanceId,
         packetId: body.packetId,
         toSession: body.toSession,
-        actorSession: body.actorSession,
+        actorSession: identity.session,
         reason: body.reason,
       });
       return c.json(result);
@@ -357,13 +375,15 @@ export function workflowRoutes(): Hono {
     const body = await c.req
       .json<{ occurrenceId?: string; decision?: string; actorSession?: string }>()
       .catch(() => ({}) as never);
-    if (!body.actorSession) return c.json({ error: "actorSession is required" }, 400);
+    const identity = actor(c, "workflow.resume", body.actorSession);
+    if (!identity) return c.json({ error: "actorSession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
       const result = await getRuntime(c).resume({
         instanceId,
         occurrenceId: body.occurrenceId,
         decision: body.decision,
-        actorSession: body.actorSession,
+        actorSession: identity.session,
       });
       return c.json(result);
     } catch (err) {
@@ -375,9 +395,11 @@ export function workflowRoutes(): Hono {
     const instanceId = c.req.param("instance_id");
     const body = await c.req.json<{ reason?: string; actorSession?: string }>().catch(() => ({} as never));
     if (!body.reason) return c.json({ error: "reason is required" }, 400);
-    if (!body.actorSession) return c.json({ error: "actorSession is required" }, 400);
+    const identity = actor(c, "workflow.abort", body.actorSession);
+    if (!identity) return c.json({ error: "actorSession is required" }, 400);
+    if (!identity.ok) return identity.response;
     try {
-      return c.json(await getRuntime(c).abort({ instanceId, reason: body.reason, actorSession: body.actorSession }));
+      return c.json(await getRuntime(c).abort({ instanceId, reason: body.reason, actorSession: identity.session }));
     } catch (err) {
       return errorResponse(c, err);
     }
