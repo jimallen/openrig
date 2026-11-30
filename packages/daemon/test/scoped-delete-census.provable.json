@@ -239,7 +239,7 @@
     "daemon/test/codex-process-observation.test.ts": 1,
     "daemon/test/codex-relay-runs-once.test.ts": 2,
     "daemon/test/codex-resume-final-native.test.ts": 1,
-    "daemon/test/codex-runtime-adapter.test.ts": 1,
+    "daemon/test/codex-runtime-adapter.test.ts": 2,
     "daemon/test/codex-seat-gate.test.ts": 1,
     "daemon/test/codex-seat-home-temp-swap.test.ts": 1,
     "daemon/test/codex-seat-home.test.ts": 2,
