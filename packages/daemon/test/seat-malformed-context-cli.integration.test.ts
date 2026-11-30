@@ -65,9 +65,10 @@ function useRig(opts: { recordSpec: boolean }) {
   return { ctx, rig, sql, corrupt, refuse, seatStatuses, rigId, db };
 }
 
-/** The operator's goal: the stored launch (replacing the occupant) is no longer refused. */
-const STORED_READS_OK = async (t: ReturnType<typeof useRig>) =>
-  (await t.rig(["seat", "launch", impl, "--fresh", "--stop", "--startup-from", "stored", "--reason", "again", "--json"])).code === 0;
+/** The operator's goal: the stored launch (replacing the occupant) is no longer refused. workspaces-8wzx: the whole result is
+ *  returned, so a refusal under load names its reason in the failure instead of reading `expected false to be true`. */
+const storedLaunch = (t: ReturnType<typeof useRig>) =>
+  t.rig(["seat", "launch", impl, "--fresh", "--stop", "--startup-from", "stored", "--reason", "again", "--json"]);
 
 describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launch --fresh --stop` heals every kind of unreadable row", () => {
   const t = useRig({ recordSpec: true });
@@ -88,7 +89,8 @@ describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launc
 
       const ran = await sh(`${named![0]} --json`, t.ctx.daemon!.readEnv);
       expect(ran.code, JSON.stringify(ran)).toBe(0);
-      expect(await STORED_READS_OK(t), "the stored launch is no longer refused").toBe(true);
+      const stored = await storedLaunch(t);
+      expect(stored.code, `the stored launch is no longer refused: ${JSON.stringify(stored)}`).toBe(0);
       expect((await t.seatStatuses())[qa], "the sibling kept running").toBe("running");
     }, 400_000);
   }
