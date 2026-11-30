@@ -17,6 +17,8 @@ import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
 import type { LatestNodeSession } from "./session-registry.js";
+import type { SeatInPlaceRestart, SeatLifecyclePorts, SeatPaneIdentity } from "./seat-lifecycle-ports.js";
+import type { SeatReader } from "./seat/seat-reader.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
@@ -94,6 +96,8 @@ export interface SeatLifecycleDeps {
   seatWriter: SeatWriter;
   /** The Session aggregate's port (U12c): the seat's sessions, bindings, tenures and resume tokens. Required (workspaces-pocg.9.25b1). */
   sessionRecords: SessionRecords;
+  /** The seat's own questions and the lifecycle's two db-bound helpers, composed over the store this service writes (workspaces-pocg.9.25b1). */
+  seatLifecyclePorts: SeatLifecyclePorts;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
@@ -410,6 +414,9 @@ export class SeatLifecycleService {
   private readonly rigRepo: RigRepository;
   private readonly seatWriter: SeatWriter;
   private readonly sessionRecords: SessionRecords;
+  private readonly seats: SeatReader;
+  private readonly paneIdentity: SeatPaneIdentity;
+  private readonly inPlaceRestart: SeatInPlaceRestart;
   private readonly eventBus: EventBus;
   private readonly tmuxAdapter: SeatTerminal;
   private readonly listProcesses?: NativeProcessLister;
@@ -436,7 +443,11 @@ export class SeatLifecycleService {
     if (deps.db !== deps.rigRepo.db) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
+    if (!deps.seatLifecyclePorts.sharesConnectionWith(deps.db)) throw new Error("SeatLifecycleService: seatLifecyclePorts must share the same db handle");
     this.db = deps.db;
+    this.seats = deps.seatLifecyclePorts.seats;
+    this.paneIdentity = deps.seatLifecyclePorts.paneIdentity;
+    this.inPlaceRestart = deps.seatLifecyclePorts.inPlaceRestart;
     this.inventory = deps.inventory;
     this.mcpTrust = deps.mcpTrust;
     this.claudeHomeRead = deps.claudeHomeRead;
@@ -521,7 +532,7 @@ export class SeatLifecycleService {
     if (runtime !== "claude-code" && runtime !== "stub") {
       return { ok: false, code: "claude_home_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${runtime}; a Claude config home applies to claude-code seats only.` };
     }
-    const columnPresent = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
+    const columnPresent = this.seats.claudeHomeSupported();
     if (!columnPresent) return { ok: false, code: "claude_home_unavailable", message: "This daemon's database has no per-seat Claude home (checked: nodes.claude_config_dir column); nothing was saved." };
     const from = this.rigRepo.getNodeClaudeConfigDir(seat.nodeId);
     // workspaces-o9o.123 round 2 (verify-sec2 F1): clearing the home of a code_mode seat would strand the invariant (Code Mode's answer
@@ -544,10 +555,9 @@ export class SeatLifecycleService {
       if (persisted) this.eventBus.notifySubscribers(persisted);
       if (!changed) return { ok: false, code: "claude_home_unavailable", message: `The Claude home for seat "${input.seatRef}" was not saved (no node row was updated); nothing changed.` };
     }
-    const posture = this.db.prepare("SELECT n.policy_launch_posture AS node, r.rig_policy_launch_posture AS rig FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?")
-      .get(seat.nodeId) as { node: string | null; rig: string | null } | undefined;
+    const posture = this.seats.declaredLaunchPosture(seatId(seat.rigId, seat.logicalId));
     const findings = to && this.claudeHomeRead ? claudeConfigDirFindings(to, {
-      fullBypass: (posture?.node ?? posture?.rig) === "full_bypass",
+      fullBypass: (posture?.seat ?? posture?.rig) === "full_bypass",
       nonInterruptive: this.rigRepo.getRigNonInterruptive(seat.rigId),
     }, this.claudeHomeRead) : [];
     // workspaces-o9o.10: a seat with no model of its own takes whatever this home's settings say; say when they say none.
@@ -583,7 +593,7 @@ export class SeatLifecycleService {
       return { ok: false, code: "effort_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${runtime}; reasoning effort applies to claude-code and codex seats only.` };
     }
 
-    const from = this.readEffort(seat.nodeId);
+    const from = this.readEffort(seat);
     if (!from) {
       return { ok: false, code: "effort_unavailable", message: "This daemon's database has no per-seat effort choice (checked: nodes.effort_choice column); nothing was saved." };
     }
@@ -609,7 +619,7 @@ export class SeatLifecycleService {
         return { ok: false, code: "effort_unavailable", message: `The effort choice for seat "${input.seatRef}" was not saved (no node row was updated); nothing changed.` };
       }
     }
-    const saved = this.readEffort(seat.nodeId) ?? from;
+    const saved = this.readEffort(seat) ?? from;
     const running = await this.runningState(seat.nodeId);
     const effect = requested === null
       ? `Cleared: the seat has no saved effort choice now, so it goes back to ${saved.source === "authored" ? `the spec's authored effort ${saved.authored}` : "no effort flag (the runtime's own default)"} at its next managed launch, resume, restore or spec refresh. An in-place restart keeps the running effort and refuses if it would change it. The running process is unchanged; nothing was restarted.`
@@ -644,11 +654,10 @@ export class SeatLifecycleService {
     const resolved = this.resolveSeat(input.seatRef);
     if ("code" in resolved) return resolved;
     const seat = this.describe(resolved);
-    const node = this.db.prepare("SELECT runtime, agent_ref, profile, cwd FROM nodes WHERE id = ?").get(seat.nodeId) as
-      { runtime: string | null; agent_ref: string | null; profile: string | null; cwd: string | null } | undefined;
+    const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
     if (node.runtime !== "codex") return { ok: false, code: "mcp_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; MCP servers from the rig spec apply to codex seats only.` };
-    const before = switchedOnNames(this.db, seat.nodeId);
+    const before = this.seats.mcpServersOn(seatId(seat.rigId, seat.logicalId));
     if (before === null) return { ok: false, code: "mcp_unavailable", message: "This seat's stored MCP selection cannot be read; nothing was changed." };
     const from: "on" | "off" = before.includes(input.server) ? "on" : "off";
 
@@ -663,7 +672,7 @@ export class SeatLifecycleService {
         io: mcpTrust.io,
         recordedExactDepthRoot: mcpTrust.exactDepthRoot,
         ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
-        node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agent_ref, profile: node.profile, cwd: node.cwd },
+        node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
         now: () => new Date().toISOString(),
       });
       if (!read.ok) return { ok: false, code: read.code, message: read.message };
@@ -675,7 +684,7 @@ export class SeatLifecycleService {
     if (input.state === "on") {
       let posture: string;
       try {
-        posture = new NativePermissionStore(this.db).launchOverride(seat.nodeId, "codex").launchPosture
+        posture = this.seats.permissionLaunchOverride(seatId(seat.rigId, seat.logicalId), "codex").launchPosture
           ?? this.rigRepo.getNodePolicyProvenance(seat.nodeId)?.launchPosture
           ?? this.rigRepo.getRigPolicyProvenance(seat.rigId)?.launchPosture
           ?? "floor";
@@ -705,7 +714,7 @@ export class SeatLifecycleService {
     }
     return {
       ok: true, seat, server: input.server, from, to: input.state, changed, declaredIn: entry?.declaredIn ?? null,
-      switchedOn: switchedOnNames(this.db, seat.nodeId) ?? [],
+      switchedOn: this.seats.mcpServersOn(seatId(seat.rigId, seat.logicalId)) ?? [],
       effect: `Saved for this seat's next managed launch, resume, restore or restart; the running process is unchanged and nothing was restarted. An in-place restart reports the change as drift (config mcp_servers.${input.server}).`,
       ...(warning ? { warning } : {}),
     };
@@ -739,7 +748,7 @@ export class SeatLifecycleService {
     const resolved = this.resolveSeat(input.seatRef);
     if ("code" in resolved) return resolved;
     const seat = this.describe(resolved);
-    const node = this.db.prepare("SELECT runtime, cwd, agent_ref, profile FROM nodes WHERE id = ?").get(seat.nodeId) as { runtime: string | null; cwd: string | null; agent_ref: string | null; profile: string | null } | undefined;
+    const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
     if (node.runtime !== "pi" && node.runtime !== "claude-code") {
       return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal and code_mode to claude-code seats.` };
@@ -809,7 +818,7 @@ export class SeatLifecycleService {
       ({ added: envAdded, removed: envRemoved } = envNameChanges(retained.envPassthrough, spec.envPassthrough));
       write = () => this.rigRepo.setNodePiRetainedFields(seat.nodeId, spec);
     }
-    const identity = diffSeatIdentity({ agentRef: node.agent_ref, profile: node.profile }, { agentRef: member.agentRef, profile: member.profile });
+    const identity = diffSeatIdentity({ agentRef: node.agentRef, profile: node.profile }, { agentRef: member.agentRef, profile: member.profile });
     const fieldsChanged = fields.some((f) => f.changed);
     const identityChanged = identity.some((f) => f.changed);
     const changed = fieldsChanged || identityChanged;
@@ -858,7 +867,7 @@ export class SeatLifecycleService {
     if (runtime !== "claude-code" && runtime !== "codex") {
       return { ok: false, code: "effort_unsupported_runtime", message: `Seat "${seatRef}" runs ${runtime}; reasoning effort applies to claude-code and codex seats only.` };
     }
-    const saved = this.readEffort(seat.nodeId);
+    const saved = this.readEffort(seat);
     if (!saved) {
       return { ok: false, code: "effort_unavailable", message: "This daemon's database has no per-seat effort choice (checked: nodes.effort_choice column)." };
     }
@@ -939,15 +948,8 @@ export class SeatLifecycleService {
     }
   }
 
-  private readEffort(nodeId: NodeId): EffortResolution | null {
-    let row: { effort: string | null; effort_choice: string | null } | undefined;
-    try {
-      row = this.db.prepare("SELECT effort, effort_choice FROM nodes WHERE id = ?").get(nodeId) as typeof row;
-    } catch {
-      return null; // an older database without the columns
-    }
-    if (!row) return null;
-    return resolveSeatEffort({ effort: row.effort, effortChoice: row.effort_choice });
+  private readEffort(seat: SeatDescriptor): EffortResolution | null {
+    return this.seats.effortOf(seatId(seat.rigId, seat.logicalId));
   }
 
   /** Whether the seat's latest session is live now. Never a guess: an indeterminate probe is unknown. */
@@ -1877,8 +1879,7 @@ export class SeatLifecycleService {
           };
     }
 
-    const identity = await rebindAndVerifyPaneIdentity({
-      db: this.db,
+    const identity = await this.paneIdentity.rebindAndVerify({
       sessionRecords: this.sessionRecords,
       seatWriter: this.seatWriter,
       tmux: this.tmuxAdapter,
@@ -2161,9 +2162,9 @@ export class SeatLifecycleService {
       return { ok: false, code: "runtime_adapter_missing", message: "The Codex runtime adapter with in-place resume is unavailable in this daemon." };
     }
     const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } : null;
-    return new CodexInPlaceRestart({
+    return this.inPlaceRestart.restarter({
       host: this.host,
-      db: this.db, sessionRecords: this.sessionRecords, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
+      sessionRecords: this.sessionRecords, seatWriter: this.seatWriter, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
     });
@@ -2198,9 +2199,9 @@ export class SeatLifecycleService {
     if (!binding?.tmuxSession || binding.tmuxSession !== session.session_name || !registeredPaneOf(binding)) {
       return { ok: false, code: "session_not_live", message: `Seat "${seatRef}" has no bound tmux pane for session "${session.session_name}".` };
     }
-    let permissionOverride: ReturnType<NativePermissionStore["launchOverride"]>;
+    let permissionOverride: ReturnType<SeatReader["permissionLaunchOverride"]>;
     try {
-      permissionOverride = new NativePermissionStore(this.db).launchOverride(node.id, "codex");
+      permissionOverride = this.seats.permissionLaunchOverride(seatId(seat.rigId, seat.logicalId), "codex");
     } catch (error) {
       return { ok: false, code: "permission_selection_refused", message: `Permission selection: ${(error as Error).message}` };
     }
@@ -2428,13 +2429,13 @@ export class SeatLifecycleService {
     }
 
     const entry = matches[0]!;
-    const nodeRow = this.db.prepare(
-      "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?",
-    ).get(entry.rigId, entry.logicalId) as { id: NodeId } | undefined;
-    if (!nodeRow) {
+    // The node row at the matched position NOW, through the inventory's port (workspaces-pocg.9.25b1): read at this point, as the base did,
+    // so a seat deleted since the inventory read is refused and one recreated there resolves to its new row.
+    const nodeId = this.inventory.nodeIdOf(entry.rigId, entry.logicalId);
+    if (!nodeId) {
       return { ok: false, code: "seat_not_found", message: `Seat "${ref}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
     }
-    return { entry, nodeId: nodeRow.id };
+    return { entry, nodeId };
   }
 
   private findMatches(ref: string): NodeInventoryEntry[] {

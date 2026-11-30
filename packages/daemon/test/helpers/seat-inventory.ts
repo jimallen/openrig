@@ -15,7 +15,7 @@ export function refusingSeatInventory(): SeatInventory {
   const refuse = (what: string) => (): never => { throw new Error(`this fixture wired no seat inventory (${what} was called)`); };
   return {
     ofRig: refuse("ofRig"), ofRigs: refuse("ofRigs"), ofAllRigs: refuse("ofAllRigs"), detail: refuse("detail"),
-    ofRigWithContext: refuse("ofRigWithContext"), detailWithContext: refuse("detailWithContext"), assignedWorkBySession: refuse("assignedWorkBySession"),
+    ofRigWithContext: refuse("ofRigWithContext"), detailWithContext: refuse("detailWithContext"), nodeIdOf: refuse("nodeIdOf"), assignedWorkBySession: refuse("assignedWorkBySession"),
     // It reads nothing, so it can sit on any connection: a fixture that wires a refusing inventory is not asking the same-connection question.
     sharesConnectionWith: () => true,
   };
@@ -41,6 +41,7 @@ export function seatWriterMiddleware(writer: SeatWriter) {
 export function countingOfRigs(inner: SeatInventory, onBuild: () => void): SeatInventory {
   return {
     ofRig: (...args: Parameters<SeatInventory["ofRig"]>) => inner.ofRig(...args),
+    nodeIdOf: (...args: Parameters<SeatInventory["nodeIdOf"]>) => inner.nodeIdOf(...args),
     ofRigs: (...args: Parameters<SeatInventory["ofRigs"]>) => { onBuild(); return inner.ofRigs(...args); },
     ofAllRigs: (...args: Parameters<SeatInventory["ofAllRigs"]>) => inner.ofAllRigs(...args),
     detail: (...args: Parameters<SeatInventory["detail"]>) => inner.detail(...args),

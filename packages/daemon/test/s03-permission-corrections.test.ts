@@ -1,3 +1,4 @@
+import { unavailableSeatPersistence } from "./helpers/seat-persistence.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -52,7 +53,7 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
   });
   it("refuses the production selection without writing desired state or audit", async () => {
     daemonHelp(); const prepare = vi.fn(() => { throw Error("unexpected DB access"); }); const db = { prepare };
-    const service = new SeatLifecycleService({ startupStore: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, host: fixedHostEnvironment(), db, sessionRecords: UNAVAILABLE_SESSION_RECORDS, inventory: refusingSeatInventory(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {} } as any);
+    const service = new SeatLifecycleService({ ...unavailableSeatPersistence(), startupStore: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, host: fixedHostEnvironment(), db, sessionRecords: UNAVAILABLE_SESSION_RECORDS, inventory: refusingSeatInventory(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {} } as any);
     vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code" } });
     vi.spyOn(service as any, "describe").mockReturnValue({ nodeId: "node", rigId: "rig", logicalId: "owner", rigName: "rig" });
     expect(await service.setPermissions({ seatRef: "owner@rig", mode: "auto", actor: "operator", reason: "selected" }))

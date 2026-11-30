@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.7.0.5 — in-place restart of one Codex seat: every gate and every outcome, driven through the
 // public SeatLifecycleService surface against a fake tmux, process table, Codex launcher and OS reads.
@@ -282,7 +283,7 @@ function world(options: WorldOptions = {}) {
       },
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
     }) : codex) as never;
-  const service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+  const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: runtimeCodex },
     ...(options.productionLister ? {} : { listProcesses: () => {

@@ -354,6 +354,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     db: rigRepo.db,
     rigRepo,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
+    seatLifecyclePorts: c.get("seatLifecyclePorts" as never) as import("../domain/seat-lifecycle-ports.js").SeatLifecyclePorts,
     eventBus: c.get("eventBus" as never) as EventBus,
     tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
     nodeLauncher: c.get("nodeLauncher" as never) as import("../domain/node-launcher.js").NodeLauncher,

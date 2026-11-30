@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-283: after `rig seat apply-spec` the launch paths use the new values, because they read the node, and no launch path
 // reads the spec on its own. Deployed entrypoint: startup.ts builds `piRetainedFieldLookups(db, rigRepo)` and hands the three
@@ -95,7 +96,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
     new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
-    service = new SeatLifecycleService({ ...testSeatStartupPorts(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [join(root, "spec")] } });
   });

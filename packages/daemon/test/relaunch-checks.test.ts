@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // workspaces-o9o.8: `rig seat launch --fresh --stop` checks, before it stops anything, what operators checked by hand (openrig-23, Jim's go
 // 2026-11-16): (a) a lease a seat's own work holds (a UI test host, say), (b) processes the seat's agent is still running, other than MCP
@@ -115,7 +116,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       folderFiles: (dir: string) => { if (folderError) throw folderError; return fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })); },
     };
     deps = {
-      ...testSeatStartupPorts(db),
+      ...seatPersistence(db), ...testSeatStartupPorts(db),
       host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
       listProcesses: async () => processes,

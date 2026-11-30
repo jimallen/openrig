@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // #174 — an archived duplicate of a live rig shares its name and its seats' canonical session names.
 // (b) `rig remove` on the archived rig must not kill, or route the queue work of, the live seat that owns
@@ -137,7 +138,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat lifecycle verbs resolve the canonical ref to the live seat", async () => {
-    const service = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: { killSession } as unknown as TmuxAdapter });
+    const service = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: { killSession } as unknown as TmuxAdapter });
     const result = await service.setModel({ seatRef: SEAT, model: "claude-fable-5", reason: "issue 174" });
 
     expect(result.ok || result.code).not.toBe("seat_ambiguous");

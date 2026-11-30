@@ -11,7 +11,7 @@ import {
   type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
-import type { SeatReader } from "../../src/domain/seat/seat-reader.js";
+import type { SeatLaunchDeclaration, SeatReader } from "../../src/domain/seat/seat-reader.js";
 import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/name-attachment.js";
 import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../../src/domain/seat/seat-writer.js";
 
@@ -71,6 +71,20 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   seat(id: SeatId): Seat | null {
     return this.snapshot(id);
   }
+
+  /** The fake holds a seat's runtime only; the other declared fields read as undeclared. */
+  launchDeclaration(id: SeatId): SeatLaunchDeclaration | null {
+    const held = this.seats.get(seatKey(id));
+    return held ? { runtime: held.seat.runtime, cwd: null, agentRef: null, profile: null } : null;
+  }
+
+  // Not modeled by this fake: a domain test that needs one of these drives the SQLite reader instead. Each refuses loudly, never a
+  // plausible default.
+  effortOf(): never { throw new Error("InMemorySeats does not model effort"); }
+  declaredLaunchPosture(): never { throw new Error("InMemorySeats does not model launch posture"); }
+  claudeHomeSupported(): never { throw new Error("InMemorySeats does not model the Claude-home column"); }
+  permissionLaunchOverride(): never { throw new Error("InMemorySeats does not model native permission selections"); }
+  mcpServersOn(): never { throw new Error("InMemorySeats does not model MCP selections"); }
 
   seatsOfRig(rig: RigId): readonly Seat[] {
     return [...this.seats.values()]

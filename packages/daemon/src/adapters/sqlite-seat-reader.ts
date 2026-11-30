@@ -17,7 +17,10 @@ import { isStartupStatus } from "../domain/startup-status.js";
 import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatSession } from "../domain/seat/seat.js";
 import { currentOccupant, seatId } from "../domain/seat/seat.js";
 import type { LogicalId } from "../domain/logical-id.js";
-import type { SeatReader } from "../domain/seat/seat-reader.js";
+import type { SeatLaunchDeclaration, SeatReader } from "../domain/seat/seat-reader.js";
+import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.js";
+import { NativePermissionStore } from "../domain/native-permission-store.js";
+import { switchedOnNames } from "../domain/seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "../domain/latest-session-name-match.js";
 import { registerStoredInstantMs } from "../domain/sqlite-time.js";
@@ -116,6 +119,43 @@ export class SqliteSeatReader implements SeatReader {
       const node = this.db.prepare("SELECT id, logical_id, runtime FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as NodeRow | undefined;
       return node ? reconstitute(this.db, id.rig, node) : null;
     })();
+  }
+
+  launchDeclaration(id: SeatId): SeatLaunchDeclaration | null {
+    const row = this.db.prepare("SELECT runtime, cwd, agent_ref, profile FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as
+      { runtime: string | null; cwd: string | null; agent_ref: string | null; profile: string | null } | undefined;
+    return row ? { runtime: row.runtime, cwd: row.cwd, agentRef: row.agent_ref, profile: row.profile } : null;
+  }
+
+  effortOf(id: SeatId): EffortResolution | null {
+    let row: { effort: string | null; effort_choice: string | null } | undefined;
+    try {
+      row = this.db.prepare("SELECT effort, effort_choice FROM nodes WHERE rig_id = ? AND logical_id = ?").get(id.rig, id.logicalId) as typeof row;
+    } catch {
+      return null; // an older database without the columns
+    }
+    return row ? resolveSeatEffort({ effort: row.effort, effortChoice: row.effort_choice }) : null;
+  }
+
+  declaredLaunchPosture(id: SeatId): { seat: string | null; rig: string | null } | null {
+    const row = this.db.prepare("SELECT n.policy_launch_posture AS node, r.rig_policy_launch_posture AS rig FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.rig_id = ? AND n.logical_id = ?")
+      .get(id.rig, id.logicalId) as { node: string | null; rig: string | null } | undefined;
+    return row ? { seat: row.node, rig: row.rig } : null;
+  }
+
+  claudeHomeSupported(): boolean {
+    return this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
+  }
+
+  permissionLaunchOverride(id: SeatId, runtime: string) {
+    const node = nodeOfSeat(this.db, id);
+    if (!node) throw new Error(`sqlite-seat-reader: no seat ${id.logicalId} in rig ${id.rig} to read a permission selection for`);
+    return new NativePermissionStore(this.db).launchOverride(node, runtime);
+  }
+
+  mcpServersOn(id: SeatId): string[] | null {
+    const node = nodeOfSeat(this.db, id);
+    return node ? switchedOnNames(this.db, node) : null;
   }
 
   seatsOfRig(rig: RigId): readonly Seat[] {

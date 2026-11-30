@@ -1,3 +1,4 @@
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-135: a seat ref `<seat>@<rig>` takes the rig's id as well as its name, so a seat stays reachable when two rigs share a
 // name. Precedence, as `rig down` / `rig add` resolve a rig handle (cli/src/rig-handle.ts): an exact rig id first, then a
@@ -30,7 +31,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     status = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
-    lifecycle = new SeatLifecycleService({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") });
+    lifecycle = new SeatLifecycleService({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), db, inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") });
   });
   afterEach(() => db.close());
 
