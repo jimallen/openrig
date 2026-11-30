@@ -227,10 +227,10 @@ describe("S03 selected arguments and unchanged defaults", () => {
     const t = refusedTransport(); await new CodexResumeAdapter(t.tmux, { settleMs: 1 }).resume(mintSessionName("seat"), "codex_id", "original", "/inert", null, "full_bypass");
     expect(t.send.mock.calls[0]?.[1]).toContain("codex -s danger-full-access -a never '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume");
   });
-  it("does not widen unset, floor, named-profile or environment-only behavior", () => {
+  it("keeps unset, floor and named-profile behavior while legacy YOLO sets full bypass", () => {
     expect(codexPostureArg("", {})).toBe(" -s workspace-write");
     expect(codexPostureArg(" -p 'custom'", {})).toBe(" -p 'custom'");
-    expect(codexPostureArg("", { OPENRIG_YOLO: "1" })).toBe(" -s danger-full-access");
+    expect(codexPostureArg("", { OPENRIG_YOLO: "1" })).toBe(" -s danger-full-access -a never");
     expect(codexPostureArg("", { OPENRIG_YOLO: "1" }, "floor")).toBe(" -s workspace-write");
   });
   it.each(["fresh", "resume", "fork"])("Claude supported auto wins over inherited bypass on %s", async path => {

@@ -20,7 +20,7 @@ async function launch(kind: typeof kinds[number], posture?: "floor" | "full_bypa
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     getPanePid: vi.fn(async () => null),
     listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+  } as TmuxAdapter);
   const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
   const profile = "named profile";
   const binding: NodeBinding = { id: "b1", nodeId: nodeId("n1"), tmuxSession: sessionName("r01-ops"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/seat-dir", codexConfigProfile: profile, ...(posture ? { launchPosture: posture } : {}) };
