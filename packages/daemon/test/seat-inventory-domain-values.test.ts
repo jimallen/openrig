@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SeatInventoryService } from "../src/domain/node-inventory.js";
+import { rigId } from "../src/domain/rig-id.js";
+import { nodeId } from "../src/domain/node-id.js";
+import { logicalId } from "../src/domain/logical-id.js";
+
+function fixture() {
+  const db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  db.exec(`
+    INSERT INTO rigs (id, name, created_at, updated_at) VALUES ('rig-1', 'demo', '2020-01-01 00:00:00', '2020-01-01 00:00:00');
+    INSERT INTO nodes (id, rig_id, logical_id, role, runtime, model, cwd, created_at)
+      VALUES ('n1', 'rig-1', 'dev.one', 'worker', 'codex', 'model-a', '/project', '2020-01-01 00:00:01'),
+             ('n2', 'rig-1', 'dev.two', 'worker', 'terminal', NULL, '/project/two', '2020-01-01 00:00:02');
+    INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at, resume_token)
+      VALUES ('s1', 'n1', 'dev-one@demo', 'running', 'ready', '2020-01-01 00:00:03', 'resume-a');
+    INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane, terminal_address, updated_at)
+      VALUES ('b1', 'n1', 'hc', 'dev-one@demo', NULL, 't7', '2020-01-01 00:00:04');
+    INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES ('e1', 'rig-1', 'n1', 'n2', 'reviews');
+    INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES ('rig-1', 'n1', 'node.held', '{"reason":"wait"}', '2020-01-01 00:00:05');
+    INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime)
+      VALUES ('n1', '[]', '[]', '[]', 'codex');
+  `);
+  const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+  return { db, facts, inventory: new SeatInventoryService({ facts }) };
+}
+
+it("seatRows answers domain-shaped values with no column names", () => {
+  const { db, facts } = fixture();
+  try {
+    const rows = facts.seatRows({ rig: rigId("rig-1") });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ nodeId: "n1", rigId: "rig-1", logicalId: "dev.one" });
+    expect(Object.keys(rows[0]!).filter((key) => key.includes("_"))).toEqual([]);
+  } finally { db.close(); }
+});
+
+it("the other fact families expose named seat values rather than SQLite columns", () => {
+  const { db, facts } = fixture();
+  try {
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, NULL, 'restore.started', '{}', '2020-01-01 00:00:06')").run("rig-1");
+    db.prepare("UPDATE sessions SET intentionally_stopped = 1, code_mode = 1 WHERE id = 's1'").run();
+    const seat = facts.seatRows({ rig: rigId("rig-1") })[0]!;
+    expect(seat).toMatchObject({ nodeId: "n1", sessionName: "dev-one@demo", bindingTerminalAddress: "t7", intentionallyStopped: true, sessionCodeMode: true });
+    expect(facts.restoreEvents(rigId("rig-1"))[0]).toMatchObject({ rigId: "rig-1", nodeId: null, type: "restore.started" });
+    expect(facts.startupContext(nodeId("n1"))).toMatchObject({ nodeId: "n1", projectionEntriesJson: "[]", resolvedFilesJson: "[]", startupActionsJson: "[]" });
+    expect(facts.seatRecordColumns(nodeId("n1"))).toMatchObject({ packageRefs: null, sessionSourceJson: null });
+    expect(facts.recentEvents(nodeId("n1"), 20)[0]).toMatchObject({ rigId: "rig-1", nodeId: "n1", createdAt: "2020-01-01 00:00:05" });
+    expect(facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]).toEqual({ kind: "reviews", sourceId: "n1", targetId: "n2", srcLogical: "dev.one", tgtLogical: "dev.two" });
+    for (const value of [seat, facts.restoreEvents()[0], facts.startupContext(nodeId("n1")), facts.seatRecordColumns(nodeId("n1")), facts.recentEvents(nodeId("n1"), 20)[0], facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]]) {
+      expect(Object.keys(value!).filter((key) => key.includes("_"))).toEqual([]);
+    }
+  } finally { db.close(); }
+});
+
+it("the public inventory list and detail remain byte-identical to the base fixture", () => {
+  const { db, inventory } = fixture();
+  try {
+    const actual = JSON.stringify({ list: inventory.ofRig(rigId("rig-1")), detail: inventory.detail(rigId("rig-1"), logicalId("dev.one")) });
+    expect(actual).toBe(readFileSync("test/fixtures/seat-inventory-0kpl-base.json", "utf8").trimEnd());
+  } finally { db.close(); }
+});

@@ -84,15 +84,15 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const b = rigRepo.createRig("sf-b");
     const c = rigRepo.createRig("sf-c");
     seat(rigRepo, a.id, "dev.one"); seat(rigRepo, a.id, "dev.two"); seat(rigRepo, b.id, "dev.three"); seat(rigRepo, c.id, "dev.four");
-    expect(facts.seatRows({ rig: a.id }).map((r) => r.logical_id)).toEqual(["dev.one", "dev.two"]);
+    expect(facts.seatRows({ rig: a.id }).map((r) => r.logicalId)).toEqual(["dev.one", "dev.two"]);
     const chosen = facts.seatRows({ rigs: [a.id, c.id] });
     expect(chosen).toHaveLength(3);
-    expect(chosen.filter((r) => r.rig_id === a.id).map((r) => r.logical_id)).toEqual(["dev.one", "dev.two"]);
-    expect(chosen.map((r) => r.rig_id)).toEqual([...chosen.map((r) => r.rig_id)].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
-    expect(chosen.some((r) => r.rig_id === b.id)).toBe(false);
+    expect(chosen.filter((r) => r.rigId === a.id).map((r) => r.logicalId)).toEqual(["dev.one", "dev.two"]);
+    expect(chosen.map((r) => r.rigId)).toEqual([...chosen.map((r) => r.rigId)].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
+    expect(chosen.some((r) => r.rigId === b.id)).toBe(false);
     const all = facts.seatRows("all");
-    expect(all.map((r) => r.logical_id).sort()).toEqual(["dev.four", "dev.one", "dev.three", "dev.two"]);
-    expect(all.map((r) => r.rig_id)).toEqual([...all.map((r) => r.rig_id)].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
+    expect(all.map((r) => r.logicalId).sort()).toEqual(["dev.four", "dev.one", "dev.three", "dev.two"]);
+    expect(all.map((r) => r.rigId)).toEqual([...all.map((r) => r.rigId)].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)));
     expect(facts.seatRows({ rig: mintRigId("nobody") })).toEqual([]);
   });
 
@@ -105,7 +105,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const fleet = facts.restoreEvents();
     expect(fleet.map((e) => e.type)).toEqual(["restore.started", "restore.started", "restore.completed", "restore.completed"]);
     expect(fleet.map((e) => e.seq)).toEqual([...fleet.map((e) => e.seq)].sort((x, y) => x - y));
-    expect(facts.restoreEvents(a.id).map((e) => [e.rig_id, e.type])).toEqual([[a.id, "restore.started"], [a.id, "restore.completed"]]);
+    expect(facts.restoreEvents(a.id).map((e) => [e.rigId, e.type])).toEqual([[a.id, "restore.started"], [a.id, "restore.completed"]]);
   });
 
   it("the held event, the later receipts and the startup failure are the newest of their kind for the seat", () => {
@@ -158,7 +158,7 @@ describe("SeatInventoryFacts over SQLite: the orders and scopes the first rows l
     const zeta = seat(rigRepo, rig.id, "dev.zeta"); const alpha = seat(rigRepo, rig.id, "dev.alpha");
     db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run("2026-01-01 00:00:00", zeta.id);
     db.prepare("UPDATE nodes SET created_at = ? WHERE id = ?").run("2026-01-02 00:00:00", alpha.id);
-    expect(facts.seatRows({ rig: rig.id }).map((r) => r.logical_id)).toEqual(["dev.zeta", "dev.alpha"]);
+    expect(facts.seatRows({ rig: rig.id }).map((r) => r.logicalId)).toEqual(["dev.zeta", "dev.alpha"]);
   });
 
   it("nodeIdOf answers the asked rig's seat even when another rig made a seat of the same logical id first (mutation M6)", () => {

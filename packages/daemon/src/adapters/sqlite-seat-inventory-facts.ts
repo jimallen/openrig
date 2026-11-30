@@ -4,9 +4,10 @@ import type Database from "better-sqlite3";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
+import type { SessionName } from "../domain/session-name.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
 import type {
-  AssignedWorkCounts, InventoryEdgeRow, InventoryEventRow, InventoryRow, InventoryScope, RestoreEventRow, SeatInventoryFacts, SeatRecordColumns, StartupContextRow,
+  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
@@ -18,6 +19,92 @@ import { requireSameConnection } from "./sqlite-connection.js";
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
+
+// Database columns stop at this adapter; the inventory consumes seat facts.
+interface SqlSeatRow {
+  node_id: NodeId;
+  rig_id: RigId;
+  rig_name: string;
+  logical_id: LogicalId;
+  pod_id: string | null;
+  pod_namespace: string | null;
+  role: string | null;
+  runtime: string | null;
+  model: string | null;
+  codex_config_profile: string | null;
+  agent_ref: string | null;
+  profile: string | null;
+  cwd: string | null;
+  restore_policy: string | null;
+  resolved_spec_name: string | null;
+  resolved_spec_version: string | null;
+  resolved_spec_hash: string | null;
+  occupant_lifecycle: string | null;
+  continuity_outcome: string | null;
+  handover_result: string | null;
+  previous_occupant: string | null;
+  handover_at: string | null;
+  // Newest session fields (may be null if no session)
+  session_id: string | null;
+  session_name: SessionName | null;
+  session_created_at: string | null;
+  session_status: string | null;
+  intentionally_stopped: number | null;
+  startup_status: string | null;
+  resume_type: string | null;
+  resume_token: string | null;
+  session_code_mode?: number | null;
+  /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
+  session_claude_config_dir?: string | null;
+  startup_completed_at: string | null;
+  binding_attachment_type: string | null;
+  binding_id: string | null;
+  binding_tmux_pane: string | null;
+  /** Set when the seat is bound to an hc terminal; null for tmux and external_cli. */
+  binding_terminal_address: string | null;
+}
+
+function seatFact(row: SqlSeatRow): SeatInventoryFact {
+  return {
+    nodeId: row.node_id,
+    rigId: row.rig_id,
+    rigName: row.rig_name,
+    logicalId: row.logical_id,
+    podId: row.pod_id,
+    podNamespace: row.pod_namespace,
+    role: row.role,
+    runtime: row.runtime,
+    model: row.model,
+    codexConfigProfile: row.codex_config_profile,
+    agentRef: row.agent_ref,
+    profile: row.profile,
+    cwd: row.cwd,
+    restorePolicy: row.restore_policy,
+    resolvedSpecName: row.resolved_spec_name,
+    resolvedSpecVersion: row.resolved_spec_version,
+    resolvedSpecHash: row.resolved_spec_hash,
+    occupantLifecycle: row.occupant_lifecycle,
+    continuityOutcome: row.continuity_outcome,
+    handoverResult: row.handover_result,
+    previousOccupant: row.previous_occupant,
+    handoverAt: row.handover_at,
+    sessionId: row.session_id,
+    sessionName: row.session_name,
+    sessionCreatedAt: row.session_created_at,
+    sessionStatus: row.session_status,
+    intentionallyStopped: row.intentionally_stopped === 1,
+    startupStatus: row.startup_status,
+    resumeType: row.resume_type,
+    resumeToken: row.resume_token,
+    sessionCodeMode: row.session_code_mode === 1,
+    sessionClaudeConfigDir: row.session_claude_config_dir,
+    startupCompletedAt: row.startup_completed_at,
+    bindingAttachmentType: row.binding_attachment_type,
+    bindingId: row.binding_id,
+    bindingTmuxPane: row.binding_tmux_pane,
+    bindingTerminalAddress: row.binding_terminal_address,
+  };
+}
 
 interface BindingRow {
   id: string;
@@ -58,14 +145,14 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     return this.db.transaction(read)();
   }
 
-  seatRows(scope: InventoryScope): InventoryRow[] {
+  seatRows(scope: InventoryScope): SeatInventoryFact[] {
     if (scope === "all") return this.runSeatRowQuery("", "n.rig_id, n.created_at", []);
     if ("rig" in scope) return this.runSeatRowQuery("WHERE n.rig_id = ?", "n.created_at", [scope.rig]);
     const placeholders = scope.rigs.map(() => "?").join(", ");
     return this.runSeatRowQuery(`WHERE n.rig_id IN (${placeholders})`, "n.rig_id, n.created_at", scope.rigs);
   }
 
-  private runSeatRowQuery(whereClause: string, orderClause: string, params: readonly string[]): InventoryRow[] {
+  private runSeatRowQuery(whereClause: string, orderClause: string, params: readonly string[]): SeatInventoryFact[] {
     const db = this.db;
     // Join nodes with newest session (max ULID = max session.id string comparison) and the rig name
     const codexConfigProfileSelect = hasColumn(db, "nodes", "codex_config_profile") ? "n.codex_config_profile" : "NULL";
@@ -123,7 +210,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     ${whereClause}
     ORDER BY ${orderClause}
   `);
-    return stmt.all(...params) as InventoryRow[];
+    return (stmt.all(...params) as SqlSeatRow[]).map(seatFact);
   }
 
   usableSnapshot(rig: RigId): Snapshot | null {
@@ -156,17 +243,17 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   // One batch for either the selected rig or the fleet. Keep the outcome arm's existing partial indexes; exclude the rig-only index for starts
   // (NULL node_id) so the node/type index can select them, with a scan fallback if it is absent. UNION ALL adds attempt boundaries without a
   // per-node receipt query. Ascending seq: the fold overwrites in order, which preserves the former newest-node, first-wins result.
-  restoreEvents(rig?: RigId): RestoreEventRow[] {
+  restoreEvents(rig?: RigId): SeatRestoreEvent[] {
     const filter = rig ? " AND rig_id = ?" : "";
     const startsFilter = rig ? " AND +rig_id = ?" : "";
     return this.db.prepare(`
-    SELECT type, payload, seq, rig_id, node_id FROM events
+    SELECT type, payload, seq, rig_id AS rigId, node_id AS nodeId FROM events
       WHERE type IN ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled')${filter}
     UNION ALL
-    SELECT type, payload, seq, rig_id, node_id FROM events
+    SELECT type, payload, seq, rig_id AS rigId, node_id AS nodeId FROM events
       WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
     ORDER BY seq ASC
-  `).all(...(rig ? [rig, rig] : [])) as RestoreEventRow[];
+  `).all(...(rig ? [rig, rig] : [])) as SeatRestoreEvent[];
   }
 
   orientedSeats(): Map<string, NodeOriented> {
@@ -231,30 +318,30 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     };
   }
 
-  startupContext(node: NodeId): StartupContextRow | null {
-    return (this.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(node) as StartupContextRow | undefined) ?? null;
+  startupContext(node: NodeId): SeatStartupContext | null {
+    return (this.db.prepare("SELECT node_id AS nodeId, projection_entries_json AS projectionEntriesJson, resolved_files_json AS resolvedFilesJson, startup_actions_json AS startupActionsJson, runtime FROM node_startup_context WHERE node_id = ?").get(node) as SeatStartupContext | undefined) ?? null;
   }
 
-  seatRecordColumns(node: NodeId): SeatRecordColumns {
+  seatRecordColumns(node: NodeId): SeatSavedRecord {
     try {
-      return (this.db.prepare("SELECT package_refs, session_source_json FROM nodes WHERE id = ?").get(node) as SeatRecordColumns | undefined) ?? {};
+      return (this.db.prepare("SELECT package_refs AS packageRefs, session_source_json AS sessionSourceJson FROM nodes WHERE id = ?").get(node) as SeatSavedRecord | undefined) ?? {};
     } catch {
       return {}; // an older fixture without session_source_json: nothing to surface
     }
   }
 
-  recentEvents(node: NodeId, limit: number): InventoryEventRow[] {
-    return this.db.prepare("SELECT * FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as InventoryEventRow[];
+  recentEvents(node: NodeId, limit: number): SeatHistoryEvent[] {
+    return this.db.prepare("SELECT seq, rig_id AS rigId, node_id AS nodeId, type, payload, created_at AS createdAt FROM events WHERE node_id = ? ORDER BY seq DESC LIMIT ?").all(node, limit) as SeatHistoryEvent[];
   }
 
-  edgesOf(rig: RigId, node: NodeId): InventoryEdgeRow[] {
+  edgesOf(rig: RigId, node: NodeId): SeatInventoryEdge[] {
     return this.db.prepare(
-      "SELECT e.kind, e.source_id, e.target_id, src.logical_id as src_logical, tgt.logical_id as tgt_logical " +
+      "SELECT e.kind, e.source_id AS sourceId, e.target_id AS targetId, src.logical_id AS srcLogical, tgt.logical_id AS tgtLogical " +
       "FROM edges e " +
       "JOIN nodes src ON src.id = e.source_id " +
       "JOIN nodes tgt ON tgt.id = e.target_id " +
       "WHERE e.rig_id = ? AND (e.source_id = ? OR e.target_id = ?)",
-    ).all(rig, node, node) as InventoryEdgeRow[];
+    ).all(rig, node, node) as SeatInventoryEdge[];
   }
 
   assignedWorkBySession(): Map<string, AssignedWorkCounts> {

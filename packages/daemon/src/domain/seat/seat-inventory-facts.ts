@@ -13,87 +13,87 @@ import type { Binding, NodeOriented } from "../types.js";
 import type { SeatIdentity } from "./seat.js";
 
 /** One seat with its newest session and binding: the row every inventory entry is built from. */
-export interface InventoryRow {
-  node_id: NodeId;
-  rig_id: RigId;
-  rig_name: string;
-  logical_id: LogicalId;
-  pod_id: string | null;
-  pod_namespace: string | null;
+export interface SeatInventoryFact {
+  nodeId: NodeId;
+  rigId: RigId;
+  rigName: string;
+  logicalId: LogicalId;
+  podId: string | null;
+  podNamespace: string | null;
   role: string | null;
   runtime: string | null;
   model: string | null;
-  codex_config_profile: string | null;
-  agent_ref: string | null;
+  codexConfigProfile: string | null;
+  agentRef: string | null;
   profile: string | null;
   cwd: string | null;
-  restore_policy: string | null;
-  resolved_spec_name: string | null;
-  resolved_spec_version: string | null;
-  resolved_spec_hash: string | null;
-  occupant_lifecycle: string | null;
-  continuity_outcome: string | null;
-  handover_result: string | null;
-  previous_occupant: string | null;
-  handover_at: string | null;
+  restorePolicy: string | null;
+  resolvedSpecName: string | null;
+  resolvedSpecVersion: string | null;
+  resolvedSpecHash: string | null;
+  occupantLifecycle: string | null;
+  continuityOutcome: string | null;
+  handoverResult: string | null;
+  previousOccupant: string | null;
+  handoverAt: string | null;
   // Newest session fields (may be null if no session)
-  session_id: string | null;
-  session_name: SessionName | null;
-  session_created_at: string | null;
-  session_status: string | null;
-  intentionally_stopped: number | null;
-  startup_status: string | null;
-  resume_type: string | null;
-  resume_token: string | null;
-  session_code_mode?: number | null;
+  sessionId: string | null;
+  sessionName: SessionName | null;
+  sessionCreatedAt: string | null;
+  sessionStatus: string | null;
+  intentionallyStopped: boolean;
+  startupStatus: string | null;
+  resumeType: string | null;
+  resumeToken: string | null;
+  sessionCodeMode: boolean;
   /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
-  session_claude_config_dir?: string | null;
-  startup_completed_at: string | null;
-  binding_attachment_type: string | null;
-  binding_id: string | null;
-  binding_tmux_pane: string | null;
+  sessionClaudeConfigDir?: string | null;
+  startupCompletedAt: string | null;
+  bindingAttachmentType: string | null;
+  bindingId: string | null;
+  bindingTmuxPane: string | null;
   /** Set when the seat is bound to an hc terminal; null for tmux and external_cli. */
-  binding_terminal_address: string | null;
+  bindingTerminalAddress: string | null;
 }
 
 /** One stored event of a seat's history (the detail view's recent events). */
-export interface InventoryEventRow {
+export interface SeatHistoryEvent {
   seq: number;
-  rig_id: RigId;
-  node_id: NodeId;
+  rigId: RigId;
+  nodeId: NodeId;
   type: string;
   payload: string;
-  created_at: string;
+  createdAt: string;
 }
 
 /** A restore event the restore-outcome fold reads: the receipts, the reconciliations and the attempt starts (node_id is null for a start). */
-export interface RestoreEventRow {
+export interface SeatRestoreEvent {
   type: string;
   payload: string;
   seq: number;
-  rig_id: RigId;
-  node_id: NodeId | null;
+  rigId: RigId;
+  nodeId: NodeId | null;
 }
 
-export interface StartupContextRow {
-  node_id: NodeId;
-  projection_entries_json: string;
-  resolved_files_json: string;
-  startup_actions_json: string;
+export interface SeatStartupContext {
+  nodeId: NodeId;
+  projectionEntriesJson: string;
+  resolvedFilesJson: string;
+  startupActionsJson: string;
   runtime: string;
 }
 
 /** One edge touching a seat, with both ends' logical ids. */
-export interface InventoryEdgeRow {
+export interface SeatInventoryEdge {
   kind: string;
-  source_id: string;
-  target_id: string;
-  src_logical: LogicalId;
-  tgt_logical: LogicalId;
+  sourceId: string;
+  targetId: string;
+  srcLogical: LogicalId;
+  tgtLogical: LogicalId;
 }
 
 /** The two saved columns of a seat's record the detail view reports as unreadable when damaged. */
-export interface SeatRecordColumns { package_refs?: string | null; session_source_json?: string | null }
+export interface SeatSavedRecord { packageRefs?: string | null; sessionSourceJson?: string | null }
 
 export interface AssignedWorkCounts {
   assignedWorkCount: number;
@@ -111,7 +111,7 @@ export interface SeatInventoryFacts {
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */
   inSnapshot<T>(read: () => T): T;
   /** The seats in `scope` with their newest session and binding. */
-  seatRows(scope: InventoryScope): InventoryRow[];
+  seatRows(scope: InventoryScope): SeatInventoryFact[];
   /** The rig's latest usable snapshot, or null. */
   usableSnapshot(rig: RigId): Snapshot | null;
   /** The latest usable snapshot of every rig that has one, by rig id. */
@@ -121,7 +121,7 @@ export interface SeatInventoryFacts {
   /** Every rig's stored workspace block (JSON text), by rig id; a rig without one is absent. */
   workspaceJsonOfAllRigs(): Map<string, string>;
   /** Every restore receipt, reconciliation and attempt start (of one rig, or of all), oldest first. */
-  restoreEvents(rig?: RigId): RestoreEventRow[];
+  restoreEvents(rig?: RigId): SeatRestoreEvent[];
   /** Whether each seat's startup was proved, by node id (the fleet-wide fold the proof module keeps). */
   orientedSeats(): Map<string, NodeOriented>;
   /** The payload of the seat's newest `node.startup_failed` event, or null. */
@@ -139,13 +139,13 @@ export interface SeatInventoryFacts {
   /** The node ids of every seat of the rig, by logical id. */
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId>;
   binding(node: NodeId): Binding | null;
-  startupContext(node: NodeId): StartupContextRow | null;
+  startupContext(node: NodeId): SeatStartupContext | null;
   /** The seat record's saved columns, or empty where an older database lacks them. */
-  seatRecordColumns(node: NodeId): SeatRecordColumns;
+  seatRecordColumns(node: NodeId): SeatSavedRecord;
   /** The seat's newest `limit` events, newest first. */
-  recentEvents(node: NodeId, limit: number): InventoryEventRow[];
+  recentEvents(node: NodeId, limit: number): SeatHistoryEvent[];
   /** The edges of the rig that start or end at the seat. */
-  edgesOf(rig: RigId, node: NodeId): InventoryEdgeRow[];
+  edgesOf(rig: RigId, node: NodeId): SeatInventoryEdge[];
   /** How much work is assigned to each destination session, by session name (open qitems only). */
   assignedWorkBySession(): Map<string, AssignedWorkCounts>;
   /** The seats' persisted identity verdicts of one rig, by logical id: read inside `inSnapshot`, they are as of the same moment as the rows. */

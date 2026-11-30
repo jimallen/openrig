@@ -464,16 +464,16 @@ export class WhoamiService {
     // any handover). A stale verdict fails open: it never hides a relaunched peer.
     if (verdict !== null && verdict.sessionName === sessionName) {
       const current = this.db.prepare(`
-        SELECT s.id as session_id, s.session_name, s.created_at as session_created_at,
-               b.tmux_pane as binding_tmux_pane, b.attachment_type as binding_attachment_type, ${hasTerminalAddress(this.db) ? "b.terminal_address" : "NULL"} as binding_terminal_address, n.handover_at
+        SELECT s.id as sessionId, s.session_name as sessionName, s.created_at as sessionCreatedAt,
+               b.tmux_pane as bindingTmuxPane, b.attachment_type as bindingAttachmentType, ${hasTerminalAddress(this.db) ? "b.terminal_address" : "NULL"} as bindingTerminalAddress, n.handover_at as handoverAt
         FROM nodes n
         LEFT JOIN sessions s ON s.node_id = n.id
           AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
         LEFT JOIN bindings b ON b.node_id = n.id
         WHERE n.id = ?
-      `).get(nodeId) as { session_id: string | null; session_name: SessionName | null; session_created_at: string | null; binding_tmux_pane: string | null; binding_attachment_type: string | null; binding_terminal_address: string | null; handover_at: string | null } | undefined;
-      if (current && current.session_name !== null
-        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, session_name: current.session_name }))) return false;
+      `).get(nodeId) as { sessionId: string | null; sessionName: SessionName | null; sessionCreatedAt: string | null; bindingTmuxPane: string | null; bindingAttachmentType: string | null; bindingTerminalAddress: string | null; handoverAt: string | null } | undefined;
+      if (current && current.sessionName !== null
+        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, current))) return false;
     }
     const row = this.db
       .prepare("SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1")

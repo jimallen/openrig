@@ -132,16 +132,16 @@ describe("applicableVerdict for an hc seat", () => {
     sessionName: mintSessionName("dev-a@r"), observedAt: "2031-01-01T00:00:00.000Z",
   });
   const rowOf = (extra: Record<string, string | null>) => ({
-    session_id: null, session_name: mintSessionName("dev-a@r"), session_created_at: "2030-01-01 00:00:00", handover_at: null, binding_tmux_pane: null as string | null, ...extra,
+    sessionId: null, sessionName: mintSessionName("dev-a@r"), sessionCreatedAt: "2030-01-01 00:00:00", handoverAt: null, bindingTmuxPane: null as string | null, ...extra,
   });
 
   it("applies a verdict registered against the terminal address", () => {
     const v = verdictFor("t7");
-    expect(applicableVerdict(v, rowOf({ binding_attachment_type: "hc", binding_terminal_address: "t7" }))).toBe(v);
+    expect(applicableVerdict(v, rowOf({ bindingAttachmentType: "hc", bindingTerminalAddress: "t7" }))).toBe(v);
   });
 
   it("does not apply a verdict registered against another address, a stale pane id, or nothing", () => {
-    const hcRow = rowOf({ binding_attachment_type: "hc", binding_terminal_address: "t7" });
+    const hcRow = rowOf({ bindingAttachmentType: "hc", bindingTerminalAddress: "t7" });
     expect(applicableVerdict(verdictFor("t8"), hcRow)).toBeNull();
     expect(applicableVerdict(verdictFor("%12"), hcRow)).toBeNull();
     // The trap: the hc row's tmux_pane is NULL, and a verdict registered against NULL must not stand in for the address.
@@ -149,18 +149,18 @@ describe("applicableVerdict for an hc seat", () => {
   });
 
   it("an hc row with no address yet applies no verdict that names one", () => {
-    expect(applicableVerdict(verdictFor("t7"), rowOf({ binding_attachment_type: "hc", binding_terminal_address: null }))).toBeNull();
+    expect(applicableVerdict(verdictFor("t7"), rowOf({ bindingAttachmentType: "hc", bindingTerminalAddress: null }))).toBeNull();
   });
 
   it("a tmux row still matches by pane, and ignores an address", () => {
     const v = verdictFor("%12");
-    expect(applicableVerdict(v, rowOf({ binding_tmux_pane: "%12", binding_attachment_type: "tmux", binding_terminal_address: "t7" }))).toBe(v);
-    expect(applicableVerdict(verdictFor("t7"), rowOf({ binding_tmux_pane: "%12", binding_attachment_type: "tmux", binding_terminal_address: "t7" }))).toBeNull();
+    expect(applicableVerdict(v, rowOf({ bindingTmuxPane: "%12", bindingAttachmentType: "tmux", bindingTerminalAddress: "t7" }))).toBe(v);
+    expect(applicableVerdict(verdictFor("t7"), rowOf({ bindingTmuxPane: "%12", bindingAttachmentType: "tmux", bindingTerminalAddress: "t7" }))).toBeNull();
   });
 
   it("a caller that selects neither column reads the row as tmux", () => {
     const v = verdictFor("%12");
-    expect(applicableVerdict(v, rowOf({ binding_tmux_pane: "%12" }))).toBe(v);
+    expect(applicableVerdict(v, rowOf({ bindingTmuxPane: "%12" }))).toBe(v);
   });
 });
 

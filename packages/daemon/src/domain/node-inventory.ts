@@ -7,8 +7,8 @@ import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { SeatIdentity } from "./seat/seat.js";
-import type { AssignedWorkCounts, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
-export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
+import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext } from "./seat/seat-inventory-facts.js";
+export type { AssignedWorkCounts, SeatInventoryFact } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { arbitratedNeedsInputSignal, deriveSeatStatus } from "./seat-status.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
@@ -189,29 +189,29 @@ export function deriveNodeLifecycleState(input: {
  * Confirmed session absence suppresses stored active state without rewriting it.
  */
 function deriveOccupantLifecycle(
-  row: InventoryRow,
+  row: SeatInventoryFact,
   identityVerdict: SeatIdentityVerdict | null,
 ): NodeInventoryEntry["occupantLifecycle"] {
-  if (row.occupant_lifecycle === "active" && identityVerdictConfirmsSessionMissing(identityVerdict)) {
+  if (row.occupantLifecycle === "active" && identityVerdictConfirmsSessionMissing(identityVerdict)) {
     return "unknown";
   }
-  if (row.occupant_lifecycle) {
-    return row.occupant_lifecycle as NodeInventoryEntry["occupantLifecycle"];
+  if (row.occupantLifecycle) {
+    return row.occupantLifecycle as NodeInventoryEntry["occupantLifecycle"];
   }
   // OPR.0.4.3.19 — the derived `active` occupant requires a verified (or
   // not-yet-observed) pane identity, mirroring the lifecycleState gate.
-  if (row.session_status === "running" && !identityVerdictDownranksRunning(identityVerdict?.verdict)) {
+  if (row.sessionStatus === "running" && !identityVerdictDownranksRunning(identityVerdict?.verdict)) {
     return "active";
   }
   return "unknown";
 }
 
 function deriveContinuityOutcome(
-  row: InventoryRow,
+  row: SeatInventoryFact,
   restore: RestoreProjection | undefined,
 ): NodeInventoryEntry["continuityOutcome"] {
-  if (row.continuity_outcome) {
-    return row.continuity_outcome as NodeInventoryEntry["continuityOutcome"];
+  if (row.continuityOutcome) {
+    return row.continuityOutcome as NodeInventoryEntry["continuityOutcome"];
   }
   const restoreOutcome = restore?.outcome ?? "n-a";
   if (restoreOutcome === "n-a") return null;
@@ -251,7 +251,7 @@ function eventObject(value: unknown): Record<string, any> | undefined {
 // Ascending seq with overwrites preserves the former newest-node, first-wins
 // fold. Evidence is never borrowed
 // from an older reconciliation when a newer acknowledgment wins.
-function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, RestoreProjection> {
+function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, RestoreProjection> {
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
     seq: number;
@@ -264,10 +264,10 @@ function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, R
     try { event = eventObject(JSON.parse(row.payload)); } catch { /* Unknown evidence. */ }
     if (row.type === "restore.started") {
       // Even an unreadable new attempt prevents reuse of an earlier receipt.
-      attempts.set(row.rig_id, { seq: row.seq, start: event, completed: false, outcomes: new Map() });
+      attempts.set(row.rigId, { seq: row.seq, start: event, completed: false, outcomes: new Map() });
       continue;
     }
-    const attempt = attempts.get(row.rig_id);
+    const attempt = attempts.get(row.rigId);
     if (row.type === "restore.completed" && attempt && !attempt.completed) {
       // Match the first completion within this attempt, as the receipt reader
       // does. Missing/corrupt receipts cannot become continuity proof.
@@ -275,7 +275,7 @@ function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, R
       const start = attempt.start;
       const result = eventObject(event?.result);
       const roster = start?.intendedRoster ?? result?.intendedRoster ?? result?.nodes;
-      if (start?.rigId === row.rig_id && event?.rigId === row.rig_id
+      if (start?.rigId === row.rigId && event?.rigId === row.rigId
         && typeof start?.snapshotId === "string"
         && event?.snapshotId === start.snapshotId && result?.snapshotId === start.snapshotId
         && Array.isArray(result?.nodes) && Array.isArray(roster)) {
@@ -291,13 +291,13 @@ function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, R
     if (row.type === "restore.outcome_reconciled") {
       if (typeof event.nodeId !== "string") continue;
       const evidence = eventObject(event.evidence);
-      const strict = event.rigId === row.rig_id && event.nodeId === row.node_id
+      const strict = event.rigId === row.rigId && event.nodeId === row.nodeId
         && event.to === "operator_recovered" && (event.from === "failed" || event.from === "attention_required")
         && !!attempt && attempt.seq === event.attemptId && attempt.outcomes.get(event.nodeId) === event.from
         && evidence?.tmux === true && evidence.resumeTokenUsed === true && evidence.paneState === "usable"
         && isVendor(evidence.fgProcess);
       const resumedVendor: unknown = evidence?.fgProcess;
-      map.set(restoreKey(row.rig_id, mintNodeId(event.nodeId)), {
+      map.set(restoreKey(row.rigId, mintNodeId(event.nodeId)), {
         outcome: mapStatus(event.to),
         ...(strict && isVendor(resumedVendor) ? { resumedRuntime: nativeRuntimeOf(resumedVendor) } : {}),
       });
@@ -306,7 +306,7 @@ function buildRestoreOutcomeMap(rows: readonly RestoreEventRow[]): Map<string, R
     if (!Array.isArray(event.result?.nodes)) continue;
     for (const node of [...event.result.nodes].reverse()) {
       if (typeof node?.nodeId === "string") {
-        map.set(restoreKey(row.rig_id, node.nodeId), { outcome: mapStatus(node.status) });
+        map.set(restoreKey(row.rigId, node.nodeId), { outcome: mapStatus(node.status) });
       }
     }
   }
@@ -384,8 +384,8 @@ function mapProjectionEntries(entries: unknown[]): Array<{ id: string; category:
  * by migration 121, and a NULL must not stand in for the registration), the tmux pane id otherwise. A caller that does not
  * select the two optional columns reads every row as tmux.
  */
-function registeredPaneOf(row: { binding_tmux_pane: string | null; binding_attachment_type?: string | null; binding_terminal_address?: string | null }): string | null {
-  return row.binding_attachment_type === "hc" ? row.binding_terminal_address ?? null : row.binding_tmux_pane;
+function registeredPaneOf(row: { bindingTmuxPane: string | null; bindingAttachmentType?: string | null; bindingTerminalAddress?: string | null }): string | null {
+  return row.bindingAttachmentType === "hc" ? row.bindingTerminalAddress ?? null : row.bindingTmuxPane;
 }
 
 /**
@@ -407,24 +407,24 @@ function registeredPaneOf(row: { binding_tmux_pane: string | null; binding_attac
  */
 export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>(
   verdict: V | null,
-  row: Pick<InventoryRow, "session_id" | "session_name" | "session_created_at" | "binding_tmux_pane" | "handover_at">
-    & Partial<Pick<InventoryRow, "binding_attachment_type" | "binding_terminal_address">>,
+  row: Pick<SeatInventoryFact, "sessionId" | "sessionName" | "sessionCreatedAt" | "bindingTmuxPane" | "handoverAt">
+    & Partial<Pick<SeatInventoryFact, "bindingAttachmentType" | "bindingTerminalAddress">>,
 ): V | null {
   if (!verdict) return null;
-  if (verdict.sessionName !== row.session_name) return null;
+  if (verdict.sessionName !== row.sessionName) return null;
   if (verdict.evidence.registeredPane !== registeredPaneOf(row)) return null;
   const observedAt = Date.parse(verdict.observedAt);
   if (!Number.isFinite(observedAt)) return null;
   // SQLite's datetime('now') is UTC but omits the timezone suffix.
   const utcTime = (value: string) => Date.parse(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)
     ? `${value.replace(" ", "T")}Z` : value);
-  if (row.session_created_at && !(observedAt >= utcTime(row.session_created_at))) return null;
+  if (row.sessionCreatedAt && !(observedAt >= utcTime(row.sessionCreatedAt))) return null;
   // Registry session IDs are ULIDs; retain their millisecond precision when
   // two registrations share SQLite's one-second created_at timestamp.
-  if (row.session_id && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(row.session_id)
-    && observedAt <= decodeTime(row.session_id)) return null;
+  if (row.sessionId && /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(row.sessionId)
+    && observedAt <= decodeTime(row.sessionId)) return null;
   // Equal-millisecond observations cannot establish which occupant was read.
-  if (row.handover_at && !(observedAt > utcTime(row.handover_at))) return null;
+  if (row.handoverAt && !(observedAt > utcTime(row.handoverAt))) return null;
   return verdict;
 }
 
@@ -492,14 +492,14 @@ interface InventoryBuildContext {
  */
 function buildInventoryEntry(
   facts: SeatInventoryFacts,
-  row: InventoryRow,
+  row: SeatInventoryFact,
   ctx: InventoryBuildContext,
 ): NodeInventoryEntry {
   const { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds } = ctx;
   // FS-1 W1.3 S1 — O(1) lookup into the once-per-rig restore-outcome map
   // (byte-identical to the prior per-node deriveRestoreOutcome; "n-a" when a node
   // is referenced by no restore event, matching the prior fall-through).
-  const restore = restoreOutcomes.get(restoreKey(row.rig_id, row.node_id));
+  const restore = restoreOutcomes.get(restoreKey(row.rigId, row.nodeId));
   const restoreOutcome = restore?.outcome ?? "n-a";
   // OPR.0.4.3.19 rev1-r2 B1 — a durable verdict is keyed only by node_id, so
   // after a rebind/relaunch (same node, NEW session + NEW pane) a stale
@@ -512,83 +512,83 @@ function buildInventoryEntry(
   // (null) — a STALE verdict becomes fail-open (never down-ranks a running
   // seat), it does NOT itself down-rank. Only a MATCHING mismatch/pane_missing
   // verdict down-ranks.
-  const observed = identityVerdicts.get(row.logical_id);
-  const identityVerdict = applicableVerdict(observed ? { nodeId: row.node_id, ...observed } : null, row);
+  const observed = identityVerdicts.get(row.logicalId);
+  const identityVerdict = applicableVerdict(observed ? { nodeId: row.nodeId, ...observed } : null, row);
   // Keep registry history intact; only an applicable, explicit absence changes
   // the current status. Unavailable tmux and process mismatches are not absence.
-  const sessionStatus = row.session_status === "running" && identityVerdictConfirmsSessionMissing(identityVerdict)
-    ? "detached" : row.session_status;
+  const sessionStatus = row.sessionStatus === "running" && identityVerdictConfirmsSessionMissing(identityVerdict)
+    ? "detached" : row.sessionStatus;
   const lifecycleState = deriveNodeLifecycleState({
     sessionStatus,
-    startupStatus: row.startup_status,
+    startupStatus: row.startupStatus,
     restoreOutcome,
-    nodeId: row.node_id,
+    nodeId: row.nodeId,
     usableSnapshot,
     identityVerdict: identityVerdict?.verdict ?? null,
   });
   return {
-    nodeId: row.node_id,
-    rigId: row.rig_id,
-    rigName: row.rig_name,
-    logicalId: row.logical_id,
-    podId: row.pod_id,
-    podNamespace: row.pod_namespace,
+    nodeId: row.nodeId,
+    rigId: row.rigId,
+    rigName: row.rigName,
+    logicalId: row.logicalId,
+    podId: row.podId,
+    podNamespace: row.podNamespace,
     // OPR.0.4.6.FAC1: the seat-side role dimension (nodes.role,
     // declared in the pod-member spec) — the workflow binding layer's
     // candidate filter. null = role-less (never role-resolved).
     role: row.role,
-    canonicalSessionName: row.session_name,
-    attachmentType: (row.binding_attachment_type as NodeInventoryEntry["attachmentType"]) ?? null,
+    canonicalSessionName: row.sessionName,
+    attachmentType: (row.bindingAttachmentType as NodeInventoryEntry["attachmentType"]) ?? null,
     nodeKind: deriveNodeKind(row.runtime),
     runtime: row.runtime,
     sessionStatus,
-    storedSessionStatus: row.session_status,
-    intentionallyStopped: row.intentionally_stopped === 1
-      && row.session_status === "exited" && row.binding_id === null,
+    storedSessionStatus: row.sessionStatus,
+    intentionallyStopped: row.intentionallyStopped
+      && row.sessionStatus === "exited" && row.bindingId === null,
     // Match the graph's current-status projection without rewriting the startup
     // result. Applicable mismatch (including ambiguity) or pane_missing overrides it.
-    storedStartupStatus: row.startup_status as NodeInventoryEntry["startupStatus"],
+    storedStartupStatus: row.startupStatus as NodeInventoryEntry["startupStatus"],
     startupStatus: sessionStatus === "running"
       && identityVerdictDownranksRunning(identityVerdict?.verdict)
       ? "attention_required"
-      : row.startup_status as NodeInventoryEntry["startupStatus"],
+      : row.startupStatus as NodeInventoryEntry["startupStatus"],
     restoreOutcome,
     // FS-1 W1.3 S2 — O(1) lookup into the fleet-batched oriented map
     // (byte-identical to the prior per-node deriveOriented; "n-a" when a node has
     // no proof events, matching deriveOriented's no-challenge branch).
-    oriented: orienteds.get(row.node_id) ?? "n-a",
+    oriented: orienteds.get(row.nodeId) ?? "n-a",
     lifecycleState,
     occupantLifecycle: deriveOccupantLifecycle(row, identityVerdict),
     continuityOutcome: deriveContinuityOutcome(row, restore),
-    handoverResult: row.handover_result as NodeInventoryEntry["handoverResult"] ?? null,
-    previousOccupant: row.previous_occupant,
-    handoverAt: row.handover_at,
+    handoverResult: row.handoverResult as NodeInventoryEntry["handoverResult"] ?? null,
+    previousOccupant: row.previousOccupant,
+    handoverAt: row.handoverAt,
     // The field keeps its name (it crosses repos: the rigs skill reads it); an hc seat's value is the hc attach command.
-    tmuxAttachCommand: !row.session_name ? null
-      : row.binding_attachment_type === "tmux" ? tmuxAttachCommand(row.session_name)
-      : row.binding_attachment_type === "hc" ? hcAttachCommand(row.session_name)
+    tmuxAttachCommand: !row.sessionName ? null
+      : row.bindingAttachmentType === "tmux" ? tmuxAttachCommand(row.sessionName)
+      : row.bindingAttachmentType === "hc" ? hcAttachCommand(row.sessionName)
       : null,
-    resumeCommand: computeResumeCommand(row.runtime, row.resume_token, row.codex_config_profile, row.session_code_mode === 1, row.session_claude_config_dir),
+    resumeCommand: computeResumeCommand(row.runtime, row.resumeToken, row.codexConfigProfile, row.sessionCodeMode, row.sessionClaudeConfigDir),
     // OPR.0.4.0.26: recoveryGuidance is NOT inlined per node in the LIST
     // payload. It duplicated ~47KB of templated prose across all nodes and
     // no node-list consumer reads it. The full guidance is recomputed on
     // the single-node detail path (getNodeDetail / GET
     // /api/rigs/:rigId/nodes/:logicalId) — relocation, not loss.
     recoveryGuidance: null,
-    latestError: row.startup_status === "ready" ? null : getLatestError(facts, row.rig_id, row.node_id),
+    latestError: row.startupStatus === "ready" ? null : getLatestError(facts, row.rigId, row.nodeId),
     // Extended fields
     model: row.model,
-    agentRef: row.agent_ref,
+    agentRef: row.agentRef,
     profile: row.profile,
-    codexConfigProfile: row.codex_config_profile,
-    resolvedSpecName: row.resolved_spec_name,
-    resolvedSpecVersion: row.resolved_spec_version,
-    resolvedSpecHash: row.resolved_spec_hash,
+    codexConfigProfile: row.codexConfigProfile,
+    resolvedSpecName: row.resolvedSpecName,
+    resolvedSpecVersion: row.resolvedSpecVersion,
+    resolvedSpecHash: row.resolvedSpecHash,
     cwd: row.cwd,
-    restorePolicy: row.restore_policy,
-    resumeType: row.resume_type,
-    resumeToken: row.resume_token,
-    startupCompletedAt: row.startup_completed_at,
+    restorePolicy: row.restorePolicy,
+    resumeType: row.resumeType,
+    resumeToken: row.resumeToken,
+    startupCompletedAt: row.startupCompletedAt,
     // PL-007 Workspace Primitive — per-node workspace summary derived
     // from cwd against the rig's typed workspace block. null when the
     // rig has no workspace declaration.
@@ -596,7 +596,7 @@ function buildInventoryEntry(
     // OPR.0.4.3.19 — the liveness identity verdict (third axis). null when
     // never observed; carries evidence on mismatch/missing.
     identityVerdict,
-    heldReason: deriveHeldReason(facts, row.rig_id, row.node_id, sessionStatus),
+    heldReason: deriveHeldReason(facts, row.rigId, row.nodeId, sessionStatus),
   };
 }
 
@@ -606,7 +606,7 @@ function buildInventoryEntry(
  * and one fleet restore-outcome scan, then a NodeInventoryEntry per row through the SAME `buildInventoryEntry` the per-rig path uses, grouped by
  * rig_id with per-rig created_at order preserved. A rig's entries are byte-identical regardless of which caller ran.
  */
-function inventoryByRig(d: SeatInventoryDeps, rows: InventoryRow[]): Map<string, NodeInventoryEntry[]> {
+function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<string, NodeInventoryEntry[]> {
   const snapshotByRig = d.facts.usableSnapshots();
   const workspaceByRig = d.facts.workspaceJsonOfAllRigs();
   const verdictsByRig = d.facts.identityOfAllRigs();
@@ -618,14 +618,14 @@ function inventoryByRig(d: SeatInventoryDeps, rows: InventoryRow[]): Map<string,
   const out = new Map<string, NodeInventoryEntry[]>();
   for (const row of rows) {
     const entry = buildInventoryEntry(d.facts, row, {
-      usableSnapshot: snapshotByRig.get(row.rig_id) ?? null,
-      workspaceSpec: parseWorkspace(workspaceByRig.get(row.rig_id)),
-      identityVerdicts: verdictsByRig.get(row.rig_id) ?? new Map(),
+      usableSnapshot: snapshotByRig.get(row.rigId) ?? null,
+      workspaceSpec: parseWorkspace(workspaceByRig.get(row.rigId)),
+      identityVerdicts: verdictsByRig.get(row.rigId) ?? new Map(),
       restoreOutcomes,
       orienteds,
     });
-    let list = out.get(row.rig_id);
-    if (!list) { list = []; out.set(row.rig_id, list); }
+    let list = out.get(row.rigId);
+    if (!list) { list = []; out.set(row.rigId, list); }
     list.push(entry);
   }
   return out;
@@ -643,13 +643,13 @@ function inventoryOfRigs(d: SeatInventoryDeps, rigIds: ReadonlySet<string>): Map
 }
 
 /** OF-45: the three saved startup columns of a node-detail read, each parsed and held to "a list of objects". */
-function readSavedStartupColumns(row: StartupContextRow):
+function readSavedStartupColumns(row: SeatStartupContext):
   { ok: true; files: Array<{ path: string; deliveryHint: string; required: boolean }>; actions: Array<{ type: string; value: string }>; projectionEntries: unknown[] }
   | { ok: false; reason: string } {
   const columns = [
-    ["resolved_files_json", row.resolved_files_json],
-    ["startup_actions_json", row.startup_actions_json],
-    ["projection_entries_json", row.projection_entries_json],
+    ["resolved_files_json", row.resolvedFilesJson],
+    ["startup_actions_json", row.startupActionsJson],
+    ["projection_entries_json", row.projectionEntriesJson],
   ] as const;
   const lists: unknown[][] = [];
   for (const [name, text] of columns) {
@@ -694,7 +694,7 @@ function detailOf(
   const binding = d.facts.binding(nodeId);
 
   // Startup context
-  const ctxRow: StartupContextRow | null = d.facts.startupContext(nodeId);
+  const ctxRow: SeatStartupContext | null = d.facts.startupContext(nodeId);
 
   // OF-45: one seat's unreadable saved row must not fail the whole node-detail route. Same split OF-36 draws: a column
   // that is not JSON, and a column that parses but is not what this read dereferences, are both "unreadable"; the row is
@@ -709,8 +709,8 @@ function detailOf(
 
   // OF-45: the node row's own damaged columns, surfaced (rig-repository reads them as empty plus this reason).
   const nodeColumns = d.facts.seatRecordColumns(nodeId);
-  const packageRefsUnreadable = readSavedPackageRefs(nodeColumns.package_refs).unreadable ?? null;
-  const sessionSourceUnreadable = readSavedSessionSource(nodeColumns.session_source_json).unreadable ?? null;
+  const packageRefsUnreadable = readSavedPackageRefs(nodeColumns.packageRefs).unreadable ?? null;
+  const sessionSourceUnreadable = readSavedSessionSource(nodeColumns.sessionSourceJson).unreadable ?? null;
 
   // Installed resources: override (from async adapter call) > projection fallback
   let installedResources: NodeDetailEntry["installedResources"];
@@ -750,7 +750,7 @@ function detailOf(
     try { payload = JSON.parse(r.payload); } catch { /* empty */ }
     return {
       type: r.type,
-      createdAt: r.created_at,
+      createdAt: r.createdAt,
       payload,
     };
   });
@@ -781,11 +781,11 @@ function detailOf(
   const outgoing: NodeDetailEdge[] = [];
   const incoming: NodeDetailEdge[] = [];
   for (const row of edgeRows) {
-    if (row.source_id === nodeId) {
-      outgoing.push({ kind: row.kind, to: { logicalId: row.tgt_logical, sessionName: nodeSessionMap.get(row.tgt_logical) ?? null } });
+    if (row.sourceId === nodeId) {
+      outgoing.push({ kind: row.kind, to: { logicalId: row.tgtLogical, sessionName: nodeSessionMap.get(row.tgtLogical) ?? null } });
     }
-    if (row.target_id === nodeId) {
-      incoming.push({ kind: row.kind, from: { logicalId: row.src_logical, sessionName: nodeSessionMap.get(row.src_logical) ?? null } });
+    if (row.targetId === nodeId) {
+      incoming.push({ kind: row.kind, from: { logicalId: row.srcLogical, sessionName: nodeSessionMap.get(row.srcLogical) ?? null } });
     }
   }
 
