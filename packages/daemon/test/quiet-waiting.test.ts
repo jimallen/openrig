@@ -89,6 +89,18 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     advance(2400); await scheduler.runTickNow(); expect(sends).toHaveLength(2);
   });
 
+  it("keeps a changed wait job with a historical wake, and terminates it when unattached", async () => {
+    const { waiter, job } = await waiting();
+    stop();
+    db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) SELECT COALESCE(MAX(transition_id), 0) + 1, ?, 'fired', 'watchdog', ? FROM queue_transition_wakes").run(waiter, job);
+    db.prepare("UPDATE queue_items SET blocked_on = ? WHERE qitem_id = ?").run("different", waiter);
+    queue.reconcileWaitReminders();
+    expect(jobs.getByIdOrThrow(job).state).toBe("active");
+    db.prepare("DELETE FROM queue_transition_wakes WHERE wake_kind = 'watchdog' AND wake_ref = ?").run(job);
+    queue.reconcileWaitReminders();
+    expect(jobs.getByIdOrThrow(job).state).toBe("terminal");
+  });
+
   it("a failed notice escalates once within pickup grace plus sweep, remains unknown, and does not reset on reminders", async () => {
     vi.stubEnv("OPENRIG_QUEUE_STUCK_SWEEP_INTERVAL_SECONDS", "77");
     const { blocker, waiter } = await waiting(); owner = "unknown"; worker = "unknown"; failed = true;

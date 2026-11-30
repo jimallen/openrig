@@ -67,6 +67,8 @@ export interface QueueWakes {
   record(input: QueueWakeRecord): void;
   getForTransition(transitionId: number): QueueWakeRecord | null;
   getStatus(qitemId: QitemId): ParkWakeStatus | null;
+  /** Whether a repeating wait still matches its park, has any historical watchdog attachment, or has ended. */
+  waitReminderDisposition(qitemId: QitemId, blocker: string | null, jobId: string): "waiting" | "attached" | "ended";
   /** The ref of a qitem's armed wake (the park's watchdog job, timer or blocker), or null when none is armed or the wake table does not exist. */
   armedWakeOf(qitemId: QitemId): { ref: string } | null;
   /** workspaces-m0u9: every armed wake ref of a qitem, newest first (by transition), each once per armed row; empty when it has none or

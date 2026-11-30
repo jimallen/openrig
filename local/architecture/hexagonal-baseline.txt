@@ -94,7 +94,6 @@ src/domain/queue-recovery.ts better-sqlite3 type upstream
 src/domain/queue-repository.ts better-sqlite3 type upstream
 src/domain/queue-retention.ts better-sqlite3 type upstream
 src/domain/queue-stuck-sweep.ts better-sqlite3 type upstream
-src/domain/queue-wait-backoff.ts better-sqlite3 type upstream
 src/domain/queue-wake-ladder.ts better-sqlite3 type upstream
 src/domain/reconciler.ts better-sqlite3 type upstream
 src/domain/rehydrate-eligibility.ts better-sqlite3 type upstream

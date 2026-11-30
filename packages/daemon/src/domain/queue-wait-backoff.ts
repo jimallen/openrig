@@ -1,7 +1,7 @@
-import type Database from "better-sqlite3";
 import { isDeepStrictEqual } from "node:util";
 import type { WaitingView } from "./queue-waiting.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
+import type { QueueWakes } from "./queue-wake-repository.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import type { PolicyEvaluation } from "./policies/types.js";
 import { readSliceReadiness } from "./proof/judgments.js";
@@ -90,7 +90,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
 
 /** Event-first schedule update; also run once on startup to bridge an interrupted
  * event delivery. Replays compare durable transition identity and write nothing. */
-export function refreshQueueWaits(db: Database.Database, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false): void {
+export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDisposition">, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false): void {
   // ponytail: one scan of active watchdogs per queue event; index this metadata
   // if measured job volume makes the scan material. No second scheduler/store.
   for (const job of jobs.listActive()) {
@@ -98,10 +98,9 @@ export function refreshQueueWaits(db: Database.Database, transitions: Pick<Queue
     if (!spec) continue;
     const state = spec.context.queue_wait;
     if (changedQitem && state.blocker !== changedQitem) continue;
-    const row = db.prepare("SELECT state, blocked_on FROM queue_items WHERE qitem_id = ?").get(state.qitemId) as { state: string; blocked_on: string | null } | undefined;
-    if (!row || row.state !== "blocked" || row.blocked_on !== state.blocker) {
-      const attached = db.prepare("SELECT 1 FROM queue_transition_wakes WHERE wake_ref = ? AND wake_kind = 'watchdog' LIMIT 1").get(job.jobId);
-      if (!attached) jobs.markTerminal(job.jobId, "park_wait_ended");
+    const disposition = wakes.waitReminderDisposition(state.qitemId, state.blocker, job.jobId);
+    if (disposition !== "waiting") {
+      if (disposition === "ended") jobs.markTerminal(job.jobId, "park_wait_ended");
       continue;
     }
     const current = blockerTransition(transitions, state.blocker);

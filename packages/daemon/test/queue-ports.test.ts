@@ -186,6 +186,41 @@ describe("SqliteQueueWakes over a migrated database", () => {
       VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'blocked', 'routine', 'b', ?)`).run(id, T0, T0, tags);
   }
 
+  it("wait reminder domain delegates queue persistence rather than reading the tables or a SQLite handle", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wait-backoff.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/better-sqlite3|\bqueue_items\b|\bqueue_transition_wakes\b/);
+  });
+
+  it("wait reminder disposition reads the matching park and any historical watchdog attachment", () => {
+    const db = database();
+    const wakes = new SqliteQueueWakes(db);
+    seedBlocked(db, "qi-ports");
+    expect(wakes.waitReminderDisposition(Q, null, "job-9")).toBe("waiting");
+    db.prepare("UPDATE queue_items SET blocked_on = 'dependency' WHERE qitem_id = ?").run(Q);
+    expect(wakes.waitReminderDisposition(Q, "dependency", "job-9")).toBe("waiting");
+    expect(wakes.waitReminderDisposition(Q, "other", "job-9")).toBe("ended");
+    db.prepare("UPDATE queue_items SET blocked_on = NULL WHERE qitem_id = ?").run(Q);
+    expect(wakes.waitReminderDisposition(mintQitemId("missing"), null, "job-9")).toBe("ended");
+    db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (1, 'another', 'fired', 'watchdog', 'job-9')").run();
+    expect(wakes.waitReminderDisposition(Q, "other", "job-9")).toBe("attached");
+    expect(wakes.waitReminderDisposition(Q, "other", "different-job")).toBe("ended");
+    db.prepare("INSERT INTO queue_transition_wakes (transition_id, qitem_id, phase, wake_kind, wake_ref) VALUES (2, 'another', 'armed', 'timer', 'different-job')").run();
+    expect(wakes.waitReminderDisposition(Q, "other", "different-job")).toBe("ended");
+    expect(wakes.waitReminderDisposition(mintQitemId("missing"), null, "job-9")).toBe("attached");
+    expect(wakes.waitReminderDisposition(Q, null, "job-9")).toBe("waiting");
+    db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(Q);
+    expect(wakes.waitReminderDisposition(Q, null, "different-job")).toBe("ended");
+  });
+
+  it("wait reminder disposition needs the wake table only when the park no longer matches", () => {
+    const db = database();
+    const wakes = new SqliteQueueWakes(db);
+    seedBlocked(db, "qi-ports");
+    db.exec("DROP TABLE queue_transition_wakes");
+    expect(wakes.waitReminderDisposition(Q, null, "job-9")).toBe("waiting");
+    expect(() => wakes.waitReminderDisposition(Q, "other", "job-9")).toThrow();
+  });
+
   it("record then getForTransition round-trips; armedWakeOf names the armed ref and ignores a fired one", () => {
     const db = database();
     const log = new SqliteQueueTransitions(db);

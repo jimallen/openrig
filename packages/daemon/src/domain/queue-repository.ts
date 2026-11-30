@@ -931,7 +931,7 @@ export class QueueRepository {
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.db, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged);
+    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged);
   }
 
   startWaitReminders(): () => void {
