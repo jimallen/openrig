@@ -32,7 +32,6 @@ interface NodeRow {
 
 export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
   constructor(private readonly db: Database.Database) {}
-  sharesConnectionWith(db: object): boolean { return this.db === db; }
   seat(rigId: RigId, logicalId: LogicalId): HandoverSeat {
     const row = this.db.prepare(
       "SELECT id, runtime, cwd, model, codex_config_profile, effort, remote_control FROM nodes WHERE rig_id = ? AND logical_id = ?"

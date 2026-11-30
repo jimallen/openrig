@@ -190,8 +190,9 @@ export interface AppDeps {
   telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage; pdaUsage: () => import("./domain/pda-usage-ledger.js").PdaUsage };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
-  /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
+  /** The seat handover service's persistence ports, composed over the daemon's store (workspaces-pocg.9.25a). */
   seatHandoverPersistence: import("./domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory;
+  /** The Session aggregate's port (U12c); routes read it from the app context, never from a module. */
   sessionRecords: import("./domain/session-records.js").SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service; the launch paths and the hook route share this one instance. */
   launchGenerations: import("./domain/launch-ledger.js").LaunchGenerations;
