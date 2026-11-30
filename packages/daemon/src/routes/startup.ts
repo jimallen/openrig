@@ -32,7 +32,7 @@ import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { seatLifecycleService } from "./seat.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
-import { rigAdviceHandleIn } from "../domain/rig-ref.js";
+import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
@@ -138,7 +138,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
@@ -180,7 +180,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
     snapshot = captured.snapshot;
   }
   const snapshotId = snapshot.id;
-  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
     launch: async () => ({ ...await dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },

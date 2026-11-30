@@ -2,7 +2,7 @@
 // attention_required rig) kept those rows for ever -- they showed as running seats and were polled for cost --
 // because the boot reconcile iterates listRigs(), which hides archived rigs. These pins cover the pass that
 // ends such rows, and the archive route that runs it. The production consequence each guards is named in the row.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -203,6 +203,19 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
       const { rig, ids } = seed("route-live", [{ name: "a@route-live", status: "running" }], false);
       const adapter = withProbe(async () => ({ state: "present" }));
       expect((await archiveVia(adapter)(rig.id, true)).status).toBe(200);
+      expect(statusOf(ids[0]!)).toBe("running");
+    });
+
+    it("pocg.9.20: the archive reconciles through the injected archivedRigReconciler, never one the route builds from a db handle", async () => {
+      const { rig, ids } = seed("route-port", [{ name: "a@route-port", status: "running" }], false);
+      const reconcile = vi.fn(() => Promise.resolve({ checked: 0 }));
+      const setup = createTestApp(db, { tmux: withProbe(() => Promise.resolve({ state: "absent" as const })), appDeps: { archivedRigReconciler: { reconcile } } });
+      const res = await setup.app.request(`/api/rigs/${rig.id}/archive`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ force: true }),
+      });
+      expect(res.status).toBe(200);
+      expect(reconcile.mock.calls).toEqual([[rig.id]]);
+      // The injected port did nothing, so the row stays running: no reconciler of the route's own ran.
       expect(statusOf(ids[0]!)).toBe("running");
     });
 

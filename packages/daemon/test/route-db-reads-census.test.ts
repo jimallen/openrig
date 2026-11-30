@@ -22,12 +22,11 @@ const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/attention.ts": { member: 3, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/compaction.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3)" },
   "routes/restore-check.ts": { member: 5, ctxGet: 0, typed: 2, owner: "workspaces-pocg.9.6 (R4: move the service to the domain, then ports), U10, U12b" },
-  "routes/rigs.ts": { member: 7, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U10 (restore readers), U12a (rig-ref)" },
+  "routes/rigs.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
   "routes/seat.ts": { member: 1, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.25 (seat lifecycle and handover services)" },
   "routes/sessions.ts": { member: 5, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
-  "routes/startup.ts": { member: 4, ctxGet: 0, typed: 0, owner: "pocg.9 U10 (restore readers), U12a; workspaces-pocg.9.22 took consent, revision and exclusion" },
+  "routes/startup.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U10 (restore readers); workspaces-pocg.9.22 took consent, revision and exclusion; workspaces-pocg.9.20 took rig advice" },
   "routes/transcripts.ts": { member: 0, ctxGet: 3, typed: 6, owner: "workspaces-pocg.9.5 (R3a: session-name lookup, U12b)" },
-  "routes/up.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U10 / U12d" },
   "server.ts": { member: 33, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
 };
 

@@ -42,6 +42,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
   const fullSetup = createTestApp(db);
   return createApp({ ...seatPersistence(db), bundleIo: fullSetup.bundleIo, hostEnvironment: fixedHostEnvironment(), fileIo: createNodeFileIo(), protectedPaths: fullSetup.protectedPaths, listProcesses: fullSetup.listProcesses, resolveHomeDirByPid: fullSetup.resolveHomeDirByPid, generationCensus: fullSetup.generationCensus, generationThreadIds: fullSetup.generationThreadIds, seatInventory: fullSetup.seatInventory, authStatusCommand: fullSetup.authStatusCommand,
     rigRepo: fullSetup.rigRepo,
+    archivedRigReconciler: fullSetup.archivedRigReconciler, rigEdges: fullSetup.rigEdges,
     seatLookup: fullSetup.seatLookup, piUsage: fullSetup.piUsage, pdaUsage: fullSetup.pdaUsage,
     sessionRegistry: fullSetup.sessionRegistry,
     seatWriter: fullSetup.seatWriter,

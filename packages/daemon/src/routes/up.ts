@@ -27,7 +27,7 @@ import type { HttpHostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
-import { rigAdviceHandle, rigAdviceHandleIn } from "../domain/rig-ref.js";
+import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
@@ -173,7 +173,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandleIn(deps.rigRepo.db, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

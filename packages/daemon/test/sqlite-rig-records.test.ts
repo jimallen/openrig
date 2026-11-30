@@ -259,7 +259,7 @@ describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
   });
 });
 
-describe("RigEdgeService: the same-connection guard on rigRecords, and the route where the port is not wired (U12a-2)", () => {
+describe("RigEdgeService: the same-connection guard on rigRecords, and the route takes the composition root's service (U12a-2, pocg.9.20)", () => {
   it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
     const one = fresh();
     const other = fresh();
@@ -269,7 +269,9 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
     expect(build(one.records)).not.toThrow();
   });
 
-  it("POST /api/rigs/:id/edges answers 503 and adds nothing, while GET still lists", async () => {
+  // pocg.9.20 (CoS 2026-11-30 07:27Z: required, no 503 fallback): the route no longer builds the service from its own rigRecords, so an app
+  // whose route-level rigRecords is unset still adds through AppDeps.rigEdges. This row replaced "answers 503 and adds nothing".
+  it("POST /api/rigs/:id/edges adds through AppDeps.rigEdges even where the route's rigRecords is unset, and GET lists it", async () => {
     const db = createFullTestDb();
     opened.push(db);
     const setup = createTestApp(db, { appDeps: { rigRecords: undefined } });
@@ -277,9 +279,11 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
     seat(setup.rigRepo, rig.id, "a.lead");
     seat(setup.rigRepo, rig.id, "b.worker");
     const post = await setup.app.request(`/api/rigs/${rig.id}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a.lead", to: "b.worker", kind: "delegates_to" }) });
-    expect(post.status).toBe(503);
-    expect(setup.rigRepo.getRig(rig.id)!.edges).toEqual([]);
-    expect((await setup.app.request(`/api/rigs/${rig.id}/edges`)).status).toBe(200);
+    expect(post.status).toBe(201);
+    expect(setup.rigRepo.getRig(rig.id)!.edges).toHaveLength(1);
+    const listed = await setup.app.request(`/api/rigs/${rig.id}/edges`);
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toMatchObject({ edges: [{ kind: "delegates_to" }] });
   });
 });
 

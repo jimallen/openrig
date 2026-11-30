@@ -27,7 +27,6 @@ import {
 import { projectionLane } from "../domain/projection-lane.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
-import { Reconciler } from "../domain/reconciler.js";
 import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
@@ -49,7 +48,7 @@ import type { RigExpansionService } from "../domain/rig-expansion-service.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
-import { rigAdviceHandleIn } from "../domain/rig-ref.js";
+import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { QueueItems } from "../domain/queue-items.js";
@@ -317,7 +316,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
@@ -379,7 +378,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -543,10 +542,8 @@ function recordPorts(c: { get: (key: string) => unknown }) {
   const transitions = rigRecords ? rigRecordTransitionsOver(rigRecords) : null;
   const broadcast = broadcastOver(eventBus);
   const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
-  const tmuxAdapter = c.get("tmuxAdapter") as TmuxAdapter | undefined;
-  const reconciler: ArchivedRigReconciler | undefined = tmuxAdapter
-    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRecords: c.get("sessionRecords") as SessionRecords, eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
-    : undefined;
+  // pocg.9.20: the reconciler is the composition root's (AppDeps.archivedRigReconciler), never built here from a db handle.
+  const reconciler = c.get("archivedRigReconciler") as ArchivedRigReconciler;
   return { rigs, states, transitions, broadcast, simulators, reconciler };
 }
 
@@ -696,7 +693,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
@@ -884,11 +881,9 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
 // GET/POST /api/rigs/:rigId/edges - read or add one edge between existing seats (`rig edge list|add`). Same posture as the
 // other rig mutations (add_member, node removal): the /api browser boundary, and the actor from the transport identity when
 // present else the body's operator. The write and its rig.edge_added audit event are one transaction (RigEdgeService).
-function edgeService(c: { get: (key: string) => unknown }): RigEdgeService | null {
-  const rigRepo = getRepo(c);
-  const rigRecords = c.get("rigRecords") as RigRecords | undefined;
-  if (!rigRecords) return null;
-  return new RigEdgeService({ db: rigRepo.db, rigRepo, eventBus: c.get("eventBus" as never) as EventBus, rigRecords });
+// pocg.9.20: the service is the composition root's (AppDeps.rigEdges), built once with its own same-connection guard.
+function edgeService(c: { get: (key: string) => unknown }): RigEdgeService {
+  return c.get("rigEdges") as RigEdgeService;
 }
 
 rigsRoutes.get("/:rigId/edges", (c) => {
@@ -900,7 +895,6 @@ rigsRoutes.post("/:rigId/edges", async (c) => {
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const service = edgeService(c);
-  if (!service) return c.json({ error: "rig records unavailable" }, 503);
   const result = service.add({
     rigId: mintRigId(c.req.param("rigId")!), from: body["from"], to: body["to"], kind: body["kind"],
     reason: str(body["reason"]), operator: transportSenderSession(c) ?? str(body["operator"]),

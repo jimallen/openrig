@@ -210,6 +210,10 @@ export interface AppDeps {
   eventBus: EventBus;
   /** The rig record's atomic writes (archive, unarchive, spec source). Absent: those routes answer 503, never a silent no-op. */
   rigRecords?: RigRecords | undefined;
+  /** pocg.9.20: archive reconciles the archived rig's sessions through this port, built at the composition root. */
+  archivedRigReconciler: import("./domain/rig-record-lifecycle.js").ArchivedRigReconciler;
+  /** pocg.9.20: `rig edge add` (POST /api/rigs/:id/edges) writes edges through this service, built once at the composition root. */
+  rigEdges: import("./domain/rig-edge-service.js").RigEdgeService;
   /** The seat inventory read model (U12d-3a): the routes read the seats of a rig, with their derived state, through it. */
   seatInventory: SeatInventory;
   /** The seat context's writer (workspaces-pocg.10.5.6): the routes that build a SeatLifecycleService hand it on. */
@@ -685,6 +689,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatCredentials" as never, deps.seatCredentials ?? null);
     c.set("eventBus" as never, deps.eventBus);
     c.set("rigRecords" as never, deps.rigRecords);
+    c.set("archivedRigReconciler" as never, deps.archivedRigReconciler);
+    c.set("rigEdges" as never, deps.rigEdges);
     c.set("nodeLauncher" as never, deps.nodeLauncher);
     c.set("startupOrchestrator" as never, deps.startupOrchestrator);
     c.set("tmuxAdapter" as never, deps.tmuxAdapter);

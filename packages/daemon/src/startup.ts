@@ -144,6 +144,7 @@ import { PodRepository } from "./domain/pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import { RigInstantiator } from "./domain/rigspec-instantiator.js";
 import { Reconciler } from "./domain/reconciler.js";
+import { RigEdgeService } from "./domain/rig-edge-service.js";
 import { PackageRepository } from "./domain/package-repository.js";
 import { InstallRepository } from "./domain/install-repository.js";
 import { InstallEngine } from "./domain/install-engine.js";
@@ -1954,6 +1955,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     nodeLauncher,
     startupOrchestrator,
     tmuxAdapter,
+    // pocg.9.20: archive's reconcile and the edge-add route take these, built here once, never from a route's db handle.
+    archivedRigReconciler: { reconcile: (rigId) => reconciler.reconcileArchivedRigs(rigId) },
+    rigEdges: new RigEdgeService({ db, rigRepo, eventBus, rigRecords }),
     tmuxOptionDefaults,
     codexConfigWritePolicy,
     sessionEnv: launchSessionEnv,

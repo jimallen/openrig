@@ -168,6 +168,8 @@ import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-stor
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
+import { Reconciler } from "../../src/domain/reconciler.js";
+import { RigEdgeService } from "../../src/domain/rig-edge-service.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { SqliteTelemetryHistoryFacts } from "../../src/adapters/sqlite-telemetry-history-facts.js";
@@ -525,6 +527,9 @@ export function createTestApp(
   const protectedPaths = opts?.protectedPaths ?? instanceCredentialPaths(getOpenRigHome(), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: getLegacyRiggedHome() });
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
+  // pocg.9.20: the archived-rig reconciler and the edge service, built here as startup.ts builds them.
+  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
+  const rigEdges = new RigEdgeService({ db, rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo) });
   const testAppDeps = {
     ...seatPersistence(db),
     seatInventory,
@@ -545,6 +550,7 @@ export function createTestApp(
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage, pdaUsage },
     rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
+    archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
     bootstrapOrchestrator, bootstrapRepo, bundleIo,
@@ -597,6 +603,7 @@ export function createTestApp(
     seatLifecyclePorts: testAppDeps.seatLifecyclePorts,
     app, listenerOptions: built.listenerOptions, hostEnvironment, fileIo, protectedPaths, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, sessionRecords, launchGenerations, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
+    archivedRigReconciler, rigEdges,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,
     bootstrapOrchestrator, bootstrapRepo,

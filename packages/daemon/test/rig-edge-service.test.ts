@@ -2,7 +2,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // `rig edge add|list` (daemon side): put an edge back between existing seats after `rig remove` + `rig add` lost the cross-pod ones.
 // Each row names the consequence for the kernel: stuck-item escalation reads delegates_to edges, restore orders launches by them.
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
@@ -203,9 +203,9 @@ describe("rig edge add / list", () => {
   });
 
   describe("HTTP", () => {
-    function app() {
-      const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords } }>();
-      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); await next(); });
+    function app(rigEdges: Pick<RigEdgeService, "add"> = service) {
+      const a = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords; rigEdges: Pick<RigEdgeService, "add"> } }>();
+      a.use("*", async (c, next) => { c.set("rigRepo", rigRepo); c.set("eventBus", eventBus); c.set("rigRecords", rigRecords); c.set("rigEdges", rigEdges); await next(); });
       a.route("/api/rigs", rigsRoutes);
       return a;
     }
@@ -229,6 +229,16 @@ describe("rig edge add / list", () => {
       expect((await post({ from: "queue.worker", to: "advisor.lead", kind: "delegates_to" })).status).toBe(409);
       expect((await post({ from: "queue.worker", to: "queue.worker", kind: "delegates_to" })).status).toBe(400);
       expect((await post({ from: "advisor.lead", to: "queue.worker", kind: "nope" })).status).toBe(400);
+    });
+
+    it("pocg.9.20: POST adds through the injected rigEdges service, never one the route builds from a db handle", async () => {
+      const add = vi.fn((input: Parameters<RigEdgeService["add"]>[0]) => service.add(input));
+      const res = await app({ add }).request(`/api/rigs/${rigId}/edges`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "advisor.lead", to: "queue.worker", kind: "delegates_to" }),
+      });
+      expect(res.status).toBe(201);
+      expect(add).toHaveBeenCalledOnce();
+      expect(add.mock.calls[0]![0]).toMatchObject({ rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to" });
     });
 
     it("records the actor: the transport identity wins over a body operator, else the body operator", async () => {
