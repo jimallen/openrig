@@ -444,7 +444,7 @@ function evaluateSeatLost(observation: Extract<HealthDetectorObservation, { kind
     threshold: "a session recorded running whose terminal the identity reconciler found missing, with no supported stop (rig down, rig seat stop) behind it",
     explanation: `${seat} (session ${observation.sessionName}) is recorded running, but its terminal is gone: its agent ended (a crash, an exit or a kill) and a seat's agent is its terminal's own program, so the terminal ended with it. `
       + `OpenRig does not restart it on its own. `
-      + (waiting ? `${waiting}, the oldest ${observation.waiting?.headId ?? "unknown"}: they are held, not lost, and go once the seat is back. ` : "No message is waiting for it. ")
+      + (waiting ? `${waiting}, the head ${observation.waiting?.headId ?? "unknown"}: they are held, not lost, and go once the seat is back. ` : "No message is waiting for it. ")
       + `A seat stopped on purpose is not reported.`,
     // Each command is on its own line with nothing after it, so a copy carries no sentence punctuation, and every id goes through the shared quote rule.
     suggestedInspection: `Bring it back on its own conversation (run this):\n  rig launch ${shellWord(observation.rigId)} ${shellWord(observation.logicalId)}\n`

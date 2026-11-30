@@ -11,6 +11,8 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { BlockedSeatNotices, NOTICE_PAUSES, type BlockedSeatNote } from "../src/domain/seat-messaging/blocked-seat-notice.js";
+import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
+import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import type { OpenSeatSummary } from "../src/domain/seat-messaging/message-store.js";
 import { QueueBlockedSeatTeller, blockedSeatQitemId } from "../src/domain/seat-messaging/seat-directory.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -26,7 +28,7 @@ const HUMAN = "human@kernel";
 function summary(over: Partial<OpenSeatSummary> = {}): OpenSeatSummary {
   return {
     seat: "cos@eztrack", open: 21, farUnboundCount: 0, headId: "m-head", oldestAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["oldestAcceptedAt"],
-    oldestAcceptedAtText: new Date(T0).toISOString(), attempts: 3, pauseReason: "long_no_socket", lastRefusal: "socket_missing", state: "attempting", ...over,
+    oldestAcceptedAtText: new Date(T0).toISOString(), headAcceptedAt: new Date(T0).toISOString() as OpenSeatSummary["headAcceptedAt"], headAcceptedAtText: new Date(T0).toISOString(), attempts: 3, pauseReason: "long_no_socket", lastRefusal: "socket_missing", state: "attempting", ...over,
   };
 }
 
@@ -143,6 +145,23 @@ describe("blocked-seat notices (the store and the queue)", () => {
     since: "2031-03-04T09:00:00.000Z", ...over,
   });
   const items = () => db.prepare("SELECT qitem_id, destination_session, source_session, body, summary FROM queue_items ORDER BY rowid").all() as Array<Record<string, string | null>>;
+
+  it("names an urgent head and its own acceptance time when an older routine message waits behind it", async () => {
+    const store = new MessageStore(db);
+    const target = targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "cos@ok");
+    store.accept({ id: messageId("routine"), seat: "cos@ok", sender: "lead@ok", body: "old" }, target);
+    store.accept({ id: messageId("urgent"), seat: "cos@ok", sender: "lead@ok", body: "new", urgency: "urgent" }, target);
+    db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run("2031-03-04T09:00:00.000Z", "routine");
+    db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, message_pause_reason = ? WHERE outbox_id = ?")
+      .run("2031-03-04T09:01:00.000Z", "seat_stopped", "urgent");
+    await new BlockedSeatNotices({ store, teller: new QueueBlockedSeatTeller(queue()), human: HUMAN, clock: () => T0 + AFTER + 60_000 }).pass();
+    const body = items()[0]?.body;
+    expect(body).toContain("head (urgent, accepted 2031-03-04T09:01:00.000Z)");
+    expect(body).not.toContain("oldest (urgent");
+    db.prepare("UPDATE outbox_entries SET message_pause_reason = NULL WHERE outbox_id = ?").run("urgent");
+    const health = new SeatMessagingHealthSource(store, NO_SEAT_MESSAGING_PORTS, () => new Date(T0 + AFTER + 60_000)).coverage();
+    expect(health.flatMap((row) => "reason" in row ? [row.reason] : []).join(" ")).toContain("head urgent, 15 min");
+  });
 
   it("one queue item per (head, destination), from the daemon, saying what waits, why, and how to see it; a repeat is the same item", async () => {
     const teller = new QueueBlockedSeatTeller(queue());

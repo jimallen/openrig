@@ -68,7 +68,7 @@ export class BlockedSeatNotices {
           try {
             await teller.tell({
               seat: seat.seat, headId: seat.headId, destination, toHuman: destination === human, pauseReason: seat.pauseReason,
-              socketRefusal: seat.lastRefusal, open: seat.open, since: seat.oldestAcceptedAtText,
+              socketRefusal: seat.lastRefusal, open: seat.open, since: seat.headAcceptedAtText,
             });
             this.told.add(key(destination));
           } catch (error) {

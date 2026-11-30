@@ -178,7 +178,7 @@ describe("the fleet, as the pump reads it", () => {
       expect(reasons()[1]).toContain("1 message(s) could not");
     });
 
-    it("names a stuck seat's oldest message, its attempts and why it is paused, one row per seat", () => {
+    it("names a stuck seat's head message, its attempts and why it is paused, one row per seat", () => {
       const store = new MessageStore(db);
       accept("old"); accept("new");
       age("old", MESSAGE_STUCK_AFTER_MS + 60_000);
@@ -190,7 +190,7 @@ describe("the fleet, as the pump reads it", () => {
       store.recordRefusal(messageId("old"), "no");
       const row = reasons();
       expect(row).toHaveLength(1);
-      expect(row[0]).toContain("2 message(s) to dev@r not received (oldest old, 16 min, 2 attempt(s), last refused: no)");
+      expect(row[0]).toContain("2 message(s) to dev@r not received (head old, 16 min, 2 attempt(s), last refused: no)");
     });
 
     it("names a seat with no agent at once, and says trying alone will not help", () => {
@@ -300,7 +300,7 @@ describe("the fleet, as the pump reads it", () => {
       age("h1", MESSAGE_STUCK_AFTER_MS + 60_000);
       const row = reasons();
       expect(row).toHaveLength(1);
-      expect(row[0]).toContain("its runner holds the oldest (h1");
+      expect(row[0]).toContain("its runner holds the head (h1");
       expect(row[0]).toContain("not sent again");
       expect(row[0]).not.toContain("keeps trying");
       // F1 of the review: a stuck hold names its way out. Each command is on its own line, with this row's own seat and id filled in.

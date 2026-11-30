@@ -104,6 +104,9 @@ export interface OpenSeatSummary {
   open: number;
   /** The seat's head: the message the pump attempts next, which the pause, refusal and attempt fields describe. */
   headId: string;
+  /** When the current head itself was accepted. */
+  headAcceptedAt: Instant | null;
+  headAcceptedAtText: string;
   /** When the oldest open message was accepted: how long the seat has been waiting, whichever message is at the head (workspaces-mn5k). */
   oldestAcceptedAt: Instant | null;
   oldestAcceptedAtText: string;

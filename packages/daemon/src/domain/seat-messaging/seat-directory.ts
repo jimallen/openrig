@@ -65,7 +65,7 @@ export class QueueBlockedSeatTeller implements BlockedSeatTeller {
   async tell(note: BlockedSeatNote): Promise<void> {
     if (!note.toHuman && !hasReturnQueue(note.destination)) return;
     const why = `${note.pauseReason}${socketRefusalNote(note.socketRefusal)}`;
-    const body = `${note.open} message(s) to ${note.seat} are waiting: its oldest (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
+    const body = `${note.open} message(s) to ${note.seat} are waiting: its head (${note.headId}, accepted ${note.since}) is paused: ${why}, and the rest wait behind it. `
       + `Nothing is lost: each text stays on its row and goes when the seat can take it. See them with: rig seat queued ${note.seat}`;
     try {
       await this.queue.create({
