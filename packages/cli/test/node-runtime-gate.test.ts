@@ -248,6 +248,7 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     expect(result.status, result.stderr + result.stdout).toBe(1);
     expect(result.stderr + result.stdout).toContain(kind === "home alias after --" ? "too many arguments for 'destroy'" : "rig destroy refuses");
     expect(readdirSync(home).sort()).toEqual(beforeHome);
+    expect(readdirSync(join(home, "sub"))).toEqual([]);
     expect(readdirSync(harmless).sort()).toEqual(beforeHarmless);
     expect(readFileSync(join(home, "sentinel"), "utf8")).toBe("keep");
     expect(existsSync(join(home, "cli-runtime-check.json"))).toBe(false);
