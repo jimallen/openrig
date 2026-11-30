@@ -139,23 +139,27 @@ function onDisk(p: string): string {
  * come from configuration (OPENRIG_HOME, the database and transcripts settings): one that names the filesystem root, the home
  * directory or an ancestor of it would take the account's files with it.
  */
-export function unsafeDestroyTarget(targetPath: string, home: string): string | null {
+function judgeDestroyTarget(targetPath: string, home: string): { reason: string | null; physical: string | null } {
   try {
     const lexical = onDisk(resolve(targetPath));
     const physical = onDisk(targetPath);
     const homes = new Set([onDisk(resolve(home)), onDisk(home)]);
     const difference = lexical === physical ? "" : ` (lexical: ${lexical}; OS-resolved: ${physical})`;
     for (const target of new Set([lexical, physical])) {
-      if (target === parse(target).root || dirname(target) === target) return `it is the filesystem root${difference}`;
+      if (target === parse(target).root || dirname(target) === target) return { reason: `it is the filesystem root${difference}`, physical };
       for (const h of homes) {
-        if (target === h) return `it is the home directory${difference}`;
-        if (isWithinPath(h, target)) return `it contains the home directory${difference}`;
+        if (target === h) return { reason: `it is the home directory${difference}`, physical };
+        if (isWithinPath(h, target)) return { reason: `it contains the home directory${difference}`, physical };
       }
     }
-    return difference ? `it resolves to different locations${difference}` : null;
+    return { reason: difference ? `it resolves to different locations${difference}` : null, physical };
   } catch (error) {
-    return `its path could not be safely resolved: ${error instanceof Error ? error.message : String(error)}`;
+    return { reason: `its path could not be safely resolved: ${error instanceof Error ? error.message : String(error)}`, physical: null };
   }
+}
+
+export function unsafeDestroyTarget(targetPath: string, home: string): string | null {
+  return judgeDestroyTarget(targetPath, home).reason;
 }
 
 function normalizePathForPrefix(path: string): string {
@@ -290,9 +294,11 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
 
   // workspaces-42t: a target that is the root, the home directory or an ancestor of it is refused before anything is touched.
   const home = (deps.homeDir ?? homedir)();
+  const judgedPaths: string[] = [];
   for (const target of plan.targets) {
-    const why = unsafeDestroyTarget(target.path, home);
-    if (why !== null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${why}. Check OPENRIG_HOME and the configured database and transcripts paths.`);
+    const judgment = judgeDestroyTarget(target.path, home);
+    if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}. Check OPENRIG_HOME and the configured database and transcripts paths.`);
+    judgedPaths.push(judgment.physical);
   }
 
   // The seats could not be listed: stop before the daemon is touched, so the run can be repeated as it was.
@@ -478,8 +484,13 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       };
     }
 
-    for (const target of plan.targets) {
+    for (const [index, target] of plan.targets.entries()) {
       if (!deps.exists(target.path)) continue;
+      // Narrow the accepted o9o.17 same-user swap window: recheck immediately before the move/removal.
+      // A swap after this check still needs descriptor-relative OS operations, which Node does not expose here.
+      const judgment = judgeDestroyTarget(target.path, home);
+      if (judgment.reason !== null || judgment.physical === null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${judgment.reason ?? "its path could not be safely resolved"}.`);
+      if (judgment.physical !== judgedPaths[index]) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): its OS-resolved location changed from ${judgedPaths[index]} to ${judgment.physical}.`);
       if (plan.backup && target.backupPath) {
         deps.renamePath(target.path, target.backupPath);
         backupPaths.push(target.backupPath);

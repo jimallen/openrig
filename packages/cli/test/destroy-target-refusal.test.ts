@@ -3,7 +3,7 @@
 // touched: no daemon stop, no seat kill, no remove and no move. The deletes here are fakes that record their calls; nothing real is
 // removed, and the "home" is a directory this test made.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { executeDestroy, unsafeDestroyTarget, type DestroyDeps, type DestroyPlan } from "../src/destroy-helpers.js";
@@ -129,6 +129,23 @@ describe("rig destroy never removes or moves the root, the home directory or an 
     mkdirSync(target);
     symlinkSync(target, alias);
     expect(unsafeDestroyTarget(alias, home)).toBeNull();
+  });
+
+  it.each([false, true])("refuses when the judged target changes before removal or backup (backup=%s)", async (backup) => {
+    const first = join(scratch, "first");
+    const second = join(scratch, "second");
+    const alias = join(scratch, "moving-alias");
+    mkdirSync(first);
+    mkdirSync(second);
+    symlinkSync(first, alias);
+    const d = deps({ stopDaemon: vi.fn(async () => { unlinkSync(alias); symlinkSync(second, alias); }) });
+    const error = await executeDestroy(plan([{ path: alias, kind: "state_root", ...(backup ? { backupPath: `${alias}.backup` } : {}) }], backup), d)
+      .then(() => "allowed", (e: Error) => e.message);
+    expect(error).toContain("refuses");
+    expect(error).toContain(first);
+    expect(error).toContain(second);
+    expect(d.removePath).not.toHaveBeenCalled();
+    expect(d.renamePath).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -54,6 +54,21 @@ rather than carrying another copy of its file bytes. `skills/` and `topology/`
 are created as empty roots; their respective catalog and topology workflows own
 their contents.
 
+## Destroy target safety
+
+Before `rig destroy` stops services or changes files, it checks every planned
+target against the filesystem root and the user's home. It resolves both the
+lexical path and the path the operating system follows. If they identify
+different locations, it refuses and names both; it also checks the target again
+immediately before moving or removing it.
+
+The remaining window is a symlink swap after that final check and before the
+move or removal. Node does not provide the directory-handle operations needed
+to close it here. This requires a concurrent process running as the same user
+with access to the path, and is outside the accepted same-user threat model
+for o9o.17 (Jim's 2026-11-16 decision, queue record
+`qa-f5c084b1679e94516e44aff1e88a8361`).
+
 ## A home other than `~/.openrig` needs its own daemon address
 
 The default home, `~/.openrig`, owns the default daemon address,
