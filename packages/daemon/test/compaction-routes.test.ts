@@ -228,6 +228,21 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     expect(sentTexts).toHaveLength(0);
   });
 
+  it("reports unavailable history without starting or cancelling compaction", async () => {
+    const old = rigRepo.createRig("my-rig");
+    const node = rigRepo.addNode(old.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
+    db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01 00:00:00", old.id);
+    rigRepo.createRig("my-rig");
+    const { app, sentTexts } = buildApp();
+    for (const verb of ["trigger", "cancel"]) {
+      const res = await app.request(`/api/compaction/${verb}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig" }) });
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: string }).error).toContain("seatHistory unavailable");
+    }
+    expect(sentTexts).toEqual([]);
+  });
+
   it("ambiguous session across rigs → 409", async () => {
     const rigA = rigRepo.createRig("rig-a");
     const nA = rigRepo.addNode(rigA.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });

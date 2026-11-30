@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
+import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 
 /** Facts about a seat's prior presence in a particular rig. */
-export class SqliteSeatHistoryFacts {
+export class SqliteSeatHistoryFacts implements SeatHistory {
   constructor(private readonly db: Database.Database) {}
 
   rigHadSeat(rigId: RigId, seat: string): boolean {

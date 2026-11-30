@@ -396,7 +396,6 @@ describe("placement and the transitional seam", () => {
   const EVENTS_TABLE_HOLDERS: Record<string, string> = {
     // workspaces-4h0f: the units that empty this list. R1a: the seat-startup read model; R1b: host telemetry and crash-cart facts (finite-telemetry keeps
     // its shared transaction); R1c: the RSI read models (event-class-source moved here from E1: the domain opens its read-only handle); U11: the queue port.
-    "domain/seat-messaging/seat-history.ts": "U12a (events joined to rigs for the rig name: it moves with the topology port; SessionTransport, which calls it, holds no log yet)",
   };
   it("the domain files that still name the events table are exactly the pinned list, each owned by a unit (the list only falls)", () => {
     const holders = SOURCES.filter((file) => file.path.startsWith(`domain${sep}`) && file.path !== join("domain", "event-bus.ts") && EVENTS_TABLE.test(code(file.text))).map((file) => file.path.split(sep).join("/")).sort();

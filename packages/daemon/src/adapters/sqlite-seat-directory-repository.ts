@@ -14,7 +14,7 @@ import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/se
  * address. A target-aware lookup first identifies messages bound to a removed node or, for unbound messages, sent before that node existed. This build keeps no record of a successor under a different name, so
  * `successor` is never returned from here; the port carries it for when one exists.
  * With no live row, the seat's rig decides (OF-209, Jim 2026-11-01, and 2026-11-28 for bound messages): a live rig of that name that had the seat (its
- * own event history, seat-history.ts) means it was removed (`rig remove`), so the seat is `vacant` and every message, bound or not, waits for a successor;
+ * own event history, SqliteSeatHistoryFacts) means it was removed (`rig remove`), so the seat is `vacant` and every message, bound or not, waits for a successor;
  * with no live rig and an archived one of that name the seat is `gone` as "archived". Otherwise the target check runs first, and a seat left without a
  * verdict is `gone`: "no seat ... in rig ..." for a live rig that never had it, else "no seat ... exists".
  */

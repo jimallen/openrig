@@ -36,6 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatHistoryFacts } from "../src/adapters/sqlite-seat-history-facts.js";
 
 
 describe("agent pane activity classifier", () => {
@@ -557,6 +558,7 @@ describe("SessionTransport", () => {
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: tmux ?? mockTmux(),
       ...overrides,
+      seatHistory: new SqliteSeatHistoryFacts(db),
     });
   }
 
@@ -2893,6 +2895,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as unknown as TmuxAdapter,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
+      seatHistory: new SqliteSeatHistoryFacts(db),
     });
   });
 

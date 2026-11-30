@@ -1,3 +1,4 @@
+import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import { withCodeMode } from "./claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -231,6 +232,7 @@ export type StartupResult = { warnings?: string[] } & (
 export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
 
 interface StartupOrchestratorDeps {
+  seatHistory?: SeatHistory;
   db: Database.Database;
   /** Handed on to the SessionTransport this builds (workspaces-pocg.10.5.4). */
   seatWriter: SeatWriter;
@@ -321,6 +323,7 @@ export class StartupOrchestrator {
       host: deps.host,
       eventBus: deps.eventBus,
       ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
+      seatHistory: deps.seatHistory,
     });
   }
 

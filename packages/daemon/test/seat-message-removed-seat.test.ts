@@ -10,7 +10,7 @@
 // with a true reason. The pump has no time bound ("a row leaves only on a gate record, or when its seat is gone for good"), so none is added.
 // Deployed entrypoint: startup.ts constructs MessagePump with DbSeatDirectory; server.ts constructs RigLifecycleService behind `rig remove`.
 // Real database, directory, store and pump; the gate and the hop are stubs; no tmux adapter, so removal kills nothing.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -31,6 +31,7 @@ import { Hono } from "hono";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { transportRoutes } from "../src/routes/transport.js";
+import { messageRoutes } from "../src/routes/messages.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -39,8 +40,9 @@ import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.j
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { guarded } from "../src/adapters/seat-hops.js";
 import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
-import { liveRigsNamedBy, rigHadSeat } from "../src/domain/seat-messaging/seat-history.js";
+import { liveRigsNamedBy, rigHadSeat } from "./helpers/legacy-seat-history.js";
 import { SqliteSeatHistoryFacts } from "../src/adapters/sqlite-seat-history-facts.js";
+import type { SeatHistory } from "../src/domain/seat-messaging/seat-history-port.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type MessageId, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import type { HeldMessages, SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
@@ -410,17 +412,69 @@ describe("a seat removed from a live rig (OF-209)", () => {
   });
 
   describe("rig send refuses a seat the live rig never had, and queues nothing", () => {
-    const route = (messageHandOff?: MessageHandOff) => {
-      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
-      tmuxAdapter.messageHandOff = messageHandOff;
-      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+    const appFor = (transport: SessionTransport) => {
       const app = new Hono();
       app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport); await next(); });
       app.route("/api/transport", transportRoutes());
+      app.route("/api/messages", messageRoutes());
+      return app;
+    };
+    const route = (messageHandOff?: MessageHandOff, withHistory = true, injectedHistory?: SeatHistory) => {
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      tmuxAdapter.messageHandOff = messageHandOff;
+      const transport = new SessionTransport({ seatHistory: withHistory ? (injectedHistory ?? new SqliteSeatHistoryFacts(db)) : undefined, seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      const app = appFor(transport);
       return (session: string, text = "hello") => app.request("/api/transport/send", { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "exec-cos@eztrack" }, body: JSON.stringify({ session, text }) });
     };
     const outboxRows = () => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;
 
+    it("refuses by name without writing when seat history is unavailable", async () => {
+      const send = route(undefined, false);
+      const before = db.prepare("SELECT total_changes() AS n").get();
+      const res = await send("dev-ghost@eztrack");
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: string }).error).toContain("seatHistory unavailable");
+      expect(db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
+      expect(outboxRows()).toBe(0);
+      expect(hop.calls).toEqual([]);
+    });
+    it("reports unavailable to a remote takes probe rather than saying the seat is absent", async () => {
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      tmuxAdapter.messageHandOff = new PumpHandOff(store, pumpWith(true), { gateFor: () => gate, hopFor: () => hop });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      const app = appFor(transport);
+      const before = db.prepare("SELECT total_changes() AS n").get();
+      const res = await app.request("/api/messages/takes?seat=dev-ghost%40eztrack");
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: string }).error).toContain("seatHistory unavailable");
+      const binding = await app.request("/api/messages/accept-bound?seat=dev-ghost%40eztrack");
+      expect(binding.status).toBe(503);
+      expect(((await binding.json()) as { error: string }).error).toContain("seatHistory unavailable");
+      const accepted = await app.request("/api/messages/accept-bound", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "m1", seat: "dev-ghost@eztrack", body: "hello", class: "content", origin: { host: "other", sender: "unknown" }, targetNodeId: "node-1" }) });
+      expect(accepted.status).toBe(503);
+      expect(((await accepted.json()) as { error: string }).error).toContain("seatHistory unavailable");
+      expect(db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
+      expect(outboxRows()).toBe(0);
+      expect(hop.calls).toEqual([]);
+    });
+    it("uses the injected history answers for both the live rig and its seat", async () => {
+      const liveRigsNamed = vi.fn(() => [{ id: mintRigId(liveRigId), name: "eztrack" }]);
+      const rigHadSeat = vi.fn(() => false);
+      const history: SeatHistory = { liveRigsNamedBy: liveRigsNamed, rigHadSeat };
+      const res = await route(undefined, true, history)("dev-ghost@eztrack");
+      expect(res.status).toBe(404);
+      expect(liveRigsNamed).toHaveBeenCalledWith("dev-ghost@eztrack");
+      expect(rigHadSeat).toHaveBeenCalledWith(mintRigId(liveRigId), "dev-ghost@eztrack");
+      expect(outboxRows()).toBe(0);
+    });
+    it("continues to the existing ambiguity check when live-rig history says the seat existed", async () => {
+      const history: SeatHistory = { liveRigsNamedBy: () => [{ id: mintRigId(liveRigId), name: "eztrack" }], rigHadSeat: () => true };
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      const transport = new SessionTransport({ seatHistory: history, seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      const result = await transport.resolveSessions({ session: "dev-ghost@eztrack" });
+      expect(result).toMatchObject({ ok: false, code: "ambiguous" });
+      expect(outboxRows()).toBe(0);
+    });
     it("a seat only archived rigs of that name had: 404 'no seat ... in rig ...', nothing queued", async () => {
       const res = await route()("dev-ghost@eztrack");
       expect(res.status).toBe(404);

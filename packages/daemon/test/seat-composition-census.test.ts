@@ -225,7 +225,6 @@ describe("seat composition census", () => {
     console.log("seat composition census: canonical rules", "domain/session-name.ts#composeSeatName", "adapters/sqlite-seat-name-sql.ts#composeSeatNameSql");
     expect(sqlByFile).toEqual({
       "packages/daemon/src/domain/seat-delivery-guard.ts": 2,
-      "packages/daemon/src/domain/seat-messaging/seat-history.ts": 1,
       "packages/daemon/src/domain/seat-messaging/seat-occupant.ts": 1,
     });
     expect(files.length).toBeGreaterThan(500);

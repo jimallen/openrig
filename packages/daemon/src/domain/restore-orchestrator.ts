@@ -1,4 +1,5 @@
 import { isRetiredRuntime } from "./runtime.js";
+import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -172,6 +173,7 @@ export interface NarrowLaunchResult {
 }
 
 interface RestoreOrchestratorDeps {
+  seatHistory?: SeatHistory;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
   notifyHeldSeats?: (rigId: RigId, snapshotId: string, attemptId: number, result: RestoreResult) => void | Promise<void>;
@@ -258,6 +260,7 @@ export class RestoreOrchestrator {
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
   private listProcesses: NativeProcessLister | undefined;
+  private readonly seatHistory: SeatHistory | undefined;
   private readonly outboxPorts: OutboxPorts;
   private readonly startupSleep: ((ms: number) => Promise<void>) | undefined;
   private readonly settings: SettingsReader | undefined;
@@ -316,6 +319,7 @@ export class RestoreOrchestrator {
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
     this.listProcesses = deps.listProcesses;
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "RestoreOrchestrator");   // checked here, not at the first restore that builds a StartupOrchestrator
+    this.seatHistory = deps.seatHistory;
     this.outboxPorts = deps.outboxPorts;
     this.notifyHeldSeats = deps.notifyHeldSeats;
     this.startupSleep = deps.startupSleep;
@@ -1828,7 +1832,7 @@ export class RestoreOrchestrator {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
             const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
-              ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
+              ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;
             const startupResult = await startupOrch.startNode({

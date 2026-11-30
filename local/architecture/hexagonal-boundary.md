@@ -124,10 +124,10 @@ over synthetic probes.
 - **An import the parser cannot resolve**: a dynamic `import()` or `require()` whose argument is not a string literal. At
   `eb2fe398` there is one, `src/domain/skill-mirror-drift.ts` (`import(pathToFileURL(scriptPath).href)`); the test pins
   that list, so a new one fails the test.
-- **Four seat-messaging repositories, deferred as fork debt (workspaces-f34, CoS 2026-11-19).** `seat-directory.ts`'s
+- **Three seat-messaging repositories, deferred as fork debt (workspaces-f34, CoS 2026-11-19).** `seat-directory.ts`'s
   `DbSeatDirectory` moved to `src/adapters/sqlite-seat-directory-repository.ts` behind the domain `SeatDirectory` port;
-  its only consumer was the composition root (`startup.ts`), so the move was self-contained. The other four
-  seat-messaging repositories that name `Database.Database` — `message-store.ts`, `message-ledger.ts`, `seat-history.ts`
+  its only consumer was the composition root (`startup.ts`), so the move was self-contained. The other three
+  seat-messaging repositories that name `Database.Database` — `message-store.ts`, `message-ledger.ts`
   and `seat-occupant.ts` — stay in the domain for now. Each is read by domain files that keep `better-sqlite3` for their
   own queries — `session-transport.ts`, `outbox-handler.ts` and `rig-lifecycle-service.ts` — so porting one is a larger,
   multi-file unit (extract the port, move the SQLite implementation to an adapter, thread it through each consumer) that

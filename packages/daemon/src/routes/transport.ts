@@ -136,7 +136,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     // Check for ambiguity first
     const resolved = await transport.resolveSessions({ session: body.session });
     if (!resolved.ok) {
-      const status = resolved.code === "ambiguous" ? 409 : 404;
+      const status = resolved.code === "unavailable" ? 503 : resolved.code === "ambiguous" ? 409 : 404;
       return c.json({ ok: false, error: resolved.error }, status);
     }
 

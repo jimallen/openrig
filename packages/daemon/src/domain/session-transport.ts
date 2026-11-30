@@ -42,7 +42,7 @@ import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToke
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import { findLatestSessionNameMatch, isNodeInArchivedRig } from "./latest-session-name-match.js";
-import { liveRigsNamedBy, rigHadSeat } from "./seat-messaging/seat-history.js";
+import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { EventBus } from "./event-bus.js";
 import type { BindingAttachmentType } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -902,7 +902,7 @@ export type TargetSpec =
 
 export type ResolveResult =
   | { ok: true; sessions: Array<{ sessionName: string; rigName: string; nodeLogicalId: LogicalId }> }
-  | { ok: false; code: "not_found" | "ambiguous"; error: string };
+  | { ok: false; code: "not_found" | "ambiguous" | "unavailable"; error: string };
 
 /** The existing submit-only identity check, also used to inspect startup's own paste.
  * A false result is no matching staged evidence, not proof of model consumption. */
@@ -1204,6 +1204,8 @@ export interface BroadcastResult {
 }
 
 interface SessionTransportDeps {
+  /** Optional during the transport port migration; absent history refuses the archived-seat lookup. */
+  seatHistory?: SeatHistory;
   db: Database.Database;
   /** Where the transport records that tmux positively reported a seat's session absent (workspaces-pocg.10.5.4). The record runs after the probe's await, never inside a transaction. */
   seatWriter: SeatWriter;
@@ -1355,6 +1357,7 @@ export class SessionTransport {
   private activityEndpointFile: () => { baseUrl: string; token: string } | null;
   private captureObserver?: CaptureObserverSink;
   private listProcesses?: NativeProcessLister;
+  private readonly seatHistory: SeatHistory | undefined;
   private runnerSendReadiness?: SessionTransportDeps["runnerSendReadiness"];
   private hcDelivery?: HcSeatDelivery;
   private seatTerminalStatus?: SeatTerminalStatusReader;
@@ -1367,6 +1370,7 @@ export class SessionTransport {
   constructor(deps: SessionTransportDeps) {
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
     this.outboxPorts = deps.outboxPorts;
+    this.seatHistory = deps.seatHistory;
     this.seatWriter = deps.seatWriter;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
@@ -1516,8 +1520,10 @@ export class SessionTransport {
     // (its own history; other rigs of the same name prove nothing), the seat does not exist there and nothing will ever answer: refuse, queue nothing.
     // A seat the live rig had and lost (`rig remove`) is not refused: it may get a successor.
     if (isNodeInArchivedRig(this.db, sessionRows[0]!.node_id)) {
-      const liveRigs = liveRigsNamedBy(this.db, sessionName);
-      if (liveRigs.length > 0 && !liveRigs.some((rig) => rigHadSeat(this.db, rig.id, sessionName))) {
+      const history = this.seatHistory;
+      if (!history) return { ok: false, code: "unavailable", error: "SessionTransport: seatHistory unavailable. Nothing was queued." };
+      const liveRigs = history.liveRigsNamedBy(sessionName);
+      if (liveRigs.length > 0 && !liveRigs.some((rig) => history.rigHadSeat(rig.id, sessionName))) {
         return { ok: false, code: "not_found", error: `no seat ${sessionName} in rig ${liveRigs[0]!.name} (only an archived rig of that name had it). Nothing was queued. Check seat names with: rig ps --nodes` };
       }
     }

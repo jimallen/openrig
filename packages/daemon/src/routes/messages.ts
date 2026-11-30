@@ -68,6 +68,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const seat = c.req.query("seat");
     if (!seat) return c.json({ error: "seat is required" }, 400);
     const resolved = await transport.resolveSessions({ session: seat });
+    if (!resolved.ok && resolved.code === "unavailable") return c.json({ error: resolved.error, code: resolved.code }, 503);
     const name = resolved.ok ? resolved.sessions[0]?.sessionName : undefined;
     return c.json(name && transport.messageHandOff?.takes(name) ? { takes: true, seat: name } : { takes: false });
   });
@@ -79,6 +80,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     const requested = c.req.query("seat");
     if (!requested || !handOff) return c.json({ takes: false });
     const resolved = await transport.resolveSessions({ session: requested });
+    if (!resolved.ok && resolved.code === "unavailable") return c.json({ error: resolved.error, code: resolved.code }, 503);
     if (!resolved.ok || !resolved.sessions[0]) return c.json({ takes: false });
     const seat = resolved.sessions[0].sessionName;
     if (!handOff.takes(seat)) return c.json({ takes: false });
@@ -114,6 +116,7 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
     }
     const resolved = await transport.resolveSessions({ session: accept.seat });
     // Only a seat that is not there is final (decision 37): an ambiguous name keeps its plain text, so the origin keeps trying.
+    if (!resolved.ok && resolved.code === "unavailable") return c.json({ error: resolved.error, code: resolved.code }, 503);
     if (!resolved.ok) return resolved.code === "ambiguous" ? c.json({ error: resolved.error, code: SEAT_UNRESOLVED }, 409) : c.json({ error: `${SEAT_UNRESOLVED}: ${resolved.error}`, code: SEAT_UNRESOLVED }, 404);
     const seat = resolved.sessions[0]!.sessionName;
     if (!handOff.takes(seat)) return c.json({ error: `${SEAT_NOT_GATED}: ${seat} has no gate, so nothing could confirm a message to it.`, code: SEAT_NOT_GATED }, 409);

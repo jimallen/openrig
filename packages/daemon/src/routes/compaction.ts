@@ -47,7 +47,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null; sessions?
     // Ambiguity / existence check — mirror /send (409 ambiguous, 404 not found).
     const resolved = await transport.resolveSessions({ session: sessionName });
     if (!resolved.ok) {
-      const status = resolved.code === "ambiguous" ? 409 : 404;
+      const status = resolved.code === "unavailable" ? 503 : resolved.code === "ambiguous" ? 409 : 404;
       return c.json({ ok: false, error: resolved.error }, status);
     }
 
@@ -116,7 +116,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null; sessions?
     const body = await c.req.json<{ session?: string }>().catch(() => ({} as { session?: string }));
     if (!body.session) return c.json({ ok: false, error: "Missing required field: session" }, 400);
     const resolved = await transport.resolveSessions({ session: body.session });
-    if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.code === "ambiguous" ? 409 : 404);
+    if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.code === "unavailable" ? 503 : resolved.code === "ambiguous" ? 409 : 404);
     return c.json({ ok: true, session: body.session, preparation: enforcer.cancelPreparation(body.session) });
   });
 
