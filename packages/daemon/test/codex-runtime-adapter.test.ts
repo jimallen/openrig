@@ -1011,12 +1011,13 @@ describe("Codex runtime adapter", () => {
       fs.writeFileSync(nodePath.join(bin, "codex"), "#!/bin/sh\necho invalid-profile >&2\nexit 1\n", { mode: 0o700 });
       vi.stubEnv("PATH", `${bin}:/usr/bin:/bin`);
       vi.stubEnv("CODEX_HOME", "/fixture/runtime-codex");
-      const tmux = mockTmux();
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = mockTmux({ sendText });
       const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), listProcesses: () => [], sleep: () => Promise.resolve() });
       const result = await adapter.launchHarness({ ...makeBinding(), codexConfigProfile: "fleet" }, { name: mintSessionName("dev-qa@test-rig") });
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.error).toContain("/fixture/runtime-codex/fleet.config.toml");
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(sendText).not.toHaveBeenCalled();
     } finally { fs.rmSync(bin, { recursive: true, force: true }); }
   });
 
