@@ -15,7 +15,6 @@ import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-tel
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
-import { SqliteRsiEventFacts } from "../src/adapters/sqlite-rsi-event-facts.js";
 import { sqliteSeatHandoverPersistence } from "../src/adapters/sqlite-seat-handover-persistence.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -53,10 +52,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
-import { RSI_EVENT_POLICIES } from "../src/domain/rsi/event-policy.js";
-import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js";
-import { RsiReadOnlyConnection } from "../src/domain/rsi/finding-builder.js";
-import { makeHealthFindingWakePolicy, scanFindingState } from "../src/domain/rsi/health-finding-wake.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -192,10 +187,6 @@ const ROWS: Row[] = [
     act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), workflowInstances: on(other).workflowInstances })) },
   { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
     act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), watchdogJobs: on(other).watchdogJobs })) },
-  { site: "domain/rsi/health-finding-wake.ts", text: "scanFindingState: watchdog jobs must use the same database connection as db",
-    act: (db, other) => scanFindingState(db, partial<Parameters<typeof scanFindingState>[1]>({}), [], new Date("2026-01-01T00:00:00Z"), "job-1", 30, on(other).watchdogJobs) },
-  { site: "domain/rsi/health-finding-wake.ts", text: "makeHealthFindingWakePolicy: watchdog jobs must use the same database connection as db",
-    act: (db, other) => makeHealthFindingWakePolicy(partial<Parameters<typeof makeHealthFindingWakePolicy>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
   { site: "domain/watchdog-auto-registration.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
     act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ db, jobsRepo: on(other).watchdogJobs })) },
   { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: watchdog jobs must use the same database connection as db",
@@ -340,10 +331,6 @@ const ROWS: Row[] = [
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
       return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },
-  // ---- RSI: the event facts read inside the finding source's one snapshot. RsiReadOnlyConnection opens lazily, so neither path is opened. ----
-  { site: "domain/rsi/event-sources.ts", text: "RSI event facts must share the source snapshot",
-    act: (db, other) => createCompactionStormSource({ connection: new RsiReadOnlyConnection(db.name), eventFacts: new SqliteRsiEventFacts(new RsiReadOnlyConnection(other.name)),
-      instanceId: "i" }, RSI_EVENT_POLICIES.compactions) },
 ];
 
 /**

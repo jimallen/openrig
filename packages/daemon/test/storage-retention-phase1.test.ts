@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -7,6 +5,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { ACTIVITY_SCAN_ROWS } from "../src/domain/agent-activity-store.js";
 import { runQueueRetentionSweep } from "../src/domain/queue-retention.js";
 import {
+  AUDITED_WATCHDOG_SKIP_REASONS,
   EPHEMERAL_EVENT_TYPES,
   MIN_USAGE_SAMPLES_RETENTION_DAYS,
   RetentionPolicy,
@@ -23,12 +22,6 @@ import type {
   StoragePrunableCounts,
   StorageRetentionPort,
 } from "../src/domain/retention/storage-retention-port.js";
-import {
-  RSI_AUDITED_SKIP_REASONS,
-  RSI_BUDGET_BRAKE,
-  RSI_SOURCE_BLIND,
-  RSI_WAKE_BUDGET_EXHAUSTED,
-} from "../src/domain/rsi/health-finding-wake.js";
 import { QUIET_SKIP_REASONS } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
@@ -74,8 +67,8 @@ describe("workspaces-vxhz Phase 1 — pure domain policy & service over in-memor
     expect(() => RetentionPolicy.create({ usageSamplesRetentionDays: 7 })).toThrow(/usageSamplesRetentionDays must be >= 8/);
     expect(() => RetentionPolicy.create({ agentActivityKeepPerNode: ACTIVITY_SCAN_ROWS - 1 })).toThrow(/ACTIVITY_SCAN_ROWS/);
     expect(() => RetentionPolicy.create({ watchdogRetentionDays: 1, watchdogQuietSkipHours: 48 })).toThrow(/watchdogQuietSkipHours/);
-    expect(() => RetentionPolicy.create({ watchdogAuditedSkipReasons: [] })).toThrow(/RSI_AUDITED_SKIP_REASONS/);
-    expect(() => RetentionPolicy.create({ watchdogAuditedSkipReasons: [RSI_SOURCE_BLIND] })).toThrow(/RSI_AUDITED_SKIP_REASONS/);
+    expect(() => RetentionPolicy.create({ watchdogAuditedSkipReasons: [] })).toThrow(/AUDITED_WATCHDOG_SKIP_REASONS/);
+    expect(() => RetentionPolicy.create({ watchdogAuditedSkipReasons: ["rsi_source_blind"] })).toThrow(/AUDITED_WATCHDOG_SKIP_REASONS/);
 
     // Stored legacy config.json value below 8 days falls back safely to default 14 instead of crashing startup.
     const legacyStore = new SettingsStore(
@@ -96,7 +89,7 @@ describe("workspaces-vxhz Phase 1 — pure domain policy & service over in-memor
     expect(policy.watchdogQuietSkipLaneEnabled).toBe(false);
     expect(policy.agentActivityKeepPerNode).toBe(200);
     expect(policy.ephemeralEventTypes).toEqual([...EPHEMERAL_EVENT_TYPES]);
-    expect(policy.watchdogAuditedSkipReasons).toEqual([...RSI_AUDITED_SKIP_REASONS]);
+    expect(policy.watchdogAuditedSkipReasons).toEqual([...AUDITED_WATCHDOG_SKIP_REASONS]);
   });
 
   it("Phase 1 default policy NEVER runs the new events or 24h watchdog quiet-skip lanes in runSweep", async () => {
@@ -190,20 +183,20 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
-  it("watchdog 24h quiet-skip lane keeps all RSI_AUDITED_SKIP_REASONS and any row with non-empty newlyBlind", async () => {
+  it("watchdog 24h quiet-skip lane keeps all AUDITED_WATCHDOG_SKIP_REASONS and any row with non-empty newlyBlind", async () => {
     const db = migratedDb();
     try {
       db.prepare(
-        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'health-finding-wake', 'y', 's@r', 60, 'active', 'd@k', '2031-01-01T00:00:00.000Z')",
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 's@r', 60, 'active', 'd@k', '2031-01-01T00:00:00.000Z')",
       ).run();
       const ins = db.prepare(
         "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
       );
       const stale24h = "2031-03-02T10:00:00.000Z"; // >24h old, <14d old
       ins.run("h-quiet", stale24h, "all-parked-owners-deferred", null);
-      ins.run("h-blind", stale24h, RSI_SOURCE_BLIND, null);
-      ins.run("h-budget", stale24h, RSI_WAKE_BUDGET_EXHAUSTED, null);
-      ins.run("h-brake", stale24h, RSI_BUDGET_BRAKE, null);
+      ins.run("h-blind", stale24h, "rsi_source_blind", null);
+      ins.run("h-budget", stale24h, "rsi_wake_budget_exhausted", null);
+      ins.run("h-brake", stale24h, "rsi_budget_brake", null);
       ins.run("h-newly-blind", stale24h, "future_unknown_skip_reason", JSON.stringify({ newlyBlind: [{ source: "d1", reason: "err" }] }));
       ins.run("h-empty-newly-blind", stale24h, "all-parked-owners-deferred", JSON.stringify({ newlyBlind: [] }));
 
@@ -252,19 +245,10 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
     }
   });
 
-  it("W1 skip-reason census: every RSI_* skip-reason constant in health-finding-wake.ts is classified in RSI_AUDITED_SKIP_REASONS or QUIET_SKIP_REASONS", () => {
-    const srcPath = resolve(import.meta.dirname, "../src/domain/rsi/health-finding-wake.ts");
-    const src = readFileSync(srcPath, "utf8");
-    const matches = [...src.matchAll(/export const (RSI_[A-Z0-9_]+)\s*=\s*"(rsi_[a-z0-9_]+)"\s*as const/g)];
-    // Positive control: population is non-empty (at least the 5 known RSI_* skip-reason constants).
-    expect(matches.length).toBeGreaterThanOrEqual(5);
-    const audited = new Set<string>(RSI_AUDITED_SKIP_REASONS);
-    const unclassified: string[] = [];
-    for (const m of matches) {
-      const val = m[2]!;
-      if (!audited.has(val) && !QUIET_SKIP_REASONS.has(val)) unclassified.push(`${m[1]}=${val}`);
-    }
-    expect(unclassified).toEqual([]);
+  it("W1 skip-reason invariant: AUDITED_WATCHDOG_SKIP_REASONS is non-empty and disjoint from QUIET_SKIP_REASONS", () => {
+    expect(AUDITED_WATCHDOG_SKIP_REASONS.length).toBeGreaterThanOrEqual(3);
+    const overlap = AUDITED_WATCHDOG_SKIP_REASONS.filter((r) => QUIET_SKIP_REASONS.has(r));
+    expect(overlap).toEqual([]);
   });
 
   it("existing-lanes parity: Phase 1 RetentionSweepService deletes/archives the exact same rows as legacy runQueueRetentionSweep and touches zero events", async () => {

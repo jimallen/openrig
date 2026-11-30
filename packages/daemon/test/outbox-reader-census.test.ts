@@ -30,7 +30,7 @@ describe("pocg.20: the domain holds no outbox_entries query outside the custody'
 
   it("scans every domain file (the population is printed, so a clean zero is not a wrong filter)", () => {
     expect(domainFiles.length).toBeGreaterThan(300);
-    for (const reader of ["domain/queue-repository.ts", "domain/rsi/outbox-source.ts", "domain/watchdog-delivery-status.ts"]) expect(domainFiles.map(rel)).toContain(reader);
+    for (const reader of ["domain/queue-repository.ts", "domain/watchdog-delivery-status.ts"]) expect(domainFiles.map(rel)).toContain(reader);
   });
 
   it("the holders are exactly the custody bodies still in the domain after pocg.17", () => {

@@ -111,10 +111,6 @@ export interface RiggedConfig {
     advisorSession: string;
     operatorSession: string;
   };
-  // RSI B1 — the improvement steward's session; "" = unset (boot disarms the RSI jobs). Twin of the daemon key.
-  rsi: {
-    stewardSession: string;
-  };
   // OF-279 — the operator's Pi login folder; "" = unset (no seat's Pi login is linked). Twin of the daemon key.
   pi: {
     operatorLoginDir: string;
@@ -529,9 +525,6 @@ export class ConfigStore {
       agents: {
         advisorSession: v("agents.advisor_session") as string,
         operatorSession: v("agents.operator_session") as string,
-      },
-      rsi: {
-        stewardSession: v("rsi.steward_session") as string,
       },
       pi: {
         operatorLoginDir: v("pi.operator_login_dir") as string,

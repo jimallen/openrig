@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDb } from "../src/db/connection.js";
@@ -10,24 +10,11 @@ import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { makeHealthFindingWakePolicy, scanFindingState } from "../src/domain/rsi/health-finding-wake.js";
 import { nextDueAt } from "../src/domain/watchdog-due.js";
 import { armQueueWait } from "../src/domain/queue-wait-backoff.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 describe("watchdog job persistence port", () => {
-  it("refuses a health wake's watchdog port when it belongs to another connection", () => {
-    const db = createDb();
-    const other = createDb();
-    try {
-      const watchdogJobs = new SqliteWatchdogJobs(other);
-      const projection = { records: () => [], coverage: () => [] };
-      expect(() => makeHealthFindingWakePolicy({ db, watchdogJobs, projection, sources: [] }))
-        .toThrow("makeHealthFindingWakePolicy: watchdog jobs must use the same database connection as db");
-      expect(() => scanFindingState(db, projection, [], new Date(), "job", undefined, watchdogJobs))
-        .toThrow("scanFindingState: watchdog jobs must use the same database connection as db");
-    } finally { other.close(); db.close(); }
-  });
   it("rejects transcript tenure reads from a different connection", () => {
     const db = createDb();
     const other = createDb();
@@ -87,13 +74,6 @@ describe("watchdog job persistence port", () => {
       expect(() => jobs.ensureAutoRegistration({ policy: "bad-policy", specYaml: "x", targetSession: "a@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" }))
         .toThrow(expect.objectContaining({ code: "policy_unknown" }));
     } finally { if (other.inTransaction) other.exec("ROLLBACK"); other.close(); db.close(); rmSync(dir, { recursive: true, force: true }); }
-  });
-
-  it("keeps concrete database handles out of the orphaned-job source and snapshot factory", () => {
-    const source = readFileSync(new URL("../src/domain/rsi/orphaned-job-source.ts", import.meta.url), "utf8");
-    const registry = readFileSync(new URL("../src/domain/rsi/registry.ts", import.meta.url), "utf8");
-    expect(source).not.toContain("Database.Database");
-    expect(registry).not.toContain("Parameters<OutboxQuestionsOf>[0]");
   });
 
   it("reserves the write before reading an auto-registration snapshot", () => {

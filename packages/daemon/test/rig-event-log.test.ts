@@ -371,7 +371,7 @@ describe("placement and the transitional seam", () => {
     "domain/agent-activity-store.ts", "domain/post-restart-wiring.ts", "domain/restore-orchestrator.ts", "domain/rigspec-instantiator.ts", "domain/seat-lifecycle-service.ts",
     "domain/seat-restart-in-place.ts", "domain/snapshot-capture.ts", "domain/startup-orchestrator.ts", "domain/startup-proof.ts",
     "domain/context-monitor.ts", "domain/seat-attention-reconciler.ts", "domain/crash/crash-cart-discovery.ts", "domain/finite-telemetry.ts",
-    "domain/rsi/event-class-source.ts", "domain/rsi/event-sources.ts", "domain/rsi/orphaned-job-source.ts", "domain/queue-repository.ts"];
+    "domain/queue-repository.ts"];
   it("the events-table pattern reads SQL as SQL: any case, any whitespace, a newline between the keyword and the table (R6 of the U7b review), and nothing else", () => {
     for (const sql of ["SELECT 1 FROM events WHERE x", "select 1 from events", "SELECT 1\n  FROM\n    events e", "SELECT 1 FROM\tevents", "INSERT INTO events (a)", "UPDATE events SET a = 1", "DELETE\nFROM events", "x JOIN events y ON 1"]) {
       expect(EVENTS_TABLE.test(sql), sql).toBe(true);

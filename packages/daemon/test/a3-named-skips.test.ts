@@ -1,4 +1,3 @@
-import { RSI_EVENT_POLICIES } from "../src/domain/rsi/event-policy.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -11,7 +10,6 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 //   audit browse scope filters -> `unreadableAuditNotes` on the result (routes/mission-control.ts GET /audit serves the result)
 //   queue list --tag           -> log line (callers: health/health-diagnosis.ts, health/health-passive-ceremony.ts)
 //   stream list hintTag        -> log line
-//   RSI event-threshold detectors -> `note` on the coverage row
 // (The stuck sweep's seat-target successor check is named in queue-stuck-sweep.test.ts, beside its other rows.)
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
@@ -25,18 +23,12 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
-import { createPermissionStallSource } from "../src/domain/rsi/event-sources.js";
-import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js";
-import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
-import { cleanupFixtures, fixture, stamp } from "./rsi-a2b-fixture.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { testOutboxQuestionsOf } from "./helpers/outbox-ports.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -347,50 +339,6 @@ describe("stream list hintTag", () => {
   });
 });
 
-describe("RSI event-threshold detectors (D9 permission stall)", () => {
-  afterEach(cleanupFixtures);
-  const needsInput = (f: ReturnType<typeof fixture>, hoursAgo: number) =>
-    f.activity({ seat: "seat-a@r", rawEvent: "Notification", rawSubtype: null, state: "needs_input", hoursAgo });
-  const noteOf = (f: ReturnType<typeof fixture>) => {
-    const service = new HealthProjectionService([createPermissionStallSource(f.deps(), RSI_EVENT_POLICIES["permission-stalls"])]);
-    return { records: service.records(), coverage: service.coverage()[0] };
-  };
-
-  // The D9 note always ends with the coordinator exemption (OF-269); none was recorded in these fixtures, so it counts zero.
-  const COORDINATOR_NOTE = "Coordinator seats (nodes whose agent_ref is the chief-of-staff persona) are exempt: they ask Jim in a modal and were not judged. 0 needs_input event(s) from 0 coordinator seat(s) in the last 24 h were left out.";
-  const unjudgedNoteOf = (coverage: unknown) => ((coverage as { note?: string }).note ?? "").replace(COORDINATOR_NOTE, "").trim();
-
-  it("says how many events in the window were not judged because their payload is not JSON, with their seq range; the findings are unchanged", () => {
-    const f = fixture();
-    for (let i = 1; i <= 8; i += 1) needsInput(f, i);
-    const before = noteOf(f).records;
-    const first = f.event("agent.activity", NOT_JSON, stamp(3));
-    const last = f.event("agent.activity", "[1,", stamp(2));
-
-    const { records, coverage } = noteOf(f);
-
-    expect(coverage).toMatchObject({ note: `2 agent.activity event(s) in the window (seq ${first} to ${last}) have a payload that is not readable JSON and were not judged (a damaged payload cannot be classified, so this may include events the detector would have ignored); the counts above leave them out. Repair or remove the event rows. ${COORDINATOR_NOTE}` });
-    expect(records).toEqual(before);
-    expect(records).toHaveLength(1);
-  });
-
-  it("control: nothing damaged, no unjudged-payload note (only the coordinator sentence)", () => {
-    const f = fixture();
-    for (let i = 1; i <= 3; i += 1) needsInput(f, i);
-
-    expect(noteOf(f).coverage).toMatchObject({ note: COORDINATOR_NOTE });
-  });
-
-  it("a damaged event outside the window, or of another event type, is not counted", () => {
-    const f = fixture();
-    needsInput(f, 1);
-    f.event("agent.activity", NOT_JSON, stamp(30));
-    f.event("agent.activity_shadow", NOT_JSON, stamp(2));
-
-    expect(unjudgedNoteOf(noteOf(f).coverage)).toBe("");
-  });
-});
-
 describe("named-rows helper", () => {
   beforeEach(resetNamedRowThrottle);
 
@@ -469,75 +417,5 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     await seed("{not json");
     await repo.drainPendingWakeIntents();
     expect(groupLines()).toEqual([]);
-  });
-});
-
-describe("RSI cross-check and outbox detector", () => {
-  afterEach(cleanupFixtures);
-
-  it("compaction storm: a disagreement caused by a damaged agent.session_identity event says so", () => {
-    const f = fixture();
-    // The SessionStart's identity event was written but its payload is damaged now; a second damaged one is outside the 24 h window.
-    f.activity({ seat: "seat-a@r", rawEvent: "SessionStart", rawSubtype: "compact", hoursAgo: 2, identity: false });
-    f.event("agent.session_identity", NOT_JSON, stamp(2));
-    f.event("agent.session_identity", NOT_JSON, stamp(40));
-    const service = new HealthProjectionService([createCompactionStormSource(f.deps(), RSI_EVENT_POLICIES.compactions)]);
-    service.records();
-
-    const [coverage] = service.coverage();
-
-    expect(coverage).toMatchObject({ status: "unavailable", reason: expect.stringContaining("disagree") });
-    expect(coverage).toMatchObject({ reason: expect.stringContaining("(1 agent.session_identity event(s) in the window have a payload that is not readable JSON and were not counted") });
-  });
-
-  it("compaction storm: a disagreement with nothing damaged does not mention damage", () => {
-    const f = fixture();
-    f.activity({ seat: "seat-a@r", rawEvent: "SessionStart", rawSubtype: "compact", hoursAgo: 2, identity: false });
-    const service = new HealthProjectionService([createCompactionStormSource(f.deps(), RSI_EVENT_POLICIES.compactions)]);
-    service.records();
-
-    const [coverage] = service.coverage();
-
-    expect(coverage).toMatchObject({ status: "unavailable", reason: expect.stringContaining("disagree") });
-    expect(JSON.stringify(coverage)).not.toContain("not readable JSON");
-  });
-
-  it("outbox unsettled: rows whose tags are not JSON are counted as ordinary rows and NAMED on the coverage row", () => {
-    const f = fixture();
-    const a = f.outbox({ state: "pending", hoursAgo: 30 });
-    const b = f.outbox({ state: "pending", hoursAgo: 31 });
-    f.outbox({ state: "pending", hoursAgo: 32 });
-    f.db.prepare("UPDATE outbox_entries SET tags = ? WHERE rowid IN (?, ?)").run(NOT_JSON, a, b);
-    const ids = (f.db.prepare("SELECT outbox_id FROM outbox_entries WHERE rowid IN (?, ?) ORDER BY rowid").all(a, b) as Array<{ outbox_id: string }>).map((r) => r.outbox_id);
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
-    service.records();
-
-    const [coverage] = service.coverage();
-
-    expect(coverage).toMatchObject({ note: expect.stringContaining(`2 un-retired outbox row(s) (${ids.join(", ")}) have tags that are not readable JSON and were counted as ordinary rows`) });
-  });
-
-  it("outbox unsettled: a RETIRED row with damaged tags is not counted and not named", () => {
-    const f = fixture();
-    const live = f.outbox({ state: "pending", hoursAgo: 30 });
-    const retired = f.outbox({ state: "pending", hoursAgo: 31, retiredAt: "2031-03-01T00:00:00.000Z" });
-    f.db.prepare("UPDATE outbox_entries SET tags = ? WHERE rowid IN (?, ?)").run(NOT_JSON, live, retired);
-    const retiredId = (f.db.prepare("SELECT outbox_id FROM outbox_entries WHERE rowid = ?").get(retired) as { outbox_id: string }).outbox_id;
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
-    service.records();
-
-    const [coverage] = service.coverage();
-
-    expect(coverage).toMatchObject({ note: expect.stringContaining("1 un-retired outbox row(s)") });
-    expect(JSON.stringify(coverage)).not.toContain(retiredId);
-  });
-
-  it("outbox unsettled: control, nothing damaged, no note", () => {
-    const f = fixture();
-    f.outbox({ state: "pending", hoursAgo: 30 });
-    const service = new HealthProjectionService([new OutboxUnsettledSource(f.deps(), testOutboxQuestionsOf)]);
-    service.records();
-
-    expect(service.coverage()[0]).not.toHaveProperty("note");
   });
 });

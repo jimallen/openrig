@@ -7,7 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDaemon } from "../src/startup.js";
-import { HumanInboxWaitingHealthSource } from "../src/domain/rsi/human-inbox-waiting-health.js";
+import { HumanInboxWaitingHealthSource } from "../src/domain/health/human-inbox-waiting-health.js";
 import { sqliteInboxWaitingRows } from "../src/adapters/sqlite-human-inbox-waiting-rows.js";
 
 // Nothing here can post a macOS notification: the banner path is retired, and the last test below pins that no

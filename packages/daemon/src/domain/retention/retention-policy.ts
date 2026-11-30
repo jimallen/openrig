@@ -1,11 +1,17 @@
 import { ACTIVITY_SCAN_ROWS } from "../agent-activity-store.js";
 import { TERMINAL_QUEUE_STATES } from "../queue-states.js";
-import { RSI_AUDITED_SKIP_REASONS } from "../rsi/health-finding-wake.js";
-import { CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS } from "../rsi/usage-sources.js";
 import { instantOf, type Instant } from "../time-values.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "./retention-constants.js";
 
 export { MIN_USAGE_SAMPLES_RETENTION_DAYS };
+
+/** Audited skip reasons preserved on the general watchdog retention window rather than the 24h quiet-skip window
+ * (retains historical audited rows written before RSI retirement). */
+export const AUDITED_WATCHDOG_SKIP_REASONS = [
+  "rsi_source_blind",
+  "rsi_wake_budget_exhausted",
+  "rsi_budget_brake",
+] as const;
 
 /**
  * Bounded context: Storage Retention (workspaces-vxhz).
@@ -30,16 +36,6 @@ export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
   "snapshot.created",
   "view.changed",
 ] as const;
-
-/** Minimum days required by D6 (7d high-water) + 24h slack; verified against the shared leaf constant. */
-const DERIVED_MIN_USAGE_DAYS = Math.ceil(
-  (Math.max(CONTEXT_HIGH_WATER_WINDOW_HOURS, PROVIDER_WEEKLY_WINDOW_FRESH_HOURS) + 24) / 24,
-);
-if (MIN_USAGE_SAMPLES_RETENTION_DAYS < DERIVED_MIN_USAGE_DAYS) {
-  throw new Error(
-    `MIN_USAGE_SAMPLES_RETENTION_DAYS (${MIN_USAGE_SAMPLES_RETENTION_DAYS}) is below derived D6/D7 floor (${DERIVED_MIN_USAGE_DAYS})`,
-  );
-}
 
 export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
 export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;
@@ -187,7 +183,7 @@ export class RetentionPolicy {
     const usageDays = input.usageSamplesRetentionDays ?? STORAGE_RETENTION_DEFAULTS.usageSamplesRetentionDays;
     if (!Number.isFinite(usageDays) || usageDays < MIN_USAGE_SAMPLES_RETENTION_DAYS) {
       throw new Error(
-        `RetentionPolicy: usageSamplesRetentionDays must be >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS} (D6 context high-water lookback is ${CONTEXT_HIGH_WATER_WINDOW_HOURS / 24} days), got ${String(usageDays)}`,
+        `RetentionPolicy: usageSamplesRetentionDays must be >= ${MIN_USAGE_SAMPLES_RETENTION_DAYS}, got ${String(usageDays)}`,
       );
     }
     const usageSamplesRetention = RetentionWindow.days(usageDays, "usageSamplesRetentionDays");
@@ -213,11 +209,11 @@ export class RetentionPolicy {
       throw new Error(`RetentionPolicy: maxBatchesPerTable must be an integer >= 1, got ${String(maxBatchesPerTable)}`);
     }
 
-    const watchdogAuditedSkipReasons = [...(input.watchdogAuditedSkipReasons ?? RSI_AUDITED_SKIP_REASONS)];
-    for (const required of RSI_AUDITED_SKIP_REASONS) {
+    const watchdogAuditedSkipReasons = [...(input.watchdogAuditedSkipReasons ?? AUDITED_WATCHDOG_SKIP_REASONS)];
+    for (const required of AUDITED_WATCHDOG_SKIP_REASONS) {
       if (!watchdogAuditedSkipReasons.includes(required)) {
         throw new Error(
-          `RetentionPolicy: watchdogAuditedSkipReasons must retain every RSI_AUDITED_SKIP_REASONS member (missing "${required}")`,
+          `RetentionPolicy: watchdogAuditedSkipReasons must retain every AUDITED_WATCHDOG_SKIP_REASONS member (missing "${required}")`,
         );
       }
     }

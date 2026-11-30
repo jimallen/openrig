@@ -20,7 +20,6 @@ import type { RigRepository } from "../rig-repository.js";
 import type { SessionRecords } from "../session-records.js";
 import { queryUsageSeries } from "../usage-series.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
-import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "../rsi/detector-ids.js";
 import { freshSeatLaunchCommand, shellWord } from "../active-occupant.js";
 import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "../model-error-loop-rule.js";
 import type { QitemId } from "../qitem-id.js";
@@ -488,9 +487,7 @@ function evaluateSeatModelErrorLoop(observation: Extract<HealthDetectorObservati
   })];
 }
 
-/** The single evaluator for every RSI telemetry detector. Category and severity are fixed
- * (rsi/detector-ids.ts): `info` keeps RSI findings out of the Attention view. A finding whose
- * evidence does not carry its own fingerprint is refused, never served with a wrong identity. */
+/** Evaluates a generic telemetry-finding observation (`info` severity keeps telemetry findings out of Attention). */
 function evaluateTelemetryFinding(
   observation: Extract<HealthDetectorObservation, { kind: "telemetry-finding" }>,
 ): HealthRecord[] {
@@ -500,8 +497,8 @@ function evaluateTelemetryFinding(
   }
   return [record(observation, {
     detector: observation.detectorId,
-    category: RSI_FINDING_CATEGORY,
-    severity: RSI_FINDING_SEVERITY,
+    category: "process",
+    severity: "info",
     summary: observation.summary,
     threshold: observation.threshold,
     explanation: observation.explanation,

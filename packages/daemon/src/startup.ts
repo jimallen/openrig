@@ -10,8 +10,6 @@ import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
 import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
 import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
-import { SqliteRsiEventFacts } from "./adapters/sqlite-rsi-event-facts.js";
-import { SqliteRsiA2aFacts } from "./adapters/sqlite-rsi-a2a-facts.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml or a bearer file.
 import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
@@ -1551,27 +1549,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     () => healthSettingsStore.resolveOne("workspace.root").value as string,
     configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
-  // RSI telemetry detectors read through their own read-only handle; an in-memory database cannot be opened that way.
-  // THE ONE RSI source array: the health projection below AND the health-finding wake both consume it.
-  // Every RSI source comes from the one registry (domain/rsi/registry.ts); add a source THERE, never here.
-  // A source given only to the projection is served by `rig health` but never wakes the steward
-  // (rsi-health-finding-wake.test.ts pins every RSI detector id to a source in both).
-  // D10 always registers; with the retention sweep off it reads as a complete zero ("retention disabled"). It uses the
-  // sweep's own retention resolution (index.ts).
-  const { createRsiSources } = await import("./domain/rsi/registry.js");
-  const { RETENTION_DEFAULTS } = await import("./domain/queue-retention.js");
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
   const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
   const { SqliteStorageRetentionAdapter } = await import("./adapters/sqlite-storage-retention.js");
-  const rsiTelemetrySources = createRsiSources({ dbPath, eventFactsOf: (connection) => new SqliteRsiEventFacts(connection), a2aFactsOf: () => new SqliteRsiA2aFacts(dbPath), openrigHome: OPENRIG_HOME, slowOpLogPath, outboxQuestionsOf: (db) => new OutboxHandler(db), storageRetentionOf: (connDb) => new SqliteStorageRetentionAdapter(connDb),
-    slowOpRecorderAliveAt: slowOpRecorder?.lastAliveAt ? () => slowOpRecorder.lastAliveAt!() : undefined,
-    retentionEnabled: healthSettingsStore.resolveOne("retention.enabled").value === true,
-    retentionDays: () => { const v = healthSettingsStore.resolveOne("retention.usage_samples_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.usageSamplesRetentionDays; },
-    transitionsRetention: () => { const v = healthSettingsStore.resolveOne("retention.transitions_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.transitionsRetentionDays; },
-    watchdogRetention: () => {
-      const num = (key: "retention.watchdog_days" | "retention.watchdog_keep_per_job", fallback: number): number => { const v = healthSettingsStore.resolveOne(key).value; return typeof v === "number" ? v : fallback; };
-      return { days: num("retention.watchdog_days", RETENTION_DEFAULTS.watchdogRetentionDays), keepPerJob: num("retention.watchdog_keep_per_job", RETENTION_DEFAULTS.watchdogKeepPerJob) };
-    } });
   const retentionSweepService = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
   const retentionDryRun = () => {
     const policy = buildDaemonRetentionPolicy((key, fallback) => {
@@ -1581,7 +1561,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     return retentionSweepService.dryRun(policy, new Date().toISOString());
   };
   // Coverage-only, read-only: says so in `rig health` when an item addressed to human@kernel has waited over 24 h.
-  const humanInboxWaiting = await import("./domain/rsi/human-inbox-waiting-health.js");
+  const humanInboxWaiting = await import("./domain/health/human-inbox-waiting-health.js");
   const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
   const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db));
   // Coverage-only, read-only: says so in `rig health` when a send to an hc seat has stayed unsettled for over 15 minutes (it is never resent).
@@ -1655,7 +1635,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db, seatInventory),
     read: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, ...rsiTelemetrySources, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
@@ -3065,18 +3045,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             return { ok: res.ok };
           },
         }),
-        // RSI B1 (rev2 §3.4) — the hourly health-finding wake. It reads the SAME projection that
-        // serves `rig health`, and the RSI sources it was built with, so it can tell which source
-        // a fingerprint came from. Inert without a job: jobs are boot-registered below only when
-        // rsi.steward_session is set.
-        (await import("./domain/rsi/health-finding-wake.js")).makeHealthFindingWakePolicy({
-          db,
-          watchdogJobs: watchdogJobsRepoInstance,
-          projection: healthProjection,
-          sources: rsiTelemetrySources,
-          // The same window the retention sweep deletes by (index.ts), so "older than retention" means what the sweep means.
-          watchdogRetentionDays: () => { const v = healthSettingsStore.resolveOne("retention.watchdog_days").value; return typeof v === "number" ? v : RETENTION_DEFAULTS.watchdogRetentionDays; },
-        }),
         (await import("./domain/policies/delivery-digest-flush.js")).makeDeliveryDigestFlushPolicy({
           queueRepo: queueRepoInstance,
           registry: { loadHumanRegistry: (home: string) => loadHumanRegistryForDelivery(home) },
@@ -3146,24 +3114,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       };
       ensureDigestJob("4h", 4 * 60 * 60);
       ensureDigestJob("daily", 24 * 60 * 60);
-    }
-
-    // RSI B1 (rev2 §3.4) — the improvement steward's hourly wake and daily report, reconciled at
-    // every boot: a valid rsi.steward_session arms (or retargets) them; unset (the default) or
-    // invalid (no '@') disarms both (marked terminal, so setting the key again re-arms). Jobs are
-    // keyed on daemon-owned anchors. A failure here is logged and never stops the daemon booting:
-    // RSI is optional machinery.
-    {
-      const { ensureRsiStewardJobs } = await import("./domain/rsi/health-finding-wake.js");
-      try {
-        const stewardSession = openSettingsStore().resolveOne("rsi.steward_session").value;
-        const rsiJobs = ensureRsiStewardJobs(watchdogJobsRepoInstance, typeof stewardSession === "string" ? stewardSession : "");
-        if (!rsiJobs.armed && rsiJobs.reason === "rsi_steward_invalid") {
-          console.error(`[rsi] rsi.steward_session '${String(stewardSession)}' is not a '<member>@<rig>' session; RSI jobs disarmed (${rsiJobs.disarmed.length})`);
-        }
-      } catch (err) {
-        console.error("[rsi] steward job registration failed", err);
-      }
     }
 
     // B8 / slice-07 A3 — the MODEL-DIVERGENCE MONITOR: cause-agnostic effective-vs-pinned

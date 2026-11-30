@@ -118,7 +118,6 @@ describe("config routes (User Settings v0)", () => {
     // + 1 output.whoami_peers (slice 15 P5 whoami peer bound; default 8).
     // + 1 usage.pi_cost_facts (slice 02 Pi cost from persisted entries; default off).
     // + 1 usage.pi_openrouter_charge (slice 02 K4 OpenRouter charge beside the Pi estimate; default off).
-    // + 1 rsi.steward_session (RSI B1; default "" = nothing armed).
     // + 1 usage.pda_cost_facts (pda L0, review D2; default off).
     // + 1 transport.native_claude (native comms step 3; default on since S2).
     // + 1 recovery.post_restart_prompt (OF-182; default on).
@@ -129,7 +128,7 @@ describe("config routes (User Settings v0)", () => {
     // + 2 idle_alert.minutes / idle_alert.seats (workspaces-ja6y; default 0 and "" = the idle-seat alert is off).
     // + 1 identity.seat_credential.enforce (workspaces-8en0; default label-only).
     // + 1 seat_tasks.command (workspaces-gy8r; default "" = the queue alone represents a seat).
-    expect(Object.keys(body.settings).length).toBe(90);
+    expect(Object.keys(body.settings).length).toBe(89);
     expect(body.settings["seat_tasks.command"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["identity.seat_credential.enforce"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["pi.operator_login_dir"]).toMatchObject({ value: "", source: "default" });
@@ -139,7 +138,7 @@ describe("config routes (User Settings v0)", () => {
     expect(body.settings["recovery.post_restart_prompt"]).toMatchObject({ value: true, source: "default" });
     expect(body.settings["transport.native_claude"]?.value).toBe(true);
     expect(body.settings["transport.message_pump"]).toMatchObject({ value: true, source: "default" });
-    expect(body.settings["rsi.steward_session"]).toMatchObject({ value: "", source: "default" });
+    expect(body.settings["rsi.steward_session"]).toBeUndefined();
     expect(body.settings["launch.non_interruptive"]).toMatchObject({ value: false, source: "default" });
     expect(body.settings["runtime.readiness_timeout_seconds"]).toMatchObject({ value: 30, source: "default" });
     expect(body.settings["ui.enabled"]).toMatchObject({ value: false, source: "default" });

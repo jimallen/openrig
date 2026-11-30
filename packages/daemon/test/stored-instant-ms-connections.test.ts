@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
-import { openRsiReadOnlyDatabase } from "../src/domain/rsi/telemetry-source.js";
 import { openDaemonDbReadonly } from "../src/domain/crash/crash-cart-discovery.js";
 import { storedInstantMs } from "../src/domain/time-values.js";
 
@@ -37,7 +36,6 @@ const ORDERED = "SELECT ts FROM t ORDER BY stored_instant_ms(ts) ASC NULLS FIRST
 describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw)", () => {
   const factories: Array<[string, (file: string) => Database.Database]> = [
     ["createDb", (file) => createDb(file)],
-    ["openRsiReadOnlyDatabase (the RSI sources' read-only handle)", openRsiReadOnlyDatabase],
     ["openDaemonDbReadonly (crash-cart's read of a copied daemon DB)", openDaemonDbReadonly],
   ];
   for (const [name, openWith] of factories) {
@@ -63,7 +61,6 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       // The daemon's own database: each registers stored_instant_ms (rows above).
       "db/connection.ts:1",
       "domain/crash/crash-cart-discovery.ts:1",
-      "domain/rsi/telemetry-source.ts:1",
       // The ownership adapter opens the sibling .owner lock database, not the daemon database, solely to hold an exclusive lock.
       "adapters/sqlite-database-ownership.ts:1",
       // Codex's own state and log databases: another schema, which no daemon query that orders by a stored instant reads.

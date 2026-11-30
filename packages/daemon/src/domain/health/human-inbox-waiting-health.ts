@@ -1,5 +1,5 @@
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../gateway/destination-resolver.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 

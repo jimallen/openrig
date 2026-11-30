@@ -204,9 +204,6 @@ export const QUIET_SKIP_REASONS = new Set<string>([
   // scan writes no history (the loud, audited signals are the SENT wake,
   // episode-ended, and all-parked-owners-deferred).
   "no-parked-owner",
-  // RSI wake: a source that is blind this hour was already recorded blind (same source, same
-  // reason) by the loud rsi_source_blind row that opened its episode. One row per episode.
-  "rsi_source_blind_ongoing",
   // OPR.0.4.3.16 rev1-r1 fixback (advisor ruling 2026-07-03): seat_needs_input
   // and activity_stale_unknown are the COMMON recurring states for this
   // policy's own target scenario — a gate qitem pending on a seat that has
@@ -220,10 +217,6 @@ export const QUIET_SKIP_REASONS = new Set<string>([
   // seats), NOT via a per-scan log.
   "seat_needs_input",
   "activity_stale_unknown",
-  // RSI B1 (rev2 §3.4) — the hourly health-finding wake found no fingerprint activated since
-  // its last delivered wake. Quiet so an unchanged hour costs no history row; the loud,
-  // audited signals are the SENT wake, rsi_budget_brake and rsi_wake_budget_exhausted.
-  "rsi_no_new_finding",
 ]);
 
 export interface EvaluationResult {

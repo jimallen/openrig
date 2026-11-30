@@ -5301,16 +5301,6 @@
       "count": 13
     }
   },
-  "packages/daemon/src/domain/rsi/health-finding-wake.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/domain/rsi/known-fixes.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "packages/daemon/src/domain/runtime-adapter.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -6279,9 +6269,6 @@
     }
   },
   "packages/daemon/test/a3-named-skips.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 5
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }
@@ -12485,79 +12472,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/rsi-a2a-detectors.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/rsi-a2b-event-sources.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/rsi-a2b-fixture.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/rsi-a2b-outbox-stream.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/rsi-a2b-usage-sources.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/rsi-health-finding-wake.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 5
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/rsi-integration-seams.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    }
-  },
-  "packages/daemon/test/rsi-slow-op-file-source.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
   "packages/daemon/test/runner-hc-status.real.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -14208,11 +14122,6 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/slow-op-recorder-stage-threshold.test.ts": {
-    "@typescript-eslint/no-unsafe-return": {
       "count": 1
     }
   },

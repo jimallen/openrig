@@ -205,11 +205,6 @@ export const SETTINGS_VALID_KEYS = [
   // Under explicit-only, an ask that needs a person must be addressed to the person;
   // without a human registry, explicit-only posts everything, as always does.
   "queue.wake_human_rung",
-  // RSI B1 (rsi-design-9k-rev2 §3.4, §8 L4) — the improvement steward's session. At each boot
-  // the daemon arms (or retargets) the health-finding wake and the daily report when this names a
-  // canonical '<member>@<rig>' session; unset (the default "") or invalid DISARMS both (terminal).
-  // Twin of the other side.
-  "rsi.steward_session",
   // OF-279 — the host's operator Pi login folder (holds the operator's auth.json and models.json). Unset (the default "")
   // links nothing. When set, every Pi seat's runner links <seat agent dir>/auth.json to <this>/auth.json at each launch.
   // The login is then SHARED with the operator's own Pi and every other linked seat (see docs/reference/pi-operator-login.md).
@@ -318,7 +313,6 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "queue.wake_retry_cap": { primary: "OPENRIG_QUEUE_WAKE_RETRY_CAP" },
   "queue.wake_unconfirmed_window_minutes": { primary: "OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES" },
   "queue.wake_human_rung": { primary: "OPENRIG_QUEUE_WAKE_HUMAN_RUNG" },
-  "rsi.steward_session": { primary: "OPENRIG_RSI_STEWARD_SESSION" },
   "pi.operator_login_dir": { primary: "OPENRIG_PI_OPERATOR_LOGIN_DIR" },
   "queue.wake_swap_grace_seconds": { primary: "OPENRIG_QUEUE_WAKE_SWAP_GRACE_SECONDS" },
 };
@@ -411,7 +405,6 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "queue.wake_retry_cap": ["queue", "wakeRetryCap"],
   "queue.wake_unconfirmed_window_minutes": ["queue", "wakeUnconfirmedWindowMinutes"],
   "queue.wake_human_rung": ["queue", "wakeHumanRung"],
-  "rsi.steward_session": ["rsi", "stewardSession"],
   "pi.operator_login_dir": ["pi", "operatorLoginDir"],
   "queue.wake_swap_grace_seconds": ["queue", "wakeSwapGraceSeconds"],
 };
@@ -708,7 +701,6 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "queue.wake_unconfirmed_window_minutes": return 30;
     case "queue.wake_swap_grace_seconds": return 180;
     case "queue.wake_human_rung": return "always";
-    case "rsi.steward_session": return ""; // unset: boot disarms the RSI jobs
     case "pi.operator_login_dir": return ""; // unset: no seat's Pi login is linked
     default: return "";
   }

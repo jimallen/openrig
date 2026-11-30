@@ -4,7 +4,6 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SlowOpRecorder, SLOW_OPERATION_THRESHOLD_MS } from "../src/domain/slow-op-recorder.js";
-import { SlowOpFileSource } from "../src/domain/rsi/slow-op-file-source.js";
 
 // Production consequence these pins protect: runStage sites (codex.runtime.list_processes runs
 // every few seconds per Codex seat) used to write EVERY call to the slow-operation log, so about
@@ -134,34 +133,4 @@ describe("SlowOpRecorder.runStage records only slow or unsuccessful stages", () 
     expect(readRecords(logPath)).toHaveLength(1);
     await recorder.close();
   });
-});
-
-describe("D13 (rsi.slow-op-subthreshold-flood) over a recorder-produced log", () => {
-  const FLOOD_CALLS = 1100; // above SLOW_OP_FLOOD_MIN_SUBTHRESHOLD (1000); all inside the last hour
-  const site = "test.hot.list_processes";
-
-  function d13(logPath: string) {
-    return new SlowOpFileSource({ logPath, instanceId: "test-instance" }).read();
-  }
-
-  it("reports no flood for a hot fast-ok site after the fix, and reports one for the same workload recorded unconditionally", async () => {
-    // Positive control: the pre-fix behaviour (every call written) trips the detector, so a
-    // quiet result below cannot be a wrong-filter zero.
-    const controlLog = tempLog();
-    const control = new SlowOpRecorder({ logPath: controlLog, maxBytes: 64 * 1024 * 1024 });
-    for (let i = 0; i < FLOOD_CALLS; i++) control.recordMeasurement(site, 40);
-    await control.flush();
-    const flagged = d13(controlLog);
-    expect(flagged.map((o) => o.fingerprint)).toHaveLength(1);
-    await control.close();
-
-    const logPath = tempLog();
-    const recorder = new SlowOpRecorder({ logPath, maxBytes: 64 * 1024 * 1024 });
-    for (let i = 0; i < FLOOD_CALLS; i++) await stageOf(recorder, site, 40, () => "ok");
-    await stageOf(recorder, "test.hot.genuinely_slow", 300, () => "ok");
-    await recorder.flush();
-    expect(readRecords(logPath).map((r) => r.site)).toEqual(["test.hot.genuinely_slow"]);
-    expect(d13(logPath)).toEqual([]);
-    await recorder.close();
-  }, 60_000);
 });
