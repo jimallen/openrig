@@ -6,6 +6,10 @@
  *  The adapter builds this from whatever the tool answered (adapters/herdr-app-cli.ts); nothing in it is the tool's answer passed through. */
 export interface AppLayout {
   spaces: AppSpaceView[];
+  /** How many terminal entries the app listed that the layout leaves out, because one had no terminal id or no pane (it cannot be placed or split).
+   *  The placer may ignore them; a reading of where a terminal is shown may not (workspaces-rang review F1: a left-out entry may be the very terminal
+   *  asked about). The real adapter always counts; a layout that does not say is no proof that nothing was left out. */
+  unreadableTerminals?: number;
 }
 export interface AppSpaceView { id: string; name: string; tabs: AppTabView[] }
 export interface AppTabView { id: string; name: string; terminals: AppTerminalView[] }

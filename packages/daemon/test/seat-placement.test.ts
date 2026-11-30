@@ -9,7 +9,7 @@ import {
 import { herdrAppSeatView } from "../src/adapters/herdr-app-seat-view.js";
 import { hcSeatTerminals } from "../src/adapters/hc-seat-terminals.js";
 import { createHerdrAppCli, type HerdrAppExec } from "../src/adapters/herdr-app-cli.js";
-import { HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
+import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
 import { rigSpaceId } from "../src/adapters/hc-placement.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import type { AppLayout, AppPort } from "../src/domain/terminal/herdr-app-port.js";
@@ -20,6 +20,7 @@ const seat = (session: string, rig = "openrig"): PlacementSeat => {
 };
 const impl = seat("build-impl@openrig");
 const shown = (entries: Record<string, ShownAt[]>): AppViewReading => ({ kind: "read", shown: new Map(Object.entries(entries)) });
+const terminals0 = (entries: Record<string, string>): SeatTerminalsReading => ({ kind: "read", addressOf: new Map(Object.entries(entries)) });
 const terminals = (entries: Record<string, string>): SeatTerminalsReading => ({ kind: "read", addressOf: new Map(Object.entries(entries)) });
 
 describe("placementOf (workspaces-rang)", () => {
@@ -117,12 +118,19 @@ describe("herdrAppSeatView (workspaces-rang)", () => {
         { id: "tb1", name: "build", terminals: [{ terminal: "t8v", pane: "p1" }, { terminal: "t8x", pane: "p2" }] },
       ] },
       { id: "sp2", name: "~", tabs: [{ id: "tb2", name: "1", terminals: [{ terminal: "t8v", pane: "p3" }] }] },
-    ] }))).read();
+    ], unreadableTerminals: 0 }))).read();
     expect(view).toEqual(shown({
       t8w: [{ space: "rig:openrig", tab: "cos" }],
       t8v: [{ space: "rig:openrig", tab: "build" }, { space: "~", tab: "1" }],
       t8x: [{ space: "rig:openrig", tab: "build" }],
     }));
+  });
+
+  it("answers UNKNOWN when the layout left out a terminal entry, or does not say whether it did (review F1)", async () => {
+    const tabs = [{ id: "tb1", name: "build", terminals: [{ terminal: "t8v", pane: "p1" }] }];
+    expect(await herdrAppSeatView(appOf(() => Promise.resolve({ spaces: [{ id: "sp1", name: "rig:openrig", tabs }], unreadableTerminals: 1 }))).read())
+      .toEqual({ kind: "unknown", reason: "herdr-app ls listed 1 terminal entry without a terminal id or a pane" });
+    expect((await herdrAppSeatView(appOf(() => Promise.resolve({ spaces: [{ id: "sp1", name: "rig:openrig", tabs }] }))).read()).kind).toBe("unknown");
   });
 
   it("answers UNKNOWN, never an empty view, when the app port fails", async () => {
@@ -142,6 +150,41 @@ describe("herdrAppSeatView (workspaces-rang)", () => {
       const { runs, view } = cli({ code: 0, stdout: wire, stderr: "" });
       expect(await view.read()).toEqual(shown({ t8w: [{ space: "rig:openrig", tab: "cos" }] }));
       expect(runs).toEqual([{ args: ["ls"], timeoutMs: 5000 }]);
+    });
+
+    it("reads a seat the app shows in an entry without a pane, or beside an entry without a terminal id, as UNKNOWN, never unplaced (review F1)", async () => {
+      const entry = (terminals: object[]) => JSON.stringify({ spaces: [{ id: "sp1", name: "rig:openrig", tabs: [{ id: "tb1", name: "build", terminals }] }] });
+      for (const terminals of [[{ terminal: "t8v", status: "idle" }], [{ pane: "p1" }, { terminal: "t8x", pane: "p2" }], [{ terminal: "", pane: "p1" }]]) {
+        const reader = seatPlacementReader({
+          seats: () => [impl],
+          app: cli({ code: 0, stdout: entry(terminals), stderr: "" }).view,
+          terminals: { addresses: () => Promise.resolve(terminals0({ "build-impl@openrig": "t8v" })) },
+        });
+        expect((await reader.read())[0]!.placement.state, JSON.stringify(terminals)).toBe("unknown");
+      }
+    });
+
+    it("leaves such an entry out of the placer's layout as before, and counts it", async () => {
+      const exec: HerdrAppExec = () => Promise.resolve({ code: 0, stdout: JSON.stringify({ spaces: [{ id: "sp1", name: "rig:openrig", tabs: [{ id: "tb1", name: "build",
+        terminals: [{ terminal: "t8v" }, { terminal: "t8x", pane: "p2" }] }] }] }), stderr: "" });
+      expect(await createHerdrAppCli("/bin/herdr-app", exec, 5000).layout()).toEqual({
+        spaces: [{ id: "sp1", name: "rig:openrig", tabs: [{ id: "tb1", name: "build", terminals: [{ terminal: "t8x", pane: "p2" }] }] }],
+        unreadableTerminals: 1,
+      });
+    });
+
+    it("names a timeout and an overflow as such, not as no window (review N2)", async () => {
+      const app = (out: Awaited<ReturnType<HerdrAppExec>>) => createHerdrAppCli("/bin/herdr-app", () => Promise.resolve(out), 5000);
+      const hung = app({ code: null, stdout: "", stderr: "", timedOut: true });
+      await expect(hung.layout()).rejects.toThrow("herdr-app ls did not answer within 5000 ms");
+      await expect(hung.layout()).rejects.toBeInstanceOf(HerdrAppUnavailableError);
+      const flood = app({ code: null, stdout: "", stderr: "", overflow: true });
+      await expect(flood.layout()).rejects.toThrow("herdr-app ls answered more than 4194304 bytes");
+      await expect(flood.layout()).rejects.toBeInstanceOf(HerdrAppCommandError);
+      await expect(hung.selectTab("tb1")).rejects.toThrow("herdr-app do tab.select did not answer within 5000 ms");
+      expect(await herdrAppSeatView(hung).read()).toEqual({ kind: "unknown", reason: "herdr-app ls did not answer within 5000 ms" });
+      expect(await herdrAppSeatView(app({ code: 1, stdout: "", stderr: "" })).read())
+        .toEqual({ kind: "unknown", reason: "the Herdr app is not running (herdr-app ls found no window)" });
     });
 
     it("is UNKNOWN when no window is open, when herdr-app is missing, and when the answer is unreadable", async () => {
