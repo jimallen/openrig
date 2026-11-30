@@ -5570,11 +5570,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/domain/steering/health-summary.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/steering/steering-composer.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1

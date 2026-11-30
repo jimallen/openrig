@@ -14,7 +14,6 @@
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatInventory } from "../domain/node-inventory.js";
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import {
   computeContextHealthSummary,
@@ -23,9 +22,12 @@ import {
 import { getDaemonVersion } from "../domain/daemon-version.js";
 
 export interface HealthSummaryRoutesDeps {
-  db: Database.Database;
   rigRepo: RigRepository;
   inventory: SeatInventory;
+}
+
+function contextSamplesOf(c: { get: (key: string) => unknown }) {
+  return (c.get("contextUsageStore") as import("../domain/context-usage-store.js").ContextUsageStore | undefined)?.healthSamples;
 }
 
 export function healthSummaryRoutes(): Hono {
@@ -34,7 +36,7 @@ export function healthSummaryRoutes(): Hono {
   function getDeps(c: { get: (key: string) => unknown }): HealthSummaryRoutesDeps | null {
     const rigRepo = c.get("rigRepo" as never) as RigRepository | undefined;
     if (!rigRepo) return null;
-    return { db: rigRepo.db, rigRepo, inventory: seatInventoryOf(c) };
+    return { rigRepo, inventory: seatInventoryOf(c) };
   }
 
   app.get("/nodes", (c) => {
@@ -46,7 +48,9 @@ export function healthSummaryRoutes(): Hono {
   app.get("/context", (c) => {
     const deps = getDeps(c);
     if (!deps) return c.json({ error: "health_summary_unavailable" }, 503);
-    return c.json(computeContextHealthSummary({ db: deps.db }));
+    const samples = contextSamplesOf(c);
+    if (!samples) return c.json({ error: "health_summary_unavailable" }, 503);
+    return c.json(computeContextHealthSummary({ samples }));
   });
 
   // No deps: the running version is a read of the daemon's own package.json.

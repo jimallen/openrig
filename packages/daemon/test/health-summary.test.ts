@@ -1,3 +1,6 @@
+import { Hono } from "hono";
+import { healthSummaryRoutes } from "../src/routes/health-summary.js";
+import { SqliteContextUsageSamples } from "../src/adapters/sqlite-context-usage-samples.js";
 // Operator Surface Reconciliation v0 — health summary tests.
 //
 // Pins the daemon-side aggregation helpers consumed by /api/health-summary/*.
@@ -27,9 +30,29 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
 
   afterEach(() => db.close());
 
+  it("the context route reads the supplied samples and reports a missing port", async () => {
+    const app = new Hono<{ Variables: {
+      rigRepo: RigRepository;
+      seatInventory: ReturnType<typeof inventoryOver>;
+      contextUsageStore: { healthSamples: { allCurrent: () => Array<{ usedPercentage: number; sampledAt: null }> } };
+    } }>();
+    app.use("*", async (c, next) => {
+      c.set("rigRepo", rigRepo);
+      c.set("seatInventory", inventoryOver(db));
+      if (c.req.header("x-samples") === "yes") c.set("contextUsageStore", { healthSamples: { allCurrent: () => [{ usedPercentage: 92, sampledAt: null }] } });
+      await next();
+    });
+    app.route("/", healthSummaryRoutes());
+    const available = await app.request("/context", { headers: { "x-samples": "yes" } });
+    expect(available.status).toBe(200);
+    expect(await available.json()).toMatchObject({ total: 1, critical: 1, byFreshness: { none: 1 } });
+    const unavailable = await app.request("/context");
+    expect(unavailable.status).toBe(503);
+  });
+
   describe("computeNodeHealthSummary", () => {
     it("returns zeros when no rigs exist", () => {
-      const out = computeNodeHealthSummary({ db, inventory: inventoryOver(db), rigRepo });
+      const out = computeNodeHealthSummary({ inventory: inventoryOver(db), rigRepo });
       expect(out).toEqual({ total: 0, bySessionStatus: {}, byLifecycle: {}, attentionRequired: 0 });
     });
 
@@ -39,7 +62,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       rigRepo.addNode(rigA.id, mintLogicalId("alpha"), { role: "worker" });
       rigRepo.addNode(rigA.id, mintLogicalId("beta"), { role: "worker" });
       rigRepo.addNode(rigB.id, mintLogicalId("gamma"), { role: "worker" });
-      const out = computeNodeHealthSummary({ db, inventory: inventoryOver(db), rigRepo });
+      const out = computeNodeHealthSummary({ inventory: inventoryOver(db), rigRepo });
       expect(out.total).toBe(3);
       // Without sessions seeded, sessionStatus defaults to null/unknown.
       expect(Object.values(out.bySessionStatus).reduce((a, b) => a + b, 0)).toBe(3);
@@ -57,8 +80,16 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       ).run(node.id, usedPercentage, sampledAt, new Date().toISOString());
     }
 
+    it("summarizes the samples supplied by the context usage port", () => {
+      const deps = { samples: { allCurrent: () => [{ usedPercentage: 91, sampledAt: null }] } };
+      const out = computeContextHealthSummary(deps);
+      expect(out.total).toBe(1);
+      expect(out.critical).toBe(1);
+      expect(out.byFreshness.none).toBe(1);
+    });
+
     it("returns zeros when no context usage rows exist", () => {
-      const out = computeContextHealthSummary({ db });
+      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
       expect(out.total).toBe(0);
       expect(out.critical).toBe(0);
       expect(out.warning).toBe(0);
@@ -71,7 +102,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       insertContextUsage("ok-1", 25, new Date().toISOString());
       insertContextUsage("ok-2", 0, new Date().toISOString());
       insertContextUsage("unknown", null, new Date().toISOString());
-      const out = computeContextHealthSummary({ db });
+      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
       expect(out.total).toBe(5);
       expect(out.critical).toBe(1);
       expect(out.warning).toBe(1);
@@ -79,11 +110,23 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       expect(out.byUrgency["unknown"]).toBe(1);
     });
 
+    it("returns no samples when the context usage table is unavailable", () => {
+      db.exec("DROP TABLE context_usage");
+      expect(new SqliteContextUsageSamples(db).allCurrent()).toEqual([]);
+    });
+
+    it("keeps invalid nonempty sample text fresh and accepts an offset", () => {
+      insertContextUsage("invalid", 30, "not-a-date");
+      insertContextUsage("offset", 30, "2000-01-01T00:00:00+03:00");
+      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
+      expect(out.byFreshness).toEqual({ fresh: 1, stale: 1, none: 0 });
+    });
+
     it("classifies samples older than 300s as stale", () => {
       insertContextUsage("fresh", 50, new Date().toISOString());
       insertContextUsage("stale", 50, new Date(Date.now() - 600_000).toISOString()); // 10 minutes ago
       insertContextUsage("none", 50, null);
-      const out = computeContextHealthSummary({ db });
+      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
       expect(out.byFreshness["fresh"]).toBe(1);
       expect(out.byFreshness["stale"]).toBe(1);
       expect(out.byFreshness["none"]).toBe(1);

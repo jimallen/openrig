@@ -1,3 +1,4 @@
+import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
@@ -1517,6 +1518,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Also threaded through WhoamiService + routes below (same single instance).
   const { ContextUsageStore } = await import("./domain/context-usage-store.js");
   const contextUsageStore = new ContextUsageStore(db, {
+    healthSamples: new SqliteContextUsageSamples(db),
     host: hostEnvironment,
     stateDir: OPENRIG_HOME,
     codexHome: configuredCodexHome,

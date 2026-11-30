@@ -173,7 +173,6 @@ src/domain/spec-library-service.ts node:fs type upstream
 src/domain/spec-library-service.ts node:fs value upstream
 src/domain/spec-library-workflow-scanner.ts node:fs value upstream
 src/domain/startup-orchestrator.ts better-sqlite3 type upstream
-src/domain/steering/health-summary.ts better-sqlite3 type upstream
 src/domain/stream-store.ts better-sqlite3 type upstream
 src/domain/system-world.ts node:fs value upstream
 src/domain/terminal/terminal-views-store.ts node:fs value upstream

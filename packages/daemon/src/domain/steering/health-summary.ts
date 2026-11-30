@@ -13,7 +13,7 @@
 // composer stays in-process and avoids spawning subprocesses per
 // request. Same data, cheaper.
 
-import type Database from "better-sqlite3";
+import type { ContextUsageSamples } from "../context-usage-samples.js";
 import type { RigRepository } from "../rig-repository.js";
 import type { SeatInventory } from "../node-inventory.js";
 import { contextUrgency } from "../context-urgency.js";
@@ -44,7 +44,7 @@ export interface ContextHealthSummary {
 
 const FRESHNESS_THRESHOLD_S = 300;
 
-export function computeNodeHealthSummary(deps: { db: Database.Database; rigRepo: RigRepository; inventory: SeatInventory }): NodeHealthSummary {
+export function computeNodeHealthSummary(deps: { rigRepo: RigRepository; inventory: SeatInventory }): NodeHealthSummary {
   const rigs = deps.rigRepo.listRigs();
   const bySessionStatus: Record<string, number> = {};
   const byLifecycle: Record<string, number> = {};
@@ -64,23 +64,9 @@ export function computeNodeHealthSummary(deps: { db: Database.Database; rigRepo:
   return { total, bySessionStatus, byLifecycle, attentionRequired };
 }
 
-/** Reduces context_usage rows into the steering health summary.
- *  Urgency derived from usedPercentage thresholds (≥80 critical, ≥60
- *  warning, otherwise low). Freshness derived from sampledAt age vs
- *  FRESHNESS_THRESHOLD_S (300s). Reads context_usage directly because
- *  ContextUsageStore intentionally exposes per-node accessors only;
- *  listing all rows is a steering-surface concern, not a per-node
- *  concern. */
-export function computeContextHealthSummary(deps: { db: Database.Database }): ContextHealthSummary {
-  let samples: Array<{ usedPercentage: number | null; sampledAt: string | null }> = [];
-  try {
-    samples = deps.db.prepare(
-      `SELECT used_percentage AS usedPercentage, sampled_at AS sampledAt FROM context_usage`,
-    ).all() as Array<{ usedPercentage: number | null; sampledAt: string | null }>;
-  } catch {
-    // Table absent (test harness without the migration): empty summary.
-    samples = [];
-  }
+/** Reduce current context samples into urgency and freshness buckets. */
+export function computeContextHealthSummary(deps: { samples: ContextUsageSamples }): ContextHealthSummary {
+  const samples = deps.samples.allCurrent();
   const byUrgency: Record<string, number> = { critical: 0, warning: 0, low: 0, unknown: 0 };
   const byFreshness: Record<string, number> = { fresh: 0, stale: 0, none: 0 };
   let critical = 0;
@@ -95,9 +81,9 @@ export function computeContextHealthSummary(deps: { db: Database.Database }): Co
     byUrgency[urgencyKey] = (byUrgency[urgencyKey] ?? 0) + 1;
 
     let freshnessKey: keyof typeof byFreshness;
-    if (!sample.sampledAt) freshnessKey = "none";
+    if (!sample.sampledAt?.text) freshnessKey = "none";
     else {
-      const ageS = (now - new Date(sample.sampledAt).getTime()) / 1000;
+      const ageS = (now - new Date(sample.sampledAt.text).getTime()) / 1000;
       if (ageS > FRESHNESS_THRESHOLD_S) { freshnessKey = "stale"; stale++; }
       else freshnessKey = "fresh";
     }

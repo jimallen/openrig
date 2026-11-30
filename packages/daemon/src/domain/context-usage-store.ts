@@ -1,3 +1,4 @@
+import type { ContextUsageSamples } from "./context-usage-samples.js";
 import Database from "better-sqlite3";
 import { join } from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
@@ -17,6 +18,7 @@ import type { SessionName } from "./session-name.js";
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
 
 export interface ContextUsageStoreOpts {
+  healthSamples?: ContextUsageSamples;
   /** The host, for the home the Codex logs are read under when `codexHomeDir` is not given. */
   host: Pick<HostEnvironment, "homeDir">;
   stateDir: string;
@@ -92,6 +94,7 @@ interface CodexTokenCountEvent {
 
 export class ContextUsageStore {
   readonly db: Database.Database;
+  readonly healthSamples: ContextUsageSamples | undefined;
   private stateDir: string;
   private codexHomeDir: string | null;
   private codexHome?: string;
@@ -99,6 +102,7 @@ export class ContextUsageStore {
   private readonly resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
   constructor(db: Database.Database, opts: ContextUsageStoreOpts) {
     this.db = db;
+    this.healthSamples = opts.healthSamples;
     this.stateDir = opts.stateDir;
     this.codexHomeDir = opts.codexHomeDir ?? safeHomeDir(opts.host);
     this.codexHome = opts.codexHome;
