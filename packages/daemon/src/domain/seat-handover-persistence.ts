@@ -9,7 +9,6 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
-import type { HostEnvironment } from "./host-environment.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { PersistedEvent } from "./types.js";
@@ -17,6 +16,8 @@ import type { SessionName } from "./session-name.js";
 import type { NodeBinding } from "./runtime-adapter.js";
 import type { EffortResolution } from "./seat-effort.js";
 import type { DiscoveryOutcome } from "./agent-images/resume-token-discovery.js";
+import type { HostKind } from "./host-environment.js";
+import { validateResumeToken, type ResumeType } from "./resume-token-validation.js";
 
 export interface HandoverSeat {
   id: NodeId; runtime: string | null; cwd: string | null; model: string | null;
@@ -33,12 +34,66 @@ export interface SeatHandoverFacts {
 export type HandoverSourceOutcome =
   | { mode: "fork"; forkedFrom: string; forkId?: "captured" | "pending"; limit?: string }
   | { mode: "rebuild"; primedArtifacts: Array<{ address: string; label: string }>; gaps: string[]; emptyChainReason?: string };
+/** What the seat's binding row is rewritten to. `hc` names the terminal the core minted (`t7`); a pane id means nothing there. */
+export type SeatBindingTarget =
+  | { attachmentType: "tmux"; tmuxSession: SessionName; tmuxWindow: string | null; tmuxPane: string | null }
+  | { attachmentType: "hc"; tmuxSession: SessionName; terminalAddress: string };
+
+/** The handover's decisions, taken in the core before anything is written; the transition adapter only persists them. */
+export interface HandoverCommitDecision {
+  binding: SeatBindingTarget;
+  /** OF-155 review: a successor OpenRig launched (fresh, fork, rebuild) is OpenRig's; only a discovered successor is claimed. */
+  origin: "claimed" | "launched";
+  /** OPR.0.5.5.5: each executed source records its own continuity vocabulary; a discovered successor's continuity is unknown. */
+  continuityOutcome: "fresh" | "forked" | "rebuilt" | null;
+  /** B2: the launch-scraped token, validity-guarded here; a malformed token is dropped, never written. */
+  successorToken: { resumeType: ResumeType; token: string } | null;
+}
+
+/**
+ * Decide a handover commit from values only. The discovery record's pane is what the successor launch observed: on hc that is the
+ * address of the terminal the respawn minted, and the binding follows it; a record with no pane has no terminal to bind, so the
+ * commit is refused and nothing is written.
+ */
+export function decideHandoverCommit(facts: {
+  hostKind: HostKind;
+  discovered: { tmuxSession: SessionName; tmuxWindow?: string | null; tmuxPane: string | null };
+  sourceMode: SeatHandoverSource["mode"];
+  runtime: string | null;
+  launchToken: { token: string } | null;
+}): { ok: true; decision: HandoverCommitDecision } | { ok: false; refusal: string } {
+  const { discovered } = facts;
+  let binding: SeatBindingTarget;
+  if (facts.hostKind === "hc") {
+    if (!discovered.tmuxPane) return { ok: false, refusal: `The successor record for "${discovered.tmuxSession}" names no terminal, so the seat's binding cannot follow it.` };
+    binding = { attachmentType: "hc", tmuxSession: discovered.tmuxSession, terminalAddress: discovered.tmuxPane };
+  } else {
+    binding = { attachmentType: "tmux", tmuxSession: discovered.tmuxSession, tmuxWindow: discovered.tmuxWindow ?? null, tmuxPane: discovered.tmuxPane };
+  }
+  const continuityOutcome = facts.sourceMode === "fresh" ? "fresh"
+    : facts.sourceMode === "fork" ? "forked"
+    : facts.sourceMode === "rebuild" ? "rebuilt"
+    : null;
+  const validated = facts.launchToken ? validateResumeToken(facts.runtime, facts.launchToken.token) : null;
+  return { ok: true, decision: {
+    binding,
+    origin: facts.sourceMode === "discovered" ? "claimed" : "launched",
+    continuityOutcome,
+    successorToken: validated?.ok ? { resumeType: validated.resumeType, token: validated.token } : null,
+  } };
+}
+
+/** workspaces-dnec (verify-qa2 F4): a successor whose token the registry refused is recorded 'partial'. */
+export function handoverResultOf(successorTokenRefusal: string | null): "partial" | "complete" {
+  return successorTokenRefusal ? "partial" : "complete";
+}
+
 export interface HandoverCommitInput {
   rigId: RigId; logicalId: LogicalId; node: HandoverSeat;
   previousSessionName: SessionName;
   reportedSource: SeatHandoverSource; reason: string; operator: string | null;
   discovered: NonNullable<ReturnType<DiscoveryRepository["getDiscoveredSession"]>>;
-  launchToken: { token: string; resumeType?: string } | null;
+  decision: HandoverCommitDecision;
   occupantGeneration: string | null; appliedLaunch: AppliedLaunchObservation | null;
   sourceOutcome?: HandoverSourceOutcome; codeMode?: boolean;
   handoverAt: Instant;
@@ -49,6 +104,6 @@ export interface SeatHandoverTransitions {
 export interface HandoverPersistenceDependencies {
   rigRepo: RigRepository; sessionRegistry: SessionRegistry; sessionRecords: SessionRecords;
   discoveryRepo: DiscoveryRepository; eventBus: EventBus; launchGenerations: LaunchGenerations;
-  host: Pick<HostEnvironment, "hostKind">; occupantInvalidator?: OccupantInvalidator;
+  occupantInvalidator?: OccupantInvalidator;
 }
 export type SeatHandoverPersistenceFactory = (deps: HandoverPersistenceDependencies) => { facts: SeatHandoverFacts; transitions: SeatHandoverTransitions };

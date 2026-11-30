@@ -141,12 +141,14 @@ describe("the terminal token never authorises an operator (mission-control) rout
 // workspaces-pocg.9.25a: the handover route builds its service through the composed persistence factory, so a collaborator
 // on another connection is refused there with the base error text and no handover runs. LaunchGenerations is the guard this unit adds.
 describe("the handover route refuses a launch-generation ledger on another connection", () => {
+  // An API route needs no UI bundle; a folder that is never created keeps these rows free of temp directories.
+  const NO_UI_BUNDLE = nodePath.join(os.tmpdir(), "openrig-pocg925a-no-ui-bundle");
   it("answers 500 with the factory's guard error and leaves the event log as it was", async () => {
-    const db = createFullTestDb(); const other = createFullTestDb(); const dir = createTempUiDist();
+    const db = createFullTestDb(); const other = createFullTestDb();
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const foreign = testLaunchGenerations(other, new SessionRegistry(other, new SqliteSessionRecords(other)));
-      const app = createAppWithUiDist(db, dir, { launchGenerations: foreign });
+      const app = createAppWithUiDist(db, NO_UI_BUNDLE, { launchGenerations: foreign });
       const before = (db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status).toBe(500);
@@ -154,20 +156,20 @@ describe("the handover route refuses a launch-generation ledger on another conne
       expect(thrown).toContain("SeatHandoverService: launchGenerations must share the same db handle");
       expect((db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(before);
     } finally {
-      errors.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); other.close(); db.close();
+      errors.mockRestore(); other.close(); db.close();
     }
   });
 
   it("control: the same composition on one connection constructs and answers with a seat refusal, not a guard error", async () => {
-    const db = createFullTestDb(); const dir = createTempUiDist();
+    const db = createFullTestDb();
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const app = createAppWithUiDist(db, dir);
+      const app = createAppWithUiDist(db, NO_UI_BUNDLE);
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status).not.toBe(500);
       expect(errors.mock.calls.map(([e]) => (e as Error)?.message).filter((m) => /must share the same db handle/.test(m ?? ""))).toEqual([]);
     } finally {
-      errors.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); db.close();
+      errors.mockRestore(); db.close();
     }
   });
 });

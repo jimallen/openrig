@@ -1,5 +1,5 @@
 import { instantOf } from "./time-values.js";
-import type { HandoverSeat, HandoverSourceOutcome, SeatHandoverFacts, SeatHandoverTransitions, SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
+import { decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
@@ -1197,11 +1197,19 @@ export class SeatHandoverService {
     codeMode?: boolean;
   }): SeatHandoverResult {
     const handoverAt = instantOf(this.now());
-
+    // The core decides the commit (binding, origin, continuity, token); the transition adapter only writes it. A refusal writes nothing.
+    const decided = decideHandoverCommit({
+      hostKind: this.host.hostKind(), discovered: input.discovered, sourceMode: input.reportedSource.mode,
+      runtime: input.node.runtime, launchToken: input.launchToken,
+    });
+    if (!decided.ok) {
+      return { ok: false, code: "handover_commit_failed", message: `Seat handover commit failed: ${decided.refusal}`,
+        guidance: "Inspect daemon logs and retry after the seat state is consistent." };
+    }
 
     let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
     try {
-      committed = this.transitions.commitHandover({ ...input, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.session_name, handoverAt });
+      committed = this.transitions.commitHandover({ ...input, decision: decided.decision, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.session_name, handoverAt });
       // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
       // oracle sees the swap as its own event, keyed by the durable node id, identified
       // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
@@ -1233,7 +1241,7 @@ export class SeatHandoverService {
           startupStatus: "ready" as const,
           occupantLifecycle: "active" as const,
           continuityOutcome: null,
-          handoverResult: committed.successorTokenRefusal ? "partial" as const : "complete" as const,
+          handoverResult: handoverResultOf(committed.successorTokenRefusal),
           previousOccupant: input.latestSession.session_name,
           handoverAt,
           restoreOutcome: input.status.restore_outcome,

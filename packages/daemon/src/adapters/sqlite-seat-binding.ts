@@ -1,12 +1,10 @@
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
-import type { SessionName } from "../domain/session-name.js";
 import { mintSessionRowId } from "../domain/session-row-id.js";
+import type { SeatBindingTarget } from "../domain/seat-handover-persistence.js";
 
-/** What a seat's binding row is rewritten to. `hc` names the terminal the core minted (`t7`); a pane id means nothing there. */
-export type SeatBindingWrite =
-  | { attachmentType: "tmux"; tmuxSession: SessionName; tmuxWindow: string | null; tmuxPane: string | null }
-  | { attachmentType: "hc"; tmuxSession: SessionName; terminalAddress: string };
+/** What a seat's binding row is rewritten to: the core's target (domain/seat-handover-persistence.ts). */
+export type SeatBindingWrite = SeatBindingTarget;
 
 /**
  * Point a node's binding at a new occupant, inserting the row if the node has none. The column DEFAULT is 'tmux' (SQLite
