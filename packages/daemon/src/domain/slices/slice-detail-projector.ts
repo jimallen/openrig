@@ -236,7 +236,7 @@ export interface SliceDetailProjectorOpts {
   /** The queue's transition history, asked through its port (workspaces-b5qy): the story's transition events. A store without the log answers empty; a log that cannot be read throws and is named in `unavailable`. */
   transitions: QueueTransitions;
   /** Queue-owned source and destination session pairs, on the projector connection. */
-  items: Pick<QueueItems, "sessionPairsOf" | "sharesConnectionWith">;
+  items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf" | "sharesConnectionWith">;
   /** v1: optional WorkflowSpecCache used to resolve the bound
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
@@ -253,7 +253,7 @@ export class SliceDetailProjector {
   private readonly indexer: SliceIndex;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly transitions: QueueTransitions;
-  private readonly items: Pick<QueueItems, "sessionPairsOf" | "sharesConnectionWith">;
+  private readonly items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf" | "sharesConnectionWith">;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
   private readonly workflowInstances: WorkflowInstances;
   private readonly workflowStepTrails: WorkflowStepTrails;
@@ -380,40 +380,21 @@ export class SliceDetailProjector {
       qitemId ? trailQitemToStep.get(qitemId) ?? null : null;
 
     if (slice.qitemIds.length > 0) {
-      const placeholders = slice.qitemIds.map(() => "?").join(",");
-
-      // queue_items create/handoff snapshot rows. We use the row itself as
-      // a "create" event keyed on ts_created, plus per-row state field at
-      // ts_updated. queue_transitions provides the per-transition history.
+      // Queue creation snapshots keep the original timestamp text and legacy summary fallback.
       try {
-        // OPR.0.4.1.18: SELECT * (not an explicit column list) so a queue_items
-        // schema that predates migration 044 (no `summary` column — e.g. minimal
-        // test fixtures) does not throw here; r.summary is then undefined and the
-        // degrade below kicks in. summary is optional in the row type for the
-        // same reason.
-        const qrows = this.db.prepare(
-          `SELECT * FROM queue_items WHERE qitem_id IN (${placeholders})`
-        ).all(...slice.qitemIds) as Array<{
-          qitem_id: QitemId; ts_created: string; source_session: string;
-          destination_session: string; state: string; body: string; tier: string | null;
-          summary?: string | null;
-        }>;
-        for (const r of qrows) {
+        for (const r of this.items.storySnapshotsOf(slice.qitemIds.map(mintQitemId))) {
           events.push({
-            ts: r.ts_created,
-            phase: phaseFor(r.qitem_id),
+            ts: r.createdAt.text,
+            phase: phaseFor(r.qitemId),
             kind: "queue.created",
-            actorSession: r.source_session,
-            qitemId: r.qitem_id,
-            // OPR.0.4.1.18 (THE compat fix): prefer the authored human summary;
-            // degrade to source→dest + body-truncation when null/absent (pre-18
-            // qitems + any an author omitted). Keeps StoryEvent.summary non-null.
-            summary: r.summary ?? `${r.source_session} → ${r.destination_session}: ${truncate(r.body, 100)}`,
+            actorSession: r.sourceSession,
+            qitemId: r.qitemId,
+            summary: r.summary ?? `${r.sourceSession} → ${r.destinationSession}: ${truncate(r.body, 100)}`,
             detail: { tier: r.tier, state: r.state },
           });
         }
       } catch {
-        // queue_items absent — skip
+        // Preserve the existing empty story-snapshot behavior on a failed read.
       }
 
       // The queue's transition history (per-state-change log), asked through the QueueTransitions port: a store without the log answers empty (an

@@ -47,7 +47,21 @@ export interface QueueSessionPair {
   destinationSession: string;
 }
 
+/** Queue-owned creation snapshot facts used by story projections. */
+export interface QueueStorySnapshot {
+  qitemId: QitemId;
+  createdAt: StoredTime;
+  sourceSession: string;
+  destinationSession: string;
+  state: string;
+  body: string;
+  tier: string | null;
+  summary: string | null;
+}
+
 export interface QueueItems {
+  /** Creation snapshots for the selected item IDs; missing IDs are omitted. */
+  storySnapshotsOf(qitemIds: QitemId[]): QueueStorySnapshot[];
   /** Distinct source/destination pairs for the selected item IDs; empty input has no pairs. */
   sessionPairsOf(qitemIds: QitemId[]): QueueSessionPair[];
   /** Message facts for an existing item, or null when it does not exist. */

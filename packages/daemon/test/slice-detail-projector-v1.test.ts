@@ -12,6 +12,7 @@
 //   - all v1 fields are null when no instance is bound (v0 fallback)
 
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -122,7 +123,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
   it("uses the injected Queue session-pair port for topology, including withIndexer and failure", () => {
     writeSliceFolder(slicesRoot, "ported-topology", { slice: "ported-topology", "rail-item": "PL-test" });
     insertQitem(db, "q-ported", "ported-topology work");
-    const pairs = { sharesConnectionWith: (handle: unknown) => handle === db,
+    const pairs = { sharesConnectionWith: (handle: unknown) => handle === db, storySnapshotsOf: () => [],
       sessionPairsOf: () => [{ sourceSession: "alice@fake-rig", destinationSession: "bob@fake-rig" },
         { sourceSession: "alice@fake-rig", destinationSession: "carol@fake-rig" }] };
     const reader = new SliceDetailProjector({ db, items: pairs, transitions: sqliteQueuePorts(db).transitions,
@@ -137,6 +138,32 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
       transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     expect(failed.project(slice).topology).toMatchObject({ affectedRigs: [], totalSeats: 0 });
+  });
+
+  it("uses injected story snapshots with legacy fallback, raw time, phase and withIndexer", () => {
+    writeSliceFolder(slicesRoot, "ported-story", { slice: "ported-story", "rail-item": "PL-test" });
+    insertQitem(db, "q-story", "ported-story actual row");
+    bindInstance("inst-story", ["q-story"], "step-a");
+    let summary: string | null = null;
+    const items = { sharesConnectionWith: (handle: unknown) => handle === db, sessionPairsOf: () => [],
+      storySnapshotsOf: () => [{ qitemId: mintQitemId("q-story"), createdAt: { at: null, text: "bad-created" },
+        sourceSession: "fake@source", destinationSession: "fake@destination", state: "blocked", tier: null,
+        body: "x".repeat(120), summary }] };
+    const reader = new SliceDetailProjector({ db, items, transitions: sqliteQueuePorts(db).transitions,
+      workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db),
+      actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const slice = indexer.get("ported-story")!;
+    for (const projected of [reader.project(slice), reader.withIndexer(indexer).project(slice)]) {
+      const created = projected.story.events.find(e => e.kind === "queue.created");
+      expect(created).toMatchObject({ qitemId: "q-story", ts: "bad-created", phase: "step-a", actorSession: "fake@source", detail: { tier: null, state: "blocked" } });
+      expect(created?.summary).toBe(`fake@source → fake@destination: ${"x".repeat(100)}…`);
+    }
+    summary = "";
+    expect(reader.project(slice).story.events.find(e => e.kind === "queue.created")?.summary).toBe("");
+    const failed = new SliceDetailProjector({ db, items: { ...items, storySnapshotsOf: () => { throw new Error("fixture unavailable"); } },
+      transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
+      workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    expect(failed.project(slice).story.events.some(e => e.kind === "queue.created")).toBe(false);
   });
 
   function bindInstance(instanceId: string, qitemIds: string[], currentStepId: string | null): void {

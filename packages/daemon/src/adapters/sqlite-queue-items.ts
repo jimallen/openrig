@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueueSessionPair, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueueSessionPair, QueueStorySnapshot, WaitingItem } from "../domain/queue-items.js";
 import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,19 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  storySnapshotsOf(qitemIds: QitemId[]): QueueStorySnapshot[] {
+    if (qitemIds.length === 0) return [];
+    const placeholders = qitemIds.map(() => "?").join(",");
+    // SELECT * preserves the pre-summary-column schema used by older stores.
+    const rows = this.db.prepare(`SELECT * FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...qitemIds) as Array<{
+      qitem_id: string; ts_created: string; source_session: string; destination_session: string;
+      state: string; body: string; tier: string | null; summary?: string | null;
+    }>;
+    return rows.map((row) => ({ qitemId: mintQitemId(row.qitem_id), createdAt: storedTimeOf(row.ts_created),
+      sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state,
+      body: row.body, tier: row.tier, summary: row.summary ?? null }));
   }
 
   sessionPairsOf(qitemIds: QitemId[]): QueueSessionPair[] {

@@ -180,6 +180,36 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue item story snapshots", () => {
+  it("preserves selected facts, raw damaged time and authored or absent summaries across schemas", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    expect(items.storySnapshotsOf([])).toEqual([]);
+    const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tier, body, summary)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', 'pending', 'human-gate', ?, ?)`);
+    insert.run("one", "bad-created", T0, "first", "authored");
+    insert.run("two", T0, T0, "second", null);
+    insert.run("empty", T0, T0, "empty", "");
+    insert.run("other", T0, T0, "other", "excluded");
+    const rows = items.storySnapshotsOf([mintQitemId("one"), mintQitemId("two"), mintQitemId("empty"), mintQitemId("missing")]);
+    expect(rows.map(r => r.qitemId).sort()).toEqual(["empty", "one", "two"]);
+    expect(rows.find(r => r.qitemId === "one")).toMatchObject({ createdAt: { at: null, text: "bad-created" }, sourceSession: "sender@rig-a", destinationSession: "owner@rig-a", state: "pending", tier: "human-gate", body: "first", summary: "authored" });
+    expect(rows.find(r => r.qitemId === "two")?.summary).toBeNull();
+    expect(rows.find(r => r.qitemId === "empty")?.summary).toBe("");
+    db.exec("DROP TABLE queue_items; CREATE TABLE queue_items (qitem_id TEXT, ts_created TEXT, source_session TEXT, destination_session TEXT, state TEXT, body TEXT, tier TEXT)");
+    db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, ?, ?, ?, ?)").run("old", "2026-01-01 01:02:03", "s@r", "d@r", "pending", "legacy body", null);
+    expect(items.storySnapshotsOf([mintQitemId("old")])[0]).toMatchObject({ summary: null, body: "legacy body", createdAt: { text: "2026-01-01 01:02:03", at: "2026-01-01T01:02:03.000Z" } });
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.storySnapshotsOf([mintQitemId("one")])).toThrow(/no such table: queue_items/);
+    expect(items.storySnapshotsOf([])).toEqual([]);
+  });
+
+  it("keeps Slice Detail story reads behind the Queue port", () => {
+    const source = readFileSync(new URL("../src/domain/slices/slice-detail-projector.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT * FROM queue_items");
+  });
+});
+
 describe("Queue item session pairs", () => {
   it("returns distinct source/destination pairs for the requested IDs and no others", () => {
     const db = database();
