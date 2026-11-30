@@ -128,18 +128,23 @@ export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: s
     if (metadataIdentity(exclude) !== canonicalExclude || (canonicalStat !== null && !canonicalStat.isFile())) {
       throw new Error("Git exclusion target is not the repository's own regular info/exclude (a symlink or other); nothing was written");
     }
+    // Two layers refuse an excludePath that names a file other than the one written (workspaces-vrca), on purpose:
+    // the identity check above (Git's spelling must resolve to canonicalExclude) and the native containment check
+    // below (that spelling must resolve inside the common Git directory). Either alone refuses a link/.. spelling
+    // that leaves the metadata; each is kept so that removing one still leaves a refusal. Only the pair is pinned.
     if (!within(fs.realpathSync.native(common), fs.realpathSync.native(path.dirname(exclude)))
       || (fs.existsSync(exclude) && !within(fs.realpathSync.native(common), fs.realpathSync.native(exclude)))) {
       throw new Error("Git exclusion path resolves outside repository metadata");
     }
-    if (fs.existsSync(exclude) && !fs.statSync(exclude).isFile()) throw new Error("Git exclusion target is not a regular file");
-    const original = fs.existsSync(exclude) ? fs.readFileSync(exclude) : Buffer.alloc(0);
+    // Every read, stat and append below uses the one OS-resolved spelling, canonicalExclude.
+    if (fs.existsSync(canonicalExclude) && !fs.statSync(canonicalExclude).isFile()) throw new Error("Git exclusion target is not a regular file");
+    const original = fs.existsSync(canonicalExclude) ? fs.readFileSync(canonicalExclude) : Buffer.alloc(0);
     const existing = new Set(original.toString("utf8").split(/\r?\n/));
     const added = [...new Set(patterns)].filter(pattern => !existing.has(pattern));
     if (!added.length) return warnings;
     remaining();
     const separator = original.length && original.at(-1) !== 10 ? "\n" : "";
-    fs.appendFileSync(exclude, `${separator}# BEGIN OpenRig generated files\n${added.join("\n")}\n# END OpenRig generated files\n`);
+    fs.appendFileSync(canonicalExclude, `${separator}# BEGIN OpenRig generated files\n${added.join("\n")}\n# END OpenRig generated files\n`);
   } catch (error) { warn(cwd, (error as Error).message); }
   return warnings;
 }
