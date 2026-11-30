@@ -1,3 +1,4 @@
+import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import {afterEach, expect, it, vi} from 'vitest';
@@ -273,10 +274,9 @@ for(const expiry of ['missing map','idle after completed map'])it(`route reports
   c.set('compactionEnforcer' as never,f.e);
   c.set('sessionTransport' as never,f.transport);
   c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
-  c.set('db' as never,seatDb());
   await next();
  });
- app.route('/api/compaction',compactionRoutes());
+ app.route('/api/compaction',compactionRoutes({ sessions: new SqliteManualCompactionSessions(seatDb()) }));
  const response=await app.request('/api/compaction/trigger',{
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:seat}),
  });
@@ -306,10 +306,9 @@ function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
   c.set('compactionEnforcer' as never,f.e);
   c.set('sessionTransport' as never,f.transport);
   c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
-  c.set('db' as never,seatDb(cwd));
   await next();
  });
- app.route('/api/compaction',compactionRoutes());
+ app.route('/api/compaction',compactionRoutes({ sessions: new SqliteManualCompactionSessions(seatDb(cwd)) }));
  return ()=>app.request('/api/compaction/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:seat})});
 }
 

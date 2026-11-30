@@ -1,3 +1,4 @@
+import { SqliteTranscriptSessions } from "../src/adapters/sqlite-transcript-sessions.js";
 // workspaces-o9o.47: every route that returns transcript text redacts it by default, with the shared transcript policy
 // (redactTranscriptContent). Before this, GET /api/transcripts/:s/full redacted at the route while /tail and /grep
 // returned the text as stored, and POST /api/ask returned rig, seat and session excerpts unredacted. Matching runs on
@@ -62,10 +63,9 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
       c.set("rigRepo" as never, rigRepo);
       c.set("sessionRegistry" as never, sessionRegistry);
       c.set("transcriptStore" as never, store);
-      c.set("db" as never, db);
       await next();
     });
-    app.route("/api/transcripts", transcriptRoutes());
+    app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(db, rigRepo)));
   });
 
   afterEach(() => {

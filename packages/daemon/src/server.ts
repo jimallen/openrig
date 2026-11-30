@@ -1,3 +1,6 @@
+import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
+import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.js";
+import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
@@ -834,7 +837,6 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("kernelBootTracker" as never, deps.kernelBootTracker);
     c.set("rigModeStore" as never, deps.rigModeStore);
     c.set("operatingPosture" as never, deps.operatingPosture);
-    c.set("db" as never, deps.rigRepo.db);
     c.set("terminalBearerToken" as never, deps.terminalBearerToken ?? null);
     // workspaces-kzjz: the tokens this daemon holds, for the routes that admit a body-named actor or a missing identity only from a caller that
     // presents one (require-sender-identity.ts presentsHeldBearer). The terminal token counts from any peer. The operator token counts only from a
@@ -978,13 +980,13 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/down", downRoutes);
   app.route("/api/kernel", kernelStatusRoutes);
   app.route("/api/startup", startupRoutes);
-  app.route("/api/transcripts", transcriptRoutes());
+  app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(rigDb, deps.rigRepo)));
   const hosts = deps.hostDirectory ?? new RegistryHostDirectory();
   app.route("/api/transport", transportRoutes({ bearerToken: deps.terminalBearerToken ?? null, hosts }));
   app.route("/api/messages", messageRoutes({ bearerToken: deps.terminalBearerToken ?? null, far: deps.farDaemons, hosts }));
   // OPR.0.4.3.14 — manual compaction trigger (same terminal-bearer posture as
   // transport, since it drives a send into the target seat).
-  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null }));
+  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: new SqliteManualCompactionSessions(rigDb) }));
   // The terminal WebSocket only serves the web UI, so it exists only while the web UI is on.
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
@@ -1005,6 +1007,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/config", configRoutes());
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
+    forkSources: new SqliteForkSources(rigDb),
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
   }));

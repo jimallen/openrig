@@ -13,29 +13,10 @@ import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
 import type { NodeId } from "../node-id.js";
 import type { SessionName } from "../session-name.js";
-import type { NativeRuntime } from "../runtime.js";
 
 
-export interface DiscoveryResult {
-  runtime: NativeRuntime;
-  /** Native conversation id (Claude resume_token / Codex thread_id /
-   *  external_session_name for external-CLI Codex seats). null when
-   *  the daemon can't surface one yet. */
-  nativeId: string | null;
-  /** PL-016 source-cwd behavior: source
-   *  seat's resolved cwd from the nodes table. Captured here so
-   *  SnapshotCapturer (and any future fork route) can persist it on
-   *  the manifest without an additional query. null when the source
-   *  node has no recorded cwd. */
-  nodeCwd: string | null;
-}
-
-export interface DiscoveryFailure {
-  code: "session_not_found" | "runtime_unsupported";
-  message: string;
-}
-
-export type DiscoveryOutcome = { ok: true; result: DiscoveryResult } | { ok: false; failure: DiscoveryFailure };
+import type { DiscoveryOutcome } from "./fork-sources.js";
+export type { DiscoveryResult, DiscoveryFailure, DiscoveryOutcome } from "./fork-sources.js";
 
 export function discoverResumeToken(db: Database.Database, sourceSession: string): DiscoveryOutcome {
   const latest = findLatestSessionNameMatch(db, sourceSession);

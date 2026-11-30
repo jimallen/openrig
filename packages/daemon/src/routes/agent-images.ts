@@ -17,14 +17,12 @@
 // the token directly.
 
 import { Hono } from "hono";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import { rmSync } from "node:fs";
-import type Database from "better-sqlite3";
 import type { AgentImageLibraryService } from "../domain/agent-images/agent-image-library-service.js";
 import type { SnapshotCapturer } from "../domain/agent-images/snapshot-capturer.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
-import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
+import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { convergeOp } from "../domain/topology-converge.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
@@ -62,53 +60,12 @@ interface ForkBody {
   edges?: Array<{ from: string; to: string; kind: string }>;
 }
 
-/** The forked successor mirrors the source seat's launch shape. Native resume
- *  id is resolved separately (discoverResumeToken) and kept daemon-local — it is
- *  deliberately NOT part of this shape so it can never leak into a response. */
-interface ForkSourceShape {
-  runtime: string | null;
-  agentRef: string | null;
-  profile: string | null;
-  cwd: string | null;
-  codexConfigProfile: string | null;
-  /** OPR.0.4.8.3 Seam B: the source seat's raw permission_policy ref — a forked/imaged
-   *  successor preserves the source's policy attachment (preflight surface 2). */
-  permissionPolicy: string | null;
-  /** OPR.0.5.6.23 member (b): node-carried optionals a fork must not erase —
-   *  the model pin especially (the 0.4.6.PI1 relaunch-on-default class). */
-  model: string | null;
-  role: string | null;
-  restorePolicy: string | null;
-  label: string | null;
-}
-
-export function resolveForkSourceNode(db: Database.Database, sourceSession: string): ForkSourceShape | null {
-  // SELECT n.* so an older DB missing codex_config_profile simply yields
-  // undefined for that key rather than throwing.
-  const latest = findLatestSessionNameMatch(db, sourceSession);
-  const row = latest
-    ? db.prepare("SELECT * FROM nodes WHERE id = ?").get(latest.node_id) as Record<string, unknown> | undefined
-    : undefined;
-  if (!row) return null;
-  return {
-    runtime: (row["runtime"] as string | null) ?? null,
-    agentRef: (row["agent_ref"] as string | null) ?? null,
-    profile: (row["profile"] as string | null) ?? null,
-    cwd: (row["cwd"] as string | null) ?? null,
-    codexConfigProfile: (row["codex_config_profile"] as string | null) ?? null,
-    permissionPolicy: (row["permission_policy"] as string | null) ?? null,
-    model: (row["model"] as string | null) ?? null,
-    role: (row["role"] as string | null) ?? null,
-    restorePolicy: (row["restore_policy"] as string | null) ?? null,
-    label: (row["label"] as string | null) ?? null,
-  };
-}
-
 function redactResumeToken<T extends Pick<AgentImageEntry, "sourceResumeToken">>(entry: T): Omit<T, "sourceResumeToken"> & { sourceResumeToken: string } {
   return { ...entry, sourceResumeToken: "(redacted)" };
 }
 
 export interface AgentImageRoutesDeps {
+  forkSources?: ForkSources;
   /** Spec-library roots scanned by the evidence guard. v0 includes
    *  the canonical user spec directory + workspace specs root. */
   specRoots: () => readonly string[];
@@ -185,9 +142,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   //   { keepImage: true } → snapshot capture → PIN (evidence-guard protection)
   //                        → add_member(mode: agent_image) → launch.
   router.post("/fork", async (c) => {
-    const db = c.get("db" as never) as Database.Database | undefined;
+    const sources = deps.forkSources;
     const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
-    if (!db || !podInstantiator) return c.json({ error: "fork_composer_unavailable" }, 503);
+    if (!sources || !podInstantiator) return c.json({ error: "fork_composer_unavailable" }, 503);
 
     const body = (await c.req.json<ForkBody>().catch(() => ({}))) as ForkBody;
     const sourceSession = body.sourceSession;
@@ -205,7 +162,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     // Resolve the source seat's launch shape so the successor mirrors it
     // (agent_ref / profile / cwd / codex profile). The native resume id is
     // NOT read here — it is resolved separately below and kept daemon-local.
-    const source = resolveForkSourceNode(db, sourceSession);
+    const source = sources.source(sourceSession);
     if (!source) {
       return c.json({
         error: "session_not_found",
@@ -246,7 +203,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     } else {
       // Default one-shot: resolve the native resume id server-side. Honest
       // rejection on terminal / no-token — NEVER fabricate (resume-honesty).
-      const discovery = discoverResumeToken(db, sourceSession);
+      const discovery = sources.resumeToken(sourceSession);
       if (!discovery.ok) {
         const status = discovery.failure.code === "session_not_found" ? 404 : 400;
         return c.json({ error: discovery.failure.code, message: discovery.failure.message }, status);

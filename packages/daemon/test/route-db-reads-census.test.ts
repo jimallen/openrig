@@ -18,14 +18,11 @@ interface Pin extends Sites { owner: string }
 
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
-  "routes/agent-images.ts": { member: 0, ctxGet: 1, typed: 2, owner: "workspaces-pocg.9.5 (R3: fork-source node read, session-name lookup)" },
   "routes/attention.ts": { member: 3, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
-  "routes/compaction.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3)" },
   "routes/rigs.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
   "routes/sessions.ts": { member: 5, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
   "routes/startup.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U10 (restore readers); workspaces-pocg.9.22 took consent, revision and exclusion; workspaces-pocg.9.20 took rig advice" },
-  "routes/transcripts.ts": { member: 0, ctxGet: 3, typed: 6, owner: "workspaces-pocg.9.5 (R3a: session-name lookup, U12b)" },
-  "server.ts": { member: 33, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
+  "server.ts": { member: 32, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
 };
 
 const DB_TYPE = /^(Database\.Database|Database|import\("better-sqlite3"\)\.Database)$/;

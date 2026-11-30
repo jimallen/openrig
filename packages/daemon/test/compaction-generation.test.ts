@@ -1,3 +1,4 @@
+import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -104,7 +105,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     c.set("podInstantiator" as never, {});
     await next();
   });
-  app.route("/api/compaction", compactionRoutes());
+  app.route("/api/compaction", compactionRoutes({ sessions: new SqliteManualCompactionSessions(db) }));
   app.route("/api/sessions", sessionAdminRoutes);
   const req = async (path: string, body?: unknown) => {
     const response = await app.request(path, body === undefined ? undefined : {

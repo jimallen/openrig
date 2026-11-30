@@ -1,13 +1,11 @@
 import { Hono } from "hono";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { setOff } from "../domain/active-occupant.js";
-import type Database from "better-sqlite3";
 import type { ClaudeCompactionEnforcer, ManualCompactionOutcome } from "../domain/claude-compaction-enforcer.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { SessionTransport } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import type { NodeId } from "../domain/node-id.js";
+import type { ManualCompactionSessions } from "../domain/manual-compaction-sessions.js";
 
 /**
  * OPR.0.4.3.14 — manual configurable compaction trigger route.
@@ -21,7 +19,7 @@ import type { NodeId } from "../domain/node-id.js";
  * The enforcer owns the reject reasons (non-Claude / no-usage) so there is one
  * source of truth for the guided-sequence contract.
  */
-export function compactionRoutes(opts?: { bearerToken?: string | null }): Hono {
+export function compactionRoutes(opts?: { bearerToken?: string | null; sessions?: ManualCompactionSessions }): Hono {
   const router = new Hono();
   router.use("*", authBearerTokenMiddleware({ expectedToken: opts?.bearerToken ?? null , credential: "terminal" }));
 
@@ -29,9 +27,9 @@ export function compactionRoutes(opts?: { bearerToken?: string | null }): Hono {
     const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
     const transport = c.get("sessionTransport" as never) as SessionTransport | undefined;
     const usageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
-    const db = c.get("db" as never) as Database.Database | undefined;
+    const sessions = opts?.sessions;
 
-    if (!enforcer || !transport || !usageStore || !db) {
+    if (!enforcer || !transport || !usageStore || !sessions) {
       return c.json({
         ok: false,
         reason: "compaction_unavailable",
@@ -54,12 +52,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null }): Hono {
     }
 
     // Resolve the DB node id + runtime for the latest session row.
-    const latest = findLatestSessionNameMatch(db, sessionName);
-    const row = latest ? db.prepare(`
-      SELECT n.id AS node_id, n.runtime AS runtime, n.cwd AS cwd
-      FROM nodes n
-      WHERE n.id = ?
-    `).get(latest.node_id) as { node_id: NodeId; runtime: string | null; cwd: string | null } | undefined : undefined;
+    const row = sessions.find(sessionName);
     if (!row) {
       return c.json({
         ok: false,
@@ -71,7 +64,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null }): Hono {
     // Read the KNOWN context-usage projection BEFORE triggering. When usage is
     // absent / stale / unknown we pass null (never invent a value); the enforcer
     // returns an honest `no_usage_data` reason for a Claude seat.
-    const usage = usageStore.getForNode(row.node_id, sessionName);
+    const usage = usageStore.getForNode(row.nodeId, sessionName);
     const outcome = await enforcer.triggerManualCompact(
       {
         sessionName,

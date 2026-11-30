@@ -1,81 +1,26 @@
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
-import type { RigRepository } from "../domain/rig-repository.js";
-import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "../domain/session-name-matches.js";
 import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcript-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
 import { isTerminalAttachment } from "../domain/binding-pane.js";
-import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
-import type { SessionName } from "../domain/session-name.js";
-
-interface SessionRow {
-  node_id: NodeId;
-}
-
-interface NodeRow {
-  rig_id: RigId;
-  runtime: string | null;
-}
-
-interface BindingRow {
-  attachment_type: string | null;
-  tmux_session: SessionName | null;
-}
+import type { TranscriptSessions } from "../domain/transcript-sessions.js";
 
 const CAPTURE_WARMUP_MS = 150;
 
-function resolveSessionToRig(
-  db: Database.Database,
-  rigRepo: RigRepository,
-  sessionName: string,
-): { rigName: string; nodeId: NodeId; runtime: string | null } | { error: string; status: number } {
-  // Find ALL sessions with this name to detect ambiguity. Live rigs answer before archived
-  // ones (findSessionNameMatches).
-  const sessionRows = findSessionNameMatches(db, sessionName);
-
-  if (sessionRows.length === 0) {
-    return {
-      error: `Session '${sessionName}' not found. Check session names with: rig ps --nodes`,
-      status: 404,
-    };
-  }
-
-  // Ambiguity is counted over distinct rig IDS: two live rigs may share a rig NAME.
-  if (distinctRigIds(sessionRows).length > 1) {
-    return { error: describeAmbiguousSessionName(db, sessionName, sessionRows), status: 409 };
-  }
-
-  const nodeId = sessionRows[0]!.node_id;
-  const nodeRow = db
-    .prepare("SELECT rig_id, runtime FROM nodes WHERE id = ?")
-    .get(nodeId) as NodeRow | undefined;
-  const rig = nodeRow ? rigRepo.getRig(nodeRow.rig_id) : null;
-  if (!nodeRow || !rig) {
-    return {
-      error: `Session '${sessionName}' not found. Check session names with: rig ps --nodes`,
-      status: 404,
-    };
-  }
-  return { rigName: rig.rig.name, nodeId, runtime: nodeRow.runtime };
-}
-
 async function tryStartCaptureForSession(
-  db: Database.Database,
+  sessions: TranscriptSessions,
   transcriptStore: TranscriptStore,
   tmuxAdapter: TmuxAdapter | undefined,
   rigName: string,
   nodeId: NodeId,
   sessionName: string,
 ): Promise<boolean> {
-  const binding = db
-    .prepare("SELECT attachment_type, tmux_session FROM bindings WHERE node_id = ?")
-    .get(nodeId) as BindingRow | undefined;
+  const binding = sessions.binding(nodeId);
   if (!binding) return false;
-  if (!isTerminalAttachment(binding.attachment_type)) return false;
-  if (!binding.tmux_session || binding.tmux_session !== sessionName) return false;
+  if (!isTerminalAttachment(binding.attachmentType)) return false;
+  if (!binding.sessionName || binding.sessionName !== sessionName) return false;
   const result = await startTmuxTranscriptCapture(tmuxAdapter, transcriptStore, rigName, sessionName);
   return result.started;
 }
@@ -83,7 +28,7 @@ async function tryStartCaptureForSession(
 type RouteIngestHealth = TranscriptIngestHealth & { runtime: string | null };
 
 async function ensureTranscriptIngest(
-  db: Database.Database,
+  sessions: TranscriptSessions,
   transcriptStore: TranscriptStore,
   tmuxAdapter: TmuxAdapter | undefined,
   resolution: { rigName: string; nodeId: NodeId; runtime: string | null },
@@ -93,7 +38,7 @@ async function ensureTranscriptIngest(
   let started = false;
   if (health.state !== "live") {
     started = await tryStartCaptureForSession(
-      db,
+      sessions,
       transcriptStore,
       tmuxAdapter,
       resolution.rigName,
@@ -119,7 +64,7 @@ function transcriptIngestError(sessionName: string, health: RouteIngestHealth, s
   return `Transcript ingest degraded for '${sessionName}' (${runtime}; state=${health.state}; reason=${health.reason}). Do not conclude the session was quiet from this transcript.`;
 }
 
-export function transcriptRoutes(): Hono {
+export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   const router = new Hono();
   // workspaces-o9o.78 (Jim, 2026-11-17): a transcript is a seat's screen history, so it is a terminal-class read: the terminal token is
   // required from every peer, since every daemon holds one (workspaces-lxf5; terminalAuthGuard).
@@ -127,8 +72,6 @@ export function transcriptRoutes(): Hono {
 
   router.get("/:session/tail", async (c) => {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const db = c.get("db" as never) as Database.Database;
-    const rigRepo = c.get("rigRepo" as never) as RigRepository;
     const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
     const sessionName = c.req.param("session");
     const rawLines = parseInt(c.req.query("lines") ?? "50", 10);
@@ -141,13 +84,14 @@ export function transcriptRoutes(): Hono {
       );
     }
 
-    const resolution = resolveSessionToRig(db, rigRepo, sessionName);
+    if (!sessions) throw new Error("transcript session lookup unavailable");
+    const resolution = sessions.resolve(sessionName);
     if ("error" in resolution) {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
     const ingest = await ensureTranscriptIngest(
-      db, transcriptStore, tmuxAdapter, resolution, sessionName,
+      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
     );
     const ingestHealth = ingest.health;
     if (ingestHealth.state !== "live") {
@@ -175,8 +119,6 @@ export function transcriptRoutes(): Hono {
 
   router.get("/:session/grep", async (c) => {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const db = c.get("db" as never) as Database.Database;
-    const rigRepo = c.get("rigRepo" as never) as RigRepository;
     const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
     const sessionName = c.req.param("session");
     const pattern = c.req.query("pattern");
@@ -202,13 +144,14 @@ export function transcriptRoutes(): Hono {
       );
     }
 
-    const resolution = resolveSessionToRig(db, rigRepo, sessionName);
+    if (!sessions) throw new Error("transcript session lookup unavailable");
+    const resolution = sessions.resolve(sessionName);
     if ("error" in resolution) {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
     const ingest = await ensureTranscriptIngest(
-      db, transcriptStore, tmuxAdapter, resolution, sessionName,
+      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
     );
     const ingestHealth = ingest.health;
     if (ingestHealth.state !== "live") {
@@ -245,8 +188,6 @@ export function transcriptRoutes(): Hono {
   // caller; that open read class is workspaces-uxth.
   router.get("/:session/full", async (c) => {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const db = c.get("db" as never) as Database.Database;
-    const rigRepo = c.get("rigRepo" as never) as RigRepository;
     const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
     const sessionName = c.req.param("session");
 
@@ -257,13 +198,14 @@ export function transcriptRoutes(): Hono {
       );
     }
 
-    const resolution = resolveSessionToRig(db, rigRepo, sessionName);
+    if (!sessions) throw new Error("transcript session lookup unavailable");
+    const resolution = sessions.resolve(sessionName);
     if ("error" in resolution) {
       return c.json({ error: resolution.error }, resolution.status as 404);
     }
 
     const ingest = await ensureTranscriptIngest(
-      db, transcriptStore, tmuxAdapter, resolution, sessionName,
+      sessions, transcriptStore, tmuxAdapter, resolution, sessionName,
     );
     const ingestHealth = ingest.health;
     if (ingestHealth.state !== "live") {

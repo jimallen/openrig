@@ -1,3 +1,4 @@
+import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 import { createDb } from "../src/db/connection.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OF-2 — every name-keyed "latest row" lookup resolves a session name live-first.
@@ -22,7 +23,6 @@ import { resolveSessionNodeId } from "../src/domain/queue-owner.js";
 import { nodeRuntimeOf } from "../src/domain/workflow-projector.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
 import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
-import { resolveForkSourceNode } from "../src/routes/agent-images.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -121,8 +121,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("agent-images fork source mirrors the live seat's launch shape", () => {
-    expect(resolveForkSourceNode(db, NAME)?.cwd).toBe("/live/cwd");
-    expect(resolveForkSourceNode(db, NAME)?.runtime).toBe("codex");
+    expect(new SqliteForkSources(db).source(NAME)?.cwd).toBe("/live/cwd");
+    expect(new SqliteForkSources(db).source(NAME)?.runtime).toBe("codex");
   });
 
   it("agent-activity-store.resolveSession names the live node and session", () => {

@@ -1,3 +1,4 @@
+import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 // OPR.0.4.3.14 — manual compaction trigger route (POST /api/compaction/trigger).
 //
 // Proves: the route resolves the target + reads the EXISTING context-usage
@@ -127,7 +128,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     return { claudeNodeId: claude.id, codexNodeId: codex.id };
   }
 
-  function buildApp(opts?: { wireEnforcer?: boolean; completeMap?: boolean; bearerToken?: string }): AppParts {
+  function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; bearerToken?: string }): AppParts {
     const sentTexts: string[] = [];
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
@@ -149,11 +150,10 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     app.use("*", async (c, next) => {
       c.set("sessionTransport" as never, transport);
       c.set("contextUsageStore" as never, usageStore);
-      c.set("db" as never, db);
       if (opts?.wireEnforcer !== false) c.set("compactionEnforcer" as never, enforcer);
       await next();
     });
-    app.route("/api/compaction", compactionRoutes({ bearerToken: opts?.bearerToken }));
+    app.route("/api/compaction", compactionRoutes({ bearerToken: opts?.bearerToken, sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db) }));
     return { app, sentTexts, enforcer };
   }
 
@@ -255,6 +255,13 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
+  });
+
+  it("session lookup not wired preserves the unavailable response", async () => {
+    const { app } = buildApp({ wireSessions: false });
+    const res = await app.request("/api/compaction/trigger", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig" }) });
+    expect(res.status).toBe(503);
+    expect((await res.json()).reason).toBe("compaction_unavailable");
   });
 
   it("enforcer not wired → 503 compaction_unavailable", async () => {

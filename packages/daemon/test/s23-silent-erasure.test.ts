@@ -1,3 +1,4 @@
+import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 // OPR.0.5.6.23 — silent-erasure remint (locked spec; desk territory ruling
 // 22:22Z extends member-b to the routes/agent-images.ts fork memberFragment
 // seam). Census: s23-session-source-leg-census.md beside this file.
@@ -183,11 +184,10 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     const app = new Hono();
     const podInstantiator = { addMemberToPod: addMember } as unknown as PodRigInstantiator;
     app.use("*", async (c, next) => {
-      c.set("db" as never, db);
       c.set("podInstantiator" as never, podInstantiator);
       await next();
     });
-    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: new SqliteForkSources(db) }));
 
     const res = await app.request("/api/agent-images/fork", {
       method: "POST",

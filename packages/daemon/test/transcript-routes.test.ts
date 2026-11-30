@@ -1,3 +1,4 @@
+import { SqliteTranscriptSessions } from "../src/adapters/sqlite-transcript-sessions.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync, utimesSync } from "node:fs";
@@ -53,11 +54,10 @@ function createApp(opts: {
     c.set("rigRepo" as never, opts.rigRepo);
     c.set("sessionRegistry" as never, opts.sessionRegistry);
     c.set("transcriptStore" as never, opts.transcriptStore);
-    c.set("db" as never, opts.db);
     c.set("tmuxAdapter" as never, opts.tmuxAdapter);
     await next();
   });
-  app.route("/api/transcripts", transcriptRoutes());
+  app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(opts.db, opts.rigRepo)));
   return app;
 }
 
@@ -116,14 +116,13 @@ describe("transcript routes", () => {
       c.set("rigRepo", rigRepo);
       c.set("sessionRegistry", sessionRegistry);
       c.set("transcriptStore", store);
-      c.set("db", db);
       c.set("filesAllowlist", [{ name: "home", canonicalPath: tmpDir }]);
       c.set("fileIo", createNodeFileIo());
       c.set("protectedPaths", protectedPaths);
       await next();
     });
     app.route("/api/files", filesRoutes());
-    app.route("/api/transcripts", transcriptRoutes());
+    app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(db, rigRepo)));
     const refused = await app.request("/api/files/read?root=home&path=.codex%2Fsessions%2Frecord.jsonl");
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ error: "path_protected" });

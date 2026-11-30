@@ -1,3 +1,4 @@
+import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 // OPR.0.4.3.05 seat-forking closeout — the narrow daemon fork composer route
 // (POST /api/agent-images/fork). Proves the three driver-note invariants:
 //   1. resume-token discovery runs server-side (resume-token-discovery.ts).
@@ -86,11 +87,11 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     addMember: (rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>;
     lib?: AgentImageLibraryService;
     capturer?: SnapshotCapturer;
+    wireSources?: boolean;
   }): Hono {
     const app = new Hono();
     const podInstantiator = { addMemberToPod: vi.fn(opts.addMember) } as unknown as PodRigInstantiator;
     app.use("*", async (c, next) => {
-      c.set("db" as never, db);
       c.set("podInstantiator" as never, podInstantiator);
       if (opts.lib) c.set("agentImageLibrary" as never, opts.lib);
       if (opts.capturer) c.set("snapshotCapturer" as never, opts.capturer);
@@ -98,7 +99,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     });
     // Expose the spy for assertions.
     (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
-    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot] }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db) }));
     return app;
   }
 
@@ -109,6 +110,13 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       body: JSON.stringify(body),
     });
   }
+
+  it("missing fork source port preserves the unavailable response", async () => {
+    const app = buildApp({ addMember: vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome)), wireSources: false });
+    const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "fork_composer_unavailable" });
+  });
 
   it("default fork → add_member(mode:fork, native_id); native id NEVER in response (driver note 2)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
