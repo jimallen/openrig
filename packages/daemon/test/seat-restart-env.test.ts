@@ -19,7 +19,9 @@ describe("seatRestartEnv", () => {
   it("reconstructs the Beads actor from the preserved seat name unless an operator supplied one", () => {
     const identity = { OPENRIG_SESSION_NAME: "a@r" };
     expect(seatRestartEnv(identity, SOURCES).BEADS_ACTOR).toBe("a@r");
-    expect(seatRestartEnv(identity, { ...SOURCES, sessionEnv: { ...SOURCES.sessionEnv, BEADS_ACTOR: "operator-choice" } }).BEADS_ACTOR).toBe("operator-choice");
+    expect(seatRestartEnv(identity, { ...SOURCES, sessionEnv: { ...SOURCES.sessionEnv, BEADS_ACTOR: "parent-seat" } }).BEADS_ACTOR).toBe("a@r");
+    expect(seatRestartEnv(identity, { ...SOURCES, runtimeOf: () => "codex", runtimeSessionEnv: { codex: { BEADS_ACTOR: "operator-choice" } } }).BEADS_ACTOR).toBe("operator-choice");
+    expect(seatRestartEnv({}, { ...SOURCES, sessionEnv: { ...SOURCES.sessionEnv, BEADS_ACTOR: "parent-seat" } })).not.toHaveProperty("BEADS_ACTOR");
     expect(seatRestartEnv({}, SOURCES)).not.toHaveProperty("BEADS_ACTOR");
   });
   it("is the launch composition: the daemon's session env, the runtime's extra env, and the worktree shim first on PATH", () => {

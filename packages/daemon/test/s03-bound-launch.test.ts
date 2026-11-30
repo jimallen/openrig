@@ -120,6 +120,7 @@ describe("S03 production managed capability selection", () => {
       resolvedActivityHookUrl: "http://127.0.0.1:1", resolvedActivityHookToken: "synthetic-only",
       providerAuthEnv: {}, daemonHome: f.env.HOME, codexHome: path.join(f.root, "codex"),
     });
+    expect(sessionEnv).not.toHaveProperty("BEADS_ACTOR");
     for (const key of Object.keys(f.env)) delete f.env[key];
     Object.assign(f.env, sessionEnv);
     writeFileSync(f.executable, `#!${process.execPath}\nif (process.argv.includes('--help')) console.log(${JSON.stringify(help)}); else console.log(JSON.stringify(Object.fromEntries(['USER','LOGNAME','BEADS_ACTOR','UNRELATED_VALUE'].filter(k => process.env[k] !== undefined).map(k => [k,process.env[k]]))));\n`);
@@ -128,9 +129,9 @@ describe("S03 production managed capability selection", () => {
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
     const child = native.execFileSync("/bin/sh", ["-c", prepared.command(["--permission-mode", "auto"])], {
       encoding: "utf8", timeout: 3000,
-      env: { ...sessionEnv, UNRELATED_VALUE: "not-forwarded" },
+      env: { ...sessionEnv, BEADS_ACTOR: "seat@rig", UNRELATED_VALUE: "not-forwarded" },
     });
-    expect(JSON.parse(child)).toEqual({ ...names, BEADS_ACTOR: "operator-choice" });
+    expect(JSON.parse(child)).toEqual({ ...names, BEADS_ACTOR: "seat@rig" });
   });
   it.each([
     ["unset", undefined, "present"], ["relative", "./config", "present"],

@@ -1,6 +1,7 @@
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { ulid } from "ulid";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
+import { seatBeadsActor } from "./seat-beads-actor.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./claude-config-dir.js";
 import type { PaneObservation, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -233,7 +234,7 @@ export class SuccessorSessionLauncher {
       OPENRIG_RUNTIME: input.node.runtime ?? undefined,
       ...this.sessionEnv,
       ...(input.node.runtime ? this.runtimeSessionEnv[input.node.runtime] : undefined),
-      BEADS_ACTOR: (input.node.runtime ? this.runtimeSessionEnv[input.node.runtime]?.BEADS_ACTOR : undefined) ?? this.sessionEnv.BEADS_ACTOR ?? departingSession,
+      BEADS_ACTOR: seatBeadsActor(departingSession, input.node.runtime, this.runtimeSessionEnv),
       OPENRIG_OCCUPANT_GENERATION: input.occupantGeneration ?? undefined,
       [SEAT_CREDENTIAL_ENV]: input.seatCredential,
       ...seatClaudeConfigDirEnv(input.node),

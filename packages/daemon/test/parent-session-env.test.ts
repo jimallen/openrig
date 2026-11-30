@@ -16,6 +16,11 @@ const CONFIGURATION = {
 };
 
 describe("removeParentSessionEnv", () => {
+  it("drops the parent seat's Beads actor", () => {
+    const env: Record<string, string | undefined> = { BEADS_ACTOR: "parent@rig", HOME: "/h" };
+    expect(removeParentSessionEnv(env)).toEqual(["BEADS_ACTOR"]);
+    expect(env).toEqual({ HOME: "/h" });
+  });
   it("removes the named identity variables and CLAUDE_EFFORT from a Claude Code parent, leaving configuration untouched", () => {
     const env: Record<string, string | undefined> = {
       ...CONFIGURATION,

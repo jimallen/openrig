@@ -33,6 +33,7 @@ import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
+import { seatBeadsActor } from "./seat-beads-actor.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
@@ -249,7 +250,7 @@ export class NodeLauncher {
         OPENRIG_RUNTIME: node.runtime ?? undefined,
         ...this.sessionEnv,
         ...(node.runtime ? this.runtimeSessionEnv[node.runtime] : undefined),
-        BEADS_ACTOR: (node.runtime ? this.runtimeSessionEnv[node.runtime]?.BEADS_ACTOR : undefined) ?? this.sessionEnv.BEADS_ACTOR ?? sessionName,
+        BEADS_ACTOR: seatBeadsActor(sessionName, node.runtime, this.runtimeSessionEnv),
         OPENRIG_OCCUPANT_GENERATION: occupantGeneration ?? undefined,
         // Never typed or labelled: the launch channels carry it as a secret (hc terminal.run.env; tmux's 0600 env file).
         [SEAT_CREDENTIAL_ENV]: seatCredential?.credential.reveal(),

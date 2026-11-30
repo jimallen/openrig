@@ -92,7 +92,7 @@ describe("SuccessorSessionLauncher", () => {
   }
 
   it("preserves an operator's Beads actor during handover", async () => {
-    const result = await launcher(undefined, undefined, { sessionEnv: { BEADS_ACTOR: "operator-choice" } }).createSuccessor({
+    const result = await launcher(undefined, undefined, { sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { codex: { BEADS_ACTOR: "operator-choice" } } }).createSuccessor({
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: mintSessionName("dev-impl@rig"),
     });

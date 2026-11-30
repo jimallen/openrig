@@ -8,6 +8,7 @@ export const HERDR_CORE_TERMINAL_ENV_KEYS = ["HC_SCOPE", "HC_TERMINAL_ID", "HC_T
 // Named variables, never prefixes: CLAUDE_CODE_* also carries user configuration
 // (for example CLAUDE_CODE_USE_BEDROCK) that seats must keep.
 export const PARENT_SESSION_ENV_KEYS = [
+  "BEADS_ACTOR",
   "CLAUDECODE",
   "CLAUDE_CODE_SESSION_ID",
   "CLAUDE_CODE_ENTRYPOINT",

@@ -855,12 +855,25 @@ describe("NodeLauncher", () => {
       }
     });
 
-    it("preserves an explicitly configured Beads actor", async () => {
+    it("does not give a seat the inherited daemon Beads actor", async () => {
       const { rig } = seedRigWithNode();
       const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
         .mockResolvedValue({ ok: true });
       const result = await createLauncher(mockTmuxAdapter({ createSession }), { BEADS_ACTOR: "operator-choice" })
         .launchNode(rig.id, mintLogicalId("dev1-impl"));
+      expect(result.ok).toBe(true);
+      expect(result.ok && createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe(result.ok && result.sessionName);
+    });
+
+    it("honors an explicitly injected runtime-specific Beads actor", async () => {
+      const { rig } = seedRigWithNode();
+      const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
+        .mockResolvedValue({ ok: true });
+      const tmux = mockTmuxAdapter({ createSession });
+      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
+        host: hostOfAdapter(tmux), sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { "claude-code": { BEADS_ACTOR: "operator-choice" } } });
+      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       expect(createSession.mock.calls[0]![2]?.BEADS_ACTOR).toBe("operator-choice");
     });

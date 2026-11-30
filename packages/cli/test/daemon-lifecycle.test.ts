@@ -1572,6 +1572,11 @@ describe("startDaemon env sanitization", () => {
 // that terminal closes. Measured on release-7 faac94b85: a daemon started by `rig daemon start` in an hc terminal ended when the terminal
 // closed. The names are restated here, not imported, so a name dropped from the scrub fails this row.
 describe("buildDaemonEnv never gives the daemon the starting hc terminal's scope (workspaces-cn79)", () => {
+  it("does not carry a starting seat's Beads actor into the daemon", () => {
+    const env = buildDaemonEnv({ BEADS_ACTOR: "other-seat@rig", KEEP_ME: "kept" }, { port: 7433, db: "/abs/x.sqlite" });
+    expect(env).not.toHaveProperty("BEADS_ACTOR");
+    expect(env.KEEP_ME).toBe("kept");
+  });
   it("drops HC_SCOPE, HC_TERMINAL_ID and HC_TERMINAL_SOCKET, and keeps HC_SESSION and HC_SOCKET (they only pick the core)", () => {
     const env = buildDaemonEnv({
       HC_SCOPE: "129182347-df81f9e67ee91d", HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/run/user/1000/herdr-core/t1.sock",

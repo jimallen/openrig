@@ -100,7 +100,9 @@ describe.skipIf(!findHc())("seat environment from a daemon started inside Claude
       if (process.platform === "linux") expect(seen.length).toBe(seatTerminals.length);
 
       for (const env of seen) {
-        expect(Object.keys(env).filter((k) => k in PARENT_SESSION)).toEqual([]);
+        expect(Object.keys(env).filter((k) => k in PARENT_SESSION && k !== "BEADS_ACTOR")).toEqual([]);
+        expect(env.BEADS_ACTOR).toBe(env.OPENRIG_SESSION_NAME);
+        expect(env.BEADS_ACTOR).not.toBe(PARENT_SESSION.BEADS_ACTOR);
         expect(env).toMatchObject({
           ...CONFIGURATION,
           HOME: scaffold.home,
