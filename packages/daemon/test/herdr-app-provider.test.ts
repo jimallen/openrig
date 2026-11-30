@@ -210,7 +210,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
 
   it("layout: `herdr-app ls`, mapped to the domain layout; a non-zero exit is 'not running', a missing binary is 'not installed'", async () => {
     const seen: Array<[string, string[]]> = [];
-    await expect(createHerdrAppCli("/opt/herdr-app", exec({ code: 0, stdout: '{"spaces":[]}', stderr: "" }, seen)).layout()).resolves.toEqual({ spaces: [] });
+    await expect(createHerdrAppCli("/opt/herdr-app", exec({ code: 0, stdout: '{"spaces":[]}', stderr: "" }, seen)).layout()).resolves.toEqual({ spaces: [], unreadableTerminals: 0 });
     expect(seen).toEqual([["/opt/herdr-app", ["ls"]]]);
     await expect(createHerdrAppCli("h", exec({ code: 1, stdout: "", stderr: "no window" })).layout()).rejects.toThrow(/not running/);
     await expect(createHerdrAppCli("h", exec({ code: null, stdout: "", stderr: "", missing: true })).layout()).rejects.toThrow(/not installed/);
@@ -230,7 +230,7 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
     const both = [{ terminal: "t1", pane: "pn1" }, { terminal: "t2", pane: "pn2" }];
 
     it("keeps the space, tab and terminal ids and names and nothing else of the tool's answer", async () => {
-      await expect(read(wireOf())).resolves.toStrictEqual(mapped(...both));
+      await expect(read(wireOf())).resolves.toStrictEqual({ ...mapped(...both), unreadableTerminals: 0 });
     });
 
     // The wire's values are what the tool answered, not what its interface promises: each row below feeds the boundary a value of the wrong kind (workspaces-egy6.4, verify-screen N1).
@@ -270,20 +270,21 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
     it("a terminal whose ids are not strings is dropped, not coerced; its string-id neighbour stays", async () => {
       await expect(readRaw(rawAnswer({}, {}, [{ terminal: 1, pane: "p" }, { terminal: "t", pane: 2 }, { terminal: "t1", pane: "p1" }]))).resolves.toStrictEqual({
         spaces: [{ id: "sp1", name: "S", tabs: [{ id: "tb1", name: "T", terminals: [{ terminal: "t1", pane: "p1" }] }] }],
+        unreadableTerminals: 2,
       });
     });
 
     it("a terminal listed without an id or a pane is not shown to the domain; its neighbours are", async () => {
       const w = wireOf();
       firstTab(w).terminals!.push({ terminal: "t3" }, { pane: "pn4" }, {});
-      await expect(read(w)).resolves.toStrictEqual(mapped(...both));
+      await expect(read(w)).resolves.toStrictEqual({ ...mapped(...both), unreadableTerminals: 3 });
     });
 
     it("a terminal whose pane field is renamed on the wire is not shown, rather than reaching the domain under another name", async () => {
       const w = wireOf();
       const t = firstTab(w).terminals![0]!;
       t.pane_id = t.pane; delete t.pane;
-      await expect(read(w)).resolves.toStrictEqual(mapped({ terminal: "t2", pane: "pn2" }));
+      await expect(read(w)).resolves.toStrictEqual({ ...mapped({ terminal: "t2", pane: "pn2" }), unreadableTerminals: 1 });
     });
 
     it.each<[string, (w: Wire) => void]>([

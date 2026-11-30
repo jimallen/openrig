@@ -44,12 +44,18 @@ const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) 
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    void stopGroup(child, GROUP_GRACE_MS).catch(() => undefined).then(() => {
-      child.stdout?.destroy();
-      child.stderr?.destroy();
+    // Ended or not, the read answers: both arms of the then end here, and nothing in end throws (timer-void census).
+    const end = () => {
+      try {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      } catch {
+        // a stream that will not close changes nothing about the answer below
+      }
       if (why === "timedOut" && child.exitCode === 0) resolve({ code: 0, stdout, stderr });
       else resolve({ code: null, stdout: "", stderr: "", [why]: true });
-    });
+    };
+    void stopGroup(child, GROUP_GRACE_MS).then(end, end);
   };
   const timer = setTimeout(() => cut("timedOut"), timeoutMs);
   const take = (into: "out" | "err") => (chunk: string) => {
