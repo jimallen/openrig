@@ -6,7 +6,7 @@ export async function processDetails(): Promise<Map<number, Omit<WorktreeProcess
   const stdout = await new Promise<string>((resolve, reject) => {
     execFile("ps", ["-A", "-ww", "-o", "pid=,ppid=,lstart=,args="], {
       encoding: "utf8", timeout: 5000, maxBuffer: 64 * 1024 * 1024, env: { PATH: "/usr/sbin:/usr/bin:/sbin:/bin", LC_ALL: "C" },
-    }, (err, output) => err ? reject(err) : resolve(output));
+    }, (err, output) => err ? reject(new Error(err.message, { cause: err })) : resolve(output));
   });
   const result = new Map<number, Omit<WorktreeProcess, "cwd">>();
   for (const line of stdout.split("\n")) {

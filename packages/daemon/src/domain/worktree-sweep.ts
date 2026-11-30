@@ -13,7 +13,7 @@
 //
 //   PRUNABLE       registered, but its directory is gone (git would prune the admin dir)
 //   OUTSIDE        registered outside <repo>/.rig-worktrees (e.g. the daemon's own rsi builds): its own class, never removed
-//   LIVE           its owner seat is running, or a process has its cwd inside it: counted, never listed
+//   LIVE           its owner seat is running, or a process has its cwd inside it: listed when a stopped owner has a process inside
 //   LOCKED         `git worktree lock`ed: someone's explicit keep
 //   UNREADABLE     a fact this report needs could not be read (status, the process table, the live seats): never called idle on a missing fact
 //   DIRTY          tracked changes or untracked files
