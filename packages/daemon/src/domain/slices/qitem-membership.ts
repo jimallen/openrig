@@ -12,6 +12,13 @@ export interface QitemScopeTags {
   missions: Set<string>;
 }
 
+/** Whether a qitem with these scope tags is shown in the view of `missionId` (workspaces-ft3g). A qitem with no
+ *  mission tag is shown in every mission's view; one with mission tags is shown in the view of each mission it names,
+ *  so a qitem tagged with two missions is listed under both, as gather lists it. */
+export function inMissionView(scope: QitemScopeTags, missionId: string): boolean {
+  return scope.missions.size === 0 || scope.missions.has(missionId);
+}
+
 /** Canonical scope membership from a qitem's raw tags column.
  *  Typed tags AUTHORITATIVE: JSON array parsed per element; each element
  *  comma-split (the legacy CLI form, per the matchQitems contract comment)

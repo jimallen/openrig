@@ -18,17 +18,19 @@ for (const typed of [true, false]) {
         mkdirSync(dir, { recursive: true });
         writeFileSync(join(dir, "SPEC.md"), `---\nid: ${mission}\nstatus: active\n---\n# ${mission}\n`);
       }
-      for (const mission of ["release-a", "release-b", null]) {
-        const tags = ["project:p1", ...(mission ? [`mission:${mission}`] : []), ...(typed ? ["slice:01-shared"] : [])];
+      // "both" carries both mission tags (workspaces-ft3g N1): it is listed under each of those missions, as gather lists it.
+      for (const mission of ["release-a", "release-b", "both", null]) {
+        const missionTags = mission === "both" ? ["mission:release-a", "mission:release-b"] : mission ? [`mission:${mission}`] : [];
+        const tags = ["project:p1", ...missionTags, ...(typed ? ["slice:01-shared"] : [])];
         db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tier,tags,body) VALUES(?,?,?,?,?,'in-progress','normal','light',?,?)")
           .run(`qitem-${mission ?? "untagged"}`, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "a@test", "b@test", JSON.stringify(tags), typed ? "work" : "work on 01-shared");
       }
       for (const mission of ["release-a", "release-b"]) {
         const index = new SliceIndexer({ db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
-        expect(index.get("01-shared")?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-untagged"].sort());
+        expect(index.get("01-shared")?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
       }
       const unscoped = new SliceIndexer({ db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
-      expect(unscoped.get("01-shared")?.qitemIds.sort()).toEqual(["qitem-release-a", "qitem-release-b", "qitem-untagged"]);
+      expect(unscoped.get("01-shared")?.qitemIds.sort()).toEqual(["qitem-both", "qitem-release-a", "qitem-release-b", "qitem-untagged"]);
       expect(unscoped.list().filter((slice) => slice.name === "01-shared")).toHaveLength(1);
     } finally {
       db.close();

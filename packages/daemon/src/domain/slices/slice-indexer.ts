@@ -20,7 +20,7 @@ import { compareStoredInstants } from "../time-values.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type Database from "better-sqlite3";
-import { parseScopeTags } from "./qitem-membership.js";
+import { inMissionView, parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
 import type { QitemId } from "../qitem-id.js";
 
@@ -873,7 +873,7 @@ export class SliceIndexer implements SliceIndex {
       for (const r of stmt.iterate() as Iterable<{ qitem_id: QitemId; tags: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
         const scope = parseScopeTags(r.tags);
-        if (this.missionId && [...scope.missions].some((mission) => mission !== this.missionId)) continue;
+        if (this.missionId && !inMissionView(scope, this.missionId)) continue;
         for (const tagged of scope.slices) {
           const bucket = typedBySlice.get(tagged);
           if (!bucket) typedBySlice.set(tagged, [r.qitem_id]);
@@ -946,7 +946,7 @@ export class SliceIndexer implements SliceIndex {
         : this.db.prepare(`SELECT qitem_id, body FROM queue_items`);
       for (const r of scan.iterate() as Iterable<{ qitem_id: QitemId; body: string; tags?: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
-        if (this.missionId && [...parseScopeTags(r.tags).missions].some((mission) => mission !== this.missionId)) continue;
+        if (this.missionId && !inMissionView(parseScopeTags(r.tags), this.missionId)) continue;
         const hayBody = asciiFold(sqliteVisiblePrefix(r.body));
         const hayTags = r.tags != null ? asciiFold(sqliteVisiblePrefix(r.tags)) : null;
         if (!prefilter.test(hayBody) && !(hayTags !== null && prefilter.test(hayTags))) continue;
