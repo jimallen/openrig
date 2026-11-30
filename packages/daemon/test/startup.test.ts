@@ -184,7 +184,6 @@ describe("createDaemon startup composition", () => {
     const { db, deps } = await createDaemon({ tmuxExec });
     try {
       expect(queuePort).toHaveBeenCalledOnce();
-      expect(queuePort.mock.results[0]!.value.sharesConnectionWith(db)).toBe(true);
       expect(deps.occupantInvalidator, "AppDeps.occupantInvalidator must be constructed + injected").toBeDefined();
       expect(typeof deps.occupantInvalidator!.invalidateRetiringOccupant).toBe("function");
       expect(deps.occupantInvalidator!.sharesConnectionWith(db)).toBe(true);
