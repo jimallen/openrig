@@ -180,6 +180,37 @@ describe("SqliteQueueTransitions over a migrated database", () => {
   });
 });
 
+describe("Queue item active-id selection", () => {
+  it("returns only active IDs ordered by stored instant then ID, with malformed times last and a caller limit", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    expect(items.activeIdsNewestFirst(10)).toEqual([]);
+    const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body)
+      VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', ?, 'body')`);
+    for (const [id, at, state] of [
+      ["a", "2026-01-02T00:00:00.000Z", "pending"], ["b", "2026-01-02 00:00:00", "blocked"],
+      ["c", "2026-01-01T00:00:00.000Z", "in-progress"], ["damaged", "bad-time", "pending"],
+      ["closed", "2026-01-03T00:00:00.000Z", "done"],
+    ]) insert.run(id, at, at, state);
+    expect(items.activeIdsNewestFirst(10)).toEqual(["b", "a", "c", "damaged"]);
+    expect(items.activeIdsNewestFirst(2)).toEqual(["b", "a"]);
+    db.prepare("UPDATE queue_items SET state = 'done'").run();
+    expect(items.activeIdsNewestFirst(10)).toEqual([]);
+  });
+
+  it("surfaces an unavailable queue item store", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.activeIdsNewestFirst(10)).toThrow(/no such table: queue_items/);
+  });
+
+  it("keeps the Slack gateway from reading the Queue table or repository database directly", () => {
+    const source = readFileSync(new URL("../src/domain/gateway/slack/queue-access.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/queueRepo\.db|\bqueue_items\b/);
+  });
+});
+
 describe("SqliteQueueWakes over a migrated database", () => {
   function seedBlocked(db: ReturnType<typeof createDb>, id: string, tags: string | null = null) {
     db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, tags)

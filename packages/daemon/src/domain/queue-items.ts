@@ -33,6 +33,8 @@ export interface OpenQueueDependent {
 }
 
 export interface QueueItems {
+  /** Active queue item IDs, newest creation instant first and ID descending on ties, bounded by limit. */
+  activeIdsNewestFirst(limit: number): QitemId[];
   /** Active items for these destinations, newest first; an empty input returns no rows. */
   currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[];
   /** Throws if the queue item store cannot be queried; an empty store is valid. */

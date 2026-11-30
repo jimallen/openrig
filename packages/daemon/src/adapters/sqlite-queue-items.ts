@@ -11,6 +11,16 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  activeIdsNewestFirst(limit: number): QitemId[] {
+    const rows = this.db.prepare(
+      `SELECT qitem_id FROM queue_items
+       WHERE state IN ('pending', 'in-progress', 'blocked')
+       ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
+       LIMIT ?`,
+    ).all(limit) as Array<{ qitem_id: string }>;
+    return rows.map((row) => mintQitemId(row.qitem_id));
+  }
+
   currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[] {
     if (sessionNames.length === 0) return [];
     const placeholders = sessionNames.map(() => "?").join(",");

@@ -154,13 +154,8 @@ export function makeQueuePorts(
       if (!registry.ok) return [];
       // Avoid building waiting/recovery views for rows with no unposted owner notification.
       // Keep list(activeOnly)'s selection, ordering and cap; this remains an O(N) ID scan.
-      const ids = queueRepo.db.prepare(
-        `SELECT qitem_id FROM queue_items
-         WHERE state IN ('pending', 'in-progress', 'blocked')
-         ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC
-         LIMIT ?`,
-      ).all(1000000) as Array<{ qitem_id: QitemId }>;
-      const projected = ids.flatMap(({ qitem_id: qitemId }) => {
+      const ids = queueRepo.itemReads.activeIdsNewestFirst(1_000_000);
+      const projected = ids.flatMap((qitemId) => {
         const transition = queueRepo.transitionLog.latestOwnerNotificationForQitem(qitemId);
         if (!transition) return [];
         const notificationKey = `${qitemId}:${transition.transitionId}`;

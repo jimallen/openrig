@@ -57,6 +57,14 @@ describe("Slack sweep selection", () => {
       .run(id, `slack-owner-notification-posted notification_key=${key}`);
   }
 
+  it("asks the Queue item port for active IDs with the established cap", async () => {
+    row("visible"); notify("visible");
+    const scan = vi.spyOn(repo.itemReads, "activeIdsNewestFirst");
+    expect((await ports().listHumanAlerts({})).map(q => q.qitemId)).toEqual(["visible"]);
+    expect(scan).toHaveBeenCalledOnce();
+    expect(scan).toHaveBeenCalledWith(1_000_000);
+  });
+
   it("3gvk: owner alerts are sequenced newest first by instant across timestamp encodings", async () => {
     row("old"); notify("old"); row("new"); notify("new");
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'old'").run("2026-01-01T10:00:00.000Z");
