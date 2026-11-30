@@ -56,8 +56,14 @@ describe("workspaces-oqgv: userLoginPaths", () => {
     expect(files).toEqual(expect.arrayContaining([`${expected}/auth.json`, `${expected}/models.json`]));
   });
 
+  it("an empty Pi runtime override means Pi's default, as Pi reads it", () => {
+    expect(userLoginPaths({ ...at, piRuntimeAgentDir: "" }).files).toEqual(userLoginPaths(at).files);
+  });
+
   it("refuses an unplaceable Pi runtime override", () => {
     expect(() => userLoginPaths({ ...at, piRuntimeAgentDir: "relative/pi" })).toThrow(/PI_CODING_AGENT_DIR/);
+    expect(() => userLoginPaths({ ...at, piRuntimeAgentDir: "relative/pi" })).toThrow(RelativeUserLoginLocationError);
+    expect(() => userLoginPaths({ ...at, piRuntimeAgentDir: "file://host/not-local" })).toThrow(RelativeUserLoginLocationError);
   });
 
   it("names every shared file the seat credential links point at, and only those", () => {

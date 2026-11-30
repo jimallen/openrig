@@ -89,7 +89,7 @@ function piRuntimeDirectory(value: string | undefined, userHome: string): string
       : value.startsWith("file://") ? fileURLToPath(value) : value;
     if (path.isAbsolute(expanded)) return path.normalize(expanded);
   } catch { /* Refuse an invalid URL instead of dropping the protection. */ }
-  throw new Error(`PI_CODING_AGENT_DIR cannot be placed as an absolute path: ${JSON.stringify(value)}`);
+  throw new RelativeUserLoginLocationError("piRuntimeAgentDir", value);
 }
 
 /** Runtime login files, saved logins and conversation folders; relative or empty locations throw RelativeUserLoginLocationError. */
