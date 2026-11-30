@@ -7,7 +7,7 @@ import { SeatInventoryService, type SeatInventory } from "../../src/domain/node-
 import type { SeatWriter } from "../../src/domain/seat/seat-writer.js";
 
 export function inventoryOver(db: Database.Database): SeatInventory {
-  return new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
+  return new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) });
 }
 
 /** An inventory for a fixture that builds a route's context by hand and never reads seats: every call fails by name, so a test that starts to read one says so. */

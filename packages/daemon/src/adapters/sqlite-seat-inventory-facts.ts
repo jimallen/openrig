@@ -10,10 +10,11 @@ import type {
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
-import { seatId } from "../domain/seat/seat.js";
+import { seatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
+import { requireSameConnection } from "./sqlite-connection.js";
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
@@ -30,11 +31,26 @@ interface BindingRow {
 }
 
 export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
-  constructor(private readonly db: Database.Database) {}
+  /**
+   * The seat reader owns the seats' identity observations; this adapter answers them inside its own snapshot (`inSnapshot`), so the reader
+   * must read the same connection: one on another would answer from a different moment than the rows it gates (workspaces-apx4, the
+   * guard that was SeatInventoryService's, text unchanged).
+   */
+  constructor(private readonly db: Database.Database, private readonly seats: SqliteSeatReader) {
+    requireSameConnection(db, seats, "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)");
+  }
 
-  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a handle is this connection, or a SqliteSeatReader on it. */
+  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a handle is this connection. */
   sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db || (handle instanceof SqliteSeatReader && handle.sharesConnectionWith(this.db));
+    return handle === this.db;
+  }
+
+  identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
+    return this.seats.identityOfRig(rig);
+  }
+
+  identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>> {
+    return this.seats.identityOfAllRigs();
   }
 
   inSnapshot<T>(read: () => T): T {

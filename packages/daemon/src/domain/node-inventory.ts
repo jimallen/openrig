@@ -6,7 +6,6 @@ import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, Nod
 import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
-import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatIdentity } from "./seat/seat.js";
 import type { AssignedWorkCounts, InventoryRow, RestoreEventRow, SeatInventoryFacts, StartupContextRow } from "./seat/seat-inventory-facts.js";
 export type { AssignedWorkCounts, InventoryRow } from "./seat/seat-inventory-facts.js";
@@ -431,10 +430,9 @@ export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>
 
 // -- Public API --
 
-/** What the inventory is built from: the facts port, and the seat reader that owns the identity observations of the seats. */
+/** What the inventory is built from: the facts port, which also answers the seats' identity observations inside its one snapshot. */
 export interface SeatInventoryDeps {
   facts: SeatInventoryFacts;
-  seats: Pick<SeatReader, "identityOfRig" | "identityOfAllRigs">;
 }
 
 /** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
@@ -457,7 +455,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const workspaceSpec = parseWorkspace(d.facts.workspaceJson(rigId));
     // OPR.0.4.3.19: the persisted per-node liveness identity verdicts, read once
     // per projection. Gates the running/active green derivations below.
-    const identityVerdicts = d.seats.identityOfRig(rigId);
+    const identityVerdicts = d.facts.identityOfRig(rigId);
     // FS-1 W1.3 S1/S2 - the per-node restore-outcome + oriented reads built ONCE
     // for the rig (was a query per node inside the rows.map).
     const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents(rigId));
@@ -611,7 +609,7 @@ function buildInventoryEntry(
 function inventoryByRig(d: SeatInventoryDeps, rows: InventoryRow[]): Map<string, NodeInventoryEntry[]> {
   const snapshotByRig = d.facts.usableSnapshots();
   const workspaceByRig = d.facts.workspaceJsonOfAllRigs();
-  const verdictsByRig = d.seats.identityOfAllRigs();
+  const verdictsByRig = d.facts.identityOfAllRigs();
   // FS-1 W1.3 S1/S2 — the per-node reads built ONCE (O(1) queries, not O(nodes)).
   // Restore map unscoped: a nodeId is referenced only by its own rig's restore
   // events, so each node's value equals the single-rig path.
@@ -1410,12 +1408,7 @@ export interface SeatInventory {
 }
 
 export class SeatInventoryService implements SeatInventory {
-  constructor(private readonly deps: SeatInventoryDeps) {
-    // The inventory reads its seat rows inside facts.inSnapshot and takes identity from the seat reader inside that same snapshot: a reader on another connection would fall outside it.
-    if (!deps.facts.sharesConnectionWith(deps.seats)) {
-      throw new Error("SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)");
-    }
-  }
+  constructor(private readonly deps: SeatInventoryDeps) {}
 
   sharesConnectionWith(handle: unknown): boolean { return this.deps.facts.sharesConnectionWith(handle); }
 

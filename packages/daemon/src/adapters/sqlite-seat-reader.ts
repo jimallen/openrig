@@ -24,6 +24,7 @@ import { switchedOnNames } from "../domain/seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "../domain/latest-session-name-match.js";
 import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -75,7 +76,7 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
   return { id: seatId(rig, logicalId(node.logical_id)), runtime, sessions, binding };
 }
 
-export class SqliteSeatReader implements SeatReader {
+export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
   constructor(private readonly db: Database.Database, private readonly records?: Pick<SessionRecords, "tenureBootOf" | "sharesConnectionWith">) {
     if (records && !records.sharesConnectionWith(db)) throw new Error("SqliteSeatReader: session records must share the database connection");
   }
@@ -111,6 +112,8 @@ export class SqliteSeatReader implements SeatReader {
 
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith). */
   sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  /** The connection this reader reads through, for an adapter that composes it (adapters/sqlite-connection.ts). Adapter-only. */
+  get connection(): Database.Database { return this.db; }
 
   /** One read transaction per snapshot: the node, session and binding rows of a seat are read at ONE moment, so a second connection committing
    *  between the SELECTs cannot yield a Seat that never existed (an old logical id with a new session). */

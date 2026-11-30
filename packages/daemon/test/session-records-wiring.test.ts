@@ -344,8 +344,7 @@ describe("every production construction of an ownership reader hands it the sess
     }
     const builds = constructionsOf("SeatInventoryService");
     expect(builds.map((site) => site.rel)).toEqual(["startup.ts"]);
-    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("new SqliteSeatInventoryFacts(db)");
-    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("new SqliteSeatReader(db)");
+    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db))");
     const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
     const server = files.find((file) => file.rel === "server.ts")!.source.getFullText();
     const read = files.find((file) => file.rel === "routes/seat-inventory-of.ts")!.source.getFullText();

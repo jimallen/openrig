@@ -10,6 +10,7 @@ import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Snapshot } from "../snapshot-repository.js";
 import type { Binding, NodeOriented } from "../types.js";
+import type { SeatIdentity } from "./seat.js";
 
 /** One seat with its newest session and binding: the row every inventory entry is built from. */
 export interface InventoryRow {
@@ -105,7 +106,7 @@ export interface AssignedWorkCounts {
 export type InventoryScope = { rig: RigId } | { rigs: readonly string[] } | "all";
 
 export interface SeatInventoryFacts {
-  /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is: a database handle, or another reader of the same connection (the seat reader the service takes identity from). */
+  /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is. */
   sharesConnectionWith(handle: unknown): boolean;
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */
   inSnapshot<T>(read: () => T): T;
@@ -147,4 +148,8 @@ export interface SeatInventoryFacts {
   edgesOf(rig: RigId, node: NodeId): InventoryEdgeRow[];
   /** How much work is assigned to each destination session, by session name (open qitems only). */
   assignedWorkBySession(): Map<string, AssignedWorkCounts>;
+  /** The seats' persisted identity verdicts of one rig, by logical id: read inside `inSnapshot`, they are as of the same moment as the rows. */
+  identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity>;
+  /** The seats' persisted identity verdicts of every rig, by rig id then logical id. */
+  identityOfAllRigs(): ReadonlyMap<RigId, ReadonlyMap<LogicalId, SeatIdentity>>;
 }

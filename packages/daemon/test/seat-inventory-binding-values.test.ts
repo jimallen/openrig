@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { nodeId } from "../src/domain/node-id.js";
 
 const opened: Database.Database[] = [];
@@ -11,7 +12,7 @@ function bindingFacts(withTerminal: boolean) {
   const db = createDb();
   opened.push(db);
   db.exec(`CREATE TABLE bindings (id TEXT, node_id TEXT, attachment_type TEXT, tmux_session TEXT, tmux_window TEXT, tmux_pane TEXT, external_session_name TEXT, updated_at TEXT${withTerminal ? ", terminal_address TEXT" : ""})`);
-  return { db, facts: new SqliteSeatInventoryFacts(db) };
+  return { db, facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) };
 }
 
 describe("seat inventory binding values", () => {

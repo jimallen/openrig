@@ -58,7 +58,7 @@ const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  return { db, rigRepo: new RigRepository(db), registry: new SessionRegistry(db, new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db), inventory: inventoryOver(db) };
+  return { db, rigRepo: new RigRepository(db), registry: new SessionRegistry(db, new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)), inventory: inventoryOver(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); vi.restoreAllMocks(); });
 
@@ -67,12 +67,12 @@ const seat = (rigRepo: RigRepository, rigId: ReturnType<RigRepository["createRig
 
 describe("seat inventory consumes binding values", () => {
   it("projects a value supplied by a facts fake without database-row translation", () => {
-    const { db, rigRepo, facts } = fresh();
+    const { rigRepo, facts } = fresh();
     const rig = rigRepo.createRig("binding-fake");
     const node = seat(rigRepo, rig.id, "dev.one");
     const binding = { id: "binding", nodeId: node.id, attachmentType: "hc" as const, tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7", externalSessionName: null, updatedAt: "today" };
     vi.spyOn(facts, "binding").mockReturnValue(binding);
-    const inventory = new SeatInventoryService({ facts, seats: new SqliteSeatReader(db) });
+    const inventory = new SeatInventoryService({ facts });
     expect(inventory.detail(rig.id, mintLogicalId("dev.one"))?.binding).toEqual(binding);
   });
 });
@@ -141,7 +141,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
-    const facts = new SqliteSeatInventoryFacts(db);
+    const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
     const a = rigRepo.createRig("ws-a");
     const b = rigRepo.createRig("ws-b");
     db.prepare("UPDATE rigs SET workspace_json = ? WHERE id = ?").run('{"kind":"x"}', a.id);
@@ -189,8 +189,8 @@ describe("SeatInventory: every read is one snapshot, and an empty set reads noth
   }
   const watched = () => {
     const base = fresh();
-    const facts = new WatchedFacts(base.db);
-    return { ...base, watched: facts, service: new SeatInventoryService({ facts, seats: new SqliteSeatReader(base.db) }) };
+    const facts = new WatchedFacts(base.db, new SqliteSeatReader(base.db));
+    return { ...base, watched: facts, service: new SeatInventoryService({ facts }) };
   };
 
   it("ofRig, ofRigs and ofAllRigs each read the seat rows inside the facts' snapshot (mutation S2)", () => {
@@ -211,10 +211,10 @@ describe("SeatInventory: every read is one snapshot, and an empty set reads noth
 });
 
 describe("SeatInventory: the same-connection guards (F1, the review's missing check)", () => {
-  it("the service refuses a seat reader on another connection than its facts", () => {
+  it("the facts refuse a seat reader on another connection, with the guard's text unchanged (workspaces-apx4: the check moved from the service)", () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
-    expect(() => new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(a), seats: new SqliteSeatReader(b) })).toThrow(/seat reader must read the same database connection as the facts/);
-    expect(() => new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(a), seats: new SqliteSeatReader(a) })).not.toThrow();
+    expect(() => new SqliteSeatInventoryFacts(a, new SqliteSeatReader(b))).toThrow(new Error("SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)"));
+    expect(() => new SqliteSeatInventoryFacts(a, new SqliteSeatReader(a))).not.toThrow();
   });
 
   it("the inventory answers only for its own connection", () => {
@@ -275,10 +275,10 @@ describe("SeatInventory: detail, ofRigWithContext and detailWithContext are each
   }
   const watched = () => {
     const base = fresh();
-    const facts = new WatchedFacts(base.db);
+    const facts = new WatchedFacts(base.db, new SqliteSeatReader(base.db));
     const rig = base.rigRepo.createRig("n2-rig");
     seat(base.rigRepo, rig.id, "dev.one");
-    return { facts, rig, service: new SeatInventoryService({ facts, seats: new SqliteSeatReader(base.db) }) };
+    return { facts, rig, service: new SeatInventoryService({ facts }) };
   };
 
   it("detail reads the binding, the events and the edges inside one snapshot (mutation M2)", () => {
@@ -342,7 +342,7 @@ describe("SeatInventory reads a rig at one moment", () => {
         }
         return statement;
       });
-      const service = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(reading), seats: new SqliteSeatReader(reading) });
+      const service = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(reading, new SqliteSeatReader(reading)) });
       const first = service.ofRig(mintRigId(rig));
       expect(fired).toBe(true);
       expect(first.map((e) => e.heldReason)).toEqual([null]);
@@ -372,6 +372,11 @@ describe("SeatReader.identityOfAllRigs: the identity the inventory takes", () =>
     expect(all.get(b.id)?.get(mintLogicalId("dev.y"))?.evidence).toEqual({ registeredPane: "%1", observedPid: 1, observedCommand: "codex", matchedLayer: 1 });
     expect(all.get(a.id)).toEqual(reader.identityOfRig(a.id));
     expect(all.get(b.id)).toEqual(reader.identityOfRig(b.id));
+    // workspaces-apx4: the inventory now takes these from its facts, which answer them from the reader they were built with.
+    const facts = new SqliteSeatInventoryFacts(db, reader);
+    expect(facts.identityOfAllRigs()).toEqual(all);
+    expect(facts.identityOfRig(a.id)).toEqual(reader.identityOfRig(a.id));
+    expect(facts.identityOfRig(a.id).size).toBe(1);
   });
 });
 

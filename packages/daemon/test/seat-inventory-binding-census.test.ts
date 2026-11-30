@@ -15,7 +15,7 @@ const portNames = [
   "sharesConnectionWith", "inSnapshot", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
   "restoreEvents", "orientedSeats", "latestStartupFailure", "latestHeldEvent", "restoreReceiptsAfter", "latestSessionCodeMode",
   "latestSessionClaudeConfigDir", "nodeIdOf", "nodeIdsOfRig", "binding", "startupContext", "seatRecordColumns", "recentEvents", "edgesOf",
-  "assignedWorkBySession",
+  "assignedWorkBySession", "identityOfRig", "identityOfAllRigs",
 ];
 
 type PortCensus = { inventory: string[]; port: string[]; columnFields: string[] };

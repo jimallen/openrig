@@ -514,7 +514,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const rigRepo = new RigRepository(db);
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
-  const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(db) });
+  const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) });
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
   const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);

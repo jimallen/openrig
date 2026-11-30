@@ -34,7 +34,6 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
-import { SeatInventoryService } from "../src/domain/node-inventory.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { assertOutboxPortsShare } from "../src/domain/outbox-ports.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
@@ -221,8 +220,8 @@ const ROWS: Row[] = [
     act: (db, other) => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { hostId: "host-test", bootEpoch: "boot-test" }, "queue-transitions", {}, undefined, new SqliteQueueTransitionTelemetry(other)) },
 
   // ---- seat inventory, launch and sessions ----
-  { site: "domain/node-inventory.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
-    act: (db, other) => new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db), seats: new SqliteSeatReader(other) }) },
+  { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
+    act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
@@ -371,7 +370,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 /** The connection questions a guard asks: the transitional method and the three wrappers that ask it (readsSameEventsAs, sharesQueueSnapshot, servesOutbox). */
 const QUESTIONS = new Set(["sharesConnectionWith", "readsSameEventsAs", "sharesQueueSnapshot", "servesOutbox"]);
 
-interface Guard { site: string; line: number; text: string; code?: string; questions: number }
+interface Guard { site: string; line: number; text: string; code?: string; questions: number; form: "if" | "call" }
 
 function literalText(node: ts.Expression, source: ts.SourceFile): string | undefined {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -379,34 +378,55 @@ function literalText(node: ts.Expression, source: ts.SourceFile): string | undef
   return undefined;
 }
 
-/** Every `if (<asks a connection question>) throw new X(...)` under src/, with its text and the number of questions its condition asks. */
+/** The adapter-side form a guard takes once it leaves the domain (adapters/sqlite-connection.ts): one connection question, its text the third argument. */
+const ADAPTER_GUARD = "requireSameConnection";
+
+/**
+ * The guards of one source file, in either form: `if (<asks a connection question>) throw new X(...)`, with the number of questions its
+ * condition asks, or a call `requireSameConnection(own, collaborator, "<text>")`, which asks one. A text that is not a literal reads as
+ * "(no literal text)", which no row names, so the census refuses it.
+ */
+function guardsInSource(source: ts.SourceFile, site: string): { guards: Guard[]; ifsRead: number } {
+  const guards: Guard[] = [];
+  let ifsRead = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === ADAPTER_GUARD) {
+      const message = node.arguments[2];
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      guards.push({ site, line, text: (message && literalText(message, source)) ?? "(no literal text)", questions: 1, form: "call" });
+    }
+    if (ts.isIfStatement(node)) {
+      ifsRead++;
+      let questions = 0;
+      const count = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && QUESTIONS.has(n.expression.name.text)) questions++;
+        ts.forEachChild(n, count);
+      };
+      count(node.expression);
+      const then = node.thenStatement;
+      const thrown = ts.isThrowStatement(then) ? then : ts.isBlock(then) ? then.statements.find(ts.isThrowStatement) : undefined;
+      if (questions > 0 && thrown && ts.isNewExpression(thrown.expression)) {
+        const texts = (thrown.expression.arguments ?? []).map((a) => literalText(a, source)).filter((t): t is string => t !== undefined);
+        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        guards.push(texts.length >= 2 ? { site, line, code: texts[0], text: texts[1]!, questions, form: "if" } : { site, line, text: texts[0] ?? "(no literal text)", questions, form: "if" });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return { guards, ifsRead };
+}
+
+/** Every guard under src/, in either form (guardsInSource). */
 function guardsInSrc(): { guards: Guard[]; filesRead: number; ifsRead: number } {
   const guards: Guard[] = [];
   let ifsRead = 0;
   const files = walk(SRC);
   for (const abs of files) {
     const source = ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true);
-    const site = nodePath.relative(SRC, abs).split(nodePath.sep).join("/");
-    const visit = (node: ts.Node): void => {
-      if (ts.isIfStatement(node)) {
-        ifsRead++;
-        let questions = 0;
-        const count = (n: ts.Node): void => {
-          if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && QUESTIONS.has(n.expression.name.text)) questions++;
-          ts.forEachChild(n, count);
-        };
-        count(node.expression);
-        const then = node.thenStatement;
-        const thrown = ts.isThrowStatement(then) ? then : ts.isBlock(then) ? then.statements.find(ts.isThrowStatement) : undefined;
-        if (questions > 0 && thrown && ts.isNewExpression(thrown.expression)) {
-          const texts = (thrown.expression.arguments ?? []).map((a) => literalText(a, source)).filter((t): t is string => t !== undefined);
-          const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-          guards.push(texts.length >= 2 ? { site, line, code: texts[0], text: texts[1]!, questions } : { site, line, text: texts[0] ?? "(no literal text)", questions });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
+    const found = guardsInSource(source, nodePath.relative(SRC, abs).split(nodePath.sep).join("/"));
+    guards.push(...found.guards);
+    ifsRead += found.ifsRead;
   }
   return { guards, filesRead: files.length, ifsRead };
 }
@@ -419,6 +439,20 @@ describe("the table is the census of guards in src", () => {
     expect(filesRead).toBeGreaterThan(500);
     expect(ifsRead).toBeGreaterThan(5000);
     expect(guards.length).toBeGreaterThan(60);
+    expect(guards.filter((g) => g.form === "call").length).toBeGreaterThan(0);
+  });
+
+  it("finds a guard in both forms and nothing else (controls on a written source)", () => {
+    const text = [
+      'if (!a.sharesConnectionWith(db) || !b.servesOutbox(db)) throw new Error("domain form");',
+      'requireSameConnection(db, seats, "adapter form");',
+      "requireSameConnection(db, seats, message);",
+      'if (!a.sharesConnectionWith(db)) log("no throw");',
+      'other(db, seats, "not a guard");',
+      "// requireSameConnection(db, seats, \"a comment\");",
+    ].join("\n");
+    const found = guardsInSource(ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true), "x.ts");
+    expect(found.guards.map((g) => [g.line, g.text, g.questions, g.form])).toEqual([[1, "domain form", 2, "if"], [2, "adapter form", 1, "call"], [3, "(no literal text)", 1, "call"]]);
   });
 
   it("every guard has one row per connection question in its condition, and every row names a guard", () => {
