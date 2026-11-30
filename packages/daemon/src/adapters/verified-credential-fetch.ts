@@ -127,9 +127,12 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
           if (locality && !locality.isLocal(connection)) verified = true;
           else {
-            const result = ownership.inspect?.(connection);
-            verified = result ? result.ok : ownership.ownedByCurrentUser(connection);
-            reason = result && !result.ok ? result.reason : "inspection-unavailable";
+            // ownedByCurrentUser is the port's verdict and stays the authority; inspect only names why it was refused.
+            verified = ownership.ownedByCurrentUser(connection);
+            if (!verified) {
+              const result = ownership.inspect?.(connection);
+              reason = result && !result.ok ? result.reason : "inspection-unavailable";
+            }
           }
         }
         catch { verified = false; reason = "inspection-spawn-failed"; }

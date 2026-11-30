@@ -284,9 +284,11 @@ function connectedFetch(url, init, headers, ownership, locality) {
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
           if (locality && !locality.isLocal(connection)) verified = true;
           else {
-            const result = ownership.inspect?.(connection);
-            verified = result ? result.ok : ownership.ownedByCurrentUser(connection);
-            reason = result && !result.ok ? result.reason : "inspection-unavailable";
+            verified = ownership.ownedByCurrentUser(connection);
+            if (!verified) {
+              const result = ownership.inspect?.(connection);
+              reason = result && !result.ok ? result.reason : "inspection-unavailable";
+            }
           }
         } catch {
           verified = false;
