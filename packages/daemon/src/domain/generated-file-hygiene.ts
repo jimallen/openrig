@@ -33,7 +33,7 @@ export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: s
     const located = repository.topLevel(cwd, remaining());
     if (located.kind === "not_a_repository") return warnings; // Non-Git workspaces are supported.
     if (located.kind === "failed") throw new Error(located.message);
-    root = fs.realpathSync(located.path);
+    root = fs.realpathSync.native(located.path);
   } catch (error) {
     warn(cwd, (error as Error).message);
     return warnings;
@@ -49,25 +49,35 @@ export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: s
         missing.unshift(path.basename(existing));
         existing = path.dirname(existing);
       }
-      return path.join(fs.realpathSync(existing), ...missing);
+      return path.join(fs.realpathSync.native(existing), ...missing);
     };
-    const coreDirectories = corePluginDirectories.map(directory => path.join(path.relative(root, fs.realpathSync(cwd)), directory));
+    const canonicalCwd = fs.realpathSync.native(cwd);
+    const coreDirectories = corePluginDirectories.map(directory => path.join(path.relative(root, canonicalCwd), directory));
+    const resolvedFiles: Array<{ file: string; canonical: string }> = [];
+    for (const file of files) {
+      remaining();
+      const canonical = fs.realpathSync.native(file);
+      if (!within(root, canonical) || !fs.lstatSync(canonical).isFile() || !fs.lstatSync(file).isFile()) {
+        warn(file, "not a regular file inside this worktree");
+        continue;
+      }
+      resolvedFiles.push({ file, canonical });
+    }
+    if (!resolvedFiles.length) return warnings;
     const ignoresCase = (dir: string) => repository.ignoresCase(dir, remaining());
     // One bounded listing per worktree, including ignored files only at relevant paths.
     const inventory = (dir: string, ignoreCase: boolean, paths = coreDirectories) => repository.workTreeFiles(dir, paths, ignoreCase, remaining());
     const rootIgnoreCase = ignoresCase(root);
     // Guidance also needs an exact tracked-file check, but never a directory-wide scan.
-    const own = inventory(root, rootIgnoreCase, [...coreDirectories, ...files.map(file => path.relative(root, fs.realpathSync(file)))]);
-    const ignored = repository.ignoredAmong(root, files, remaining());
+    const own = inventory(root, rootIgnoreCase, [...coreDirectories, ...resolvedFiles.map(({ canonical }) => path.relative(root, canonical))]);
+    const ignored = repository.ignoredAmong(root, resolvedFiles.map(({ canonical }) => canonical), remaining());
     const candidates: Array<{ file: string; relative: string }> = [];
-    for (const file of files) {
+    for (const { file, canonical } of resolvedFiles) {
       remaining();
-      const canonical = fs.realpathSync(file);
-      if (!within(root, canonical) || !fs.lstatSync(file).isFile()) { warn(file, "not a regular file inside this worktree"); continue; }
       const relative = path.relative(root, canonical);
       if (/[\r\n]/.test(relative)) { warn(file, "Git exclude cannot represent this filename on one line"); continue; }
-      if (own.some(item => item.tracked && item.name === relative) || ignored.has(file)) continue;
-      const fromCwd = path.relative(path.resolve(cwd), canonical).split(path.sep).join("/");
+      if (own.some(item => item.tracked && item.name === relative) || ignored.has(canonical)) continue;
+      const fromCwd = path.relative(canonicalCwd, canonical).split(path.sep).join("/");
       if (!corePluginDirectories.some(directory => fromCwd.startsWith(`${directory}/`))) {
         const message = `${file} was created by OpenRig and is untracked. If you do not want to commit it, add this line to ${exclude}: ${patternFor(relative)} (shared by linked worktrees).`;
         warnings.push(message);
@@ -81,7 +91,7 @@ export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: s
     const conflicts = new Set<string>();
     for (const peer of peers) {
       remaining();
-      const isRoot = fs.realpathSync(peer) === root;
+      const isRoot = fs.realpathSync.native(peer) === root;
       const peerExclude = isRoot ? exclude : repository.metadataPaths(peer, remaining()).excludePath;
       if (metadataIdentity(peerExclude) !== metadataIdentity(exclude)) continue;
       const ignoreCase = isRoot ? rootIgnoreCase : ignoresCase(peer);
@@ -105,21 +115,21 @@ export function excludeNewGeneratedFiles(repository: WorkspaceRepository, cwd: s
       // Create info/ only as the real common Git directory's own child, never where a link points: --git-path resolves a
       // link at info/ or info/exclude to its target, which this identity check refuses, and an unresolved dangling link
       // still occupies the name, so the non-recursive mkdir fails rather than following it.
-      const realInfo = path.join(fs.realpathSync(common), "info");
+      const realInfo = path.join(fs.realpathSync.native(common), "info");
       if (metadataIdentity(infoDir) !== realInfo) throw new Error("Git exclusion path resolves outside repository metadata");
       fs.mkdirSync(realInfo);
     }
     // Write only the repository's own info/exclude, never through a link (workspaces-o9o.70 review): --git-path
     // resolves a link at info/exclude to its target, so the path must be the canonical one, and that must be a regular
     // file or absent. A link to another file inside the Git directory passes the within() checks below; this refuses it.
-    const canonicalExclude = path.join(fs.realpathSync(common), "info", "exclude");
+    const canonicalExclude = path.join(fs.realpathSync.native(common), "info", "exclude");
     let canonicalStat: fs.Stats | null = null;
     try { canonicalStat = fs.lstatSync(canonicalExclude); } catch { /* absent: created by the append below */ }
     if (metadataIdentity(exclude) !== canonicalExclude || (canonicalStat !== null && !canonicalStat.isFile())) {
       throw new Error("Git exclusion target is not the repository's own regular info/exclude (a symlink or other); nothing was written");
     }
-    if (!within(fs.realpathSync(common), fs.realpathSync(path.dirname(exclude)))
-      || (fs.existsSync(exclude) && !within(fs.realpathSync(common), fs.realpathSync(exclude)))) {
+    if (!within(fs.realpathSync.native(common), fs.realpathSync.native(path.dirname(exclude)))
+      || (fs.existsSync(exclude) && !within(fs.realpathSync.native(common), fs.realpathSync.native(exclude)))) {
       throw new Error("Git exclusion path resolves outside repository metadata");
     }
     if (fs.existsSync(exclude) && !fs.statSync(exclude).isFile()) throw new Error("Git exclusion target is not a regular file");

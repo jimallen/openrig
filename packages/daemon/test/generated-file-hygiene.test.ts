@@ -56,6 +56,80 @@ describe("generated file Git hygiene", () => {
     return result;
   }
 
+  it("refuses a generated path whose link and parent traversal resolve outside the worktree", () => {
+    const plugin = path.join(repo, ".codex", "plugins", "openrig-core");
+    fs.mkdirSync(plugin, { recursive: true });
+    const userFile = write(".codex/plugins/openrig-core/user-file.txt", "user data");
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(path.join(outside, "nested"), { recursive: true });
+    fs.writeFileSync(path.join(outside, "user-file.txt"), "outside data");
+    fs.symlinkSync(path.join(outside, "nested"), path.join(plugin, "link"));
+    const spelling = `${plugin}/link/../user-file.txt`;
+    expect(fs.realpathSync.native(spelling)).toBe(path.join(outside, "user-file.txt"));
+    const before = fs.readFileSync(excludePath(repo));
+    const repository = { ...createNodeWorkspaceRepository(), ignoredAmong: () => new Set<string>() };
+    const warnings = excludeNewGeneratedFiles(repository, repo, [spelling]);
+    expect(warnings).toEqual([expect.stringContaining("not a regular file inside this worktree")]);
+    expect(fs.readFileSync(excludePath(repo))).toEqual(before);
+    expect(fs.readFileSync(userFile, "utf8")).toBe("user data");
+    expect(git(repo, "status", "--porcelain", "-uall")).toContain(".codex/plugins/openrig-core/user-file.txt");
+  });
+
+  it("excludes the OS-resolved in-tree file and leaves its lexical sibling visible", () => {
+    const plugin = path.join(repo, ".codex", "plugins", "openrig-core");
+    const generated = write(".codex/plugins/openrig-core/real/payload.txt", "generated");
+    const sibling = write(".codex/plugins/openrig-core/payload.txt", "user data");
+    fs.mkdirSync(path.join(plugin, "real", "nested"), { recursive: true });
+    fs.symlinkSync(path.join(plugin, "real", "nested"), path.join(plugin, "link"));
+    const spelling = `${plugin}/link/../payload.txt`;
+    expect(fs.realpathSync.native(spelling)).toBe(generated);
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [spelling])).toEqual([]);
+    const exclude = fs.readFileSync(excludePath(repo), "utf8");
+    expect(exclude).toContain("/.codex/plugins/openrig-core/real/payload.txt");
+    expect(exclude).not.toContain("\n/.codex/plugins/openrig-core/payload.txt\n");
+    expect(fs.readFileSync(sibling, "utf8")).toBe("user data");
+    expect(git(repo, "status", "--porcelain", "-uall")).toContain(".codex/plugins/openrig-core/payload.txt");
+  });
+
+  it("classifies a link and parent traversal cwd by its OS-resolved directory", () => {
+    const physicalCwd = path.join(repo, "actual");
+    fs.mkdirSync(path.join(physicalCwd, "nested"), { recursive: true });
+    fs.symlinkSync(path.join(physicalCwd, "nested"), path.join(repo, "link"));
+    const cwd = `${repo}/link/..`;
+    expect(fs.realpathSync.native(cwd)).toBe(physicalCwd);
+    const generated = write("actual/.codex/plugins/openrig-core/payload.txt", "generated");
+    expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), cwd, [generated])).toEqual([]);
+    expect(fs.readFileSync(excludePath(repo), "utf8")).toContain("/actual/.codex/plugins/openrig-core/payload.txt");
+  });
+
+  it("never appends through a link and parent traversal in the Git metadata path", () => {
+    const outside = path.join(root, "outside-git");
+    fs.mkdirSync(path.join(outside, "nested"), { recursive: true });
+    fs.mkdirSync(path.join(outside, "info"), { recursive: true });
+    const outsideExclude = path.join(outside, "info", "exclude");
+    fs.writeFileSync(outsideExclude, "outside data\n");
+    fs.symlinkSync(path.join(outside, "nested"), path.join(repo, ".git", "link"));
+    const common = path.join(repo, ".git");
+    const exclude = `${common}/link/../info/exclude`;
+    expect(fs.realpathSync.native(exclude)).toBe(outsideExclude);
+    const generated = write(".codex/plugins/openrig-core/payload.txt", "generated");
+    const repository = { ...createNodeWorkspaceRepository(), metadataPaths: () => ({ commonDir: common, excludePath: exclude }) };
+    const before = fs.readFileSync(outsideExclude);
+    const warnings = excludeNewGeneratedFiles(repository, repo, [generated]);
+    expect(fs.readFileSync(outsideExclude, "utf8")).toBe(before.toString("utf8"));
+    expect(warnings).toEqual([expect.stringContaining("Git exclusion")]);
+  });
+
+  it("still refuses a final symlink to a regular file inside the worktree", () => {
+    const target = write(".codex/plugins/openrig-core/target.txt");
+    const link = path.join(path.dirname(target), "alias.txt");
+    fs.symlinkSync(target, link);
+    const before = fs.readFileSync(excludePath(repo));
+    const repository = { ...createNodeWorkspaceRepository(), ignoredAmong: () => new Set<string>() };
+    expect(excludeNewGeneratedFiles(repository, repo, [link])).toEqual([expect.stringContaining("not a regular file inside this worktree")]);
+    expect(fs.readFileSync(excludePath(repo))).toEqual(before);
+  });
+
   it("warns about newly generated guidance without hiding it", async () => {
     const source = write("guidance.md", "Managed guidance", root);
     for (const [runtime, local] of [["codex", false], ["claude", false], ["claude", true]] as const) {
