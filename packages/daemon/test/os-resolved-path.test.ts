@@ -1,25 +1,22 @@
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as surface from "../src/os-resolved-path-surface.js";
 import * as adapter from "../src/adapters/os-resolved-path.js";
 import { osResolvedPath, pathLocations, UnresolvablePathError } from "../src/adapters/os-resolved-path.js";
 import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
 
-// A private tree per test, under the real temp folder resolved once, so expected values are physical paths.
-const roots: string[] = [];
-function freshRoot(): string {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "os-resolved-path-")));
-  roots.push(root);
-  return root;
-}
+// A private tree per test, resolved once, so expected values are physical paths.
+let scratch: string;
+beforeEach(() => { scratch = mkdtempSync(join(tmpdir(), "os-resolved-path-")); });
 afterEach(() => {
-  for (const root of roots.splice(0)) {
-    try { chmodSync(join(root, "sealed"), 0o700); } catch { /* only the EACCES case makes it */ }
-    rmSync(root, { recursive: true, force: true });
-  }
+  try { chmodSync(join(scratch, "sealed"), 0o700); } catch { /* only the EACCES case makes it */ }
+  rmSync(scratch, { recursive: true, force: true });
 });
+function freshRoot(): string {
+  return realpathSync.native(scratch);
+}
 
 /** root/target/nested and root/links/jump -> root/target/nested: `links/jump/..` is root/target to the OS and
  * root/links to a lexical reading. */
@@ -67,6 +64,18 @@ describe("osResolvedPath resolves a configured path in the order the OS walks it
     expect(error.reason).toBe("dangling-symlink");
     expect(error.path).toBe(join(root, "dangling", "child"));
     expect(error.message).toContain(join(root, "dangling", "child"));
+  });
+
+  // build-impl4's probe (2026-11-30): <d>/exists/absent/../y joined to <d>/exists/y, a location stat of the raw path never reaches.
+  it.each(["..", "."])("fails closed on a %s in the part that does not exist yet, naming the lexical reading", (step) => {
+    const root = freshRoot();
+    mkdirSync(join(root, "exists", "y"), { recursive: true });
+    const raw = `${root}/exists/absent/${step}/y`;
+    const error = unresolvable(raw);
+    expect(error.reason).toBe("dotdot-in-absent-tail");
+    expect(error.path).toBe(raw);
+    expect(error.message).toContain(raw);
+    expect(error.message).toContain(resolve(raw));
   });
 
   it("fails closed on a symlink loop (ELOOP), naming the error", () => {

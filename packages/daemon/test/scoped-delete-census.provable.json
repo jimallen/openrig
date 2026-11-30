@@ -452,6 +452,7 @@
     "daemon/test/opr-0.4.1.09-seat-scoped-extra.test.ts": 1,
     "daemon/test/orphan-reaper-hc-core.test.ts": 6,
     "daemon/test/orphan-reaper.test.ts": 1,
+    "daemon/test/os-resolved-path.test.ts": 1,
     "daemon/test/owned-temp.test.ts": 1,
     "daemon/test/owner-notification-routing.test.ts": 1,
     "daemon/test/p34-terminal-closing-writers.test.ts": 1,

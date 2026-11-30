@@ -10,7 +10,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
  */
 
 /** Why a path has no location the OS can be shown to open. */
-export type UnresolvableReason = "dangling-symlink" | "no-existing-ancestor" | "error";
+export type UnresolvableReason = "dangling-symlink" | "dotdot-in-absent-tail" | "no-existing-ancestor" | "error";
 
 export class UnresolvablePathError extends Error {
   constructor(
@@ -33,7 +33,8 @@ function errnoCode(error: unknown): string | undefined {
  * taken against the working directory without collapsing `..`.
  *
  * Fails closed with UnresolvablePathError, rather than guessing, when a component is a dangling symlink (present,
- * but with no target to judge), when no ancestor exists, or on any error other than ENOENT (ELOOP, EACCES, ENOTDIR).
+ * but with no target to judge), when the absent tail holds a `..` or `.` (it names no location the OS reaches as
+ * spelled), when no ancestor exists, or on any error other than ENOENT (ELOOP, EACCES, ENOTDIR).
  */
 export function osResolvedPath(path: string): string {
   let current = isAbsolute(path) ? path : `${process.cwd()}${sep}${path}`;
@@ -52,7 +53,12 @@ export function osResolvedPath(path: string): string {
       if (dangling) throw new UnresolvablePathError(path, "dangling-symlink", error);
       const parent = dirname(current);
       if (parent === current) throw new UnresolvablePathError(path, "no-existing-ancestor", error);
-      missing.unshift(basename(current));
+      const step = basename(current);
+      // join would collapse a `..` or `.` here onto an existing folder, which the OS cannot reach through the missing one.
+      if (step === ".." || step === ".") {
+        throw new UnresolvablePathError(path, "dotdot-in-absent-tail", new Error(`a missing part contains "${step}"; read lexically it is ${resolve(path)}`));
+      }
+      missing.unshift(step);
       current = parent;
     }
   }
