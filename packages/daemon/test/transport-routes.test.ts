@@ -880,32 +880,40 @@ describe("transport routes", () => {
 
   it("POST /send maps wait timeout to 409 without sending text", async () => {
     seedRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
-    const tmux = mockTmux({
-      capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
-      get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: sendTextSpy,
-    });
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db,
-      rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: tmux,
-      waitForIdlePollMs: 1,
-    });
-    const app = createApp({ sessionTransport: transport });
+    // Keep a real scheduling delay while the deadline clock and timers stay controlled.
+    const wallSetTimeout = setTimeout;
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sleep = vi.fn(() => { vi.setSystemTime(Date.now() + 2); return Promise.resolve(); });
+      const tmux = mockTmux({
+        capturePaneContent: () => new Promise((resolve) => wallSetTimeout(() => resolve("Working on task...\n⠋ Processing\nesc to interrupt"), 20)),
+        get sendMessage() { return senderAlias(this, "sendText"); },
+        sendText: sendTextSpy,
+      });
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+        db,
+        rigRepo,
+        sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+        tmuxAdapter: tmux,
+        sleep,
+        waitForIdlePollMs: 1,
+      });
+      const app = createApp({ sessionTransport: transport });
 
-    const res = await app.request("/api/transport/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 1 }),
-    });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.ok).toBe(false);
-    expect(body.reason).toBe("wait_for_idle_timeout");
-    expect(body.sent).toBe(false);
-    expect(sendTextSpy).not.toHaveBeenCalled();
+      const res = await app.request("/api/transport/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 1 }),
+      });
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.ok).toBe(false);
+      expect(body.reason).toBe("wait_for_idle_timeout");
+      expect(body.sent).toBe(false);
+      expect(sendTextSpy).not.toHaveBeenCalled();
+      expect(sleep).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
 
   it("POST /send with one session name in two live rigs of the SAME name returns 409 and sends nothing", async () => {
