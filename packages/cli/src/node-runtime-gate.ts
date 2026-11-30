@@ -8,7 +8,8 @@
 // a person can see the report. The first run per (CLI version, Node version) also loads the binding and opens an in-memory
 // database in a child process, and an untested even major is warned about then; success is recorded in
 // <OPENRIG_HOME>/cli-runtime-check.json, a 0600 file read and written as this user's own (never through a link). A record
-// that cannot be read or trusted, or written, only means the check runs again next time.
+// that cannot be read or trusted, or written, only means the check runs again next time. Destroy runs the same check without
+// writing the record, so a later refusal cannot leave a file or directory inside its target.
 import { closeSync, constants, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { readCredentialFile, type CredentialFilePolicy } from "@openrig/daemon/credential-file";
@@ -43,6 +44,12 @@ function reportsOnly(argv: readonly string[]): boolean {
   return first === "doctor" || first === "help";
 }
 
+/** Commander accepts an option terminator before the command; other commands may themselves have a destroy argument. */
+function isDestroyCommand(argv: readonly string[]): boolean {
+  const args = argv.slice(2);
+  return args[0] === "destroy" || (args[0] === "--" && args[1] === "destroy");
+}
+
 function recordKey(cliVersion: string, nodeVersion: string): string {
   return `${cliVersion} ${nodeVersion}`;
 }
@@ -70,9 +77,11 @@ export function nodeRuntimeGate(deps: NodeRuntimeGateDeps): NodeRuntimeGateResul
     return report ? { proceed: true } : { proceed: false, exitCode: 1 };
   }
   if (native.warning) deps.err(native.warning);
-  try {
-    deps.writeRecord(`${JSON.stringify({ passed: key })}\n`);
-  } catch { /* not recorded: the check runs again next time */ }
+  if (!isDestroyCommand(deps.argv)) {
+    try {
+      deps.writeRecord(`${JSON.stringify({ passed: key })}\n`);
+    } catch { /* not recorded: the check runs again next time */ }
+  }
   return { proceed: true };
 }
 

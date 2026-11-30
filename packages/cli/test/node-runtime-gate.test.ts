@@ -34,6 +34,18 @@ describe("nodeRuntimeGate", () => {
     expect(again.calls).toMatchObject({ load: 0, open: 0, written: [], errors: [] });
   });
 
+  it.each([["destroy", "--state"], ["--", "destroy", "--state"]])("destroy checks native compatibility without recording it: %s", (...args) => {
+    const { d, calls } = deps({ argv: ["node", "rig", ...args] });
+    expect(nodeRuntimeGate(d)).toEqual({ proceed: true });
+    expect(calls).toMatchObject({ load: 1, open: 1, written: [] });
+  });
+
+  it("a different command with destroy as an argument still records the check", () => {
+    const { d, calls } = deps({ argv: ["node", "rig", "ps", "destroy"] });
+    expect(nodeRuntimeGate(d)).toEqual({ proceed: true });
+    expect(calls.written).toHaveLength(1);
+  });
+
   it("another CLI version or another Node version checks again", () => {
     const record = `${JSON.stringify({ passed: "9.9.8 v22.1.0" })}\n`;
     expect(deps({ readRecord: () => record }).calls.open).toBe(0);
@@ -217,6 +229,30 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     process.execPath, ["--import", "tsx", ...preload, CLI, ...args],
     { encoding: "utf8", timeout: SPAWN_BOUND_MS, env: { PATH: process.env.PATH, HOME: join(root, "home"), OPENRIG_HOME: join(root, "openrig"), OPENRIG_URL: "http://127.0.0.1:1", ...extraEnv } },
   );
+
+  it.each(["home alias", "home alias after --", "missing lexical tail"])("a refused destroy leaves the private home and target tree untouched: %s", (kind) => {
+    const root = scratch();
+    const home = join(root, "home");
+    const harmless = join(root, "harmless");
+    mkdirSync(join(home, "sub"), { recursive: true });
+    mkdirSync(harmless);
+    writeFileSync(join(home, "sentinel"), "keep");
+    const link = join(harmless, "link");
+    symlinkSync(kind.startsWith("home alias") ? home : join(home, "sub"), link);
+    const openrigHome = kind.startsWith("home alias") ? link : `${link}/../newstate/x`;
+    const beforeHome = readdirSync(home).sort();
+    const beforeHarmless = readdirSync(harmless).sort();
+    const args = ["destroy", "--state", "--yes", "--confirm", "destroy-openrig-state"];
+    const result = run(root, kind === "home alias after --" ? ["--", ...args] : args, { OPENRIG_HOME: openrigHome });
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr + result.stdout).toBe(1);
+    expect(result.stderr + result.stdout).toContain(kind === "home alias after --" ? "too many arguments for 'destroy'" : "rig destroy refuses");
+    expect(readdirSync(home).sort()).toEqual(beforeHome);
+    expect(readdirSync(harmless).sort()).toEqual(beforeHarmless);
+    expect(readFileSync(join(home, "sentinel"), "utf8")).toBe("keep");
+    expect(existsSync(join(home, "cli-runtime-check.json"))).toBe(false);
+    expect(existsSync(join(harmless, "newstate"))).toBe(false);
+  }, rowTimeoutMs(1));
 
   it("Node 20 and an odd major: any command exits 1 naming the version and the supported range", () => {
     const root = scratch();
