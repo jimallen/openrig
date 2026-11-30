@@ -2,6 +2,7 @@ import { join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { createHash } from "node:crypto";
 import { resolveAllowedFile } from "../files/path-safety.js";
+import { decodeUtf8 } from "../files/files-ports.js";
 import type { HealthEvidenceFiles } from "./health-files.js";
 import type { HealthRecord } from "./health-projection.js";
 import { healthEpisodeId } from "./health-projection.js";
@@ -24,7 +25,7 @@ export function readHealthArtifact(files: HealthEvidenceFiles, workspace: string
     const size = files.size(canonical);
     if (size === 0 || size > maxBytes) return { path, state: "unavailable" };
     const bytes = files.read(canonical);
-    return { path, state: "available", ...(embed ? { content: bytes.toString("utf8") } : {}), sha256: createHash("sha256").update(bytes).digest("hex") };
+    return { path, state: "available", ...(embed ? { content: decodeUtf8(bytes) } : {}), sha256: createHash("sha256").update(bytes).digest("hex") };
   } catch { return { path, state: "unavailable" }; }
 }
 

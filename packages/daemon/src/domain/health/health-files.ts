@@ -5,7 +5,7 @@ export interface HealthEvidenceFiles {
   readonly resolution: PathResolution;
   realPath(path: string): string;
   size(path: string): number;
-  read(path: string): Buffer;
+  read(path: string): Uint8Array;
   proofFiles(path: string): string[];
 }
 

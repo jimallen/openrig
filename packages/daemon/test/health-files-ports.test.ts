@@ -56,4 +56,19 @@ describe("health file ports", () => {
     expect(() => store.apply(changed, "actor@rig")).toThrow("history unavailable");
     expect(store.read().policy).toEqual(DEFAULT_HEALTH_POLICY);
   });
+
+  it("decodes evidence bytes without discarding a leading UTF-8 byte order mark", () => {
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, 0x78]);
+    const files: HealthEvidenceFiles = {
+      resolution: {
+        realPath: (p) => p,
+        facts: () => ({ kind: "file", size: bytes.length, mode: 0o600, mtime: "2026-01-01T00:00:00.000Z" }),
+      },
+      realPath: (p) => p,
+      size: () => bytes.length,
+      read: () => bytes,
+      proofFiles: () => [],
+    };
+    expect(readHealthArtifact(files, "/workspace", "bom.md", 100, true)).toMatchObject({ state: "available", content: "\ufeffx" });
+  });
 });
