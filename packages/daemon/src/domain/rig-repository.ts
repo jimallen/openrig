@@ -13,6 +13,7 @@ import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/seat-writer.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -922,7 +923,7 @@ export class RigRepository {
    * the retained one (NULL), the same as a node created without it. No silent skip: a missing column throws, so the caller's
    * transaction rolls back rather than store two of three. The values are re-validated here with the validators addNode uses.
    */
-  setNodePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | undefined; piLinkOperatorModels: boolean }): boolean {
+  setNodePiRetainedFields(nodeId: NodeId, fields: PiRetainedFields): boolean {
     for (const column of ["env_passthrough", "model_overrides", "pi_link_operator_models"]) {
       if (!this.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
@@ -982,7 +983,7 @@ export class RigRepository {
    * them (false clears to NULL, the value a node created without the field has). No silent skip, unlike the per-field setters above:
    * a missing column throws, so the caller's transaction rolls back rather than store some of the three.
    */
-  setNodeClaudeRetainedFields(nodeId: NodeId, fields: { remoteControl: boolean; askInModal: boolean; codeMode: boolean }): boolean {
+  setNodeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean {
     for (const column of ["remote_control", "ask_in_modal", "code_mode"]) {
       if (!this.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }

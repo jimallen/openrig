@@ -17,7 +17,7 @@ import type { Instant } from "../time-values.js";
 import type { NativePermissionSelection } from "../native-permission-selection.js";
 import type { StoredNativePermissionSelection } from "../native-permission-store.js";
 import type { StoredSeatMcpServer } from "../seat-mcp-servers.js";
-import type { RigRepository } from "../rig-repository.js";
+import type { PiModelOverrides } from "../runner-vocabulary.js";
 import type { SkillsAfterLaunch } from "../seat-skill-drift.js";
 
 export type SeatWriteOutcome =
@@ -39,9 +39,21 @@ export type SeatCommandOutcome =
   | { readonly kind: "no-seat" };
 
 /** The retained spec fields apply-spec writes, by the seat's runtime; `none` writes no field (a surge or kernel seat: its own fields stand). */
+export interface ClaudeRetainedFields {
+  remoteControl: boolean;
+  askInModal: boolean;
+  codeMode: boolean;
+}
+
+export interface PiRetainedFields {
+  envPassthrough: string[];
+  modelOverrides: PiModelOverrides | undefined;
+  piLinkOperatorModels: boolean;
+}
+
 export type DeclaredRetainedFields =
-  | { readonly runtime: "claude-code"; readonly fields: Parameters<RigRepository["setNodeClaudeRetainedFields"]>[1] }
-  | { readonly runtime: "pi"; readonly fields: Parameters<RigRepository["setNodePiRetainedFields"]>[1] }
+  | { readonly runtime: "claude-code"; readonly fields: ClaudeRetainedFields }
+  | { readonly runtime: "pi"; readonly fields: PiRetainedFields }
   | { readonly runtime: "none" };
 
 /** The managed-launch check a permission selection re-runs inside its transaction, just before it reads and writes (CoS 02:25Z): the launch it
