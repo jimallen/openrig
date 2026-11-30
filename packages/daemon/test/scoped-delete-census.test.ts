@@ -376,7 +376,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/scenario-tui-view.test.ts": 1,
   "daemon/test/scope-audit-parity.test.ts": 4,
   "daemon/test/seat-gate-runner.test.ts": 1,
-  "daemon/test/test-port-claims.test.ts": 3, // was 2 until ef382ad59 (one rmSync(file, { force: true }))
+  "daemon/test/test-port-claims.test.ts": 6, // Three more single-file cleanups for the private race and stranded-gate fixtures.
   "tui/test/socket-collision.test.ts": 3,
 };
 
