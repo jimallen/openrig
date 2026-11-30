@@ -5,8 +5,12 @@ import { connect as connectTls } from "node:tls";
 import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
-import type { ConnectionLocality, ConnectionOwnership } from "../domain/connection-ownership.js";
+import type { ConnectionLocality, ConnectionOwnership, WithheldReason } from "../domain/connection-ownership.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
+
+/** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
+const withheldResponses = new WeakMap<Response, WithheldReason>();
+export function responseWithheldReason(response: Response): WithheldReason | undefined { return withheldResponses.get(response); }
 
 /** Send credentials only after the server side of this very connection is proven to be ours. */
 export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership): typeof fetch {
@@ -40,13 +44,14 @@ export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, 
 /** A credential-bearing request was withheld before the unverified peer received it. */
 export class PeerUidUnverifiedError extends Error {
   readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
-  constructor(origin: string, afterRedirect = false) {
-    super(`Could not verify that the daemon at ${origin} runs as this user, so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership and the local socket inspection permissions.`);
+  /** workspaces-clkz: why it was withheld (an inspection reason, or a token-file reason), and where the token was looked for. */
+  constructor(origin: string, afterRedirect = false, readonly reason: WithheldReason = "inspection-unavailable", readonly source?: string) {
+    super(`Could not verify that the daemon at ${origin} runs as this user or obtain its token (${reason}${source ? `; source: ${source}` : ""}), so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, token configuration and local socket inspection permissions.`);
     this.name = "PeerUidUnverifiedError";
   }
 }
-function unverifiedConnection(origin = "the requested destination"): PeerUidUnverifiedError {
-  return new PeerUidUnverifiedError(origin);
+function unverifiedConnection(origin = "the requested destination", reason: WithheldReason = "inspection-unavailable"): PeerUidUnverifiedError {
+  return new PeerUidUnverifiedError(origin, false, reason);
 }
 
 function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality): typeof fetch {
@@ -87,7 +92,11 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
       }
       await response.body?.cancel();
       url = next;
-      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(url, { ...options, headers });
+      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
+        const next = await fallback(url, { ...options, headers });
+        if (next.status === 401) withheldResponses.set(next, "cross-origin-redirect");
+        return next;
+      }
     }
   };
 }
@@ -112,20 +121,26 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
       const localAddress = socket.localAddress, localPort = socket.localPort;
       const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
       let verified = false;
+      let reason: WithheldReason = "socket-coordinates-missing";
       if (localAddress && localPort && remoteAddress && remotePort) {
         try {
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
-          verified = locality && !locality.isLocal(connection) ? true : ownership.ownedByCurrentUser(connection);
+          if (locality && !locality.isLocal(connection)) verified = true;
+          else {
+            const result = ownership.inspect?.(connection);
+            verified = result ? result.ok : ownership.ownedByCurrentUser(connection);
+            reason = result && !result.ok ? result.reason : "inspection-unavailable";
+          }
         }
-        catch { verified = false; }
+        catch { verified = false; reason = "inspection-spawn-failed"; }
       }
       if (signal?.aborted) return abort();
       if (socket.destroyed) return reject(new TypeError("fetch failed"));
-      if (!verified && locality) { socket.destroy(); reject(unverifiedConnection()); return; }
+      if (!verified && locality) { socket.destroy(); reject(unverifiedConnection(undefined, reason)); return; }
       if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
         socket.destroy();
         signal?.removeEventListener("abort", abort);
-        reject(unverifiedConnection(url.origin));
+        reject(unverifiedConnection(url.origin, reason));
         return;
       }
       if (!verified) { headers.delete("authorization"); headers.delete(SEAT_CREDENTIAL_HEADER); }

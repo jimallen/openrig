@@ -1,3 +1,4 @@
+import { missingTokenForRefusal, printRefusalHint } from "../src/daemon-refusal.js";
 // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds. A client of
 // this home's own daemon therefore sends the home's terminal token on every such request that names no Authorization of its own; a
 // hosts.yaml remote (remoteDaemonClient) never gets this home's token, since its caller sets that host's bearer.
@@ -75,7 +76,7 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
     expect(seen).toEqual([{ method: "POST", authorization: null }]);
   });
 
-  it("control: with no token in the environment and no token file, a write carries none", async () => {
+  it("with no token file an eligible home write is sent without authorization", async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "annq-client-"));
     try {
       vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
@@ -87,6 +88,23 @@ describe("workspaces-annq F1 with workspaces-1tob: the home's client sends its t
       fs.rmSync(home, { recursive: true, force: true });
     }
   });
+});
+
+it("a 401 after a missing-token write names the file and its source", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "annq-missing-"));
+  try {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "");
+    vi.stubEnv("OPENRIG_HOME", home);
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }));
+    const result = await new DaemonClient("http://100.64.7.8:7433", { ...fakeProtection, fetchImpl, homeAddresses: HOME_TAILNET }).post("/api/queue/create", {});
+    expect(result.data).toEqual({ error: "unauthorized" });
+    expect(missingTokenForRefusal(result.data as object)).toEqual({ tokenPath: path.join(home, "terminal-token"), source: "OPENRIG_HOME" });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      printRefusalHint(result.data);
+      expect(stderr).toHaveBeenCalledWith(`token-file-missing: ${path.join(home, "terminal-token")} (source: OPENRIG_HOME)`);
+    } finally { stderr.mockRestore(); }
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
 // workspaces-annq (CoS ruling, 2026-11-27): the home's terminal token goes only to an address this home's daemon serves: loopback, this

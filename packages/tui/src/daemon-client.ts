@@ -13,7 +13,7 @@ export const USAGE_HOSTS_VIEW_WAIT_MS = 20_000;
 export interface DaemonClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
-  headers?: Record<string, string> | (() => Record<string, string>);
+  headers?: Record<string, string> | ((method?: string) => Record<string, string>);
 }
 
 export class StartupRequestError extends Error {
@@ -72,7 +72,7 @@ export class DaemonClient {
   readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private optionalFetchImpl: typeof fetch;
-  private readonly headerSource: Record<string, string> | (() => Record<string, string>);
+  private readonly headerSource: Record<string, string> | ((method?: string) => Record<string, string>);
 
   constructor(options: DaemonClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? process.env["OPENRIG_URL"] ?? "http://127.0.0.1:7433").replace(/\/$/, "");
@@ -90,6 +90,10 @@ export class DaemonClient {
 
   private get headers(): Record<string, string> {
     return typeof this.headerSource === "function" ? this.headerSource() : this.headerSource;
+  }
+
+  private headersFor(method: string): Record<string, string> {
+    return typeof this.headerSource === "function" ? this.headerSource(method) : this.headerSource;
   }
 
   /** workspaces-di2: open the daemon's durable change stream, `/api/events` (global, every rig). With no `lastEventId`
@@ -138,7 +142,7 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${route}`, {
         method: "POST",
-        headers: { ...this.headers, "Content-Type": "application/json" },
+        headers: { ...this.headersFor("POST"), "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
     } catch (error) {
@@ -449,7 +453,7 @@ export class DaemonClient {
     try {
       response = await this.fetchImpl(`${this.baseUrl}/api/startup${route}`, {
         method,
-        headers: { ...this.headers, "Content-Type": "application/json" },
+        headers: { ...this.headersFor(method), "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(body === undefined ? 15_000 : 120_000),
       });
@@ -470,18 +474,21 @@ export class DaemonClient {
  */
 export function homeTokenDaemonClient(
   baseUrl: string | undefined,
-  headerSourceFor: (resolvedBaseUrl: string) => () => Record<string, string>,
+  headerSourceFor: (resolvedBaseUrl: string) => (method?: string) => Record<string, string>,
   fetchImpl?: typeof fetch,
   protect?: (fetchImpl: typeof fetch) => typeof fetch,
 ): DaemonClient {
-  let source: () => Record<string, string> = () => ({});
+  let source: (method?: string) => Record<string, string> = () => ({});
   const transport = fetchImpl ?? fetch;
   const safeTransport: typeof fetch = protect ? protect(transport) : (input, init) => {
     const headers = new Headers(init?.headers);
+    if (headers.has("authorization") && init?.method && !["GET", "HEAD"].includes(init.method.toUpperCase())) {
+      throw Object.assign(new Error("The home token and request were not sent: connection ownership protection is unavailable (inspection-unavailable)."), { code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
+    }
     headers.delete("authorization");
     return transport(input, { ...init, headers });
   };
-  const client = new DaemonClient({ baseUrl, headers: () => source(), fetchImpl: safeTransport });
+  const client = new DaemonClient({ baseUrl, headers: (method) => source(method), fetchImpl: safeTransport });
   source = headerSourceFor(client.baseUrl);
   return client;
 }

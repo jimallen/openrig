@@ -199,8 +199,13 @@ export async function fetchDaemonHostRows(
 }
 
 /** The daemon's rows. Null input means the daemon could not be asked; the rows then say so instead of passing. */
-export function daemonHostRows(response: { status: number; rows: HostCheck[] | null } | null, seatShell: boolean): HostCheck[] {
+export function daemonHostRows(response: { status: number; rows: HostCheck[] | null; withheldReason?: string } | null, seatShell: boolean): HostCheck[] {
   const needs = seatShell ? "a seat's login shell, runtime paths, spec folders and the skill catalog root" : "spec folders and the skill catalog root";
+  if (response?.withheldReason === "not-eligible-destination") {
+    const warning: HostCheck = { name: "home_token_target", status: "warn", message: "not-eligible-destination: the home token was not sent because this target is not the home daemon.", fix: "Check the selected daemon address and its credentials." };
+    const rest = response.status === 0 ? daemonHostRows(null, seatShell) : daemonHostRows({ status: response.status, rows: response.rows }, seatShell);
+    return [warning, ...rest];
+  }
   if (response === null) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `The daemon could not be reached, so ${needs} were not checked.`, fix: "rig daemon start, then rig doctor again" }];
   }

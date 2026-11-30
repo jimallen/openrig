@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
-import { serverOwnedByUser, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
+import { ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 
 /** Normalize IP spellings, including IPv4-mapped IPv6, before comparing connection tuples. */
@@ -86,31 +86,44 @@ export interface ConnectionInspection {
 }
 
 export function connectionOwnership(inspection: ConnectionInspection): ConnectionOwnership {
-  return {
-    ownedByCurrentUser(connection) {
-      try {
-        const uid = inspection.uid();
-        if (uid === undefined) return false;
-        const normalized: ConnectedSocket = {
-          local: { ...connection.local, address: canonicalAddress(connection.local.address) },
-          peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) },
-        };
-        let rows: ObservedSocket[];
-        if (inspection.platform === "linux") {
-          rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
-        } else if (inspection.platform === "darwin") {
-          rows = lsofEstablished(inspection.inspectDarwin(normalized.peer));
-        } else return false;
-        return serverOwnedByUser(normalized, rows, uid);
-      } catch { return false; }
-    },
+  const inspect = (connection: ConnectedSocket): InspectionResult => {
+    try {
+      const uid = inspection.uid();
+      if (uid === undefined) return { ok: false, reason: "uid-unavailable" };
+      const normalized: ConnectedSocket = {
+        local: { ...connection.local, address: canonicalAddress(connection.local.address) },
+        peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) },
+      };
+      let rows: ObservedSocket[];
+      if (inspection.platform === "linux") {
+        rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
+      } else if (inspection.platform === "darwin") {
+        const output = inspection.inspectDarwin(normalized.peer);
+        try { rows = lsofEstablished(output); } catch { throw new InspectionError("inspection-malformed"); }
+      } else return { ok: false, reason: "inspection-unavailable" };
+      return ownershipVerdict(normalized, rows, uid);
+    } catch (error) {
+      return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
+    }
   };
+  return { inspect, ownedByCurrentUser: (connection) => inspect(connection).ok };
 }
 
+/** A failed inspection, with the reason the domain names it by (workspaces-clkz). */
+class InspectionError extends Error {
+  constructor(readonly reason: InspectionReason) { super(reason); }
+}
+
+/** lsof's run, judged: any spawn error, non-zero exit or stderr output fails closed, each with its own reason (warnings are not ignored). */
 export function checkedLsofOutput(result: { error?: Error; status: number | null; stderr: string; stdout: string }): string {
-  if (result.error || result.status !== 0 || result.stderr.trim()) throw new Error("Connection inspection failed");
+  if (result.error) throw new InspectionError((result.error as NodeJS.ErrnoException).code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
+  if (result.status !== 0) throw new InspectionError("inspection-nonzero");
+  if (result.stderr.trim()) throw new InspectionError("inspection-stderr");
   return result.stdout;
 }
+
+/** macOS's own lsof, by its fixed path: a seat's PATH may lack /usr/sbin or name another lsof (workspaces-clkz). */
+export const DARWIN_LSOF = "/usr/sbin/lsof";
 
 export const localConnectionOwnership = connectionOwnership({
   platform: process.platform,
@@ -118,7 +131,7 @@ export const localConnectionOwnership = connectionOwnership({
   readTable: (path) => readFileSync(path, "utf8"),
   inspectDarwin: (peer) => {
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
-    const result = spawnSync("lsof", ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3000, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3000, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   },
 });

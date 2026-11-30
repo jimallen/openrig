@@ -7,7 +7,8 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { formatDaemonHostForUrl, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
+import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
+import { homeTokenMaySendTo } from "@openrig/daemon/terminal-token-destination";
 import { ConfigStore } from "../config-store.js";
 import type { ConnectionOwnership } from "../connection-ownership.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
@@ -456,8 +457,10 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 }
 
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
-export function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
-  return fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, homeTerminalHeaderSource(base)(), input);
+export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
+  const addresses = homeDaemonAddresses();
+  const response = await fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, homeTerminalHeaderSource(base, addresses)("POST"), input);
+  return !homeTokenMaySendTo(base, addresses) ? { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" } : response;
 }
 
 export function doctorCommand(depsOverride?: DoctorDeps): Command {

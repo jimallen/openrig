@@ -1221,9 +1221,6 @@
     }
   },
   "packages/cli/test/client-headers.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 7
     }
@@ -3211,9 +3208,6 @@
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 6
     },
@@ -3234,9 +3228,6 @@
     },
     "@typescript-eslint/restrict-plus-operands": {
       "count": 1
-    },
-    "no-async-promise-executor": {
-      "count": 2
     }
   },
   "packages/cli/test/session-admin-auth-headers.test.ts": {

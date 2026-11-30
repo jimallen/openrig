@@ -65,10 +65,10 @@ it("checks the established TUI connection before sending the home token", async 
   }
 });
 
-it("withholds the token if the protected transport is unavailable", async () => {
+it("refuses the write if the protected transport is unavailable", async () => {
   const r = recording();
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
   const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
-  await client.openTerminal("rig:acme");
-  expect(r.seen.map((request) => request.auth)).toEqual([null]);
+  await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
+  expect(r.seen).toEqual([]);
 });

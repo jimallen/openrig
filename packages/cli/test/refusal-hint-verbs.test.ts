@@ -107,7 +107,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
   it("rig send --json is unchanged: the body as the daemon sent it, and no hint line", async () => {
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "dev@my-rig", "hello", "--json"]));
-    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([BODY]);
+    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, withheld_reason: "not-eligible-destination" }]);
     expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
   });
 

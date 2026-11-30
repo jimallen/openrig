@@ -14,6 +14,7 @@ import type { Command } from "commander";
 import { InvalidArgumentError } from "commander";
 import { DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "./client.js";
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
+import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 
 /**
  * Commander option parser — a positive integer (>= 1). Rejects negative, zero,
@@ -67,10 +68,10 @@ export function isCleanCommanderExit(err: unknown): boolean {
   );
 }
 
-export function formatCliError(err: unknown): { ok: false; error: { code: string; message: string } } {
+export function formatCliError(err: unknown): { ok: false; error: { code: string; message: string; reason?: string; source?: string } } {
   const e = err as CommanderLikeError;
   const message = (e?.message ?? String(err)).replace(/^error:\s*/i, "").trim();
-  return { ok: false, error: { code: e?.code ?? "cli_error", message } };
+  return { ok: false, error: { code: e?.code ?? "cli_error", message, ...(err instanceof PeerUidUnverifiedError ? { reason: err.reason, ...(err.source ? { source: err.source } : {}) } : {}) } };
 }
 
 /** Recursively give every command exitOverride so parse errors throw instead of exiting. */

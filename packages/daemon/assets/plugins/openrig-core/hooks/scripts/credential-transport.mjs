@@ -1,7 +1,16 @@
 // packages/daemon/src/domain/connection-ownership.ts
-function serverOwnedByUser(connection, rows, uid) {
+function ownershipVerdict(connection, rows, uid) {
   const matches = rows.filter((row) => row.local.address === connection.peer.address && row.local.port === connection.peer.port && row.remote.address === connection.local.address && row.remote.port === connection.local.port);
-  return matches.length === 1 && matches[0]?.uid === uid;
+  if (matches.length === 1 && matches[0]?.uid === uid) return { ok: true };
+  return { ok: false, reason: matches.length > 1 ? "ambiguous-socket" : matches.length === 1 ? "uid-mismatch" : "no-matching-socket" };
+}
+function serverOwnedByUser(connection, rows, uid) {
+  return ownershipVerdict(connection, rows, uid).ok;
+}
+function decideHomeToken(lookup, writes) {
+  if (lookup.token !== null) return { kind: "send", token: lookup.token };
+  if (lookup.reason === "token-file-missing") return { kind: "anonymous", missing: { source: lookup.source, tokenPath: lookup.tokenPath } };
+  return writes ? { kind: "refuse", reason: lookup.reason, source: lookup.source } : { kind: "anonymous" };
 }
 
 // packages/daemon/src/adapters/connection-ownership.ts
@@ -92,39 +101,52 @@ function lsofEstablished(output) {
   return rows;
 }
 function connectionOwnership(inspection) {
-  return {
-    ownedByCurrentUser(connection) {
-      try {
-        const uid = inspection.uid();
-        if (uid === void 0) return false;
-        const normalized = {
-          local: { ...connection.local, address: canonicalAddress(connection.local.address) },
-          peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) }
-        };
-        let rows;
-        if (inspection.platform === "linux") {
-          rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
-        } else if (inspection.platform === "darwin") {
-          rows = lsofEstablished(inspection.inspectDarwin(normalized.peer));
-        } else return false;
-        return serverOwnedByUser(normalized, rows, uid);
-      } catch {
-        return false;
-      }
+  const inspect = (connection) => {
+    try {
+      const uid = inspection.uid();
+      if (uid === void 0) return { ok: false, reason: "uid-unavailable" };
+      const normalized = {
+        local: { ...connection.local, address: canonicalAddress(connection.local.address) },
+        peer: { ...connection.peer, address: canonicalAddress(connection.peer.address) }
+      };
+      let rows;
+      if (inspection.platform === "linux") {
+        rows = procEstablished([inspection.readTable("/proc/net/tcp"), inspection.readTable("/proc/net/tcp6")]);
+      } else if (inspection.platform === "darwin") {
+        const output = inspection.inspectDarwin(normalized.peer);
+        try {
+          rows = lsofEstablished(output);
+        } catch {
+          throw new InspectionError("inspection-malformed");
+        }
+      } else return { ok: false, reason: "inspection-unavailable" };
+      return ownershipVerdict(normalized, rows, uid);
+    } catch (error) {
+      return { ok: false, reason: error instanceof InspectionError ? error.reason : "inspection-unavailable" };
     }
   };
+  return { inspect, ownedByCurrentUser: (connection) => inspect(connection).ok };
 }
+var InspectionError = class extends Error {
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+};
 function checkedLsofOutput(result) {
-  if (result.error || result.status !== 0 || result.stderr.trim()) throw new Error("Connection inspection failed");
+  if (result.error) throw new InspectionError(result.error.code === "ETIMEDOUT" ? "inspection-timeout" : "inspection-spawn-failed");
+  if (result.status !== 0) throw new InspectionError("inspection-nonzero");
+  if (result.stderr.trim()) throw new InspectionError("inspection-stderr");
   return result.stdout;
 }
+var DARWIN_LSOF = "/usr/sbin/lsof";
 var localConnectionOwnership = connectionOwnership({
   platform: process.platform,
   uid: () => process.getuid?.(),
   readTable: (path) => readFileSync(path, "utf8"),
   inspectDarwin: (peer) => {
     const host = isIP(peer.address) === 6 ? `[${peer.address}]` : peer.address;
-    const result = spawnSync("lsof", ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3e3, maxBuffer: 1024 * 1024 });
+    const result = spawnSync(DARWIN_LSOF, ["-nP", `-iTCP@${host}:${peer.port}`, "-sTCP:ESTABLISHED", "-Fpun"], { encoding: "utf8", timeout: 3e3, maxBuffer: 1024 * 1024 });
     return checkedLsofOutput(result);
   }
 });
@@ -150,6 +172,10 @@ import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 var SEAT_CREDENTIAL_HEADER = "x-openrig-seat-credential";
 
 // packages/daemon/src/adapters/verified-credential-fetch.ts
+var withheldResponses = /* @__PURE__ */ new WeakMap();
+function responseWithheldReason(response) {
+  return withheldResponses.get(response);
+}
 function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership) {
   return credentialFetch(fallback, ownership);
 }
@@ -168,14 +194,17 @@ function safeCredentialFetch(transport = globalThis.fetch, protection) {
   };
 }
 var PeerUidUnverifiedError = class extends Error {
-  code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
-  constructor(origin, afterRedirect = false) {
-    super(`Could not verify that the daemon at ${origin} runs as this user, so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership and the local socket inspection permissions.`);
+  /** workspaces-clkz: why it was withheld (an inspection reason, or a token-file reason), and where the token was looked for. */
+  constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source) {
+    super(`Could not verify that the daemon at ${origin} runs as this user or obtain its token (${reason}${source ? `; source: ${source}` : ""}), so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, token configuration and local socket inspection permissions.`);
+    this.reason = reason;
+    this.source = source;
     this.name = "PeerUidUnverifiedError";
   }
+  code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
 };
-function unverifiedConnection(origin = "the requested destination") {
-  return new PeerUidUnverifiedError(origin);
+function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable") {
+  return new PeerUidUnverifiedError(origin, false, reason);
 }
 function credentialFetch(fallback, ownership, locality) {
   return async (input, init = {}) => {
@@ -218,7 +247,11 @@ function credentialFetch(fallback, ownership, locality) {
       }
       await response.body?.cancel();
       url = next;
-      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) return fallback(url, { ...options, headers });
+      if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
+        const next2 = await fallback(url, { ...options, headers });
+        if (next2.status === 401) withheldResponses.set(next2, "cross-origin-redirect");
+        return next2;
+      }
     }
   };
 }
@@ -245,25 +278,32 @@ function connectedFetch(url, init, headers, ownership, locality) {
       const localAddress = socket.localAddress, localPort = socket.localPort;
       const remoteAddress = socket.remoteAddress, remotePort = socket.remotePort;
       let verified = false;
+      let reason = "socket-coordinates-missing";
       if (localAddress && localPort && remoteAddress && remotePort) {
         try {
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
-          verified = locality && !locality.isLocal(connection) ? true : ownership.ownedByCurrentUser(connection);
+          if (locality && !locality.isLocal(connection)) verified = true;
+          else {
+            const result = ownership.inspect?.(connection);
+            verified = result ? result.ok : ownership.ownedByCurrentUser(connection);
+            reason = result && !result.ok ? result.reason : "inspection-unavailable";
+          }
         } catch {
           verified = false;
+          reason = "inspection-spawn-failed";
         }
       }
       if (signal?.aborted) return abort();
       if (socket.destroyed) return reject(new TypeError("fetch failed"));
       if (!verified && locality) {
         socket.destroy();
-        reject(unverifiedConnection());
+        reject(unverifiedConnection(void 0, reason));
         return;
       }
       if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
         socket.destroy();
         signal?.removeEventListener("abort", abort);
-        reject(unverifiedConnection(url.origin));
+        reject(unverifiedConnection(url.origin, reason));
         return;
       }
       if (!verified) {
@@ -309,14 +349,18 @@ function connectedFetch(url, init, headers, ownership, locality) {
   });
 }
 export {
+  DARWIN_LSOF,
   PeerUidUnverifiedError,
   canonicalAddress,
   checkedLsofOutput,
   connectionOwnership,
+  decideHomeToken,
   localConnectionLocality,
   localConnectionOwnership,
   lsofEstablished,
+  ownershipVerdict,
   procEstablished,
+  responseWithheldReason,
   safeCredentialFetch,
   serverOwnedByUser,
   verifiedHomeFetch,

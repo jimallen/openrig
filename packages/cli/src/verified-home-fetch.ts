@@ -1,1 +1,1 @@
-export { verifiedHomeFetch, verifiedLocalFetch } from "@openrig/daemon/credential-transport";
+export { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "@openrig/daemon/credential-transport";

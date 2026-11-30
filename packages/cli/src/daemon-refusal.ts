@@ -6,6 +6,10 @@
  * refusal that carries one gets it.
  */
 
+const missingTokenDetails = new WeakMap<object, { tokenPath: string; source: string }>();
+export function recordMissingToken(body: object, details: { tokenPath: string; source: string }): void { missingTokenDetails.set(body, details); }
+export function missingTokenForRefusal(body: object): { tokenPath: string; source: string } | undefined { return missingTokenDetails.get(body); }
+
 /** The `what to do:` line for a daemon body that carries a non-empty string `what_to_do`; otherwise null. */
 export function refusalHintLine(body: unknown): string | null {
   if (typeof body !== "object" || body === null) return null;
@@ -17,4 +21,12 @@ export function refusalHintLine(body: unknown): string | null {
 export function printRefusalHint(body: unknown): void {
   const line = refusalHintLine(body);
   if (line !== null) console.error(line);
+  if (typeof body === "object" && body !== null && (body as Record<string, unknown>)["withheld_reason"] === "not-eligible-destination") {
+    console.error("The home token was not sent because that target is not the home daemon.");
+  }
+  const missing = typeof body === "object" && body !== null ? missingTokenForRefusal(body) : undefined;
+  if (missing) console.error(`token-file-missing: ${missing.tokenPath} (source: ${missing.source})`);
+  if (typeof body === "object" && body !== null && (body as Record<string, unknown>)["withheld_reason"] === "cross-origin-redirect") {
+    console.error("The home token was not sent after a redirect to a different origin.");
+  }
 }

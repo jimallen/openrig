@@ -97,7 +97,7 @@ describe("workspaces-x29a: refusals on this host's daemon that cmkn's census did
     const command = verb === "broadcast" ? broadcastCommand(d.deps) : transcriptCommand(d.deps);
     const out = await run(() => command.parseAsync(argv));
     expect(d.seen.map((s) => s.status)).toEqual([401]);
-    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual(d.bodies);
+    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual(verb === "broadcast" ? d.bodies.map((body) => Object.assign({}, body, { withheld_reason: "not-eligible-destination" })) : d.bodies);
     expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
   });
 });

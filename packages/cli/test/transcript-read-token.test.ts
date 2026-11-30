@@ -123,7 +123,7 @@ describe("workspaces-omm9: the transcript reads carry the home terminal token to
 // line in cli and tui src that names one of the home-token helpers; each is classified, and only client.ts and the two raw-fetch callers
 // (which bypass DaemonClient) may name one.
 describe("workspaces-1tob census: no cli/tui call site asks for the home token; DaemonClient sends it", () => {
-  const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource)\b/;
+  const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource|resolveTerminalToken)\b/;
   /** Callers that send their request without a DaemonClient, so they take the header source (the glpc destination rule) themselves. */
   const RAW_FETCH: Record<string, string> = {
     "packages/cli/src/commands/chatroom.ts": "chat watch opens its own authenticated SSE stream",
@@ -149,7 +149,14 @@ describe("workspaces-1tob census: no cli/tui call site asks for the home token; 
       + `raw-fetch ${count("raw-fetch")}, comment ${count("comment")}, call-site ${count("call-site")}\n`);
     expect(files.length).toBeGreaterThan(100);
     // Positive controls: the census sees the client's own attach, and both raw-fetch callers.
-    expect(classes.some((c) => c.kind === "client" && /\.\.\.terminalAuthHeaders\(\)/.test(c.text))).toBe(true);
+    const clientLines = fs.readFileSync(path.join(root, "packages/cli/src/client.ts"), "utf8").split("\n");
+    const fetchStart = clientLines.findIndex((line) => line.includes("private async fetch("));
+    const fetchEnd = clientLines.findIndex((line) => line.includes("private async requestJson<"));
+    const attachments = classes.filter((c) => c.kind === "client" && c.line > fetchStart && c.line <= fetchEnd && /decideHomeToken\(resolveTerminalToken\(\), writes\)/.test(c.text));
+    process.stdout.write(`1tob token attachment count: ${attachments.length}\n`);
+    expect(attachments).toHaveLength(1);
+    const transcript = fs.readFileSync(path.join(root, "packages/cli/src/commands/transcript.ts"), "utf8");
+    expect(transcript).not.toMatch(/\b(?:resolveTerminalToken|readCredentialFile|readFileSync)\s*\(/);
     expect([...new Set(classes.filter((c) => c.kind === "raw-fetch").map((c) => c.file))].sort()).toEqual(Object.keys(RAW_FETCH).sort());
     expect(classes.filter((c) => c.kind === "call-site").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
   });
