@@ -13,11 +13,11 @@ it("workspaces-fqey: reopening a canceled historical row clears its closure fiel
     migrate(db, ALL_MIGRATIONS);
     const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
-    await repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "canceled", transitionNote: "canceled" });
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "canceled", transitionNote: "canceled" });
     // Historic persisted shape recorded in fqey, from before the current cancel validator.
     db.prepare("UPDATE queue_items SET closure_reason = 'canceled', closure_target = 'old reason' WHERE qitem_id = ?").run(row.qitemId);
     expect(repo.getById(row.qitemId)).toMatchObject({ state: "canceled", closureReason: "canceled", closureTarget: "old reason" });
-    await repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "in-progress", reopen: true, transitionNote: "resume work" });
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "in-progress", reopen: true, transitionNote: "resume work" });
     expect(repo.getById(row.qitemId)).toMatchObject({ state: "in-progress", closureReason: null, closureTarget: null });
   } finally { db.close(); }
 });
