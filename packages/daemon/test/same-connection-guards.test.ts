@@ -455,13 +455,23 @@ function enclosingParameters(node: ts.Node): string[] {
 }
 
 /**
+ * The object a named member is read from: `x.name`, or `x["name"]` / `x[`name`]` (the same read, spelled in brackets). Undefined for
+ * anything else, a computed key `x[k]` included: it reads whichever member the data names, not a named one.
+ */
+function memberObject(e: ts.Expression): ts.Expression | undefined {
+  if (ts.isPropertyAccessExpression(e)) return e.expression;
+  if (ts.isElementAccessExpression(e) && (ts.isStringLiteral(e.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(e.argumentExpression))) return e.expression;
+  return undefined;
+}
+
+/**
  * The root a side of a comparison reads from: `this`, an own parameter, or a captured parameter of an enclosing function, through any
- * member chain (`this.db`, `repo.db`, `collaborator.connection`, `db`). Undefined for a call, a literal, a module constant or anything
- * else: those compare values, not connections.
+ * member chain, dot or bracket (`this.db`, `repo.db`, `repo["db"]`, `collaborator.connection`, `db`). Undefined for a call, a literal,
+ * a module constant or anything else: those compare values, not connections.
  */
 function rootOf(side: ts.Expression, fn: ts.FunctionLikeDeclaration): string | undefined {
   let e = strip(side);
-  while (ts.isPropertyAccessExpression(e)) e = strip(e.expression);
+  for (let o = memberObject(e); o !== undefined; o = memberObject(e)) e = strip(o);
   if (e.kind === ts.SyntaxKind.ThisKeyword) return "this";
   if (ts.isIdentifier(e) && (parameterNames(fn).includes(e.text) || enclosingParameters(fn).includes(e.text))) return e.text;
   return undefined;
@@ -644,6 +654,18 @@ function guardsInSrc(): { guards: Guard[]; filesRead: number; ifsRead: number; u
   return { guards, filesRead: files.length, ifsRead, unclassified, vocab };
 }
 
+/** The census arithmetic: each guard wants one row per question it asks; a row with no guard to name is stray. */
+function rowGaps(guards: readonly Guard[], rows: ReadonlyArray<{ site: string; text: string }>): { missing: string[]; stray: string[] } {
+  const key = (g: { site: string; text: string }) => `${g.site} | ${g.text}`;
+  const want = new Map<string, number>();
+  for (const g of guards) want.set(key(g), (want.get(key(g)) ?? 0) + g.questions);
+  const have = new Map<string, number>();
+  for (const r of rows) have.set(key(r), (have.get(key(r)) ?? 0) + 1);
+  const missing = [...want].filter(([k, n]) => (have.get(k) ?? 0) < n).map(([k, n]) => `${k} (wants ${n}, has ${have.get(k) ?? 0})`);
+  const stray = [...have].filter(([k, n]) => (want.get(k) ?? 0) < n).map(([k, n]) => `${k} (has ${n}, census ${want.get(k) ?? 0})`);
+  return { missing, stray };
+}
+
 /** A written source, read the way src is: its own vocabulary, then its guards. */
 function guardsInWritten(text: string) {
   const source = ts.createSourceFile("x.ts", text, ts.ScriptTarget.Latest, true);
@@ -690,19 +712,24 @@ describe("the table is the census of guards in src", () => {
     expect(found.unclassified).toEqual(["x.ts:9 a.sharesConnectionWith(db)", "x.ts:10 a.sharesConnectionWith(db)"]);
   });
 
+  it("reads a member written in brackets as it reads one written with a dot, so a bracket guard with no row is missing (apx4 review F1)", () => {
+    const found = guardsInWritten([
+      "class R { servesDot(r: R) { return r.db === this.db; } servesBracket(r: R) { return r[\"db\"] === this[\"db\"]; } servesTemplate(r: R) { return r[`db`] === this.db; } byKey(r: R, k: string) { return r[k] === this.db; } }",
+      'if (!a.servesDot(repo)) throw new Error("dot form");',
+      'if (!a.servesBracket(repo)) throw new Error("bracket form");',
+    ].join("\n"));
+    expect([...found.vocab.questions].sort()).toEqual(["servesBracket", "servesDot", "servesTemplate"]);
+    const dotRow = { site: "x.ts", text: "dot form" };
+    expect(rowGaps(found.guards, [dotRow])).toEqual({ missing: ["x.ts | bracket form (wants 1, has 0)"], stray: [] });
+    expect(rowGaps(found.guards, [dotRow, { site: "x.ts", text: "bracket form" }])).toEqual({ missing: [], stray: [] });
+  });
+
   it("asks no connection question outside a guard it counts", () => {
     expect(unclassified).toEqual([]);
   });
 
   it("every guard has one row per connection question in its condition, and every row names a guard", () => {
-    const want = new Map<string, number>();
-    for (const g of guards) want.set(key(g), (want.get(key(g)) ?? 0) + g.questions);
-    const have = new Map<string, number>();
-    for (const r of ROWS) have.set(key(r), (have.get(key(r)) ?? 0) + 1);
-    for (const u of UNREACHABLE) have.set(key(u), (have.get(key(u)) ?? 0) + 1);
-    const missing = [...want].filter(([k, n]) => (have.get(k) ?? 0) < n).map(([k, n]) => `${k} (wants ${n}, has ${have.get(k) ?? 0})`);
-    const stray = [...have].filter(([k, n]) => (want.get(k) ?? 0) < n).map(([k, n]) => `${k} (has ${n}, census ${want.get(k) ?? 0})`);
-    expect({ missing, stray }).toEqual({ missing: [], stray: [] });
+    expect(rowGaps(guards, [...ROWS, ...UNREACHABLE])).toEqual({ missing: [], stray: [] });
   });
 
   it("a structured guard's row carries its code", () => {
