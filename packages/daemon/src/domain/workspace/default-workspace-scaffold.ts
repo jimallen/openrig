@@ -62,9 +62,11 @@ export interface InitializationFsOps {
 
 export interface InitializationConflict {
   path: string;
-  /** "instance-home" / "user-home": an OpenRig home that is the user's home or above it (workspaces-o9o.36). */
+  /** "instance-home" / "user-home": an OpenRig home that is the user's home or above it (workspaces-o9o.36).
+   *  "instance-home" / "unresolvable": an OpenRig home whose OS location cannot be shown (ijg2 F1); reason says why. */
   expected: "file" | "directory" | "instance-home";
-  actual: Exclude<ManagedPathKind, "missing"> | "user-home";
+  actual: Exclude<ManagedPathKind, "missing"> | "user-home" | "unresolvable";
+  reason?: string;
 }
 
 export interface InitWorkspaceResult {

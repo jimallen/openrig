@@ -27,7 +27,10 @@ export class NodeContextPackShelf implements ContextPackShelf {
       const { lexical, osResolved, divergent } = pathLocations(rootPath);
       return divergent ? { kind: "two", lexical, osResolved } : { kind: "one" };
     } catch (err) {
-      if (err instanceof UnresolvablePathError) return { kind: "unknowable", reason: err.message };
+      // The reason code and the OS error, not the error's own sentence: the scan error already says the root cannot be resolved.
+      if (err instanceof UnresolvablePathError) {
+        return { kind: "unknowable", reason: `${err.reason}: ${err.cause instanceof Error ? err.cause.message : String(err.cause)}` };
+      }
       throw err;
     }
   }

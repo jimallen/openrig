@@ -22,13 +22,21 @@ export function nodeInstancePrivacy(opts: { userHome?: string } = {}): InstanceP
       }
     },
     realPath(path) {
-      // The shared OS-order resolver (workspaces-ijg2). A path it cannot resolve (a dangling link, a loop, a folder that
-      // cannot be searched) is one the OS cannot open through this spelling either, so the chmod that follows fails too;
-      // the lexical reading, which privateRootRefusal also checks, is what is left to judge.
+      // The shared OS-order resolver (workspaces-ijg2). Used for the user's home, which is only compared against: a home it
+      // cannot resolve falls back to the lexical reading. A private root is judged through osLocation, which has no fallback.
       try {
         return osResolvedPath(path);
       } catch (error) {
         if (error instanceof UnresolvablePathError) return resolve(path);
+        throw error;
+      }
+    },
+    osLocation(path) {
+      // The shared OS-order resolver, failing closed (ijg2 F1): a path it cannot resolve has no location to judge or act on.
+      try {
+        return { kind: "known", path: osResolvedPath(path) };
+      } catch (error) {
+        if (error instanceof UnresolvablePathError) return { kind: "unknowable", reason: error.reason };
         throw error;
       }
     },

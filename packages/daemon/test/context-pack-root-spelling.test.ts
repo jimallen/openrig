@@ -72,6 +72,9 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
     expect(scan.count).toBe(0);
     expect(scan.errors).toHaveLength(1);
     expect(scan.errors[0]!.source).toBe(spelled);
+    // Said once, with the resolver's reason and the OS error, not the resolver's sentence nested inside the scan's (ijg2 N1).
+    expect(scan.errors[0]!.error.match(/cannot be resolved/g)).toHaveLength(1);
+    expect(scan.errors[0]!.error).toContain("(dangling-symlink: ENOENT");
   });
 
   it("control: a plain symlinked root still scans and removes the pack it shows", () => {

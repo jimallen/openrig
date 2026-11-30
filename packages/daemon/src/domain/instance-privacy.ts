@@ -37,6 +37,15 @@ import { DATABASE_OWNER_LOCK_SIDECARS } from "./database-ownership.js";
 
 export type InstanceEntryKind = "directory" | "file" | "symlink" | "other";
 
+/** Where the OS opens a path as spelled, or why that cannot be shown (a dangling link, a loop, a `..` or `.` in a part that does
+ *  not exist yet, an unreadable folder: the resolver's reason). */
+export type OsLocation = { kind: "known"; path: string } | { kind: "unknowable"; reason: string };
+
+/** Why a path may not be a private root: it is the user's home or above it, or its OS location cannot be shown. */
+export type PrivateRootRefusal =
+  | { kind: "user-home"; message: string }
+  | { kind: "unresolvable"; reason: string; message: string };
+
 /** Outbound port: what the privacy rule needs from the filesystem. */
 export interface InstancePrivacyPort {
   /** The user's home directory; a private root equal to it or above it is refused. */
@@ -45,6 +54,9 @@ export interface InstancePrivacyPort {
   entry(path: string): { kind: InstanceEntryKind; mode: number } | null;
   /** The path with every symlink resolved; a part that does not exist yet is kept as given. */
   realPath(path: string): string;
+  /** Where the OS opens the path as spelled: every symlink followed in the order the OS walks it, so `link/..` is the folder
+   *  above the link's target; a part that does not exist yet is kept. Unlike realPath there is no lexical fallback. */
+  osLocation(path: string): OsLocation;
   /** The names in a directory. */
   list(dir: string): string[];
   chmod(path: string, mode: number): void;
@@ -66,19 +78,33 @@ function isSameOrAncestor(candidate: string, of: string): boolean {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
-/** Why a path may not be a private root, or null when it may. The user's home and its ancestors are refused,
- * compared both as given and with every symlink resolved. */
-export function privateRootRefusal(root: string, port: InstancePrivacyPort): string | null {
-  const roots = new Set([resolve(root), port.realPath(root)]);
+/** Why a path may not be a private root, or null when it may. The user's home and its ancestors are refused, compared both
+ * as given and where the OS opens them. A root whose OS location cannot be shown is refused for any reason (ijg2 F1): its
+ * lexical reading can name a folder outside the user's home while the OS reaches the home itself. */
+export function judgePrivateRoot(root: string, port: InstancePrivacyPort): PrivateRootRefusal | null {
+  const located = port.osLocation(root);
+  if (located.kind === "unknowable") {
+    return {
+      kind: "unresolvable",
+      reason: located.reason,
+      message: `${root} cannot be resolved as the operating system would (${located.reason})`,
+    };
+  }
+  const roots = new Set([resolve(root), located.path]);
   const homes = new Set([resolve(port.userHome), port.realPath(port.userHome)]);
   for (const candidate of roots) {
     for (const home of homes) {
       if (isSameOrAncestor(candidate, home)) {
-        return `${root} is the user's home directory ${port.userHome} or an ancestor of it`;
+        return { kind: "user-home", message: `${root} is the user's home directory ${port.userHome} or an ancestor of it` };
       }
     }
   }
   return null;
+}
+
+/** The refusal's message, or null when the path may be a private root. */
+export function privateRootRefusal(root: string, port: InstancePrivacyPort): string | null {
+  return judgePrivateRoot(root, port)?.message ?? null;
 }
 
 /** Open a root its owner cannot use, or that others can reach, to exactly 0700. */

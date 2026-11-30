@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -11,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { ensureOpenRigInstance, instanceHomeConflict } from "../src/domain/instance-initialization.js";
+import { ensureOpenRigInstance, formatInstanceInitializationConflicts, instanceHomeConflict } from "../src/domain/instance-initialization.js";
 import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
 import { openPrivateRoot, privateRootRefusal, securePrivateDb, securePrivateRoot } from "../src/domain/instance-privacy.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
@@ -88,6 +89,35 @@ describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () =
     expect(mode(userHome)).toBe(modeBefore);
     expect(privateRootRefusal(join(root, "other"), port)).toBeNull();
     expect(privateRootRefusal(userHome, { ...port, userHome: named })).not.toBeNull();
+  });
+
+  // ijg2 F1 (verify-sec): the shared resolver fails closed on a home it cannot resolve as the OS would, and the privacy
+  // adapter's realPath fell back to the lexical reading. For `lnk/absent/../..` that reading is outside the user's home while
+  // the OS reaches the home itself, so initialisation went ahead: it made a folder inside the user's home and wrote the layout
+  // at the lexical location. A home whose OS location cannot be shown is refused before anything is written, for any reason.
+  it.each([
+    ["a `..` in the missing part behind a link (the OS reaches the user's home)", "dotdot-in-absent-tail", (root: string) => `${root}/tmp/lnk/absent/../..`],
+    ["a `.` in the missing part behind a link", "dotdot-in-absent-tail", (root: string) => `${root}/tmp/lnk/absent/.`],
+    ["a dangling link on the way", "dangling-symlink", (root: string) => { symlinkSync(join(root, "nowhere"), join(root, "tmp", "dangle")); return `${root}/tmp/dangle/child`; }],
+    ["a symlink loop on the way", "error", (root: string) => { symlinkSync(join(root, "tmp", "loop"), join(root, "tmp", "loop")); return `${root}/tmp/loop/child`; }],
+  ])("refuses a home the OS cannot resolve as spelled (%s) before writing anything, and changes nothing", (_label, reason, make) => {
+    const root = freshRoot();
+    const userHome = join(root, "user-home");
+    mkdirSync(join(userHome, "x"), { recursive: true });
+    mkdirSync(join(root, "tmp"));
+    symlinkSync(join(userHome, "x"), join(root, "tmp", "lnk"));
+    const home = make(root);
+    const tmpBefore = readdirSync(join(root, "tmp")).sort();
+    const changed: string[] = [];
+    const port = { ...nodeInstancePrivacy({ userHome }), chmod: (path: string) => { changed.push(path); } };
+    expect.soft(privateRootRefusal(home, port)).toContain("cannot be resolved");
+    expect.soft(instanceHomeConflict(home, port)).toEqual({ path: home, expected: "instance-home", actual: "unresolvable", reason });
+    const result = ensureOpenRigInstance({ fs: nodeInitializationFs(), home, privacy: port });
+    expect({ ok: result.ok, conflicts: result.conflicts, created: result.createdPaths })
+      .toEqual({ ok: false, conflicts: [{ path: home, expected: "instance-home", actual: "unresolvable", reason }], created: [] });
+    expect(formatInstanceInitializationConflicts(result)).toBe(`${home}: expected instance-home, found unresolvable (${reason})`);
+    expect({ userHomeX: readdirSync(join(userHome, "x")), tmp: readdirSync(join(root, "tmp")).sort(), changed })
+      .toEqual({ userHomeX: [], tmp: tmpBefore, changed: [] });
   });
 
   it("a fresh instance home and its private roots are 0700 and config.json 0600", () => {

@@ -10,7 +10,7 @@ import {
 } from "./system-world.js";
 import {
   openPrivateRoot,
-  privateRootRefusal,
+  judgePrivateRoot,
   securePrivateRoot,
   type InstancePrivacyPort,
   type InstancePrivacyResult,
@@ -58,7 +58,11 @@ export function prepareInstanceHome(home: string, privacy: InstancePrivacyPort):
 }
 
 export function instanceHomeConflict(home: string, privacy: InstancePrivacyPort): InitializationConflict | null {
-  return privateRootRefusal(home, privacy) ? { path: home, expected: "instance-home", actual: "user-home" } : null;
+  const refusal = judgePrivateRoot(home, privacy);
+  if (!refusal) return null;
+  return refusal.kind === "unresolvable"
+    ? { path: home, expected: "instance-home", actual: "unresolvable", reason: refusal.reason }
+    : { path: home, expected: "instance-home", actual: "user-home" };
 }
 
 /** Reconcile one canonical OpenRig instance layout. This is the shared owner
@@ -145,6 +149,6 @@ export function formatInstanceInitializationConflicts(
   result: Pick<OpenRigInstanceInitializationResult, "conflicts">,
 ): string {
   return result.conflicts
-    .map((conflict) => `${conflict.path}: expected ${conflict.expected}, found ${conflict.actual}`)
+    .map((conflict) => `${conflict.path}: expected ${conflict.expected}, found ${conflict.actual}${conflict.reason ? ` (${conflict.reason})` : ""}`)
     .join("; ");
 }
