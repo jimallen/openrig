@@ -263,6 +263,7 @@
     "daemon/test/context-pack-pack-taxonomy.test.ts": 3,
     "daemon/test/context-pack-profile-route.test.ts": 2,
     "daemon/test/context-pack-rm.test.ts": 1,
+    "daemon/test/context-pack-root-spelling.test.ts": 1,
     "daemon/test/context-pack-routes.test.ts": 1,
     "daemon/test/context-pack-shelf-contract.test.ts": 1,
     "daemon/test/context-pack-store-recursion.test.ts": 1,

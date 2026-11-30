@@ -28,6 +28,7 @@ function virtualShelf(opts: {
   const unused = (name: string) => () => { throw new Error(`library adapter called ContextPackShelf.${name}`); };
   return {
     rootExists: unused("rootExists"),
+    rootPlace: unused("rootPlace"),
     subdirectoryNames: unused("subdirectoryNames"),
     hasManifest: unused("hasManifest"),
     physicalLocation: (path) => opts.locations?.[path] ?? null,

@@ -3,8 +3,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type {
-  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
+  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead, RootPlace,
 } from "../domain/context-packs/context-pack-ports.js";
+import { pathLocations, UnresolvablePathError } from "./os-resolved-path.js";
 
 const codeOf = (err: unknown): unknown => (typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined);
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
@@ -19,6 +20,16 @@ export class NodeContextPackShelf implements ContextPackShelf {
 
   constructor(opts: NodeContextPackShelfOptions = {}) {
     this.writeFile = opts.writeFile ?? ((path, data) => writeFileSync(path, data));
+  }
+
+  rootPlace(rootPath: string): RootPlace {
+    try {
+      const { lexical, osResolved, divergent } = pathLocations(rootPath);
+      return divergent ? { kind: "two", lexical, osResolved } : { kind: "one" };
+    } catch (err) {
+      if (err instanceof UnresolvablePathError) return { kind: "unknowable", reason: err.message };
+      throw err;
+    }
   }
 
   rootExists(rootPath: string): boolean {

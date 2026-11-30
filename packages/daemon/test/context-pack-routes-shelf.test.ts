@@ -20,6 +20,7 @@ const MANIFEST = "name: alpha\nversion: 1\ntaxonomy: mission\nfiles:\n  - path: 
 /** A shelf holding one pack, `alpha`, whose member `a.md` is `memberText`; `manifestText` is its manifest. Every other member is absent. */
 function shelfHolding(memberText: string, manifestText: string = MANIFEST): ContextPackShelf {
   return {
+    rootPlace: () => ({ kind: "one" }),
     rootExists: (path) => path === ROOT,
     subdirectoryNames: (path) => (path === ROOT ? ["alpha"] : []),
     hasManifest: (path) => path === PACK_DIR,

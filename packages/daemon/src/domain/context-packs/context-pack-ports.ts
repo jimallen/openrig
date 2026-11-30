@@ -36,8 +36,20 @@ export type PackPlacementResult =
   /** The attempt failed and its own partial directory was removed. */
   | { readonly kind: "failed"; readonly error: Error };
 
+/**
+ * Whether a configured library root names one folder (workspaces-ijg2). A spelling such as `link/..` names two: the OS
+ * walks the link first, a lexical reading collapses the `..` first. `unknowable` when the OS location cannot be read
+ * (a dangling link on the way, a loop, no permission).
+ */
+export type RootPlace =
+  | { readonly kind: "one" }
+  | { readonly kind: "two"; readonly lexical: string; readonly osResolved: string }
+  | { readonly kind: "unknowable"; readonly reason: string };
+
 /** Where context packs are stored: a pack is a directory with a manifest, found under a library root. */
 export interface ContextPackShelf {
+  /** Whether `rootPath` names one folder, read lexically and as the OS walks it; never throws. */
+  rootPlace(rootPath: string): RootPlace;
   rootExists(rootPath: string): boolean;
   /** Names of the directories directly under `dir` (a symlinked directory is not one), in listing order; none when `dir` cannot be listed. */
   subdirectoryNames(dir: string): string[];

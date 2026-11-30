@@ -8,7 +8,7 @@ import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-sh
 import { assembleBundle } from "../src/domain/context-packs/bundle-assembler.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import type {
-  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead,
+  ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead, RootPlace,
 } from "../src/domain/context-packs/context-pack-ports.js";
 
 /** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
@@ -19,6 +19,7 @@ class FakeShelf implements ContextPackShelf {
   failPlaceWith: Error | null = null;
   removed: string[] = [];
   private isDir(p: string): boolean { return this.dirs.has(p) || [...this.files.keys()].some((f) => f.startsWith(`${p}/`)); }
+  rootPlace(): RootPlace { return { kind: "one" }; }
   rootExists(rootPath: string): boolean { return this.isDir(rootPath); }
   subdirectoryNames(dir: string): string[] {
     const names = new Set<string>();
@@ -141,6 +142,22 @@ describe("the node shelf keeps the port's promises", () => {
     expect(shelf.rootExists(join(root, "lib"))).toBe(true);
     expect(shelf.physicalLocation(join(root, "lib", "link"))).toBe(join(root, "elsewhere"));
     expect(shelf.physicalLocation(join(root, "absent"))).toBeNull();
+  });
+
+  it("says whether a root names one folder: two for link/.., unknowable past a dangling link (workspaces-ijg2)", () => {
+    mkdirSync(join(root, "place", "actual", "nested"), { recursive: true });
+    mkdirSync(join(root, "place", "links"), { recursive: true });
+    symlinkSync(join(root, "place", "actual", "nested"), join(root, "place", "links", "jump"));
+    symlinkSync(join(root, "place", "gone"), join(root, "place", "dangling"));
+    const two = shelf.rootPlace(join(root, "place", "links") + "/jump/..");
+    expect(two.kind).toBe("two");
+    if (two.kind === "two") {
+      expect(two.lexical.endsWith(join("place", "links"))).toBe(true);
+      expect(two.osResolved.endsWith(join("place", "actual"))).toBe(true);
+    }
+    expect(shelf.rootPlace(join(root, "place", "links", "jump")).kind).toBe("one");
+    expect(shelf.rootPlace(join(root, "place", "not-yet"))).toEqual({ kind: "one" });
+    expect(shelf.rootPlace(join(root, "place", "dangling", "packs")).kind).toBe("unknowable");
   });
 
   it("places members first and the manifest last, answers exists without touching the other creator, and cleans its own partial directory", () => {

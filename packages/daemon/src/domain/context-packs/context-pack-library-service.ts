@@ -108,6 +108,17 @@ export class ContextPackLibraryService {
     const errors: Array<{ source: string; error: string }> = [];
 
     for (const root of this.roots) {
+      // Invariant (workspaces-ijg2): a library root names one folder. A root the OS walks to one place and a join reads as
+      // another would index, and let rm remove, packs outside the root's OS location; it is refused whole, naming both.
+      const place = this.shelf.rootPlace(root.path);
+      if (place.kind === "two") {
+        errors.push({ source: root.path, error: `library root ${root.path} names two folders: ${place.lexical} read lexically and ${place.osResolved} as the OS walks it; nothing under it is indexed` });
+        continue;
+      }
+      if (place.kind === "unknowable") {
+        errors.push({ source: root.path, error: `library root ${root.path} cannot be resolved as the OS would (${place.reason}); nothing under it is indexed` });
+        continue;
+      }
       for (const { packDir, ref } of this.discoverPackDirs(root.path)) {
         // Overlapping roots share one address space. The first configured root
         // owns each physical pack, so a nested root cannot give that pack a
