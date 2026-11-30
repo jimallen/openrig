@@ -134,7 +134,8 @@ export class SystemPreflight {
     // This preflight creates directories. Refuse an unsafe home before any probe can write to it.
     const homeConflict = openrigHome ? instanceHomeConflict(openrigHome, nodeInstancePrivacy()) : null;
     if (homeConflict) return { ready: false, checks: [{ name: "writable_home", ok: false,
-      error: formatInstanceInitializationConflicts({ conflicts: [homeConflict] }) }] };
+      error: formatInstanceInitializationConflicts({ conflicts: [homeConflict] }),
+      fix: "Check the path spelling and directory permissions, then retry." }] };
     const config = this.deps.configStore.resolve();
     const effectivePort = overrides?.port ?? config.daemon.port;
     const effectiveHost = overrides?.host ?? config.daemon.host;
