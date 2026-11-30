@@ -213,7 +213,9 @@ export function inspectSkillDirectory(tree: CatalogTreeReads, root: string): { d
       else throw new Error(`unsupported filesystem entry in a managed skill: ${absolute}`);
     }
   };
-  walk(root, "");
+  // Walk the folder the OS opens for `root`: its listing follows a link before `..`, so the paths joined onto it must start
+  // from that same folder, not from `root` with its `..` collapsed (workspaces-dnko).
+  walk(tree.realpath(root), "");
   const digest = sha256(Object.keys(files).sort(compareBytes)
     .map((path) => `${path}\0${fileModes[path]!.toString(8).padStart(3, "0")}\0${files[path]}`)
     .join("\n"));
@@ -352,6 +354,15 @@ export function catalogRootVerdict(catalogRoot: string, io: PathJudgeIo, openrig
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT") return { kind: "absent" };
     return { kind: "refused", why: `the managed skill catalog root ${catalogRoot} cannot be resolved (${code ?? "unreadable"})` };
+  }
+  // The catalog is read both through the root as given (folder listings, git -C: the OS follows a link before `..`) and through
+  // paths joined onto it (catalog.yaml, skill folders: `..` collapsed first). When the two readings name different folders, no
+  // single folder can be judged for both, so the root is refused with both named (workspaces-dnko).
+  const lexicalPath = nodePath.resolve(catalogRoot);
+  let lexical: string | null;
+  try { lexical = io.realpath(lexicalPath); } catch { lexical = null; }
+  if (lexical !== real) {
+    return { kind: "refused", why: `the managed skill catalog root ${catalogRoot} names two folders: ${real} as the operating system opens it, and ${lexical ?? `${lexicalPath} (unresolvable)`} once its ".." is collapsed` };
   }
   if (openrigHome !== undefined && insideRealHome(real, openrigHome, io)) return { kind: "inside_home" };
   const why = unprotectedChainProblem(catalogRoot, "the managed skill catalog root", nodePath.resolve(catalogRoot), real, io)?.why;

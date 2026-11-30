@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import type { PathJudgeIo } from "./codex-mcp-servers.js";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import type { ProfileSpec, LifecycleDefaults, RigSpec, RigSpecPod, RigSpecPodMember, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource } from "./types.js";
 import type { AgentSpec, AgentResources } from "./agent-manifest.js";
@@ -269,11 +269,11 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // Filesystem discovery scans the catalog's working tree too, and a profile may declare a source inside a catalog
   // folder, so a skipped folder's bytes could still reach the adapter through the profile's selection. Drop a
   // selection whose source is a skipped folder or inside one; a source elsewhere, such as a rig bundle, keeps it.
-  const skippedDirs = skips.map((skip) => ({ real: realDir(skip.sourceDir), dir: skip.sourceDir }));
+  const skippedDirs = skips.map((skip) => ({ real: realDir(ctx.catalogTreeReads, skip.sourceDir), dir: skip.sourceDir }));
   for (let i = selectedResult!.skills.length - 1; i >= 0 && skippedDirs.length > 0; i--) {
     const entry = selectedResult!.skills[i]!;
     const resource = entry.resource as SkillResource;
-    const source = realDir(nodePath.isAbsolute(resource.path) ? resource.path : nodePath.resolve(entry.sourcePath, resource.path));
+    const source = realDir(ctx.catalogTreeReads, nodePath.isAbsolute(resource.path) ? resource.path : nodePath.resolve(entry.sourcePath, resource.path));
     const skipped = skippedDirs.find(({ real }) => source === real || isWithin(real, source));
     if (!skipped) continue;
     selectedResult!.skills.splice(i, 1);
@@ -296,6 +296,15 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
         ? resource.path
         : nodePath.resolve(existing.sourcePath, resource.path);
       try {
+        // The selection's bytes are compared, and later copied, through paths joined onto existingPath (`..` collapsed),
+        // while its folder listing follows a link before `..`. When the two readings differ, refuse with both named
+        // rather than project one folder's listing with another folder's bytes (workspaces-dnko).
+        const asOpened = ctx.catalogTreeReads.realpath(existingPath);
+        let collapsed: string | null;
+        try { collapsed = ctx.catalogTreeReads.realpath(nodePath.resolve(existingPath)); } catch { collapsed = null; }
+        if (collapsed !== asOpened) {
+          throw new Error(`the source names two folders: ${asOpened} as the operating system opens it, and ${collapsed ?? `${nodePath.resolve(existingPath)} (unresolvable)`} once its ".." is collapsed`);
+        }
         const tree = inspectSkillDirectory(ctx.catalogTreeReads, existingPath);
         const bundleRoot = selectedBundleRoot(ctx, existing, existingPath);
         if (bundleRoot) {
@@ -462,9 +471,10 @@ function resolvePluginSkillSelection(
   return errors.length > 0 ? { ok: false, errors } : { ok: true, byPlugin };
 }
 
-function realDir(path: string): string {
+/** The folder the OS opens for `path`, through the tree-reads port; the lexical path when it cannot be resolved. */
+function realDir(tree: CatalogTreeReads, path: string): string {
   try {
-    return realpathSync(path);
+    return tree.realpath(path);
   } catch {
     return nodePath.resolve(path);
   }
@@ -487,8 +497,8 @@ function selectedBundleRoot(ctx: ResolutionContext, entry: QualifiedResource, so
     ? (ctx.specRoot && within(nodePath.join(ctx.specRoot, "skills"), source) ? [ctx.specRoot] : [])
     : [ctx.specRoot, entry.sourcePath].filter((root): root is string => !!root && within(root, source));
   for (const root of roots) {
-    const canonicalRoot = realpathSync(root);
-    if (within(canonicalRoot, realpathSync(source))) return nodePath.resolve(root);
+    const canonicalRoot = ctx.catalogTreeReads.realpath(root);
+    if (within(canonicalRoot, ctx.catalogTreeReads.realpath(source))) return nodePath.resolve(root);
   }
   return null;
 }

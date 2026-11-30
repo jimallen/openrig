@@ -9,6 +9,8 @@
 // of scope. The same holds for the bundle resolvers' cleanup (domain/bundle/bundle-source-resolver.ts).
 import fs from "node:fs";
 import nodePath from "node:path";
+import { osResolvedPath } from "./os-resolved-path.js";
+import { osRealPath } from "./os-real-path.js";
 
 /** The directories this process made with makeOwnedTemp and has not yet removed: real path -> identity at creation. */
 const made = new Map<string, { dev: bigint; ino: bigint }>();
@@ -24,10 +26,20 @@ function identity(p: string): { dev: bigint; ino: bigint; dir: boolean } | null 
   }
 }
 
-/** Where a path lies, without following a link at the path itself: its parent's real path, then its own name. */
+/**
+ * Where a path lies as the OS walks it, without following a link at the path itself: its parent, spelled as given and resolved
+ * by the shared resolver (so `link/..` goes up from the link's target, as the remover's rmSync will), then its own name. A final
+ * `.` or `..` names no entry of its own, so the whole path is resolved. Throws UnresolvablePathError when the parent cannot be
+ * resolved, which refuses the removal before anything is deleted (workspaces-dnko: a lexical parent judged one folder while the
+ * remover deleted another).
+ */
 function located(p: string): string {
-  const abs = nodePath.resolve(p);
-  try { return nodePath.join(fs.realpathSync(nodePath.dirname(abs)), nodePath.basename(abs)); } catch { return abs; }
+  const abs = nodePath.isAbsolute(p) ? p : `${process.cwd()}${nodePath.sep}${p}`;
+  const trimmed = abs.length > 1 ? abs.replace(/\/+$/, "") || "/" : abs;
+  const cut = trimmed.lastIndexOf(nodePath.sep);
+  const name = trimmed.slice(cut + 1);
+  if (name === "" || name === "." || name === "..") return osResolvedPath(trimmed);
+  return nodePath.join(osResolvedPath(cut === 0 ? nodePath.sep : trimmed.slice(0, cut)), name);
 }
 
 /** The recorded directory that `p` is, or lies strictly inside; null when there is none. */
@@ -43,7 +55,7 @@ function ownerOf(p: string): string | null {
 /** `fs.mkdtempSync(prefix)`, recorded as made by this process. `prefix` is a path prefix, as mkdtemp takes it. */
 export function makeOwnedTemp(prefix: string): string {
   const dir = fs.mkdtempSync(prefix);
-  const real = fs.realpathSync(dir);
+  const real = osRealPath(dir);
   const id = identity(real);
   if (!id || !id.dir) throw new Error(`owned temp: ${dir} is not a directory right after mkdtemp`);
   made.set(real, { dev: id.dev, ino: id.ino });

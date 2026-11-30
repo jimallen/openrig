@@ -3,6 +3,7 @@ import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-sampl
 import { SqliteBundleInstallFacts } from "./adapters/sqlite-bundle-install-facts.js";
 import { sqliteSeatHandoverPersistence } from "./adapters/sqlite-seat-handover-persistence.js";
 import { sqliteSeatLifecyclePorts } from "./adapters/sqlite-seat-lifecycle-ports.js";
+import { osRealPath } from "./adapters/os-real-path.js";
 import { nodeSlackConfigFiles } from "./adapters/node-slack-config-files.js";
 import { defaultReadLocalImage } from "./adapters/node-slack-local-attachment.js";
 import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
@@ -937,7 +938,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reported (once; nothing is moved).
   const sharedDocsRootPath = resolveSharedDocsRoot();
   const prepareTeamWorkspace = (sessionName: string) => prepareCodexTeamWorkspace(sessionName,
-    openSettingsStore().resolveConfig().workspaceRoot, sharedDocsRootPath, daemonHome);
+    openSettingsStore().resolveConfig().workspaceRoot, sharedDocsRootPath, daemonHome, osRealPath);
   // S2: a Codex seat's restart settles its seen store against the thread's rollout. `contextUsageStore` is read at the restart, not here.
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);

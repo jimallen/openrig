@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { tmpdir } from "node:os";
@@ -969,6 +969,45 @@ describe("managed catalog selection composition", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("does not retain a profile skill source spelling that reaches a different directory", () => {
+    const root = mkdtempSync(join(tmpdir(), "dnko-profile-"));
+    try {
+      const catalog = join(root, "catalog"), installed = join(root, "installed"), outside = join(root, "outside");
+      mkdirSync(join(catalog, "shared"), { recursive: true });
+      mkdirSync(join(installed, "local"), { recursive: true });
+      mkdirSync(join(outside, "child"), { recursive: true });
+      mkdirSync(join(outside, "local"));
+      mkdirSync(join(root, "gitdir"));
+      symlinkSync(join(outside, "child"), join(installed, "link"));
+      const requested = `${installed}/link/../local`;
+      const text = (body: string) => `---\nname: shared\ndescription: Private fixture\n---\n\n# ${body}\n`;
+      writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [shared]\n");
+      writeFileSync(join(catalog, "shared", "SKILL.md"), text("catalog"));
+      writeFileSync(join(installed, "local", "SKILL.md"), text("lexical"));
+      writeFileSync(join(outside, "local", "SKILL.md"), text("physical"));
+      expect(realpathSync.native(requested)).toBe(join(outside, "local"));
+      const fakeGit = {
+        gitDirectories: () => ({ kind: "answered" as const, stdout: `${root}/gitdir\n${root}/gitdir\n` }),
+        repositoryRoot: () => root, statusPorcelain: () => "", headRevision: () => "fixture",
+        committedText: () => null, isIgnored: () => false, isTracked: () => false,
+      };
+      const spec = makeSpec({
+        resources: { skills: [{ id: "shared", path: requested }], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+        profiles: { default: { uses: { skills: ["shared"], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+      });
+      const result = resolveNodeConfig(makeCtx({ baseSpec: makeResolved(spec, installed), skillsRoot: catalog,
+        homedir: join(root, "home"), openrigHome: root, catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogGitReads: fakeGit }));
+      if (!result.ok) {
+        expect(result.errors.join("\n")).toContain(requested);
+        expect(result.errors.join("\n")).toContain(realpathSync.native(requested));
+      } else {
+        const selected = result.config.skillLoadout?.entries.find((entry) => entry.id === "shared");
+        expect(selected).toBeDefined();
+        expect(selected!.sourceDir).toBe(realpathSync.native(selected!.sourceDir));
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
   it("keeps selected bundle provenance when its identity matches a differing catalog copy", () => {

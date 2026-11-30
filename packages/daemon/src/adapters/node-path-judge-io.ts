@@ -1,9 +1,10 @@
 // The node:fs adapter of the PathJudgeIo port (workspaces-pocg.10.1, P3a): the file-system reads the Codex MCP trust judgement makes,
 // plus the sandbox-writable temp roots it compares against. The domain (codex-mcp-servers.ts) names the port and holds the rules and
 // imports no node:fs; the composition root builds one of these and passes it to every consumer. There is no installed global and no default.
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync, type Stats } from "node:fs";
 import nodePath from "node:path";
 import { nodeGuardedReadOps } from "./node-guarded-file-reader.js";
+import { osRealPath } from "./os-real-path.js";
 import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 
@@ -16,7 +17,7 @@ export function pathJudgeTempRoots(host: Pick<HostEnvironment, "tempDir"> | null
   const out = new Set<string>();
   for (const r of roots) {
     out.add(nodePath.resolve(r));
-    try { out.add(realpathSync(r)); } catch { /* absent on this host */ }
+    try { out.add(osRealPath(r)); } catch { /* absent on this host */ }
   }
   return [...out];
 }
@@ -29,7 +30,7 @@ export function nodePathJudgeIo(host: Pick<HostEnvironment, "tempDir"> | null): 
   return {
     lstat: (p) => lstatSync(p),
     stat: (p) => statSync(p),
-    realpath: (p) => realpathSync(p),
+    realpath: (p) => osRealPath(p),
     uid: () => (typeof process.getuid === "function" ? process.getuid() : undefined),
     tempRoots: () => pathJudgeTempRoots(host),
     exists: (p) => existsSync(p),

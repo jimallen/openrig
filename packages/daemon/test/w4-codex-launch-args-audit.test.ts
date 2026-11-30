@@ -1,3 +1,4 @@
+import { osRealPath } from "../src/adapters/os-real-path.js";
 // OF-132 typed-name audit remainder: the two Codex launch-argument builders that were not in the typed-input census.
 //   codexNetworkDefaultArg (domain/codex-network-default.ts): its text is a constant; the seat name and cwd reach only a log line.
 //   codexTeamWorkspaceArg  (domain/codex-team-workspace.ts):  ` --add-dir <shellQuote(root)>` for roots that are absolute
@@ -122,12 +123,12 @@ describe("prepareCodexTeamWorkspace / codexQueueStateRoot: roots come from valid
   });
   it("a relative workspace root is not added", () => {
     const home = path.join(dir, "home"); fs.mkdirSync(home);
-    expect(prepareCodexTeamWorkspace("x;y@r", "relative/work", path.join(dir, "shared"), home)).toEqual([]);
+    expect(prepareCodexTeamWorkspace("x;y@r", "relative/work", path.join(dir, "shared"), home, osRealPath)).toEqual([]);
   });
   it("an absolute workspace root that is created and does not hold the home directory is added; the home directory itself is not", () => {
     const home = path.join(dir, "home"); fs.mkdirSync(home);
     const work = path.join(dir, "work dir's");
-    expect(prepareCodexTeamWorkspace("x;y@r", work, path.join(dir, "shared"), home)).toEqual([work]);
-    expect(prepareCodexTeamWorkspace("x;y@r", dir, path.join(dir, "shared"), home)).toEqual([]);
+    expect(prepareCodexTeamWorkspace("x;y@r", work, path.join(dir, "shared"), home, osRealPath)).toEqual([work]);
+    expect(prepareCodexTeamWorkspace("x;y@r", dir, path.join(dir, "shared"), home, osRealPath)).toEqual([]);
   });
 });

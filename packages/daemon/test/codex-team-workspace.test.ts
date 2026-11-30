@@ -1,3 +1,4 @@
+import { osRealPath } from "../src/adapters/os-real-path.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,7 +16,7 @@ describe("Codex team workspace preparation", () => {
   it("creates missing ancestors before granting exactly the configured workspace and pod state", () => {
     const f = fixture(), state = path.join(f.shared, "rigs/workshop/state/dev");
     expect(fs.existsSync(f.shared)).toBe(false);
-    const dirs = prepareCodexTeamWorkspace("dev-builder@workshop", f.workspace, f.shared, f.home);
+    const dirs = prepareCodexTeamWorkspace("dev-builder@workshop", f.workspace, f.shared, f.home, osRealPath);
     expect(dirs).toEqual([f.workspace, state]);
     fs.writeFileSync(path.join(state, "brief.md"), "brief");
     fs.mkdirSync(path.join(f.workspace, "missions"));
@@ -23,14 +24,14 @@ describe("Codex team workspace preparation", () => {
     expect(dirs).not.toContain(f.home);
     expect(fs.existsSync(path.join(f.home, ".codex"))).toBe(false);
     expect(fs.existsSync(path.join(f.home, ".claude"))).toBe(false);
-    expect(prepareCodexTeamWorkspace("dev-builder@workshop", f.workspace, f.shared, f.home)).toEqual(dirs);
+    expect(prepareCodexTeamWorkspace("dev-builder@workshop", f.workspace, f.shared, f.home, osRealPath)).toEqual(dirs);
     expect(fs.readFileSync(path.join(state, "brief.md"), "utf8")).toBe("brief");
   });
   it("does not grant home, an ancestor, or a symlink to home", () => {
     const f = fixture(); vi.spyOn(console, "warn").mockImplementation(() => {});
     const alias = path.join(f.root, "alias"); fs.symlinkSync(f.home, alias);
     for (const candidate of [f.home, f.root, alias, "/"]) {
-      const dirs = prepareCodexTeamWorkspace("dev-builder@workshop", candidate, f.shared, f.home);
+      const dirs = prepareCodexTeamWorkspace("dev-builder@workshop", candidate, f.shared, f.home, osRealPath);
       expect(dirs).toEqual([path.join(f.shared, "rigs/workshop/state/dev")]);
     }
   });
