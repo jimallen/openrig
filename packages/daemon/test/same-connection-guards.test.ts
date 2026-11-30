@@ -71,6 +71,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { seatPersistence } from "./helpers/seat-persistence.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 /**
@@ -237,6 +238,10 @@ const ROWS: Row[] = [
   { site: "domain/seat-lifecycle-service.ts", text: "SeatLifecycleService: sessionRecords must share the same db handle",
     act: (db, other) => new SeatLifecycleService(partial<ConstructorParameters<typeof SeatLifecycleService>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof SeatLifecycleService>[0]["startupStore"]>({}), sessionRecords: on(other).sessionRecords })) },
+  { site: "domain/seat-lifecycle-service.ts", text: "SeatLifecycleService: seatLifecyclePorts must share the same db handle",
+    act: (db, other) => new SeatLifecycleService(partial<ConstructorParameters<typeof SeatLifecycleService>[0]>({
+      ...on(db), startupStore: partial<ConstructorParameters<typeof SeatLifecycleService>[0]["startupStore"]>({}),
+      seatLifecyclePorts: seatPersistence(other).seatLifecyclePorts })) },
 
   // ---- rig records, teardown, snapshot and restore ----
   ...(["sessionRecords", "snapshotRepo", "checkpointStore"] as const).map((member): Row => ({
