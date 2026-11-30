@@ -1,12 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
+import { dirname, parse, resolve } from "node:path";
 import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
 import { listManagedSessionNames, type ManagedAttachmentType } from "@openrig/daemon/managed-sessions";
 import { createDatabaseOwnershipClaim, type DatabaseOwnership } from "@openrig/daemon/database-ownership";
+// The shared OS-order resolver (workspaces-ijg2): the judge reads each target as the OS walks it, the same reading every
+// other configured judge-then-act site uses, so there is no second copy of the walk here (workspaces-68co).
+import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
 
 export const DESTROY_CONFIRM_TOKEN = "destroy-openrig-state";
 
@@ -113,30 +115,6 @@ export interface DestroyDeps {
   findOpenFileHolders: (paths: string[], scope?: "files" | "tree") => OpenFileHolders;
 }
 
-/** Resolve the existing prefix in OS order; append only genuinely absent tail components. */
-function onDisk(p: string): string {
-  let current = isAbsolute(p) ? p : `${process.cwd()}${sep}${p}`;
-  const missing: string[] = [];
-  for (;;) {
-    try { return join(realpathSync.native(current), ...missing); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      let dangling = false;
-      try { dangling = lstatSync(current).isSymbolicLink(); } catch (statError) {
-        if ((statError as NodeJS.ErrnoException).code !== "ENOENT") throw statError;
-      }
-      // A dangling link is present but has no target to judge: do not treat it as a missing directory.
-      if (dangling) throw error;
-      const parent = dirname(current);
-      if (parent === current) throw error;
-      const step = basename(current);
-      // join would collapse a `..` or `.` here onto an existing folder the OS cannot reach through the missing one.
-      if (step === ".." || step === ".") throw new Error(`a missing part of ${p} contains "${step}" (dotdot-in-absent-tail), so it names no location the OS reaches; read lexically it is ${resolve(p)}`, { cause: error });
-      missing.unshift(step);
-      current = parent;
-    }
-  }
-}
-
 /**
  * workspaces-42t: why a destroy target must never be deleted or moved, or null. `rig destroy` removes its targets recursively, and they
  * come from configuration (OPENRIG_HOME, the database and transcripts settings): one that names the filesystem root, the home
@@ -144,9 +122,9 @@ function onDisk(p: string): string {
  */
 function judgeDestroyTarget(targetPath: string, home: string): { reason: string | null; physical: string | null } {
   try {
-    const lexical = onDisk(resolve(targetPath));
-    const physical = onDisk(targetPath);
-    const homes = new Set([onDisk(resolve(home)), onDisk(home)]);
+    const lexical = osResolvedPath(resolve(targetPath));
+    const physical = osResolvedPath(targetPath);
+    const homes = new Set([osResolvedPath(resolve(home)), osResolvedPath(home)]);
     const difference = lexical === physical ? "" : ` (lexical: ${lexical}; OS-resolved: ${physical})`;
     for (const target of new Set([lexical, physical])) {
       if (target === parse(target).root || dirname(target) === target) return { reason: `it is the filesystem root${difference}`, physical };
