@@ -1,7 +1,7 @@
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
-import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, switchedOnNames, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
+import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./claude-code-mode.js";
@@ -29,7 +29,6 @@ import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-dr
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, skillsAfterLaunch, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
-import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { messageId } from "./seat-messaging/ports.js";

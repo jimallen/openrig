@@ -42,7 +42,7 @@ describe("a seat recreated between the inventory listing and the resolve", () =>
       if (!done) {
         done = true;
         const old = listed.find((e) => e.logicalId === "dev.impl")!;
-        rigRepo.deleteNode(old.nodeId!);
+        rigRepo.deleteNode(old.nodeId);
         onRecreated(rigRepo.addNode(rigId, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" }).id);
       }
       return listed;
