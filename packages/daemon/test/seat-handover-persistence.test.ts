@@ -43,6 +43,19 @@ describe("handover persistence connection", () => {
       expect(invalidate).not.toHaveBeenCalled();
     } finally { other.close(); db.close(); }
   });
+  it("the queue participant forwards generation release and park-timer reads to its repository", () => {
+    const db = createFullTestDb();
+    try {
+      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const release = vi.spyOn(queue, "releaseClaimsByGeneration").mockReturnValue(3);
+      const timers = vi.spyOn(queue, "currentParkTimerIds").mockReturnValue(["park-timer"]);
+      const participant = occupantInvalidatorQueue(queue);
+      expect(participant.releaseClaimsByGeneration("retiring-generation")).toBe(3);
+      expect(release).toHaveBeenCalledWith("retiring-generation");
+      expect(participant.currentParkTimerIds!()).toEqual(["park-timer"]);
+      expect(timers).toHaveBeenCalledOnce();
+    } finally { db.close(); }
+  });
   it("accepts one handle and refuses each collaborator on a different handle", () => {
     const db = createFullTestDb();
     const other = createFullTestDb();
