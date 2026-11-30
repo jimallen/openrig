@@ -10,7 +10,8 @@ export function sqliteSeatLifecyclePorts(db: Database.Database): SeatLifecyclePo
   return {
     seats: new SqliteSeatReader(db),
     paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, db }) },
-    inPlaceRestart: { restarter: (deps) => new CodexInPlaceRestart({ ...deps, db }) },
+    // The process-table readers are named at the construction, not carried in the spread: process-table-wiring.test.ts reads them here.
+    inPlaceRestart: { restarter: (deps) => new CodexInPlaceRestart({ ...deps, db, listProcesses: deps.listProcesses, resolveHomeDirByPid: deps.resolveHomeDirByPid }) },
     sharesConnectionWith: (handle) => handle === db,
   };
 }
