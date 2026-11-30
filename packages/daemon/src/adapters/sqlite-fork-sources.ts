@@ -1,13 +1,13 @@
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import type { DiscoveryOutcome, ForkSources, ForkSourceShape } from "../domain/agent-images/fork-sources.js";
 
 export class SqliteForkSources implements ForkSources {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) {}
   source(sourceSession: string): ForkSourceShape | null {
     // SELECT * keeps older databases without newer optional columns readable.
-    const latest = findLatestSessionNameMatch(this.db, sourceSession);
+    const latest = this.sessions.sessionByName(sourceSession);
     const row = latest ? this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(latest.node_id) as Record<string, unknown> | undefined : undefined;
     if (!row) return null;
     return {

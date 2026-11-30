@@ -32,8 +32,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/session-transport.ts#findLatestSessionNameMatch": 2,
   "daemon/src/domain/workflow-projector.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/workflow-runtime.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/routes/agent-images.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/routes/compaction.ts#findLatestSessionNameMatch": 1,
   "daemon/src/startup.ts#findLatestSessionNameMatch": 1,
 };
 

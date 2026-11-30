@@ -276,7 +276,7 @@ for(const expiry of ['missing map','idle after completed map'])it(`route reports
   c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
   await next();
  });
- app.route('/api/compaction',compactionRoutes({ sessions: new SqliteManualCompactionSessions(seatDb()) }));
+ app.route('/api/compaction',compactionRoutes({ sessions: newSqliteManualCompactionSessionsForTest() }));
  const response=await app.request('/api/compaction/trigger',{
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:seat}),
  });
@@ -299,6 +299,10 @@ function seatDb(cwd?:string){
  new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id,mintSessionName(seat));
  return db;
 }
+function newSqliteManualCompactionSessionsForTest(cwd?: string) {
+ const db = seatDb(cwd);
+ return new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db));
+}
 function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
  vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[seat]} as any);
  const app=new Hono();
@@ -308,7 +312,7 @@ function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
   c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
   await next();
  });
- app.route('/api/compaction',compactionRoutes({ sessions: new SqliteManualCompactionSessions(seatDb(cwd)) }));
+ app.route('/api/compaction',compactionRoutes({ sessions: newSqliteManualCompactionSessionsForTest(cwd) }));
  return ()=>app.request('/api/compaction/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:seat})});
 }
 

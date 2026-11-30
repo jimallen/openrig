@@ -105,7 +105,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     c.set("podInstantiator" as never, {});
     await next();
   });
-  app.route("/api/compaction", compactionRoutes({ sessions: new SqliteManualCompactionSessions(db) }));
+  app.route("/api/compaction", compactionRoutes({ sessions: new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db)) }));
   app.route("/api/sessions", sessionAdminRoutes);
   const req = async (path: string, body?: unknown) => {
     const response = await app.request(path, body === undefined ? undefined : {

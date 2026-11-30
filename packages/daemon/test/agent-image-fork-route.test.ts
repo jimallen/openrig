@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 // OPR.0.4.3.05 seat-forking closeout — the narrow daemon fork composer route
 // (POST /api/agent-images/fork). Proves the three driver-note invariants:
@@ -99,7 +100,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     });
     // Expose the spy for assertions.
     (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
-    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db) }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)) }));
     return app;
   }
 

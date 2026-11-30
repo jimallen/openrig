@@ -986,7 +986,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/messages", messageRoutes({ bearerToken: deps.terminalBearerToken ?? null, far: deps.farDaemons, hosts }));
   // OPR.0.4.3.14 — manual compaction trigger (same terminal-bearer posture as
   // transport, since it drives a send into the target seat).
-  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: rigDb ? new SqliteManualCompactionSessions(rigDb) : undefined }));
+  app.route("/api/compaction", compactionRoutes({ bearerToken: deps.terminalBearerToken ?? null, sessions: rigDb ? new SqliteManualCompactionSessions(rigDb, deps.sessionRecords) : undefined }));
   // The terminal WebSocket only serves the web UI, so it exists only while the web UI is on.
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
@@ -1007,7 +1007,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/config", configRoutes());
   app.route("/api/context-packs", contextPacksRoutes());
   app.route("/api/agent-images", agentImagesRoutes({
-    forkSources: rigDb ? new SqliteForkSources(rigDb) : undefined,
+    forkSources: rigDb ? new SqliteForkSources(rigDb, deps.sessionRecords) : undefined,
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
   }));

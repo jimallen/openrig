@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 // OPR.0.5.6.23 — silent-erasure remint (locked spec; desk territory ruling
 // 22:22Z extends member-b to the routes/agent-images.ts fork memberFragment
@@ -187,7 +188,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
       c.set("podInstantiator" as never, podInstantiator);
       await next();
     });
-    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: new SqliteForkSources(db) }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: new SqliteForkSources(db, new SqliteSessionRecords(db)) }));
 
     const res = await app.request("/api/agent-images/fork", {
       method: "POST",

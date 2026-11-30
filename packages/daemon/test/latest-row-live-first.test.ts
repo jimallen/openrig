@@ -121,8 +121,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("agent-images fork source mirrors the live seat's launch shape", () => {
-    expect(new SqliteForkSources(db).source(NAME)?.cwd).toBe("/live/cwd");
-    expect(new SqliteForkSources(db).source(NAME)?.runtime).toBe("codex");
+    expect(new SqliteForkSources(db, new SqliteSessionRecords(db)).source(NAME)?.cwd).toBe("/live/cwd");
+    expect(new SqliteForkSources(db, new SqliteSessionRecords(db)).source(NAME)?.runtime).toBe("codex");
   });
 
   it("agent-activity-store.resolveSession names the live node and session", () => {

@@ -153,7 +153,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       if (opts?.wireEnforcer !== false) c.set("compactionEnforcer" as never, enforcer);
       await next();
     });
-    app.route("/api/compaction", compactionRoutes({ bearerToken: opts?.bearerToken, sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db) }));
+    app.route("/api/compaction", compactionRoutes({ bearerToken: opts?.bearerToken, sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db)) }));
     return { app, sentTexts, enforcer };
   }
 
