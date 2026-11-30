@@ -41,6 +41,16 @@ describe("QueueItems route questions", () => {
     expect(() => items.assertStoreQueryable()).toThrow(/queue_items/);
   });
 
+  it("orders dependents by creation time when update order is reversed", () => {
+    const insert = db.prepare(`INSERT INTO queue_items
+      (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, blocked_on)
+      VALUES (?, ?, ?, 'author@rig', 'agent@rig', 'blocked', 'body', 'focus')`);
+    insert.run("created-first", "2026-01-01T10:00:00Z", "2026-01-01T13:00:00Z");
+    insert.run("created-last", "2026-01-01T11:00:00Z", "2026-01-01T12:00:00Z");
+    expect(new SqliteQueueItems(db).openDependentsOf(qitemId("focus")).map(row => row.qitemId))
+      .toEqual(["created-last", "created-first"]);
+  });
+
   it("matches the attention query's states, timestamp ties and 101-row boundary", () => {
     const insert = db.prepare(`INSERT INTO queue_items
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, summary, blocked_on)
