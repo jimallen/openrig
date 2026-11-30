@@ -1,0 +1,103 @@
+// workspaces-gy8r: a seat's representation, the domain core, driven through in-memory fakes of the SeatTasks port (no database, no process).
+// Invariant under test: UNKNOWN is never read as unrepresented (a failing tracker must not turn into "these seats have no task").
+
+import { describe, expect, it } from "vitest";
+import { logicalId } from "../src/domain/logical-id.js";
+import {
+  NO_TASK_SOURCE,
+  TASK_REF_MAX_LENGTH,
+  representationOf,
+  seatRepresentationReader,
+  taskRef,
+  type SeatTasks,
+  type SeatTasksReading,
+  type TaskSeat,
+} from "../src/domain/seat-tasks/seat-tasks.js";
+import { parseSeatTasksCommand } from "../src/domain/seat-tasks/seat-tasks-command.js";
+import { queueSeatTasks } from "../src/adapters/queue-seat-tasks.js";
+
+const seat = (member: string, rig = "openrig"): TaskSeat => ({ rigName: rig, logicalId: logicalId(`build.${member}`), sessionName: `build-${member}@${rig}` });
+const source = (name: string, answer: SeatTasksReading | Error): SeatTasks => ({
+  source: name,
+  tasksRepresenting: () => (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)),
+});
+const known = (...refs: string[]): SeatTasksReading => ({ kind: "known", tasks: refs.map((r) => taskRef(r)!) });
+const unknown = (reason: string): SeatTasksReading => ({ kind: "unknown", reason });
+
+describe("representationOf (workspaces-gy8r)", () => {
+  it("is represented when one source reports an open task, with the task and its source", async () => {
+    expect(await representationOf(seat("impl"), [source("queue", known()), source("command", known("workspaces-gy8r"))]))
+      .toEqual({ state: "represented", tasks: [{ source: "command", ref: "workspaces-gy8r" }] });
+  });
+
+  it("is represented by one source's task even when another source could not answer", async () => {
+    expect(await representationOf(seat("impl"), [source("queue", known("qitem-1")), source("command", unknown("timed out"))]))
+      .toEqual({ state: "represented", tasks: [{ source: "queue", ref: "qitem-1" }] });
+  });
+
+  it("is UNKNOWN, never unrepresented, when no source reports a task and one could not answer", async () => {
+    expect(await representationOf(seat("impl"), [source("queue", known()), source("command", unknown("the command exited 1"))]))
+      .toEqual({ state: "unknown", reasons: ["command: the command exited 1"] });
+  });
+
+  it("reads a source that throws as UNKNOWN", async () => {
+    expect(await representationOf(seat("impl"), [source("queue", known()), source("command", new Error("boom"))]))
+      .toEqual({ state: "unknown", reasons: ["command: boom"] });
+  });
+
+  it("is UNKNOWN with no source at all", async () => {
+    expect(await representationOf(seat("impl"), [])).toEqual({ state: "unknown", reasons: [NO_TASK_SOURCE] });
+  });
+
+  it("is unrepresented only when every source answered and none reports a task", async () => {
+    expect(await representationOf(seat("impl"), [source("queue", known()), source("command", known())])).toEqual({ state: "unrepresented" });
+  });
+});
+
+describe("taskRef (workspaces-gy8r)", () => {
+  it("takes ids in the shapes the sources use", () => {
+    for (const id of ["workspaces-gy8r", "workspaces-pocg.9.11", "qitem-20261130-abc", "OF-286", "gh:jimallen/openrig#12"]) expect(taskRef(id)).toBe(id);
+  });
+  it("refuses anything else: empty, padded, whitespace, control characters, quotes, non-strings, over-long", () => {
+    for (const bad of ["", " gy8r", "gy8r ", "a b", "a\nb", "a\u0000b", "a\"b", "-leading", 42, null, undefined, {}, "x".repeat(TASK_REF_MAX_LENGTH + 1)]) {
+      expect(taskRef(bad)).toBeNull();
+    }
+    expect(taskRef("x".repeat(TASK_REF_MAX_LENGTH))).not.toBeNull();
+  });
+});
+
+describe("seatRepresentationReader (workspaces-gy8r)", () => {
+  it("reads every live seat, or one rig's, and asks the sources it is given now", async () => {
+    let sources: SeatTasks[] = [source("queue", known())];
+    const reader = seatRepresentationReader({ seats: () => [seat("impl"), seat("qa", "other")], sources: () => sources });
+    expect((await reader.read()).map((r) => [r.seat.sessionName, r.representation.state])).toEqual([["build-impl@openrig", "unrepresented"], ["build-qa@other", "unrepresented"]]);
+    sources = [source("queue", known()), source("command", unknown("down"))];
+    expect((await reader.read("other")).map((r) => [r.seat.sessionName, r.representation.state])).toEqual([["build-qa@other", "unknown"]]);
+  });
+});
+
+describe("queueSeatTasks (workspaces-gy8r)", () => {
+  it("reports the seat's open queue rows as its tasks, asked by its session name", async () => {
+    const asked: Array<[string, number]> = [];
+    const queue = queueSeatTasks({ openIdsFor: (s, n) => { asked.push([s, n]); return s === "build-impl@openrig" ? ["qitem-1", "qitem-2"] : []; } });
+    expect(await queue.tasksRepresenting(seat("impl"))).toEqual(known("qitem-1", "qitem-2"));
+    expect(await queue.tasksRepresenting(seat("qa"))).toEqual(known());
+    expect(asked.map(([s]) => s)).toEqual(["build-impl@openrig", "build-qa@openrig"]);
+  });
+  it("never reads open rows whose ids are not task references as no work", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => ["has space"] });
+    expect(await queue.tasksRepresenting(seat("impl"))).toEqual({ kind: "unknown", reason: "1 open queue row(s) whose id is not a task reference" });
+  });
+});
+
+describe("parseSeatTasksCommand (workspaces-gy8r)", () => {
+  it("is off when empty, an argv when a JSON array of strings starting with an absolute path", () => {
+    expect(parseSeatTasksCommand("")).toEqual({ kind: "off" });
+    expect(parseSeatTasksCommand('["/usr/local/bin/seat-tasks","--json"]')).toEqual({ kind: "argv", argv: ["/usr/local/bin/seat-tasks", "--json"] });
+  });
+  it("refuses a shell string, a relative program, an empty array, a non-string element, a NUL", () => {
+    for (const bad of ["bd list --assignee x", '"/bin/x"', "[]", '["bd","list"]', '["/bin/x", 3]', '["/bin/x\\u0000y"]', "{}"]) {
+      expect(parseSeatTasksCommand(bad).kind).toBe("invalid");
+    }
+  });
+});

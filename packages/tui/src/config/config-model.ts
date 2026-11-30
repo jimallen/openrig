@@ -59,7 +59,7 @@ const LABELS: Record<string, string> = {
   "queue.wake_human_rung": "Human escalation",
   "queue.pickup_stall_threshold_minutes": "Stall threshold", "queue.stuck_sweep_interval_seconds": "Stuck sweep cadence",
   "queue.stuck_sweep_unclaimed_age_minutes": "Unclaimed age", "policies.idle_gate_qitem.auto_register": "Auto-registration",
-  "idle_alert.minutes": "Idle alert after (minutes)", "idle_alert.seats": "Idle alert seats",
+  "idle_alert.minutes": "Idle alert after (minutes)", "idle_alert.seats": "Idle alert seats", "seat_tasks.command": "Seat tasks command",
   "snapshots.periodic.enabled": "Periodic snapshots", "snapshots.periodic.interval_seconds": "Snapshot interval",
   "snapshots.periodic.retention_keep": "Snapshots to retain", "ui.terminal.max_live_terminals": "Legacy web terminal limit",
   "retention.usage_samples_days": "Usage sample retention",

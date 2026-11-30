@@ -11,6 +11,7 @@ import { damagedRowsIn, unreadableHeldIn, warnDamagedRows, warnSavedRowRefusal }
 import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { formatQueuedListing, type QueuedListingView } from "../lib/queued-listing.js";
+import { formatSeatRepresentation, type SeatRepresentationView } from "../lib/seat-representation-listing.js";
 
 export type SeatDeps = StatusDeps;
 
@@ -453,6 +454,29 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       if (opts.json) { console.log(JSON.stringify(result.data)); return; }
       if (opts.id !== undefined) { console.log(result.data["body"]); return; }
       for (const line of formatQueuedListing(result.data as unknown as QueuedListingView)) console.log(line);
+    });
+  // workspaces-gy8r (Jim, 2026-11-30): "a seat cannot exist unless it is represented in a task".
+  cmd.command("unrepresented").option("--rig <name>", "Only this rig's seats").option("--all", "List represented seats too").option("--json")
+    .description("List the live seats no open task represents; exit 1 when there is one, 2 when a task source could not answer")
+    .addHelpText("after", `
+A seat is represented when an open task names it: an open queue row addressed to it (pending, in progress
+or blocked), or a task the host's tracker reports when seat_tasks.command is set. UNKNOWN means a source
+could not answer (a failing, slow or garbled tracker); it is never counted as unrepresented.
+Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresented but at least one unknown.
+`)
+    .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
+      const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
+      if (!daemonStatusGuard(daemon)) return;
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      if (result.status >= 400) {
+        console.error(typeof result.data["error"] === "string" ? result.data["error"] : `rig seat unrepresented failed (HTTP ${result.status})`);
+        process.exitCode = 2;
+        return;
+      }
+      const { lines, exitCode } = formatSeatRepresentation(result.data as unknown as SeatRepresentationView, opts.all === true);
+      if (opts.json) console.log(JSON.stringify(result.data));
+      else for (const line of lines) console.log(line);
+      process.exitCode = exitCode;
     });
   cmd.command("retire-held-message").argument("<seat>").argument("<id>").requiredOption("--reason <text>").option("--json")
     .description("Release one held message's active quota, preserving evidence; does not deliver or close work")

@@ -34,6 +34,7 @@ import { operatorSeatName } from "./operator-seat-name.js";
 import { terminalAuthGuard } from "../middleware/terminal-auth-guard.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
+import type { SeatRepresentationReader } from "../domain/seat-tasks/seat-tasks.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
@@ -130,6 +131,18 @@ seatRoutes.get("/queued/:seat", async (c, next) => {
     return c.json({ seat, id, body: result.body, redaction: "transcript" });
   }
   return c.json(listQueued(queued, seat, limit));
+});
+
+// workspaces-gy8r: every live seat (or one rig's, ?rig=<name>) with the open task that represents it: represented (with the tasks and their
+// source), unrepresented, or unknown (with why). Read-only; a configured tracker command runs once per seat.
+seatRoutes.get("/representation", async (c) => {
+  const reader = c.get("seatRepresentation" as never) as SeatRepresentationReader | undefined;
+  if (!reader) return c.json({ error: "Seat representation unavailable" }, 503);
+  const rig = c.req.query("rig");
+  const rows = await reader.read(rig === undefined || rig === "" ? undefined : rig);
+  return c.json({
+    seats: rows.map(({ seat, representation }) => ({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName, ...representation })),
+  });
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {

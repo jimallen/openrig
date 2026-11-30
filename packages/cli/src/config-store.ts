@@ -237,6 +237,10 @@ export interface RiggedConfig {
     minutes: number;
     seats: string;
   };
+  // workspaces-gy8r — the command that reports a seat's open tasks (twin of the daemon settings-store): "" = off.
+  seatTasks: {
+    command: string;
+  };
 }
 
 const DEFAULT_WORKSPACE_ROOT = getDefaultOpenRigPath("workspace");
@@ -612,6 +616,9 @@ export class ConfigStore {
       idleAlert: {
         minutes: v("idle_alert.minutes") as number,
         seats: v("idle_alert.seats") as string,
+      },
+      seatTasks: {
+        command: v("seat_tasks.command") as string,
       },
     };
   }

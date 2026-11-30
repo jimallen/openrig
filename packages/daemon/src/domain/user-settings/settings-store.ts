@@ -20,6 +20,7 @@ import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "../retention/retention-constants.js";
+import { parseSeatTasksCommand } from "../seat-tasks/seat-tasks-command.js";
 
 // The instance home the path defaults derive from (OPENRIG_HOME, else ~/.openrig) is resolved by the config.json adapter
 // (adapters/node-settings-file.ts, workspaces-6ul) and handed to the store; the domain reads no environment for it.
@@ -191,6 +192,9 @@ export const SETTINGS_VALID_KEYS = [
   // workspaces-ja6y — the idle-seat alert: minutes (0 = off) and the logical-id prefixes of the seats to watch. Same lockstep contract.
   "idle_alert.minutes",
   "idle_alert.seats",
+  // workspaces-gy8r — the command that reports a seat's open tasks from an external tracker: a JSON argv, first element an absolute path; "" = off
+  // (the queue alone then represents a seat). Same lockstep contract.
+  "seat_tasks.command",
   // S01 (OPR.0.5.5.1) — wake-or-escalate ladder: retry cadence + cap, the F1
   // unconfirmed-confirmation window, and the F2 post-swap grace. Same lockstep contract.
   "queue.wake_retry_interval_seconds",
@@ -309,6 +313,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "queue.stuck_sweep_unclaimed_age_minutes": { primary: "OPENRIG_QUEUE_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES" },
   "idle_alert.minutes": { primary: "OPENRIG_IDLE_ALERT_MINUTES" },
   "idle_alert.seats": { primary: "OPENRIG_IDLE_ALERT_SEATS" },
+  "seat_tasks.command": { primary: "OPENRIG_SEAT_TASKS_COMMAND" },
   "queue.wake_retry_interval_seconds": { primary: "OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS" },
   "queue.wake_retry_cap": { primary: "OPENRIG_QUEUE_WAKE_RETRY_CAP" },
   "queue.wake_unconfirmed_window_minutes": { primary: "OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES" },
@@ -401,6 +406,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "queue.stuck_sweep_unclaimed_age_minutes": ["queue", "stuckSweepUnclaimedAgeMinutes"],
   "idle_alert.minutes": ["idleAlert", "minutes"],
   "idle_alert.seats": ["idleAlert", "seats"],
+  "seat_tasks.command": ["seatTasks", "command"],
   "queue.wake_retry_interval_seconds": ["queue", "wakeRetryIntervalSeconds"],
   "queue.wake_retry_cap": ["queue", "wakeRetryCap"],
   "queue.wake_unconfirmed_window_minutes": ["queue", "wakeUnconfirmedWindowMinutes"],
@@ -696,6 +702,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "queue.stuck_sweep_unclaimed_age_minutes": return 60;
     case "idle_alert.minutes": return 0; // off until set (workspaces-ja6y)
     case "idle_alert.seats": return ""; // no seat watched until set
+    case "seat_tasks.command": return ""; // no tracker until set (workspaces-gy8r)
     case "queue.wake_retry_interval_seconds": return 300;
     case "queue.wake_retry_cap": return 3;
     case "queue.wake_unconfirmed_window_minutes": return 30;
@@ -741,6 +748,12 @@ function nonNegativeIntegerConstraint(key: string) {
       throw new Error(`Invalid value for ${key}: must be an integer >= 0 (0 turns it off), got "${raw}"`);
     }
   };
+}
+
+/** workspaces-gy8r: the same reading the command adapter runs by, so `rig config set` refuses exactly what would not be run. */
+function seatTasksCommandConstraint(raw: string): void {
+  const setting = parseSeatTasksCommand(raw);
+  if (setting.kind === "invalid") throw new Error(`Invalid value for seat_tasks.command: ${setting.error}, got ${JSON.stringify(raw)}`);
 }
 
 function wakeHumanRungConstraint(raw: string): void {
@@ -915,6 +928,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "queue.stuck_sweep_interval_seconds": positiveIntegerConstraint("queue.stuck_sweep_interval_seconds"),
   "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
   "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
+  "seat_tasks.command": seatTasksCommandConstraint,
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).
   "queue.wake_retry_interval_seconds": positiveIntegerConstraint("queue.wake_retry_interval_seconds"),
   "queue.wake_retry_cap": positiveIntegerConstraint("queue.wake_retry_cap"),

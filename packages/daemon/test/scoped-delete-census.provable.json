@@ -244,6 +244,7 @@
     "daemon/test/codex-shared-config-guard.test.ts": 2,
     "daemon/test/codex-team-workspace.test.ts": 1,
     "daemon/test/codex-thread-id.test.ts": 1,
+    "daemon/test/command-seat-tasks.test.ts": 1,
     "daemon/test/compaction-clock-injection.test.ts": 2,
     "daemon/test/compaction-drain-readiness.test.ts": 1,
     "daemon/test/compaction-generation.test.ts": 1,

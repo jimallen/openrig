@@ -1713,6 +1713,19 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     modelErrorLoop: (sessionName, runtime) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore),
   });
+  // workspaces-gy8r: which open task represents each live seat. Sources: OpenRig's own open queue rows always, and the host's tracker command when
+  // `seat_tasks.command` is set (read per call). A source that cannot answer makes a seat UNKNOWN, never unrepresented.
+  const { queueSeatTasks } = await import("./adapters/queue-seat-tasks.js");
+  const { commandSeatTasks } = await import("./adapters/command-seat-tasks.js");
+  const { parseSeatTasksCommand } = await import("./domain/seat-tasks/seat-tasks-command.js");
+  const { seatRepresentationReader } = await import("./domain/seat-tasks/seat-tasks.js");
+  const seatTasksCommand = () => parseSeatTasksCommand(openSettingsStore().resolveOne("seat_tasks.command").value);
+  const queueTasks = queueSeatTasks(queueRepoInstance);
+  const commandTasks = commandSeatTasks({ setting: seatTasksCommand });
+  const seatRepresentation = seatRepresentationReader({
+    seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
+    sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
+  });
   // workspaces-ja6y: the rig's Chief of Staff is told once when a watched seat has been idle with no work for N minutes (the OF-286 notice path;
   // started post-bind by index.ts). Off until `idle_alert.minutes` and `idle_alert.seats` are set; both are read fresh each pass.
   const { IdleSeatAlertNotifier } = await import("./domain/idle-seat-alert-notice.js");
@@ -2090,6 +2103,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     outboxHandler: outboxHandlerInstance,
     seatMessages,
     queuedMessages: new SqliteQueuedMessages(db),
+    seatRepresentation,
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,
     classifierLeaseManager: classifierLeaseManagerInstance,

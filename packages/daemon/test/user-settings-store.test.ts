@@ -180,6 +180,8 @@ describe("SettingsStore (User Settings v0)", () => {
       // workspaces-ja6y — the idle-seat alert.
       "idle_alert.minutes",
       "idle_alert.seats",
+      // workspaces-gy8r — the tracker command that represents a seat.
+      "seat_tasks.command",
       // S01 — wake-or-escalate ladder knobs.
       "queue.wake_retry_interval_seconds",
       "queue.wake_retry_cap",
@@ -303,6 +305,17 @@ describe("SettingsStore (User Settings v0)", () => {
     } finally {
       stderr.mockRestore();
     }
+  });
+
+  // workspaces-gy8r: seat_tasks.command is an argv run without a shell; set refuses anything the adapter would refuse to run.
+  it("seat_tasks.command defaults to off, takes a JSON argv with an absolute program, and refuses a shell string or a relative program", () => {
+    const store = openSettingsStore(configPath);
+    expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: "", source: "default" });
+    store.set("seat_tasks.command", '["/usr/local/bin/seat-tasks","--json"]');
+    expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: '["/usr/local/bin/seat-tasks","--json"]', source: "file" });
+    expect(() => store.set("seat_tasks.command", "bd list --assignee x")).toThrow(/Invalid value for seat_tasks.command: .*JSON array/);
+    expect(() => store.set("seat_tasks.command", '["bd","list"]')).toThrow(/Invalid value for seat_tasks.command: .*absolute path/);
+    expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: '["/usr/local/bin/seat-tasks","--json"]', source: "file" });
   });
 
   // workspaces-ja6y: the idle-seat alert is off until both settings are set; 0 minutes is a value (off), not an error.

@@ -355,6 +355,16 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolveWithSource("idle_alert.seats")).toMatchObject({ value: "build.impl,build.ux,verify.", source: "file" });
   });
 
+  // workspaces-gy8r: the twin of the daemon's seat_tasks.command constraint (one shared reading, so both refuse the same values).
+  it("seat_tasks.command is off by default, resolves into seatTasks.command, and refuses a shell string", () => {
+    const store = new ConfigStore(configPath);
+    expect(store.resolveWithSource("seat_tasks.command")).toMatchObject({ value: "", source: "default", defaultValue: "" });
+    store.set("seat_tasks.command", '["/opt/seat-tasks"]');
+    expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
+    expect(() => store.set("seat_tasks.command", "/opt/seat-tasks --json")).toThrow(/Invalid value for seat_tasks\.command/);
+    expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
+  });
+
   it("queue integer settings reject partial and fractional strings", () => {
     const store = new ConfigStore(configPath);
     for (const key of [
