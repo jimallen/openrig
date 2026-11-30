@@ -273,6 +273,36 @@ describe("daemon startServer", () => {
     }
   });
 
+  // workspaces-g0ec: the outside-the-home check judged the db path lexically. `<home>/out/../openrig.sqlite` with `out` a link to a
+  // folder outside the home reads as inside the home (which is 0700), so the privacy step was skipped; the OS opens the db outside it.
+  it("startServer secures a db whose path reads as inside the home but which the OS opens outside it", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-db-"));
+    const link = path.join(OPENRIG_HOME, "g0ec-out");
+    try {
+      const ext = path.join(base, "ext");
+      fs.mkdirSync(path.join(ext, "nested"), { recursive: true });
+      const real = path.join(ext, "openrig.sqlite");
+      fs.writeFileSync(real, "db");
+      fs.chmodSync(real, 0o644);
+      fs.mkdirSync(OPENRIG_HOME, { recursive: true });
+      fs.symlinkSync(path.join(ext, "nested"), link);
+      vi.stubEnv("OPENRIG_DB", `${link}/../openrig.sqlite`);
+      const { startServer } = await import("../src/index.js");
+
+      await startServer(7441);
+
+      expect(fs.statSync(real).mode & 0o777).toBe(0o600);
+    } finally {
+      vi.unstubAllEnvs();
+      if (fs.lstatSync(link, { throwIfNoEntry: false })) fs.unlinkSync(link);
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   // workspaces-annq: Sparky booted before Tailscale was up, bound loopback only, and never rebound, so every stu -> Sparky message
   // failed silently. A default bind that starts loopback-only re-checks for the tailnet address and opens that listener when it appears.
   it("workspaces-annq: a default bind that started loopback-only opens the tailnet listener once the tailnet address appears", async () => {

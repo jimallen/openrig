@@ -48,7 +48,7 @@ import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js"
 import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
-import { securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
+import { dbOutsideHome, securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
 import { claimDaemonDatabase } from "./daemon-database-claim.js";
 import { instantOf } from "./domain/time-values.js";
 import { nodeRequestListener } from "./adapters/node-request-arrival.js";
@@ -385,13 +385,17 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
 
   // workspaces-o9o.74: a db configured outside the home (db.path -> OPENRIG_DB) is private to its owner too. After createDaemon, so the
   // files SQLite just created are included. Its folder is secured only when it is OpenRig's own; a shared one is named, never changed.
-  const homeRelativeDb = path.relative(path.resolve(OPENRIG_HOME), path.resolve(dbPath));
-  if (homeRelativeDb.startsWith("..") || path.isAbsolute(homeRelativeDb)) {
+  // workspaces-g0ec: inside or outside is judged where the OS opens the db's folder and the home, not on the spelling: `<home>/link/..`
+  // reads as inside the home while the OS opens a folder outside it.
+  if (dbOutsideHome(dbPath, OPENRIG_HOME, instancePrivacy)) {
     const dbPrivacy = securePrivateDb(dbPath, instancePrivacy);
+    const dbFolder = dbPrivacy.dir ?? path.dirname(dbPath);
     if (dbPrivacy.folder === "shared") {
-      console.error(`[instance-privacy] the db folder ${path.dirname(path.resolve(dbPath))} also holds ${dbPrivacy.others?.length ? dbPrivacy.others.join(", ") : "entries it could not list"}; its mode was left alone (the db files are 0600)`);
+      console.error(`[instance-privacy] the db folder ${dbFolder} also holds ${dbPrivacy.others?.length ? dbPrivacy.others.join(", ") : "entries it could not list"}; its mode was left alone (the db files are 0600)`);
     } else if (dbPrivacy.folder === "refused") {
-      console.error(`[instance-privacy] the db folder ${path.dirname(path.resolve(dbPath))} is the user's home or above it; its mode was left alone (the db files are 0600)`);
+      console.error(`[instance-privacy] the db folder ${dbFolder} is the user's home or above it; its mode was left alone (the db files are 0600)`);
+    } else if (dbPrivacy.folder === "unresolvable") {
+      console.error(`[instance-privacy] the db folder ${path.dirname(dbPath)} cannot be resolved as the operating system would (a dangling link, a loop, or a \`..\` in a part that does not exist); nothing was secured`);
     }
     for (const link of dbPrivacy.symlinks) {
       console.error(`[instance-privacy] ${link} is a symlink; its target was not secured; point OPENRIG_DB at a real file`);

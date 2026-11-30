@@ -135,6 +135,12 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
   if (privateRootRefusal(root, port)) return { ...result, status: "refused" };
   const rootEntry = port.entry(root);
   if (!rootEntry || rootEntry.kind !== "directory") return { ...result, status: "missing" };
+  // workspaces-g0ec: the walk starts where the OS opens the root. A root spelled `link/..` is the folder above the link's target to
+  // the OS, but join would collapse it onto the link's own folder, so the children would be read in one folder and changed in another.
+  // The root itself is not a symlink (lstat said directory), so only a link earlier in the path is resolved, as the OS resolves it.
+  // A root whose location cannot be shown was refused above; the check narrows the type.
+  const located = port.osLocation(root);
+  if (located.kind === "unknowable") return { ...result, status: "refused" };
 
   const tighten = (path: string, mode: number): void => {
     if ((mode & SHARED_BITS) === 0) return;
@@ -167,8 +173,8 @@ export function securePrivateRoot(root: string, port: InstancePrivacyPort): Inst
     }
   };
 
-  setRootPrivate(root, rootEntry.mode, port, result);
-  walk(root);
+  setRootPrivate(located.path, rootEntry.mode, port, result);
+  walk(located.path);
   return result;
 }
 
@@ -185,11 +191,23 @@ export const DB_SIDECARS: readonly string[] = ["-wal", "-shm", "-journal", ...DA
 export interface PrivateDbResult extends InstancePrivacyResult {
   /** `secured`: the folder is OpenRig's own and is 0700. `shared`: it holds other things and was left as it is (`others` names them).
    *  `refused`: it is the user's home or above it. `missing`: it does not exist. */
-  folder: "secured" | "shared" | "refused" | "missing";
+  folder: "secured" | "shared" | "refused" | "missing" | "unresolvable";
+  /** The folder judged and acted on: where the OS opens the db's folder (workspaces-g0ec). Absent when that cannot be shown. */
+  dir?: string;
   others?: string[];
   /** The db files that are symlinks: never followed, so their targets were not secured. SQLite follows them, so the caller names
    *  each one (verify-sec, o9o.74 finding 2). */
   symlinks: string[];
+}
+
+/** Whether a configured db lies outside the OpenRig home, judged where the OS opens its folder and the home (workspaces-g0ec). Inside
+ *  the home it is already private (the home is 0700); outside it is secured by securePrivateDb. A location that cannot be shown counts
+ *  as outside, so securePrivateDb runs and reports it rather than the step being skipped. */
+export function dbOutsideHome(dbPath: string, home: string, port: InstancePrivacyPort): boolean {
+  const dir = port.osLocation(dirname(dbPath));
+  const located = port.osLocation(home);
+  if (dir.kind === "unknowable" || located.kind === "unknowable") return true;
+  return !isSameOrAncestor(located.path, dir.path);
 }
 
 /** A db file's mode: owner read and write, nothing else, whatever it had (verify-sec, o9o.74 finding 1). */
@@ -207,9 +225,16 @@ const PRIVATE_DB_FILE = 0o600;
  */
 export function securePrivateDb(dbPath: string, port: InstancePrivacyPort): PrivateDbResult {
   const result: PrivateDbResult = { status: "secured", folder: "secured", tightened: 0, failures: [], symlinks: [] };
-  const dir = dirname(resolve(dbPath));
-  const dirEntry = port.entry(dir);
-  if (!dirEntry || dirEntry.kind !== "directory") return { ...result, status: "missing", folder: "missing" };
+  // workspaces-g0ec: judged and acted on where the OS opens the folder, not dirname(resolve(dbPath)): for `link/../openrig.sqlite`
+  // that lexical reading names the link's own folder, a decoy, while SQLite opens the db above the link's target.
+  const spelledDir = dirname(dbPath);
+  const located = port.osLocation(spelledDir);
+  if (located.kind === "unknowable") return { ...result, status: "refused", folder: "unresolvable" };
+  const dir = located.path;
+  // lstat on the spelling, as before: a db folder that is itself a symlink is not followed.
+  const dirEntry = port.entry(spelledDir);
+  if (!dirEntry || dirEntry.kind !== "directory") return { ...result, status: "missing", folder: "missing", dir };
+  result.dir = dir;
 
   const dbFiles = new Set([basename(dbPath), ...DB_SIDECARS.map((suffix) => `${basename(dbPath)}${suffix}`)]);
   for (const name of dbFiles) {
