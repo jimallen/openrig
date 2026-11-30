@@ -1,3 +1,4 @@
+import type { SliceIndexes } from "../src/domain/slices/slice-indexes.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
@@ -70,6 +71,17 @@ describe("catalog project identity across work reads", () => {
     expect(forProject).toHaveBeenCalledOnce();
     expect(forProject).toHaveBeenCalledWith({ slicesRoot: path.join(root, "a/missions"), projectId: "a", missionId: "release-x" });
     expect(detail.body).toMatchObject({ qitemIds: ["qitem-a"] });
+  });
+
+  it("accepts a structural in-memory project index at the route", async () => {
+    const existing = indexer.get("01-story");
+    expect(existing).not.toBeNull();
+    if (!existing) throw new Error("fixture slice missing");
+    const fake: SliceIndexes = { forProject: () => ({ get: (name: string) => name === "01-story" ? { ...existing, qitemIds: ["qitem-fake"] } : null }) };
+    Object.assign(indexer, { indexes: fake });
+    const detail = await get("/api/slices/01-story?mission=release-x&project=a");
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ qitemIds: ["qitem-fake"] });
   });
 
   it("reports unavailable when the project slice index port is missing", async () => {

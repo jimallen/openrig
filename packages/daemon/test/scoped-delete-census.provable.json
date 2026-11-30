@@ -496,6 +496,7 @@
     "daemon/test/plugin-vendor-tree-swap.test.ts": 1,
     "daemon/test/plugins-routes.test.ts": 1,
     "daemon/test/pocg-watchdog-jobs-port.test.ts": 2,
+    "daemon/test/pocg924-review-fix.test.ts": 1,
     "daemon/test/pod-bundle-assembler.test.ts": 3,
     "daemon/test/pod-bundle-readonly-staging.test.ts": 1,
     "daemon/test/pod-rigspec-instantiator.test.ts": 8,

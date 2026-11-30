@@ -73,6 +73,7 @@ const PENDING: readonly string[] = [
   "seat-question-policy.ts#SeatQuestionRow.notedAt",
   "seat-question-policy.ts#SeatQuestionRow.settledAt",
   "session-registry.ts#OccupantTenure.bootAt", // base debt, made a port type by pocg.9.7 U12c-3 (currentTenureOf, mintTenure); field unchanged; CoS ruling 2026-11-24 17:44Z; converted by workspaces-pocg.15.1
+  "slices/slice-indexer.ts#SliceRecord.lastActivityAt", // base debt unchanged at 9f3b0bba0 and 4e8d3c016, newly reachable through SliceIndex; CoS ruling 2026-11-30 02:19Z; workspaces-pocg.15 converts it
   "snapshot-repository.ts#Snapshot.createdAt",
   "snapshot-repository.ts#UnreadableSnapshot.createdAt",
   "types.ts#Binding.updatedAt",

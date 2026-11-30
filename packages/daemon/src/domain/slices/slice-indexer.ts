@@ -1,4 +1,4 @@
-import type { SliceIndexes } from "./slice-indexes.js";
+import type { SliceIndex, SliceIndexes } from "./slice-indexes.js";
 import { belongsToProject } from "../workspace/project-catalog.js";
 import { compareStoredInstants } from "../time-values.js";
 // Slice Story View v0 — slice indexer.
@@ -266,7 +266,7 @@ const STATUS_TO_BUCKET: Record<string, SliceStatus> = {
   "parked-with-evidence": "blocked",
 };
 
-export class SliceIndexer {
+export class SliceIndexer implements SliceIndex {
   readonly indexes: SliceIndexes | undefined;
   readonly projectId?: string;
   readonly missionId?: string;

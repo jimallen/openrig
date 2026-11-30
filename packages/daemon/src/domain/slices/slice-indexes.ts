@@ -1,6 +1,11 @@
-import type { SliceIndexer } from "./slice-indexer.js";
+import type { SliceRecord } from "./slice-indexer.js";
+
+/** The slice question needed by the project detail route and projector. */
+export interface SliceIndex {
+  get(name: string): SliceRecord | null;
+}
 
 /** Index the slices belonging to one selected project and mission. */
 export interface SliceIndexes {
-  forProject(scope: { slicesRoot: string; projectId: string; missionId: string }): SliceIndexer;
+  forProject(scope: { slicesRoot: string; projectId: string; missionId: string }): SliceIndex;
 }

@@ -23,7 +23,8 @@ import * as fs from "node:fs";
 import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
 import type Database from "better-sqlite3";
-import type { SliceIndexer, SliceRecord, SliceProofPacket } from "./slice-indexer.js";
+import type { SliceRecord, SliceProofPacket } from "./slice-indexer.js";
+import type { SliceIndex } from "./slice-indexes.js";
 import type { WorkflowSpecCache } from "../workflow-spec-cache.js";
 import { sessionRigOf } from "../session-name.js";
 import {
@@ -228,7 +229,7 @@ export interface SliceDetailPayload {
 
 export interface SliceDetailProjectorOpts {
   db: Database.Database;
-  indexer: SliceIndexer;
+  indexer: SliceIndex;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the timeline's operator verbs and the decisions tab read it through this port. */
   actionQuestions: MissionControlActionQuestions;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the story's transition events. A store without the log answers empty; a log that cannot be read throws and is named in `unavailable`. */
@@ -246,7 +247,7 @@ export interface SliceDetailProjectorOpts {
 
 export class SliceDetailProjector {
   private readonly db: Database.Database;
-  private readonly indexer: SliceIndexer;
+  private readonly indexer: SliceIndex;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly transitions: QueueTransitions;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
@@ -265,7 +266,7 @@ export class SliceDetailProjector {
     this.workflowSpecCache = opts.workflowSpecCache;
   }
 
-  withIndexer(indexer: SliceIndexer): SliceDetailProjector {
+  withIndexer(indexer: SliceIndex): SliceDetailProjector {
     return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 

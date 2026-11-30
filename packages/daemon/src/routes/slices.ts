@@ -1,3 +1,4 @@
+import type { SliceIndex } from "../domain/slices/slice-indexes.js";
 import { selectedProject, projectMission, workSource, projectReadResponse } from "../domain/workspace/project-read.js";
 // Slice Story View v0 — HTTP routes.
 //
@@ -177,8 +178,10 @@ export function slicesRoutes(): Hono {
 
   // 4) Dynamic `/:name` LAST so the literal routes above are not shadowed.
   app.get("/:name", (c) => {
-    let deps = getDeps(c);
+    const deps = getDeps(c);
     if (!deps) return c.json({ error: "slices_indexer_unavailable" }, 503);
+    let selectedIndex: SliceIndex = deps.indexer;
+    let projector = deps.projector;
     const name = c.req.param("name");
     try {
       const project = selectedProject(c);
@@ -189,16 +192,17 @@ export function slicesRoutes(): Hono {
         workSource(fileIoOf(c).reader, project.root, path.join(dir, "slices", name));
         if (!deps.indexer.indexes) return c.json({ error: "slices_indexer_unavailable" }, 503);
         const indexer = deps.indexer.indexes.forProject({ slicesRoot: project.missionsRoot, projectId: project.id, missionId: mission });
-        deps = { indexer, projector: deps.projector.withIndexer(indexer) };
+        selectedIndex = indexer;
+        projector = deps.projector.withIndexer(indexer);
       }
     } catch (err) { return projectReadResponse(err); }
-    const slice = deps.indexer.get(name);
+    const slice = selectedIndex.get(name);
     if (!slice) return c.json({ error: "slice_not_found", name }, 404);
     // workspaces-pocg.9.16: a read the projector does not name in `unavailable` that still fails answers a named JSON error (the shape
     // routes/agent-images.ts serves for its own failures), not the app-wide plain-text "Internal Server Error", so a client's read error
     // says what failed.
     try {
-      return c.json(deps.projector.project(slice));
+      return c.json(projector.project(slice));
     } catch (error) {
       return c.json({ error: "slice_detail_failed", name, message: error instanceof Error ? error.message : String(error) }, 500);
     }
