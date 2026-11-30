@@ -347,6 +347,29 @@ describe("daemon startServer", () => {
     }
   });
 
+  it("does not treat a database inside the instance as external through a symlink alias", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { OPENRIG_HOME } = await import("../src/openrig-compat.js");
+    const privacy = await import("../src/domain/instance-privacy.js");
+    const secure = vi.spyOn(privacy, "securePrivateDb");
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-home-alias-"));
+    try {
+      fs.mkdirSync(OPENRIG_HOME, { recursive: true });
+      const alias = path.join(base, "alias");
+      fs.symlinkSync(OPENRIG_HOME, alias);
+      vi.stubEnv("OPENRIG_DB", path.join(alias, "openrig.sqlite"));
+      const { startServer } = await import("../src/index.js");
+      await startServer(7441);
+      expect(secure).not.toHaveBeenCalled();
+    } finally {
+      secure.mockRestore();
+      vi.unstubAllEnvs();
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   // workspaces-g0ec: the outside-the-home check judged the db path lexically. `<home>/out/../openrig.sqlite` with `out` a link to a
   // folder outside the home reads as inside the home (which is 0700), so the privacy step was skipped; the OS opens the db outside it.
   it("startServer refuses a db whose path reads as inside the home but which the OS opens outside it", async () => {
