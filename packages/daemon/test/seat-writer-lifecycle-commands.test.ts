@@ -150,6 +150,33 @@ describe("a failure after the first write rolls the command back", () => {
   });
 });
 
+describe("MCP and fresh launch audit failures roll back their seat writes", () => {
+  it("keeps the previous MCP selection when audit storage fails", () => {
+    const w = world();
+    failEventAppends(w.raw);
+    const entry = { declaration: { command: "server" }, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: "2001-01-01T00:00:00.000Z",
+      commandPath: "/bin/server", commandSha256: "hash", argFiles: [], specSource: "recorded" as const, specSha256: "spec-hash" };
+    expect(() => w.writer.changeMcpServer(w.id, "srv", entry, ev(w, "mcp"))).toThrow("injected audit failure");
+    expect(nodeRow(w.raw, w.node.id).codex_mcp_servers).toBeNull();
+    expect(events(w.raw)).toEqual([]);
+  });
+
+  it("keeps the previous fresh-launch state when audit storage fails", () => {
+    const w = world();
+    w.raw.prepare("UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed', handover_result = 'old' WHERE id = ?").run(w.node.id);
+    const before = nodeRow(w.raw, w.node.id);
+    failEventAppends(w.raw);
+    expect(() => w.writer.recordFreshLaunch(w.id, {
+      sessionId: w.session.id, previousOccupant: "old", launchedAt: "2001-02-03T04:05:06.789Z" as Instant,
+      event: { type: "seat.fresh_launched", rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: "s", sessionId: w.session.id,
+        supersededSessionIds: [], retiringGeneration: null, newGeneration: "g", model: null, effort: null, startupPolicyHash: "h", reason: "r", operator: null, status: "ready" },
+      skills: { seat: { rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: mintSessionName("s") }, after: { kind: "unknown" } },
+    })).toThrow("injected audit failure");
+    expect(nodeRow(w.raw, w.node.id)).toEqual(before);
+    expect(events(w.raw)).toEqual([]);
+  });
+});
+
 describe("selectPermissions validates the managed launch inside its transaction", () => {
   /** A connection wrapper whose transaction runs `atEntry` just before BEGIN: a writer on another connection committing at that instant. Test
    *  only; production never wraps a handle. */
