@@ -3,10 +3,12 @@
 // dirname(resolve(dbPath)), so it secured a lexical decoy and left the real database 0644 (verify-sec, r1xu N1). The walk under
 // a private root joined each child onto the spelling, so it reached the decoy's siblings, not the root's own files. Every
 // chmod here goes to a recorder: the real filesystem is read, nothing is changed.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, readdirSync, rmSync, symlinkSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ensureOpenRigInstance, instanceHomeConflict, prepareInstanceHome } from "../src/domain/instance-initialization.js";
+import { nodeInitializationFs } from "../src/adapters/node-initialization-fs.js";
 import { nodeInstancePrivacy } from "../src/adapters/instance-privacy-fs.js";
 import { dbOutsideHome, securePrivateDb, securePrivateRoot, type InstancePrivacyPort } from "../src/domain/instance-privacy.js";
 
@@ -43,6 +45,28 @@ function writeWithMode(path: string, fileMode: number): string {
 }
 
 describe("a db path or private root spelled link/.. is secured where the OS opens it (workspaces-g0ec)", () => {
+  it("the shared home preflight rejects divergent paths and accepts an ordinary alias", () => {
+    const { spelled, lexical, physical } = splitFolder();
+    const { port } = recordingPort();
+    expect(instanceHomeConflict(spelled, port)?.reason).toContain(lexical);
+    expect(instanceHomeConflict(spelled, port)?.reason).toContain(physical);
+    expect(instanceHomeConflict(physical, port)).toBeNull();
+    symlinkSync(physical, join(scratch, "ordinary-alias"));
+    expect(instanceHomeConflict(join(scratch, "ordinary-alias"), port)).toBeNull();
+  });
+
+  it("both launcher preparation and instance initialization refuse before any write", () => {
+    const { spelled, lexical, physical } = splitFolder();
+    const { port, chmods } = recordingPort();
+    expect(prepareInstanceHome(spelled, port)?.reason).toContain(physical);
+    const result = ensureOpenRigInstance({ home: spelled, fs: nodeInitializationFs(), privacy: port });
+    expect(result).toMatchObject({ ok: false, createdPaths: [] });
+    expect(result.conflicts[0]?.reason).toContain(lexical);
+    expect(chmods).toEqual([]);
+    expect(readdirSync(lexical)).toEqual(["jump"]);
+    expect(readdirSync(physical)).toEqual(["nested"]);
+  });
+
   it("securePrivateDb secures the real database the OS opens, and changes nothing in the lexical decoy folder", () => {
     const { spelled, lexical, physical } = splitFolder();
     const real = writeWithMode(join(physical, "openrig.sqlite"), 0o644);

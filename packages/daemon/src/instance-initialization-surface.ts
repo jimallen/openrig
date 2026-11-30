@@ -1,5 +1,6 @@
 export {
   ensureOpenRigInstance,
+  instanceHomeConflict,
   formatInstanceInitializationConflicts,
   prepareInstanceHome,
   type OpenRigInstanceInitializationOptions,
@@ -16,3 +17,5 @@ export {
 } from "./domain/workspace/default-workspace-scaffold.js";
 export { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 export { nodeInitializationFs } from "./adapters/node-initialization-fs.js";
+
+export { configuredPathConflict } from "./domain/instance-privacy.js";

@@ -9,6 +9,7 @@ import {
   DEFAULT_SYSTEM_WORLD_RELATIVE_PATH,
 } from "./system-world.js";
 import {
+  configuredPathConflict,
   openPrivateRoot,
   judgePrivateRoot,
   securePrivateRoot,
@@ -59,10 +60,12 @@ export function prepareInstanceHome(home: string, privacy: InstancePrivacyPort):
 
 export function instanceHomeConflict(home: string, privacy: InstancePrivacyPort): InitializationConflict | null {
   const refusal = judgePrivateRoot(home, privacy);
-  if (!refusal) return null;
-  return refusal.kind === "unresolvable"
+  if (refusal) return refusal.kind === "unresolvable"
     ? { path: home, expected: "instance-home", actual: "unresolvable", reason: refusal.reason }
     : { path: home, expected: "instance-home", actual: "user-home" };
+  const conflict = configuredPathConflict(home, privacy);
+  return conflict ? { path: home, expected: "instance-home", actual: "other",
+    reason: `resolves to ${conflict.lexical} lexically and ${conflict.physical} in operating-system order; choose an unambiguous path` } : null;
 }
 
 /** Reconcile one canonical OpenRig instance layout. This is the shared owner

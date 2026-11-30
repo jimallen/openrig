@@ -15,6 +15,7 @@ function deps(over: Partial<NodeRuntimeGateDeps> = {}) {
     nodeVersion: "v22.1.0", cliVersion: "9.9.9", argv: ["node", "rig", "ps"],
     readRecord: () => null,
     writeRecord: (t) => { calls.written.push(t); },
+    canWriteRecord: () => true,
     loadNativeAddon: () => { calls.load++; },
     openNativeDatabase: () => { calls.open++; return { ok: true }; },
     err: (t) => { calls.errors.push(t); },
@@ -38,6 +39,18 @@ describe("nodeRuntimeGate", () => {
     const { d, calls } = deps({ argv: ["node", "rig", ...args] });
     expect(nodeRuntimeGate(d)).toEqual({ proceed: true });
     expect(calls).toMatchObject({ load: 1, open: 1, written: [] });
+  });
+
+  it("an ambiguous home runs the native check without writing the runtime record", () => {
+    const { d, calls } = deps({ canWriteRecord: () => false, argv: ["node", "rig", "daemon", "start"] });
+    expect(nodeRuntimeGate(d)).toEqual({ proceed: true });
+    expect(calls).toMatchObject({ load: 1, open: 1, written: [] });
+  });
+
+  it("an unknowable home cannot cause the runtime record to be written", () => {
+    const { d, calls } = deps({ canWriteRecord: () => { throw new Error("unknown home"); } });
+    expect(nodeRuntimeGate(d)).toEqual({ proceed: true });
+    expect(calls.written).toEqual([]);
   });
 
   it("a different command with destroy as an argument still records the check", () => {

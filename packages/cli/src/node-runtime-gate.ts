@@ -9,7 +9,8 @@
 // database in a child process, and an untested even major is warned about then; success is recorded in
 // <OPENRIG_HOME>/cli-runtime-check.json, a 0600 file read and written as this user's own (never through a link). A record
 // that cannot be read or trusted, or written, only means the check runs again next time. Destroy runs the same check without
-// writing the record, so a later refusal cannot leave a file or directory inside its target.
+// writing the record, so a later refusal cannot leave a file or directory inside its target. An ambiguous home also records nothing.
+import { configuredPathConflict, nodeInstancePrivacy } from "@openrig/daemon/instance-initialization";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { readCredentialFile, type CredentialFilePolicy } from "@openrig/daemon/credential-file";
@@ -29,6 +30,7 @@ export interface NodeRuntimeGateDeps {
   /** The recorded (cli version, Node version) of the last run that passed, or null. */
   readRecord: () => string | null;
   writeRecord: (text: string) => void;
+  canWriteRecord: () => boolean;
   loadNativeAddon: () => void;
   openNativeDatabase: () => NativeOpenResult;
   err: (text: string) => void;
@@ -77,11 +79,9 @@ export function nodeRuntimeGate(deps: NodeRuntimeGateDeps): NodeRuntimeGateResul
     return report ? { proceed: true } : { proceed: false, exitCode: 1 };
   }
   if (native.warning) deps.err(native.warning);
-  if (!isDestroyCommand(deps.argv)) {
-    try {
-      deps.writeRecord(`${JSON.stringify({ passed: key })}\n`);
-    } catch { /* not recorded: the check runs again next time */ }
-  }
+  try {
+    if (!isDestroyCommand(deps.argv) && deps.canWriteRecord()) deps.writeRecord(`${JSON.stringify({ passed: key })}\n`);
+  } catch { /* not recorded: the check runs again next time */ }
   return { proceed: true };
 }
 
@@ -131,6 +131,7 @@ export function runNodeRuntimeGate(argv: readonly string[], cliVersion: string, 
     argv,
     readRecord: () => readRuntimeRecord(file),
     writeRecord: (text) => writeRuntimeRecord(file, text),
+    canWriteRecord: () => configuredPathConflict(openrigHome, nodeInstancePrivacy()) === null,
     loadNativeAddon: () => { require("better-sqlite3"); },
     openNativeDatabase: () => openInChildProcess(require.resolve("better-sqlite3"), spawnSync),
     err: (text) => process.stderr.write(text.endsWith("\n") ? text : `${text}\n`),

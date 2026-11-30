@@ -1,3 +1,4 @@
+import { formatInstanceInitializationConflicts, instanceHomeConflict, nodeInstancePrivacy } from "@openrig/daemon/instance-initialization";
 import { homeBindRefusal, NO_HOME_BIND_ACTION } from "./home-daemon-address.js";
 import net from "node:net";
 import { execSync } from "node:child_process";
@@ -129,10 +130,14 @@ export class SystemPreflight {
 
   async run(overrides?: RunOverrides): Promise<PreflightResult> {
     const checks: PreflightCheck[] = [];
+    const openrigHome = this.deps.openrigHome ?? this.deps.riggedHome ?? "";
+    // This preflight creates directories. Refuse an unsafe home before any probe can write to it.
+    const homeConflict = openrigHome ? instanceHomeConflict(openrigHome, nodeInstancePrivacy()) : null;
+    if (homeConflict) return { ready: false, checks: [{ name: "writable_home", ok: false,
+      error: formatInstanceInitializationConflicts({ conflicts: [homeConflict] }) }] };
     const config = this.deps.configStore.resolve();
     const effectivePort = overrides?.port ?? config.daemon.port;
     const effectiveHost = overrides?.host ?? config.daemon.host;
-    const openrigHome = this.deps.openrigHome ?? this.deps.riggedHome ?? "";
 
     // 1. Node version
     const nodeSupport = classifyNodeVersion(process.version);
