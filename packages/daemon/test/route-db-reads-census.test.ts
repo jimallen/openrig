@@ -19,7 +19,7 @@ interface Pin extends Sites { owner: string }
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/agent-images.ts": { member: 0, ctxGet: 1, typed: 2, owner: "workspaces-pocg.9.5 (R3: fork-source node read, session-name lookup)" },
-  "routes/attention.ts": { member: 4, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
+  "routes/attention.ts": { member: 3, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/bundles.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U3 (bundleInstallContext)" },
   "routes/compaction.ts": { member: 0, ctxGet: 1, typed: 1, owner: "workspaces-pocg.9.5 (R3)" },
   "routes/health-summary.ts": { member: 2, ctxGet: 0, typed: 1, owner: "pocg.9 U6 (computeContextHealthSummary)" },

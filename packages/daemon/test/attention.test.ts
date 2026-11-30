@@ -1,5 +1,5 @@
 import { fileIoMiddleware } from "./helpers/file-io-middleware.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { instantOf } from "../src/domain/time-values.js";
 import { inventoryOver, seatInventoryMiddleware } from "./helpers/seat-inventory.js";
 import { Hono } from "hono";
@@ -79,6 +79,30 @@ it.each(["attention", "dependent summaries"])("orders queue %s by stored instant
     const read = await f.read();
     if (aspect === "attention") expect(read.items.filter((row) => row.id === "queue:earlier" || row.id === "queue:later").map((row) => row.id)).toEqual(["queue:later", "queue:earlier"]);
     else expect(read.items.find((row) => row.id === "queue:earlier")?.unblocks).toBe("Choose dep-later; Choose dep-earlier");
+  } finally { f.db.close(); }
+});
+
+it("reads dependent summaries through QueueItems and reports a failed read", async () => {
+  const f = fixture();
+  try {
+    f.row("decision");
+    f.row("dependent", "agent@fixture", "blocked", "decision");
+    const read = vi.spyOn(f.queue.itemReads, "openDependentsOf").mockReturnValue([{ qitemId: mintQitemId("port-only"), summary: "From queue port" }]);
+    expect((await f.read()).items.find(item => item.id === "queue:decision")?.unblocks).toBe("From queue port");
+    expect(read).toHaveBeenCalledWith(mintQitemId("decision"));
+    read.mockImplementation(() => { throw new Error("dependents unavailable"); });
+    expect((await f.read()).sources).toContainEqual(expect.objectContaining({ source: "queue", state: "unavailable", detail: "dependents unavailable" }));
+  } finally { f.db.close(); }
+});
+
+it("shows the first 100 tied dependents in id order and marks the omitted 101st", async () => {
+  const f = fixture();
+  try {
+    f.row("decision");
+    for (let i = 0; i < 101; i++) f.row(`dep-${String(i).padStart(3, "0")}`, "agent@fixture", "blocked", "decision");
+    const text = (await f.read()).items.find(item => item.id === "queue:decision")?.unblocks;
+    expect(text).toBe([...Array.from({ length: 100 }, (_, i) => `Choose dep-${String(100 - i).padStart(3, "0")}`), "more dependents omitted"].join("; "));
+    expect(text).not.toContain("Choose dep-000");
   } finally { f.db.close(); }
 });
 

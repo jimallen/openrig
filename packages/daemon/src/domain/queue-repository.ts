@@ -795,7 +795,7 @@ export class QueueRepository {
   private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
   /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
-  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable">;
+  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the

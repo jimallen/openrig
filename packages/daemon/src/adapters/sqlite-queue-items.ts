@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, QueueItems, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, WaitingItem } from "../domain/queue-items.js";
 import { storedTimeOf } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -25,6 +25,12 @@ export class SqliteQueueItems implements QueueItems {
 
   assertStoreQueryable(): void {
     this.db.prepare("SELECT qitem_id FROM queue_items LIMIT 0").all();
+  }
+
+  openDependentsOf(qitemId: QitemId): OpenQueueDependent[] {
+    const rows = this.db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC LIMIT 101")
+      .all(qitemId) as Array<{ summary: string | null; qitem_id: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), summary: row.summary }));
   }
 
   waitingItemOf(qitemId: QitemId): WaitingItem | null {

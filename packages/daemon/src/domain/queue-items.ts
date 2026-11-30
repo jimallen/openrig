@@ -26,11 +26,19 @@ export interface CurrentQueueItem {
   tier: string | null;
 }
 
+/** An open queue item waiting on another item. */
+export interface OpenQueueDependent {
+  qitemId: QitemId;
+  summary: string | null;
+}
+
 export interface QueueItems {
   /** Active items for these destinations, newest first; an empty input returns no rows. */
   currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[];
   /** Throws if the queue item store cannot be queried; an empty store is valid. */
   assertStoreQueryable(): void;
+  /** Open dependents, newest first, with the 101st retained to signal truncation. */
+  openDependentsOf(qitemId: QitemId): OpenQueueDependent[];
   /** The item's waiting facts; null when there is no such item. */
   waitingItemOf(qitemId: QitemId): WaitingItem | null;
   sharesConnectionWith(handle: unknown): boolean;

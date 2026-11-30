@@ -3,6 +3,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 
 describe("QueueItems route questions", () => {
   let db: ReturnType<typeof createDb>;
@@ -38,5 +39,26 @@ describe("QueueItems route questions", () => {
     expect(() => items.assertStoreQueryable()).not.toThrow();
     db.exec("DROP TABLE queue_items");
     expect(() => items.assertStoreQueryable()).toThrow(/queue_items/);
+  });
+
+  it("matches the attention query's states, timestamp ties and 101-row boundary", () => {
+    const insert = db.prepare(`INSERT INTO queue_items
+      (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, summary, blocked_on)
+      VALUES (?, ?, ?, 'author@rig', 'agent@rig', ?, 'body', ?, ?)`);
+    for (let i = 0; i < 105; i++) {
+      const id = `dep-${String(i).padStart(3, "0")}`;
+      const stamp = i === 0 ? "bad-time" : i % 2 ? "2026-01-01T12:00:00.000Z" : "2026-01-01 12:00:00";
+      insert.run(id, stamp, stamp, ["pending", "in-progress", "blocked"][i % 3], `summary ${id}`, "focus");
+    }
+    insert.run("done", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "done", "excluded", "focus");
+    insert.run("other", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "pending", "excluded", "other");
+    const base = db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC LIMIT 101")
+      .all("focus") as Array<{ summary: string | null; qitem_id: string }>;
+    const rows = new SqliteQueueItems(db).openDependentsOf(qitemId("focus"));
+    expect(rows).toEqual(base.map(row => ({ qitemId: qitemId(row.qitem_id), summary: row.summary })));
+    expect(rows).toHaveLength(101);
+    expect(rows[0]?.qitemId).toBe("dep-104");
+    expect(rows[100]?.qitemId).toBe("dep-004");
+    expect(new SqliteQueueItems(db).openDependentsOf(qitemId("absent"))).toEqual([]);
   });
 });
