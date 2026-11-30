@@ -16,6 +16,7 @@ import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import type { SessionRecords } from "./session-records.js";
+import type { LatestNodeSession } from "./session-registry.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
@@ -369,12 +370,8 @@ export interface LaunchHandOver {
   staleHandoverFile?: { path: string; writtenAt: string; wouldCarry: number; command: string };
 }
 
-interface LatestSessionRow {
-  id: string;
-  session_name: SessionName;
-  status: string;
-  origin: string;
-}
+/** A seat's session row as the Session aggregate's port returns it (workspaces-pocg.9.25b1; `origin` is NOT NULL in the schema). */
+type LatestSessionRow = LatestNodeSession;
 
 /** OF-32: where a fresh launch took its startup policy from (defined with the source decision, seat-startup-source.ts). */
 import type { FreshStartupSource } from "./seat-startup-source.js";
@@ -383,7 +380,7 @@ import { registeredPaneOf } from "./binding-pane.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
-import { isInactiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import { isInactiveSessionStatus, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
@@ -934,8 +931,7 @@ export class SeatLifecycleService {
       const own = claudeCommandSessionToken(process.command);
       // A resumed Claude can rotate to a new session id; the registry's recorded rotation from the
       // launched id to the sidecar's joins them too.
-      const rotated = this.db.prepare("SELECT 1 FROM sessions WHERE id = ? AND resume_token = ? AND resume_rotated_from = ?")
-        .get(session.id, recorded, own);
+      const rotated = this.sessionRecords.resumeRotationRecorded(session.id, recorded, own);
       if (!recorded || !own || (own !== recorded && !rotated)) return { detail: mismatch };
       return { path: sidecar.data.transcript_path ?? null };
     } catch {
@@ -1099,9 +1095,7 @@ export class SeatLifecycleService {
 
   /** The seat's live-status (running / idle / unknown) rows other than `exceptId`, oldest first. */
   private olderLiveSessions(nodeId: NodeId, exceptId: string): LatestSessionRow[] {
-    return (this.db.prepare(
-      `SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
-    ).all(nodeId, exceptId) as LatestSessionRow[]);
+    return this.sessionRecords.liveSessionsOfSeatExcept(nodeId, exceptId);
   }
 
   /** `gone` is a kill that found no tmux session (it vanished between the probe and the kill): nothing was killed. */
@@ -1193,9 +1187,7 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
 
     const binding = this.sessionRecords.bindingOf(resolved.nodeId);
-    const nonTerminal = (this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id",
-    ).all(resolved.nodeId) as LatestSessionRow[])
+    const nonTerminal = this.sessionRecords.sessionsOfSeat(resolved.nodeId, "id")
       .filter((s) => !isInactiveSessionStatus(s.status));
 
     // Fix r2-F3 (row 30045f39): clean MUTATES every non-terminal session row, so
@@ -1637,9 +1629,7 @@ export class SeatLifecycleService {
     const retiringRows = this.nonTerminalSessions(node.id);
     // Detached is terminal for process cleanup, but remains a reboot candidate.
     // A deliberate fresh launch must retire that prior history as well.
-    const supersededSessionIds = (this.db.prepare(
-      "SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'exited')",
-    ).all(node.id) as Array<{ id: string }>).map((row) => row.id);
+    const supersededSessionIds = this.sessionRecords.unretiredSessionIdsOf(node.id);
     const retiringTenure = this.sessionRecords.currentTenureOf(node.id);
     const retiringGeneration = retiringTenure?.generationUuid ?? null;
 
@@ -2277,16 +2267,11 @@ export class SeatLifecycleService {
   }
 
   private nonTerminalSessions(nodeId: NodeId): LatestSessionRow[] {
-    return (this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY created_at, id",
-    ).all(nodeId) as LatestSessionRow[]).filter((row) => !isInactiveSessionStatus(row.status));
+    return this.sessionRecords.sessionsOfSeat(nodeId, "creation").filter((row) => !isInactiveSessionStatus(row.status));
   }
 
   private sessionResumeToken(sessionId: string): string | null {
-    const row = this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sessionId) as
-      | { resume_token: string | null }
-      | undefined;
-    return row?.resume_token?.trim() || null;
+    return this.sessionRecords.resumeTokenOf(sessionId)?.trim() || null;
   }
 
   private readStartupContext(nodeId: NodeId, cwd: string) {
@@ -2400,10 +2385,7 @@ export class SeatLifecycleService {
   }
 
   private latestSession(nodeId: NodeId): LatestSessionRow | null {
-    const row = this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1",
-    ).get(nodeId) as LatestSessionRow | undefined;
-    return row ?? null;
+    return this.sessionRecords.latestSessionOf(nodeId);
   }
 
   /** The ONE resolution path, mirroring SeatStatusService.findMatches semantics

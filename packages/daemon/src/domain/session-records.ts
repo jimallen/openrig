@@ -126,6 +126,12 @@ export interface SessionRecords {
   currentGenerationsOfRig(rig: RigId): Array<{ nodeId: NodeId; generation: string }>;
   /** The seat's NEWEST session row (by id alone), whatever its status; null for a seat that never ran. */
   latestSessionOf(seat: NodeId): LatestNodeSession | null;
+  /** Every session row of the seat, whatever its status: ordered by id, or by creation time then id ("creation"). */
+  sessionsOfSeat(seat: NodeId, order: "id" | "creation"): LatestNodeSession[];
+  /** The seat's live-status (running, idle, unknown) rows other than `except`, oldest first (creation time, then id). */
+  liveSessionsOfSeatExcept(seat: NodeId, except: string): LatestNodeSession[];
+  /** The ids of the seat's rows not yet retired (status neither superseded nor exited): detached rows included. */
+  unretiredSessionIdsOf(seat: NodeId): string[];
   /** Per seat of the rig, its newest session row (by creation time, then id) when that row is live (running, idle or unknown). */
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
   /** The live rows that are NOT their seat's newest row: an older occupant that outlived a newer row. Oldest first. */
@@ -202,6 +208,8 @@ export interface SessionRecords {
   recordResumeLaunchProcess(session: string, token: string, process: ClaudeLaunchedProcess): void;
   /** True when the row's hook-recorded Claude resume rotation started from `token`. */
   claudeResumeRotatedFrom(session: string, token: string): boolean;
+  /** Whether the row records this exact rotation: its resume token is `token` and it rotated from `from` (both compared as stored; null matches nothing). */
+  resumeRotationRecorded(session: string, token: string | null, from: string | null): boolean;
   /** Store a resume id under the rank rule (hook > adoption > scrape; a lower rank never overwrites a higher one), never an empty one, never one another seat holds (unless the operator overrides), saying why a write did not happen. */
   writeResumeToken(session: string, type: string, token: string, provenance?: ResumeProvenance, opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite;
   /** The facts a resume-identity decision needs for one report, read in ONE transaction. A fact that cannot be read is returned as unreadable (null, or `readable: false`), never thrown: the decision owns the fail-closed rules. */
@@ -247,6 +255,9 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   previewSessionsOfNodes: () => { throw new SessionRecordsUnavailableError("previewSessionsOfNodes"); },
   currentGenerationsOfRig: () => { throw new SessionRecordsUnavailableError("currentGenerationsOfRig"); },
   latestSessionOf: () => { throw new SessionRecordsUnavailableError("latestSessionOf"); },
+  sessionsOfSeat: () => { throw new SessionRecordsUnavailableError("sessionsOfSeat"); },
+  liveSessionsOfSeatExcept: () => { throw new SessionRecordsUnavailableError("liveSessionsOfSeatExcept"); },
+  unretiredSessionIdsOf: () => { throw new SessionRecordsUnavailableError("unretiredSessionIdsOf"); },
   latestLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("latestLiveSessionsOfRig"); },
   olderLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("olderLiveSessionsOfRig"); },
   supersededLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("supersededLiveSessionsOfRig"); },
@@ -281,6 +292,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   recordResumeLaunch: () => { throw new SessionRecordsUnavailableError("recordResumeLaunch"); },
   recordResumeLaunchProcess: () => { throw new SessionRecordsUnavailableError("recordResumeLaunchProcess"); },
   claudeResumeRotatedFrom: () => { throw new SessionRecordsUnavailableError("claudeResumeRotatedFrom"); },
+  resumeRotationRecorded: () => { throw new SessionRecordsUnavailableError("resumeRotationRecorded"); },
   writeResumeToken: () => { throw new SessionRecordsUnavailableError("writeResumeToken"); },
   resumeIdentityFacts: () => { throw new SessionRecordsUnavailableError("resumeIdentityFacts"); },
   applyResumeIdentityWrite: () => { throw new SessionRecordsUnavailableError("applyResumeIdentityWrite"); },

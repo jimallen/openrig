@@ -25,6 +25,7 @@ vi.mock("../src/domain/seat-handover-service.js", () => ({
 
 import { seatLifecycleService, seatRoutes } from "../src/routes/seat.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
+import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   const app = new Hono();
@@ -113,7 +114,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = {};
     const invalidator = { invalidateRetiringOccupant: vi.fn() };
     const context: Record<string, unknown> = {
-      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: new InMemorySeats(), rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, eventBus: { db }, tmuxAdapter: {}, occupantInvalidator: invalidator,
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "occupantInvalidator"), "SeatLifecycleService keeps it as occupantInvalidator").toBe(invalidator);
@@ -123,7 +124,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     const db = {};
     const writer = new InMemorySeats();
     const context: Record<string, unknown> = {
-      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {},
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatWriter: writer, rigRepo: { db }, sessionRegistry: { db }, sessionRecords: UNAVAILABLE_SESSION_RECORDS, eventBus: { db }, tmuxAdapter: {},
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "seatWriter")).toBe(writer);

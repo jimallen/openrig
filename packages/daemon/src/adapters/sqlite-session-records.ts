@@ -463,6 +463,24 @@ export class SqliteSessionRecords implements SessionRecords {
     ).get(seat) as LatestNodeSession | undefined ?? null;
   }
 
+  sessionsOfSeat(seat: NodeId, order: "id" | "creation"): LatestNodeSession[] {
+    return this.db.prepare(order === "id"
+      ? "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id"
+      : "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY created_at, id"
+    ).all(seat) as LatestNodeSession[];
+  }
+
+  liveSessionsOfSeatExcept(seat: NodeId, except: string): LatestNodeSession[] {
+    return this.db.prepare(
+      `SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
+    ).all(seat, except) as LatestNodeSession[];
+  }
+
+  unretiredSessionIdsOf(seat: NodeId): string[] {
+    return (this.db.prepare("SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'exited')")
+      .all(seat) as Array<{ id: string }>).map((row) => row.id);
+  }
+
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin
@@ -881,6 +899,10 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   /** True when this row's hook-recorded resume rotation started from `token`. */
+  resumeRotationRecorded(sessionId: string, token: string | null, from: string | null): boolean {
+    return this.db.prepare("SELECT 1 FROM sessions WHERE id = ? AND resume_token = ? AND resume_rotated_from = ?").get(sessionId, token, from) !== undefined;
+  }
+
   claudeResumeRotatedFrom(sessionId: string, token: string): boolean {
     const row = this.db.prepare(
       `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ? AND resume_type = 'claude_id'`,

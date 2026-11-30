@@ -142,7 +142,7 @@ describe("S03 future native permission selections (offline; no native effect cla
   ])("real HTTP route audits header or fallback: %j", async ({ sender, operator, expected }) => {
     const f = fixture(); const app = new Hono();
     app.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter: new SqliteSeatWriter(f.db, f.registry) })) c.set(key as never, value as never);
+      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter: new SqliteSeatWriter(f.db, f.registry), sessionRecords: new SqliteSessionRecords(f.db) })) c.set(key as never, value as never);
       await next();
     });
     app.route("/api/seat", seatRoutes);
