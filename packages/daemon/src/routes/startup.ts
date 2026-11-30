@@ -8,7 +8,6 @@ import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { Hono, type Context } from "hono";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
@@ -34,9 +33,9 @@ import { seatLifecycleService } from "./seat.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
-import { decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
+import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
-import { sqliteConsentStateReader, startupRevision } from "../adapters/sqlite-seat-consent-reader.js";
+import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const startupRoutes = new Hono();
@@ -49,11 +48,12 @@ startupRoutes.use("*", async (c, next) => {
     message: "This TUI cannot authenticate to the selected daemon. Check the instance and its terminal-token access, then refresh. No seat was started." }, 401);
   return response;
 });
-const active = new WeakMap<Database.Database, Set<string>>();
 function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
 function records(c: Context) { return dep<SessionRecords>(c, "sessionRecords"); }
 function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
+/** The instance's startup bundle, composed once at src/startup.ts (workspaces-pocg.9.22). */
+function startupPorts(c: Context) { return dep<StartupReadPorts>(c, "startupReadPorts"); }
 
 /** OF-36 Q1: an auto-rehydrate capture that skips (and logs) a seat whose saved startup context is not JSON, instead of
  *  throwing out of the route. */
@@ -63,13 +63,10 @@ function captureRehydrate(c: Context, rigId: RigId) {
   return snapshot;
 }
 
+// One startup operation per key per daemon instance: the rule is the StartupOperations aggregate's; this maps a refusal to HTTP.
 async function exclusive(c: Context, key: string, action: () => Promise<Response>): Promise<Response> {
-  const db = repo(c).db;
-  let locks = active.get(db);
-  if (!locks) { locks = new Set(); active.set(db, locks); }
-  if (locks.has(key)) return c.json({ ok: false, code: "operation_in_progress", message: "This operation is already running. Refresh to reconcile its result." }, 409);
-  locks.add(key);
-  try { return await action(); } finally { locks.delete(key); }
+  const outcome = await startupPorts(c).operations.exclusive(key, action);
+  return outcome.ran ? outcome.value : c.json({ ok: false, code: "operation_in_progress", message: "This operation is already running. Refresh to reconcile its result." }, 409);
 }
 
 function currentSnapshot(c: Context, rig: RigWithRelations) {
@@ -151,7 +148,7 @@ startupRoutes.get("/:rigId", async (c) => {
     const available = node.runtime === "codex" ? auth.codex === "ok" : node.runtime === "claude-code" ? auth.claudeCode === "ok" : true;
     const observed = observedByNode.get(node.id)!;
     seats.push({ ...forecast, hasHistory, nodeId: node.id, runtime: node.runtime, model: node.model,
-      revision: startupRevision(repo(c).db, node), observed,
+      revision: consentRevision(startupPorts(c).consentState.read(node.id)), observed,
       contextPending: history.some((session) => session.nodeId === node.id && dep<import("../domain/startup-orchestrator.js").StartupOrchestrator>(c, "startupOrchestrator")?.canContinueFresh(node.id, session.id)),
       freshAllowed: available && observed.state === "stopped",
       ...(!available ? { prerequisite: `${node.runtime} is unavailable or unauthenticated. Repair it and retry; fresh history cannot repair this prerequisite.` } : {}) });
@@ -200,7 +197,7 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
     captureRehydrate: () => { captureRehydrate(c, rig.rig.id); },
   };
   return {
-    consent: sqliteConsentStateReader(repo(c).db),
+    consent: startupPorts(c).consentState,
     terminal: terminalOf(c),
     prerequisites: { probe: () => defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand")) },
     effects,

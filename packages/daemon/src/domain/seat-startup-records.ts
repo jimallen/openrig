@@ -5,6 +5,8 @@ import type { StoredTime } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
+import type { ConsentStateReader } from "./seat-start-consent.js";
+import type { StartupOperations } from "./startup-operations.js";
 
 /** A stored context's decoded fields and the exact source text used by launch's hash. */
 export type SavedLaunchContext =
@@ -43,4 +45,8 @@ export interface StartupReadPorts {
   readonly ceremonyEvidence: CeremonyEvidence;
   readonly startupRecords: SeatStartupRecords;
   readonly rigNames: StartupRigNames;
+  /** The seat-start consent reads (workspaces-pocg.9.22): the revision the TUI holds and the rules judge against. */
+  readonly consentState: ConsentStateReader;
+  /** The instance's running startup operations (workspaces-pocg.9.22); one per daemon, so its invariant is per instance. */
+  readonly operations: StartupOperations;
 }
