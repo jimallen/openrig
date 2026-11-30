@@ -48,7 +48,7 @@ describe("QueueItems route questions", () => {
     for (let i = 0; i < 105; i++) {
       const id = `dep-${String(i).padStart(3, "0")}`;
       const stamp = i === 0 ? "bad-time" : i % 2 ? "2026-01-01T12:00:00.000Z" : "2026-01-01 12:00:00";
-      insert.run(id, stamp, stamp, ["pending", "in-progress", "blocked"][i % 3], `summary ${id}`, "focus");
+      insert.run(id, stamp, stamp, ["pending", "in-progress", "blocked"][i % 3], i === 104 ? null : `summary ${id}`, "focus");
     }
     insert.run("done", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "done", "excluded", "focus");
     insert.run("other", "2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z", "pending", "excluded", "other");
