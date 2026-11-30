@@ -95,8 +95,8 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, home: f.home, codexHome: f.codexHome, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result.apply).toBe(true);
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
-    const seen = f.read("seen.json") as { marker: string; argv: string[]; cwd: string; HOME: string; CODEX_HOME: string; PATH: string; pid: number };
-    expect(seen.marker).toBe("inherited");
+    const seen = f.read("seen.json");
+    expect(seen).toMatchObject({ marker: "inherited" });
     expect(seen.argv).toEqual(["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"]);
     expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(f.cwd));
     expect({ HOME: seen.HOME, CODEX_HOME: seen.CODEX_HOME, PATH: seen.PATH }).toEqual({ HOME: f.home, CODEX_HOME: f.codexHome, PATH: f.launchPath });
