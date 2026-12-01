@@ -195,6 +195,8 @@ export const SETTINGS_VALID_KEYS = [
   // workspaces-gy8r — the command that reports a seat's open tasks from an external tracker: a JSON argv, first element an absolute path; "" = off
   // (the queue alone then represents a seat). Same lockstep contract.
   "seat_tasks.command",
+  // workspaces-gy8r PR-C — prompt the rig's CoS once a live seat has had no open task this many minutes (0 = off, the default). Same lockstep contract.
+  "seat_tasks.prompt_minutes",
   // S01 (OPR.0.5.5.1) — wake-or-escalate ladder: retry cadence + cap, the F1
   // unconfirmed-confirmation window, and the F2 post-swap grace. Same lockstep contract.
   "queue.wake_retry_interval_seconds",
@@ -309,6 +311,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "idle_alert.minutes": { primary: "OPENRIG_IDLE_ALERT_MINUTES" },
   "idle_alert.seats": { primary: "OPENRIG_IDLE_ALERT_SEATS" },
   "seat_tasks.command": { primary: "OPENRIG_SEAT_TASKS_COMMAND" },
+  "seat_tasks.prompt_minutes": { primary: "OPENRIG_SEAT_TASKS_PROMPT_MINUTES" },
   "queue.wake_retry_interval_seconds": { primary: "OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS" },
   "queue.wake_retry_cap": { primary: "OPENRIG_QUEUE_WAKE_RETRY_CAP" },
   "queue.wake_unconfirmed_window_minutes": { primary: "OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES" },
@@ -401,6 +404,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "idle_alert.minutes": ["idleAlert", "minutes"],
   "idle_alert.seats": ["idleAlert", "seats"],
   "seat_tasks.command": ["seatTasks", "command"],
+  "seat_tasks.prompt_minutes": ["seatTasks", "promptMinutes"],
   "queue.wake_retry_interval_seconds": ["queue", "wakeRetryIntervalSeconds"],
   "queue.wake_retry_cap": ["queue", "wakeRetryCap"],
   "queue.wake_unconfirmed_window_minutes": ["queue", "wakeUnconfirmedWindowMinutes"],
@@ -696,6 +700,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "idle_alert.minutes": return 0; // off until set (workspaces-ja6y)
     case "idle_alert.seats": return ""; // no seat watched until set
     case "seat_tasks.command": return ""; // no tracker until set (workspaces-gy8r)
+    case "seat_tasks.prompt_minutes": return 0; // no prompt until set (workspaces-gy8r PR-C)
     case "queue.wake_retry_interval_seconds": return 300;
     case "queue.wake_retry_cap": return 3;
     case "queue.wake_unconfirmed_window_minutes": return 30;
@@ -921,6 +926,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
   "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
   "seat_tasks.command": seatTasksCommandConstraint,
+  "seat_tasks.prompt_minutes": nonNegativeIntegerConstraint("seat_tasks.prompt_minutes"),
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).
   "queue.wake_retry_interval_seconds": positiveIntegerConstraint("queue.wake_retry_interval_seconds"),
   "queue.wake_retry_cap": positiveIntegerConstraint("queue.wake_retry_cap"),

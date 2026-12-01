@@ -1,0 +1,161 @@
+// workspaces-gy8r PR-C (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"; his answer to "report or act": "Act: prompt the
+// CoS"). OpenRig tells a rig's Chief of Staff, by a queue item, when a live seat has had no open task for a while. It removes nothing: the CoS decides
+// (the n7rq rule: the seat records its state and cleans its worktrees, then the CoS removes it; a seat with live work gets its bead first).
+//
+// Bounded context: seat supervision (as the idle-seat alert, idle-seat-alert.ts). Aggregate: an UNREPRESENTED SPELL, one seat's unbroken stretch of
+// being read unrepresented, identified by (seat, node, since). Invariants:
+//   (1) a spell is prompted at most once: the prompt's id derives from the spell;
+//   (2) while a prompt for the seat is still open, no second one is filed, so a daemon restart inside a spell (spells live in this sweep's memory)
+//       does not prompt again until the CoS settles the first;
+//   (3) UNKNOWN is no evidence (seat-tasks.ts): it neither starts nor ends a spell, and never prompts;
+//   (4) the rig's Chief of Staff is never prompted about itself (n7rq: it holds the rig's standing coordination task).
+// Pure: no database, no clock, no queue. The representation is read through PR-A's representationOf over the SeatTasks sources it is handed.
+
+import { createHash } from "node:crypto";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { LogicalId } from "../logical-id.js";
+import { representationOf, type SeatTasks } from "./seat-tasks.js";
+
+/** The sweep's cadence: fixed, since each pass asks the tracker once per seat. A threshold below it is reached on the first pass past it. */
+export const UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS = 5 * 60_000;
+
+/** Every prompt carries this tag; `unrepresentedSeatTag(seat)` names the seat it is about (the open-prompt check reads it). */
+export const UNREPRESENTED_SEAT_PROMPT_TAG = "unrepresented-seat";
+export function unrepresentedSeatTag(sessionName: string): string {
+  return `${UNREPRESENTED_SEAT_PROMPT_TAG}:${sessionName}`;
+}
+
+/** The setting the sweep reads fresh each pass: prompt once a seat has been unrepresented this many minutes. 0 (the default) means off. */
+export interface UnrepresentedSeatPromptConfig {
+  readonly minutes: number;
+}
+
+export function unrepresentedPromptConfigured(config: UnrepresentedSeatPromptConfig): boolean {
+  return Number.isFinite(config.minutes) && config.minutes > 0;
+}
+
+/** A live seat as the sweep sees it. `running` is running, ready and not intentionally stopped. */
+export interface SupervisedSeat {
+  readonly sessionName: string;
+  readonly nodeId: string;
+  readonly rigName: string;
+  readonly logicalId: LogicalId;
+  readonly running: boolean;
+}
+
+/** What the CoS receives: enough to act without a lookup. */
+export interface UnrepresentedSeatPrompt {
+  /** Derived from (seat, node, since): the same spell always yields the same id. */
+  readonly promptId: QitemId;
+  readonly seat: string;
+  readonly rigName: string;
+  readonly since: string;
+  readonly minutes: number;
+  readonly chiefOfStaff: string;
+  readonly summary: string;
+  readonly body: string;
+  readonly tags: readonly string[];
+}
+
+/** The seat's Chief of Staff session, or why there is none. */
+export type ChiefOfStaffAnswer = { readonly ok: true; readonly session: string } | { readonly ok: false; readonly reason: string };
+
+export interface UnrepresentedSeatPorts {
+  listSeats(): readonly SupervisedSeat[] | Promise<readonly SupervisedSeat[]>;
+  /** The sources to ask now (the same ones the representation report reads). */
+  sources(): readonly SeatTasks[];
+  chiefOfStaffOf(seat: SupervisedSeat): ChiefOfStaffAnswer;
+  /** Whether a prompt about this seat is still open (pending, in progress or blocked). */
+  promptOpen(sessionName: string): boolean;
+  /** Whether this spell's prompt was ever filed, in any state. */
+  promptFiled(promptId: QitemId): boolean;
+  file(prompt: UnrepresentedSeatPrompt): Promise<void>;
+}
+
+export type UnrepresentedSkipReason =
+  | "not_running" | "is_chief_of_staff" | "represented" | "unknown" | "below_threshold" | "no_chief_of_staff" | "prompt_open" | "already_filed";
+
+export interface UnrepresentedSweepResult {
+  readonly configured: boolean;
+  readonly checked: number;
+  readonly filed: readonly string[];
+  readonly skipped: Readonly<Partial<Record<UnrepresentedSkipReason, number>>>;
+  readonly failed: ReadonlyArray<{ readonly seat: string; readonly error: string }>;
+}
+
+interface Spell { readonly nodeId: string; readonly since: number }
+
+function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOfStaff: string, sources: readonly SeatTasks[], now: Date): UnrepresentedSeatPrompt {
+  const promptId = mintQitemId(`qitem-unrep-${createHash("sha256").update(JSON.stringify([seat.sessionName, seat.nodeId, since])).digest("hex").slice(0, 16)}`);
+  const asked = sources.map((s) => s.source).join(", ");
+  return {
+    promptId,
+    seat: seat.sessionName,
+    rigName: seat.rigName,
+    since,
+    minutes,
+    chiefOfStaff,
+    summary: `Unrepresented seat: ${seat.sessionName} has had no open task for ${minutes} min (since ${since})`,
+    body: [
+      "Unrepresented seat (workspaces-gy8r: a seat exists only while a task represents it)",
+      `Seat: ${seat.sessionName} (${seat.logicalId}, rig ${seat.rigName})`,
+      `Unrepresented since: ${since} (${minutes} min at ${now.toISOString()})`,
+      `Sources asked: ${asked}. Every one answered, and none reports an open task for this seat.`,
+      "OpenRig removed nothing. If the seat has live work, give it the bead that work belongs to first. Otherwise the seat records its state",
+      `(a bead note or its handoff file) and cleans its worktrees, then remove it: rig remove <rig-id> ${seat.logicalId} --fallback ${chiefOfStaff}.`,
+      "This is the only prompt for this spell. Settle this item when the seat is represented or removed.",
+    ].join("\n"),
+    tags: [UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag(seat.sessionName), `rig:${seat.rigName}`],
+  };
+}
+
+/**
+ * The spells, and one pass over the live seats. Per seat, in the order that keeps a pass cheap: running? the rig's CoS (never prompted about itself, and
+ * its tracker is not asked)? then its representation: represented ends its spell, unknown changes nothing, unrepresented starts one (or continues it;
+ * a new node under the same name is a new spell). A spell that has lasted the threshold is filed once, unless a prompt for the seat is still open.
+ * One seat's failure is reported by name and does not stop the others; a prompt that could not be filed is tried again on the next pass.
+ */
+export class UnrepresentedSeatSweep {
+  private readonly spells = new Map<string, Spell>();
+
+  async sweep(ports: UnrepresentedSeatPorts, config: UnrepresentedSeatPromptConfig, now: Date): Promise<UnrepresentedSweepResult> {
+    if (!unrepresentedPromptConfigured(config)) return { configured: false, checked: 0, filed: [], skipped: {}, failed: [] };
+    const skipped: Partial<Record<UnrepresentedSkipReason, number>> = {};
+    const skip = (reason: UnrepresentedSkipReason): void => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
+    const filed: string[] = [];
+    const failed: Array<{ seat: string; error: string }> = [];
+    const seats = await ports.listSeats();
+    // A seat no longer listed has no spell: if it comes back it starts again.
+    const listed = new Set(seats.map((s) => s.sessionName));
+    for (const session of [...this.spells.keys()]) if (!listed.has(session)) this.spells.delete(session);
+    const sources = ports.sources();
+    let checked = 0;
+    for (const seat of seats) {
+      checked += 1;
+      try {
+        if (!seat.running) { skip("not_running"); continue; }
+        const cos = ports.chiefOfStaffOf(seat);
+        if (cos.ok && cos.session === seat.sessionName) { skip("is_chief_of_staff"); continue; }
+        const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName }, sources);
+        if (representation.state === "represented") { this.spells.delete(seat.sessionName); skip("represented"); continue; }
+        if (representation.state === "unknown") { skip("unknown"); continue; }
+        let spell = this.spells.get(seat.sessionName);
+        if (!spell || spell.nodeId !== seat.nodeId) {
+          spell = { nodeId: seat.nodeId, since: now.getTime() };
+          this.spells.set(seat.sessionName, spell);
+        }
+        const elapsed = now.getTime() - spell.since;
+        if (!(elapsed >= config.minutes * 60_000)) { skip("below_threshold"); continue; }
+        if (!cos.ok) { skip("no_chief_of_staff"); continue; }
+        if (ports.promptOpen(seat.sessionName)) { skip("prompt_open"); continue; }
+        const prompt = promptFor(seat, new Date(spell.since).toISOString(), Math.floor(elapsed / 60_000), cos.session, sources, now);
+        if (ports.promptFiled(prompt.promptId)) { skip("already_filed"); continue; }
+        await ports.file(prompt);
+        filed.push(prompt.promptId);
+      } catch (err) {
+        failed.push({ seat: seat.sessionName, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    return { configured: true, checked, filed, skipped, failed };
+  }
+}

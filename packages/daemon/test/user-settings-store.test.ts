@@ -181,6 +181,8 @@ describe("SettingsStore (User Settings v0)", () => {
       "idle_alert.seats",
       // workspaces-gy8r — the tracker command that represents a seat.
       "seat_tasks.command",
+      // workspaces-gy8r PR-C — the unrepresented-seat prompt threshold.
+      "seat_tasks.prompt_minutes",
       // S01 — wake-or-escalate ladder knobs.
       "queue.wake_retry_interval_seconds",
       "queue.wake_retry_cap",
@@ -329,6 +331,25 @@ describe("SettingsStore (User Settings v0)", () => {
       delete process.env["OPENRIG_IDLE_ALERT_MINUTES"];
       delete process.env["OPENRIG_IDLE_ALERT_SEATS"];
     }
+  });
+
+  // workspaces-gy8r PR-C: the unrepresented-seat prompt is off by default; 0 is a value (off), not an error; the environment wins over the default.
+  it("seat_tasks.prompt_minutes defaults to off, resolves from the environment, accepts 0 and whole numbers and refuses everything else", () => {
+    const store = openSettingsStore(configPath);
+    expect(store.resolveOne("seat_tasks.prompt_minutes")).toMatchObject({ value: 0, source: "default" });
+    process.env["OPENRIG_SEAT_TASKS_PROMPT_MINUTES"] = "45";
+    try {
+      expect(store.resolveOne("seat_tasks.prompt_minutes")).toMatchObject({ value: 45, source: "env" });
+    } finally {
+      delete process.env["OPENRIG_SEAT_TASKS_PROMPT_MINUTES"];
+    }
+    for (const raw of ["3junk", "20.5", "-5"]) {
+      expect(() => store.set("seat_tasks.prompt_minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+    }
+    store.set("seat_tasks.prompt_minutes", "0");
+    expect(store.resolveOne("seat_tasks.prompt_minutes")).toMatchObject({ value: 0, source: "file" });
+    store.set("seat_tasks.prompt_minutes", "30");
+    expect(store.resolveOne("seat_tasks.prompt_minutes")).toMatchObject({ value: 30, source: "file" });
   });
 
   it("idle_alert.minutes accepts 0 and whole numbers and refuses everything else", () => {

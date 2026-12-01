@@ -466,6 +466,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.seatModelErrorLoopNotifier?.start();
         // workspaces-ja6y — tell the rig's Chief of Staff when a watched seat has been idle with no work (off until configured).
         deps.idleSeatAlertNotifier?.start();
+        // workspaces-gy8r PR-C — tell the rig's Chief of Staff when a live seat has had no open task for N minutes (off until configured; removes nothing).
+        deps.unrepresentedSeatPromptNotifier?.start();
         // workspaces-o2ic U2 — sweep each rig's worktrees after a daemon start, a restore or a seat launch (report only; never waits).
         deps.worktreeSweep?.start();
         // workspaces-l6g3 (b) — tell the rig when a seat's conversation moved to a Claude background session.
@@ -543,6 +545,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["seat-identity", () => deps.seatIdentityReconciler?.stop()],
       ["seat-model-error-loop-notice", () => deps.seatModelErrorLoopNotifier?.stop()],
       ["idle-seat-alert-notice", () => deps.idleSeatAlertNotifier?.stop()],
+      ["unrepresented-seat-prompt-notice", () => deps.unrepresentedSeatPromptNotifier?.stop()],
       ["worktree-sweep", () => deps.worktreeSweep?.stop()],
       ["background-held-seat-notice", () => deps.backgroundHeldSeatNotifier?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],

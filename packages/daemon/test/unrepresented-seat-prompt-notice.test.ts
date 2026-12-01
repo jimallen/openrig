@@ -1,0 +1,267 @@
+// workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat no open task represents for `seat_tasks.prompt_minutes` is reported, by
+// one queue item, to its rig's Chief of Staff; OpenRig removes nothing. End to end with a REAL database, RigRepository, SessionRegistry and
+// QueueRepository, the seats read through the production inventory function, OpenRig's own queue as one task source and a fake tracker as the other.
+// What the CoS receives is counted as queue ROWS.
+
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { queueSeatTasks, sqliteOpenQueueRows } from "../src/adapters/queue-seat-tasks.js";
+import { taskRef, type SeatTasks, type SeatTasksReading } from "../src/domain/seat-tasks/seat-tasks.js";
+import { UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag } from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
+import { UNREPRESENTED_SEAT_NOTICE_SOURCE, UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+
+const T0 = Date.parse("2026-12-01T10:00:00.000Z");
+const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
+
+const open: Database.Database[] = [];
+afterEach(() => { for (const db of open.splice(0)) db.close(); });
+
+interface SeatSpec { logicalId: string; running?: boolean }
+/** What the fake tracker answers for a seat: open tasks, none, or that it cannot tell. */
+type TrackerAnswer = { tasks: string[] } | "unknown";
+
+function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = {}) {
+  const db = createFullTestDb();
+  open.push(db);
+  const rigs = new RigRepository(db);
+  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const rig = rigs.createRig("openrig");
+  const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
+  const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));
+  forceSessionStatus(sessions, cosSession.id, "running");
+  forceStartupStatus(sessions, cosSession.id, "ready", iso(-600));
+  const nodes = new Map<string, string>([["exec.cos", cos.id]]);
+  for (const spec of seats) {
+    const node = rigs.addNode(rig.id, mintLogicalId(spec.logicalId), { runtime: "claude-code" });
+    const session = sessions.registerSession(node.id, mintSessionName(`${spec.logicalId.replace(".", "-")}@openrig`));
+    if (spec.running !== false) forceSessionStatus(sessions, session.id, "running");
+    forceStartupStatus(sessions, session.id, "ready", iso(-600));
+    if (opts.edges !== false) rigs.addEdge(rig.id, cos.id, node.id, "delegates_to");
+    nodes.set(spec.logicalId, node.id);
+  }
+
+  // The fake tracker: by default it knows no task for any seat (every seat reads unrepresented unless the queue represents it).
+  const tracker = new Map<string, TrackerAnswer>();
+  const asked = { tracker: 0, inventory: 0 };
+  const trackerSource: SeatTasks = {
+    source: "command",
+    tasksRepresenting: (seat): Promise<SeatTasksReading> => {
+      asked.tracker += 1;
+      const answer = tracker.get(seat.sessionName) ?? { tasks: [] };
+      if (answer === "unknown") return Promise.resolve({ kind: "unknown", reason: "tracker unreachable (fixture)" });
+      return Promise.resolve({ kind: "known", tasks: answer.tasks.map((t) => taskRef(t)!) });
+    },
+  };
+  const queueSource = queueSeatTasks(sqliteOpenQueueRows(db));
+  const config = { minutes: opts.minutes ?? 30 };
+  const logs: string[] = [];
+  const filing = { fail: false };
+  let clock = T0;
+  const notifier = () => new UnrepresentedSeatPromptNotifier({
+    db,
+    queue: {
+      create: (input) => (filing.fail ? Promise.reject(new Error("queue write refused (fixture)")) : queue.create(input)),
+      getById: (id) => queue.getById(id),
+      list: (o) => queue.list(o),
+    },
+    // THE production read (startup.ts hands the same function the real seat inventory).
+    inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(db, inventoryOver(db)); },
+    sources: () => [queueSource, trackerSource],
+    config: () => ({ minutes: config.minutes }),
+    now: () => new Date(clock),
+    log: (line) => logs.push(line),
+  });
+  let current = notifier();
+  const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
+    .all(`%"${UNREPRESENTED_SEAT_PROMPT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
+  const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await current.tick(); };
+  /** A daemon restart: a new notifier over the same database (its spells, which live in memory, are gone). */
+  const restart = () => { current = notifier(); };
+  const settle = (qitemId: string) => queue.update({ qitemId: mintQitemId(qitemId), actorSession: "exec-cos@openrig", state: "done", closureReason: "no-follow-on" });
+  const nodeExists = (logicalId: string) => db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodes.get(logicalId)!) !== undefined;
+  return { db, queue, tracker, asked, config, logs, filing, rows, tickAt, restart, settle, nodeExists };
+}
+
+describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () => {
+  it("a running seat every source reads unrepresented for the threshold is prompted to its rig's CoS once, and nothing is removed", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(20);
+    expect(w.rows()).toEqual([]); // unrepresented 20 min, below the 30
+    await w.tickAt(31);
+    const [row, ...rest] = w.rows();
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ source_session: UNREPRESENTED_SEAT_NOTICE_SOURCE, destination_session: "exec-cos@openrig", state: "pending" });
+    expect(row!.body).toContain("Seat: build-impl@openrig");
+    expect(row!.body).toContain(`Unrepresented since: ${iso(0)}`);
+    expect(row!.body).toContain("OpenRig removed nothing");
+    expect(JSON.parse(row!.tags)).toEqual(expect.arrayContaining([UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag("build-impl@openrig"), "rig:openrig"]));
+    for (const minute of [36, 60, 200]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1); // once per spell, however many sweeps see it
+    expect(w.nodeExists("build.impl")).toBe(true);
+  });
+
+  it("UNKNOWN is no evidence: a seat whose tracker cannot answer is never prompted", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    w.tracker.set("build-impl@openrig", "unknown");
+    for (const minute of [0, 31, 90, 400]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+    expect(w.asked.tracker).toBeGreaterThan(0); // the tracker WAS asked: the silence is the unknown answer, not a sweep that never ran
+  });
+
+  it("UNKNOWN neither starts nor ends a spell: a spell runs on through unknown readings", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    w.tracker.set("build-impl@openrig", "unknown");
+    await w.tickAt(20);
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(31);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(0)}`);
+  });
+
+  it("a represented reading ends the spell; a later spell is prompted again once the first prompt is settled", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    expect(w.rows()).toHaveLength(1);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(40);
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(50); // a new spell starts here
+    await w.tickAt(79);
+    expect(w.rows()).toHaveLength(1); // 29 min into the new spell
+    await w.tickAt(81);
+    const rows = w.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+  });
+
+  it("a seat a task represents is never prompted", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    for (const minute of [0, 31, 90]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("the rig's Chief of Staff is never prompted about itself", async () => {
+    const w = world([]);
+    for (const minute of [0, 31, 90]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.some((l) => l.includes("exec-cos@openrig") && l.includes("Chief of Staff"))).toBe(true);
+  });
+
+  it("after a restart, a prompt still open stops a second one for the same seat", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    expect(w.rows()).toHaveLength(1);
+    w.restart();
+    await w.tickAt(32); // the new process starts a new spell here
+    await w.tickAt(70);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.state).toBe("pending");
+  });
+
+  it("after a restart, a seat whose earlier prompt was settled and is still unrepresented is prompted again after the threshold", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.restart();
+    await w.tickAt(32);
+    await w.tickAt(61);
+    expect(w.rows()).toHaveLength(1);
+    await w.tickAt(63);
+    expect(w.rows()).toHaveLength(2);
+  });
+
+  it("off at 0 (the default) reads nothing: no inventory, no tracker, no row", async () => {
+    const w = world([{ logicalId: "build.impl" }], { minutes: 0 });
+    for (const minute of [0, 31, 400]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+    expect(w.asked).toEqual({ tracker: 0, inventory: 0 });
+  });
+
+  it("a prompt settled inside the same spell is not filed again: the spell's own prompt id is already filed", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    w.settle(w.rows()[0]!.qitem_id);
+    for (const minute of [36, 90, 400]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.state).toBe("done");
+  });
+
+  it("a seat OpenRig's own queue represents ends its spell; the next spell starts when that work is settled", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0); // a spell starts at 0
+    const work = await w.queue.create({ sourceSession: "exec-cos@openrig", destinationSession: "build-impl@openrig", body: "do the thing", tags: [] });
+    await w.tickAt(20); // the queue row represents the seat: the spell from 0 ends
+    w.settle(work.qitemId);
+    await w.tickAt(31); // a new spell starts at 31 (were the row read as unknown, the spell from 0 would prompt here)
+    expect(w.rows()).toEqual([]);
+    await w.tickAt(62);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(31)}`);
+  });
+
+  it("a seat whose rig has no Chief of Staff is not prompted, and the log says why once", async () => {
+    const w = world([{ logicalId: "build.impl" }], { edges: false });
+    for (const minute of [0, 31, 90]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.filter((l) => l.includes("build-impl@openrig") && l.includes("no Chief of Staff"))).toHaveLength(1);
+  });
+
+  it("a prompt that cannot be filed is logged once and filed on a later pass", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    w.filing.fail = true;
+    await w.tickAt(31);
+    await w.tickAt(36);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.filter((l) => l.includes("queue write refused"))).toHaveLength(1);
+    w.filing.fail = false;
+    await w.tickAt(41);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(0)}`);
+  });
+
+  it("a failure said once is said again when it comes back after a clean pass", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    w.filing.fail = true;
+    await w.tickAt(31); // said
+    await w.tickAt(36); // not said again
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(40); // a clean pass: the spell ends and nothing fails
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(45); // a new spell
+    await w.tickAt(76); // the same failure again: said again
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.filter((l) => l.includes("queue write refused"))).toHaveLength(2);
+  });
+
+  it("a stopped seat is not prompted", async () => {
+    const w = world([{ logicalId: "build.impl", running: false }]);
+    for (const minute of [0, 31, 90]) await w.tickAt(minute);
+    expect(w.rows()).toEqual([]);
+  });
+});

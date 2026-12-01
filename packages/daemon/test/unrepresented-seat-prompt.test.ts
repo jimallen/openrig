@@ -1,0 +1,77 @@
+// workspaces-gy8r PR-C: the UNREPRESENTED SPELL aggregate, driven through its ports with in-memory fakes (no database, no clock). These rows pin the
+// spell's identity: (seat, node, since). A new node under the same session name is a new spell; a seat that leaves the list loses its spell.
+
+import { describe, expect, it } from "vitest";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import type { SeatTasks } from "../src/domain/seat-tasks/seat-tasks.js";
+import {
+  UnrepresentedSeatSweep,
+  type SupervisedSeat,
+  type UnrepresentedSeatPorts,
+  type UnrepresentedSeatPrompt,
+} from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
+
+const T0 = Date.parse("2026-12-01T10:00:00.000Z");
+const at = (minute: number): Date => new Date(T0 + minute * 60_000);
+
+const noTasks: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) };
+
+function fakes() {
+  let seats: SupervisedSeat[] = [];
+  const filed: UnrepresentedSeatPrompt[] = [];
+  const ports: UnrepresentedSeatPorts = {
+    listSeats: () => seats,
+    sources: () => [noTasks],
+    chiefOfStaffOf: () => ({ ok: true, session: "exec-cos@openrig" }),
+    // Nothing is ever open, and only what this fake recorded was filed: the spell alone decides.
+    promptOpen: () => false,
+    promptFiled: (id) => filed.some((p) => p.promptId === id),
+    file: (p) => { filed.push(p); return Promise.resolve(); },
+  };
+  const seat = (nodeId: string): SupervisedSeat => ({ sessionName: "build-impl@openrig", nodeId, rigName: "openrig", logicalId: mintLogicalId("build.impl"), running: true });
+  return { ports, filed, setSeats: (s: SupervisedSeat[]) => { seats = s; }, seat };
+}
+
+describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
+  it("a new node under the same session name starts a new spell, so it waits the threshold again and is prompted under its own id", async () => {
+    const f = fakes();
+    const sweep = new UnrepresentedSeatSweep();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    await sweep.sweep(f.ports, config, at(0));
+    await sweep.sweep(f.ports, config, at(31));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString()]);
+    f.setSeats([f.seat("node-b")]); // the seat was replaced: same name, new node
+    await sweep.sweep(f.ports, config, at(40));
+    await sweep.sweep(f.ports, config, at(69));
+    expect(f.filed).toHaveLength(1); // 29 min into the new node's spell
+    await sweep.sweep(f.ports, config, at(71));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(40).toISOString()]);
+    expect(f.filed[1]!.promptId).not.toBe(f.filed[0]!.promptId);
+  });
+
+  it("a spell whose prompt was already filed is not filed again, even with no prompt open (the spell's id is the guard)", async () => {
+    const f = fakes();
+    const sweep = new UnrepresentedSeatSweep();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    for (const minute of [0, 31, 36, 90, 400]) await sweep.sweep(f.ports, config, at(minute));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString()]);
+  });
+
+  it("a seat that leaves the list loses its spell: when it is listed again, it starts again", async () => {
+    const f = fakes();
+    const sweep = new UnrepresentedSeatSweep();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    await sweep.sweep(f.ports, config, at(0));
+    f.setSeats([]);
+    await sweep.sweep(f.ports, config, at(10));
+    f.setSeats([f.seat("node-a")]);
+    await sweep.sweep(f.ports, config, at(20)); // a new spell from 20
+    await sweep.sweep(f.ports, config, at(31));
+    expect(f.filed).toEqual([]);
+    await sweep.sweep(f.ports, config, at(50));
+    expect(f.filed.map((p) => p.since)).toEqual([at(20).toISOString()]);
+  });
+});

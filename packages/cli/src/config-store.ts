@@ -233,9 +233,11 @@ export interface RiggedConfig {
     minutes: number;
     seats: string;
   };
-  // workspaces-gy8r — the command that reports a seat's open tasks (twin of the daemon settings-store): "" = off.
+  // workspaces-gy8r — the command that reports a seat's open tasks (twin of the daemon settings-store): "" = off; and the minutes after which a live seat
+  // with no open task is reported to its rig's CoS: 0 = off.
   seatTasks: {
     command: string;
+    promptMinutes: number;
   };
 }
 
@@ -612,6 +614,7 @@ export class ConfigStore {
       },
       seatTasks: {
         command: v("seat_tasks.command") as string,
+        promptMinutes: v("seat_tasks.prompt_minutes") as number,
       },
     };
   }

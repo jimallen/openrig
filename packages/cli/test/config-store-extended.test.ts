@@ -364,6 +364,16 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
   });
 
+  // workspaces-gy8r PR-C: the twin of the daemon's seat_tasks.prompt_minutes (0 = off, the default).
+  it("seat_tasks.prompt_minutes is off by default, resolves into seatTasks.promptMinutes, and refuses a negative value", () => {
+    const store = new ConfigStore(configPath);
+    expect(store.resolveWithSource("seat_tasks.prompt_minutes")).toMatchObject({ value: 0, source: "default", defaultValue: 0 });
+    store.set("seat_tasks.prompt_minutes", "30");
+    expect(store.resolve().seatTasks.promptMinutes).toBe(30);
+    expect(() => store.set("seat_tasks.prompt_minutes", "-1")).toThrow(/seat_tasks\.prompt_minutes/);
+    expect(store.resolve().seatTasks.promptMinutes).toBe(30);
+  });
+
   it("queue integer settings reject partial and fractional strings", () => {
     const store = new ConfigStore(configPath);
     for (const key of [

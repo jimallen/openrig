@@ -1723,6 +1723,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
   });
+  // workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat these same sources read unrepresented for `seat_tasks.prompt_minutes`
+  // is reported once, by a queue item, to its rig's Chief of Staff; OpenRig removes nothing (started post-bind by index.ts; 0 = off, read each pass).
+  const { UnrepresentedSeatPromptNotifier } = await import("./adapters/unrepresented-seat-prompt-notice.js");
+  const unrepresentedSeatPromptNotifier = new UnrepresentedSeatPromptNotifier({
+    db,
+    queue: queueRepoInstance,
+    inventory: () => inventoryOfLiveRigs(db, seatInventory),
+    sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
+    config: () => ({ minutes: Number(openSettingsStore().resolveOne("seat_tasks.prompt_minutes").value) }),
+  });
   // workspaces-gy8r PR-B: the add_member gate asks the configured tracker (the command source) whether the named task is open for the new seat;
   // with none configured, the task reference's shape is the whole check. OpenRig's own queue is not asked: an added seat names a tracker task.
   const seatAdmission = { tracker: () => (seatTasksCommand().kind === "off" ? null : commandTasks) };
@@ -2052,6 +2062,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatModelErrorLoopNotifier,
     // workspaces-ja6y: told when a watched seat has been idle with no work for N minutes; index.ts starts and stops it.
     idleSeatAlertNotifier,
+    // workspaces-gy8r PR-C: tells a rig's CoS once when a live seat has had no open task for N minutes; index.ts starts and stops it.
+    unrepresentedSeatPromptNotifier,
     // workspaces-o2ic U2: the report-only worktree sweep; index.ts starts and stops it.
     worktreeSweep,
     // workspaces-l6g3 (b): told when a seat's conversation moved to a Claude background session; index.ts starts and stops it.
