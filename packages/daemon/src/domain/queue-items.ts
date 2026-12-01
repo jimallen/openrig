@@ -68,6 +68,8 @@ export interface QueuePostureContext {
 export interface QueueRecoveryCandidate { qitemId: QitemId; state: string; updatedAt: StoredTime }
 
 export interface QueueItems {
+  /** Pending, unclaimed handed-off items eligible for wake-ladder examination, in store order. */
+  pendingHandedOffWakeCandidates(): QitemId[];
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[];
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null;
   /** Claimed in-progress items with failed parked-owner wake delivery, in store order. */

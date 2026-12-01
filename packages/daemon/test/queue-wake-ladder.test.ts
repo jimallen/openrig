@@ -280,6 +280,19 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(calls.some((c) => c.target === "worker@r")).toBe(false);
   });
 
+  it("uses injected handed-off candidates and fails the tick if their read fails", async () => {
+    const baton = await mkBaton();
+    setNudgeResult(baton.qitemId, "failed:tmux", 10);
+    const candidates = vi.fn((): Array<typeof baton.qitemId> => []);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { pendingHandedOffWakeCandidates: candidates }));
+    expect((await tick()).actions).toEqual([]);
+    expect(candidates).toHaveBeenCalled();
+    candidates.mockReturnValue([baton.qitemId]);
+    expect((await tick()).actions).toContainEqual({ qitemId: baton.qitemId, action: "retry", target: "worker@r" });
+    candidates.mockImplementation(() => { throw new Error("handoff candidate read failed"); });
+    expect(await tick()).toMatchObject({ outcome: "failed", error: "handoff candidate read failed" });
+  });
+
   it("uses injected parked-owner candidates and fails the tick if their read fails", async () => {
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });

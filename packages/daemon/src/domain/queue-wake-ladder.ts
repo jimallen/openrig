@@ -722,12 +722,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
     // Batons: handed-off rows still pending and unclaimed. Created-with-destination rows
     // are explicitly NOT here — that hole is S02's net (F5).
-    const batonRows = deps.db
-      .prepare(
-        `SELECT qitem_id FROM queue_items
-          WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL`,
-      )
-      .all() as Array<{ qitem_id: QitemId }>;
+    const batonRows = deps.queueRepo.itemReads.pendingHandedOffWakeCandidates().map(qitem_id => ({ qitem_id }));
 
     // OPR.0.5.6.24 B2 (advisor-ruled one-engine arm): claimed in-progress rows
     // that a parked-owner consumer wake FAILED into join the SAME ladder flow.

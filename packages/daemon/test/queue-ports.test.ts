@@ -219,6 +219,27 @@ describe("Queue destination wake attempt times", () => {
   });
 });
 
+describe("Queue handed-off wake candidates", () => {
+  it("returns pending unclaimed handed-off items in store order and propagates store errors", () => {
+    const db = database(); const items = new SqliteQueueItems(db);
+    const add = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, claimed_at, handed_off_from) VALUES (?, ?, ?, 's@r', 'd@r', ?, 'body', ?, ?)`);
+    for (const [id, state, claim, handoff] of [
+      ["z-first", "pending", null, "source"], ["a-second", "pending", null, ""],
+      ["claimed", "pending", T0, "source"], ["not-handoff", "pending", null, null],
+      ["active", "in-progress", null, "source"], ["blocked", "blocked", null, "source"], ["done", "done", null, "source"],
+    ]) add.run(id, T0, T0, state, claim, handoff);
+    expect(items.pendingHandedOffWakeCandidates()).toEqual([mintQitemId("z-first"), mintQitemId("a-second")]);
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.pendingHandedOffWakeCandidates()).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
+    expect(() => items.pendingHandedOffWakeCandidates()).toThrow();
+  });
+  it("keeps handed-off scheduler candidate selection behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL");
+  });
+});
+
 describe("Queue parked-owner wake candidates", () => {
   it("selects only claimed in-progress failed items with a matching origin, once each, and preserves failures", () => {
     const db = database();

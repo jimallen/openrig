@@ -26,6 +26,12 @@ export class SqliteQueueItems implements QueueItems {
     return row?.at == null ? null : storedTimeOf(row.at);
   }
 
+  pendingHandedOffWakeCandidates(): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
+          WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL`).all() as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
   parkedOwnerWakeFailureCandidates(): QitemId[] {
     const rows = this.db.prepare(`SELECT q.qitem_id FROM queue_items q
       WHERE q.state = 'in-progress' AND q.claimed_at IS NOT NULL
