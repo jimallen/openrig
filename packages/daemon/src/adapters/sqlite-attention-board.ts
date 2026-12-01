@@ -1,9 +1,11 @@
 import type Database from "better-sqlite3";
+import type { QueueRepository } from "../domain/queue-repository.js";
 import type { AttentionBoard } from "../domain/attention-board.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 
 export class SqliteAttentionBoard implements AttentionBoard {
   constructor(private readonly db: Database.Database) {}
+  servesRepository(repo: QueueRepository): boolean { return repo.db === this.db; }
   activeRigIds(): string[] {
     return (this.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map((row) => row.id);
   }

@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
@@ -370,6 +371,8 @@ const ROWS: Row[] = [
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
     act: (db, other) => createApp({ ...createTestApp(db), [member]: on(other)[member] }),
   })),
+  { site: "server.ts", text: "createApp: attentionBoard and queueRepo must share the same db handle",
+    act: (db, other) => createApp({ ...createTestApp(db), attentionBoard: new SqliteAttentionBoard(other) }) },
   { site: "server.ts", text: "createApp: deliveryGuard and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
