@@ -219,7 +219,11 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId, opts.root);
         const res = await client.get<PreviewWire>(`/api/agent-images/library/${encodeURIComponent(entry.id)}/preview${rootQuery(opts.root)}`);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) {
+          // workspaces-jxz7: the id may have become shared since the lookup; the daemon's refusal names the roots.
+          const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+        }
         const preview = res.data;
         if (opts.json) {
           console.log(JSON.stringify(preview, null, 2));

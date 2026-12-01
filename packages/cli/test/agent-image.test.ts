@@ -9,6 +9,13 @@
 //     the contract this test enforces)
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { Hono } from "hono";
+import { AgentImageLibraryService } from "../../daemon/src/domain/agent-images/agent-image-library-service.js";
+import { agentImagesRoutes } from "../../daemon/src/routes/agent-images.js";
+import { nodeImageShelf, nodeSpecLibrary } from "../../daemon/test/helpers/agent-image-shelves.js";
 import http from "node:http";
 import { Command } from "commander";
 import { agentImageCommand } from "../src/commands/agent-image.js";
@@ -289,5 +296,58 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
     expect(requests.at(-1)).toBe(`POST /api/agent-images/library/${id}/unpin?root=%2Fu`);
     expect((await run(["delete", "shared", "--root", "/w", "--force"])).errors).toEqual([]);
     expect(requests.at(-1)).toBe(`DELETE /api/agent-images/library/${id}?force=true&root=%2Fw`);
+  });
+});
+
+// workspaces-jxz7: an id that becomes shared between the preview's lookup and its preview request. The real route over a real
+// library on two temporary roots: the lookup finds one copy, a second root then gains the same id and the library rescans, and the
+// preview request is refused. The CLI prints the daemon's refusal, which names both roots, not only the status.
+describe("rig agent-image preview — an id that becomes shared after the lookup (workspaces-jxz7)", () => {
+  it("prints the daemon's refusal naming both roots, and exits 1", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "jxz7-preview-race-"));
+    const origError = console.error;
+    const origExit = process.exitCode;
+    try {
+      const [a, b, spec] = [join(dir, "a"), join(dir, "b"), join(dir, "spec")];
+      for (const d of [a, b, spec]) mkdirSync(d);
+      const write = (root: string) => {
+        mkdirSync(join(root, "race"));
+        writeFileSync(join(root, "race", "manifest.yaml"),
+          "name: race\nversion: 1\nruntime: claude-code\nsource_seat: seat@rig\nsource_session_id: id\nsource_resume_token: token\nfiles: []\n");
+      };
+      write(a);
+      const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: a, sourceType: "user_file" }, { path: b, sourceType: "workspace" }] });
+      library.scan();
+      const app = new Hono();
+      app.use("*", async (c, next) => { c.set("agentImageLibrary" as never, library as never); await next(); });
+      app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [spec] }));
+      const statuses: number[] = [];
+      const client = {
+        get: async (path: string) => {
+          const res = await app.request(path);
+          statuses.push(res.status);
+          const data: unknown = await res.json();
+          if (statuses.length === 1) { write(b); library.scan(); }
+          return { status: res.status, data };
+        },
+      };
+      const errors: string[] = [];
+      console.error = (...x: unknown[]) => { errors.push(x.map(String).join(" ")); };
+      process.exitCode = 0;
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(agentImageCommand({ lifecycleDeps: runningLifecycleDeps(0), clientFactory: () => client as never }));
+      await program.parseAsync(["node", "rig", "agent-image", "preview", "agent-image:race:1"]);
+      expect(statuses).toEqual([200, 409]);
+      expect(process.exitCode).toBe(1);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain(a);
+      expect(errors[0]).toContain(b);
+      expect(errors[0]).not.toMatch(/HTTP 409/);
+    } finally {
+      console.error = origError;
+      process.exitCode = origExit;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
