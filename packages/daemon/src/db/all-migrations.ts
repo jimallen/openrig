@@ -4,6 +4,7 @@
 // trap). Append new migrations to the END, in order.
 
 import { coreSchema } from "./migrations/001_core_schema.js";
+import { outboxNoSocketWaitSchema } from "./migrations/140_outbox_no_socket_wait.js";
 import { bindingsSessionsSchema } from "./migrations/002_bindings_sessions.js";
 import { eventsSchema } from "./migrations/003_events.js";
 import { snapshotsSchema } from "./migrations/004_snapshots.js";
@@ -290,4 +291,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   seatCredentialsSchema,
   queueItemsCreatedIndexSchema,
   nodeTaskRefSchema,
+  outboxNoSocketWaitSchema,
 ];

@@ -26,6 +26,8 @@ export interface HopRows {
   senderOf(id: MessageId): string | null;
   lastSocketWriteMs(id: MessageId): number | null;
   recordSocketWrite(id: MessageId, atMs: number): void;
+  startNoSocketWait(id: MessageId, atMs: number): number;
+  clearNoSocketWait(id: MessageId): void;
   partsOf(id: MessageId): number | null;
   markParts(id: MessageId, parts: number): void;
 }
@@ -306,8 +308,6 @@ export class ClaudeSeatHop implements LastHop {
   private readonly now: () => number;
   private readonly spoolRoute: boolean;
   private readonly inlineAfterMs: number;
-  /** When this process first found each long row with no socket: the wait for inline parts runs from here. A restart starts it again, which only delays. */
-  private readonly noSocketSince = new Map<MessageId, number>();
   constructor(private readonly deps: ClaudeHopDeps) {
     this.now = deps.now ?? Date.now;
     this.spoolRoute = deps.spoolRoute ?? CLAUDE_SPOOL_ROUTE;
@@ -330,8 +330,7 @@ export class ClaudeSeatHop implements LastHop {
   private inlineDue(message: SeatMessage): InlineCut | null {
     // Reached only when `pasteable` found nothing to paste, so never with the spool route on or for text that pastes whole (startup).
     const id = message.ids[0];
-    const since = this.noSocketSince.get(id) ?? this.now();
-    this.noSocketSince.set(id, since);
+    const since = this.deps.rows.startNoSocketWait(id, this.now());
     if (this.now() - since < this.inlineAfterMs) return null;
     const row = headRowOf(message);
     const parts = row === null ? null : cutInline(row, this.deps.rows);
@@ -377,7 +376,7 @@ export class ClaudeSeatHop implements LastHop {
     // (a `rig seat launch --fresh --stop`, a handover, a restore) is replacing: that session is about to die with the text. The decision and the
     // write are made under the guard's lifecycle exclusion, so a lease taken while eligibility is read stops the write. It pauses as a paste does.
     const socket = await this.trySocket(message, text);
-    if (typeof socket !== "string") { this.noSocketSince.delete(message.ids[0]); return socket; }
+    if (typeof socket !== "string") { this.deps.rows.clearNoSocketWait(message.ids[0]); return socket; }
     // The paste stays outside the exclusion: it queues on the guard's serial lease, which a lifecycle holds while it waits for socket writes to end.
     const pasted = this.pasteable(message);
     if (pasted === null) {
@@ -385,7 +384,7 @@ export class ClaudeSeatHop implements LastHop {
       const cut = this.inlineDue(message);
       if (cut === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
       this.deps.rows.markParts(cut.row.ids[0], cut.parts.length);
-      this.noSocketSince.delete(cut.row.ids[0]);
+      this.deps.rows.clearNoSocketWait(cut.row.ids[0]);
       return carrying(await this.paste(cut.row, inlinePartText(cut, 1, this.deps.rows)), cut.row, message);
     }
     return carrying(await this.paste(pasted, markedText(pasted, this.deps.rows)!), pasted, message);

@@ -2,6 +2,9 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // The last hops the pump drives on real seats. The store is real, so what crosses a restart is measured; the core client and the input are
 // fakes that record every call. Screens are as measured on Claude 2.1.316 and Codex 0.166.0 (s0 M1, M3, M4, M8).
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -32,6 +35,18 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 const SEAT = "dev@r";
 const ID = messageId("m-1");
 const T0 = 9_000_000;
+
+it("umcb: upgrading existing delivery rows starts their first wait when observed", () => {
+  const db = createDb();
+  try {
+    migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
+    const store = new MessageStore(db);
+    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+    migrate(db, ALL_MIGRATIONS);
+    expect(store.startNoSocketWait(ID, T0)).toBe(T0);
+    expect(store.startNoSocketWait(ID, T0 + 1)).toBe(T0);
+  } finally { db.close(); }
+});
 
 // Foregrounds as hc reported them on real seats: Sparky's terminals.json at d-proof-p and d-proof-x, and the process names of live agents.
 describe("is the terminal's foreground the seat's agent?", () => {
@@ -599,6 +614,46 @@ describe("the hops", () => {
           expect(first!.split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${total}:${nonce()}]`);
           expect(BIG.startsWith(bodyOf(first!))).toBe(true);
           expect(spooled).toEqual([]);
+        });
+        it("umcb: five-minute no-socket wait survives daemon restarts", async () => {
+          const dir = mkdtempSync(join(tmpdir(), "umcb-"));
+          const path = join(dir, "messages.db");
+          db.close();
+          try {
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+            store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+            store.claimAttempt(store.headOf(SEAT)!, 0);
+            eligible = false;
+            let h = hop();
+            await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+            now += 4 * 60_000;
+            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
+            await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+            expect(calls).toEqual([]);
+            now += 4 * 60_000;
+            db.close(); db = createDb(path); store = new MessageStore(db); h = hop();
+            const result = await h.attempt({ ...message, body: BIG });
+            expect(result, `after 8 minutes and two restarts: ${JSON.stringify(result)}`).toMatchObject({ kind: "sent" });
+            expect(pasted()).toHaveLength(1);
+            expect(store.partsOf(ID)).toBeGreaterThanOrEqual(2);
+          } finally {
+            db.close();
+            rmSync(dir, { recursive: true, force: true });
+          }
+        });
+        it("umcb: a socket result clears the wait before a later no-socket interval", async () => {
+          eligible = false;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          now += 4 * 60_000;
+          eligible = true;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+          eligible = false;
+          now += 2 * 60_000;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          expect(pasted()).toEqual([]);
+          now += LONG_INLINE_AFTER_MS;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+          expect(pasted()).toHaveLength(1);
         });
         it("the wait is five minutes", () => {
           expect(LONG_INLINE_AFTER_MS).toBe(5 * 60_000);

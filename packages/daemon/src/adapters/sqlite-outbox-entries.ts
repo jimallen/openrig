@@ -1003,6 +1003,17 @@ export class MessageStore implements SeatMessages {
     this.db.prepare("UPDATE outbox_entries SET message_socket_written_ms = ? WHERE outbox_id = ?").run(atMs, id);
   }
 
+  /** Preserve the first observation across retries and daemon restarts. */
+  startNoSocketWait(id: MessageId, atMs: number): number {
+    const row = this.db.prepare("UPDATE outbox_entries SET message_no_socket_since_ms = coalesce(message_no_socket_since_ms, ?) WHERE outbox_id = ? RETURNING message_no_socket_since_ms AS since").get(atMs, id) as { since: number } | undefined;
+    if (row === undefined) throw new Error(`No outbox entry for no-socket wait: ${id}`);
+    return row.since;
+  }
+
+  clearNoSocketWait(id: MessageId): void {
+    this.db.prepare("UPDATE outbox_entries SET message_no_socket_since_ms = NULL WHERE outbox_id = ? AND message_no_socket_since_ms IS NOT NULL").run(id);
+  }
+
   /** Committed before the paste: from here the row is `received` when all its numbered parts are. */
   markParts(id: MessageId, parts: number): void {
     this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0 WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
