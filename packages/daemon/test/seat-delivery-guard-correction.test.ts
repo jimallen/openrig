@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import Database from "better-sqlite3";
@@ -42,7 +43,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.probeSession = async () => ({ state: "present" });
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
-  const claim = new SessionReconciler({ ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
+  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });
   const transport = new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };

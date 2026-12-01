@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, expect, it, vi } from "vitest";
@@ -92,7 +93,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),
   });
-  const claim = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db),
+  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux });
   const app = new Hono();
   app.use("*", async (c, next) => {

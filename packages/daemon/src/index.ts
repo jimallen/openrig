@@ -239,7 +239,7 @@ export function startWakeLadderScheduler(deps: {
       status,
       ...(deliveryEngine ? { deliveryEngine } : {}),
       readPromptState: makePromptStateReader({
-        db,
+        db, sessionNames: queueRepo.sessionNames,
         getSeatState: (nodeId) => deps.seatActivityService?.getSeatState(nodeId),
         getLatestHook: (sessionName) => deps.agentActivityStore?.getLatestForNode({ sessionName }),
       }),

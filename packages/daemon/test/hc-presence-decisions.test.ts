@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover N4 (QA N4, OF-177): an unreachable core never reads as a seat that is gone. `hasSession` collapses "the host did
 // not answer" into false, and on hc that is wrong in the one way that matters: the holder keeps every program alive through a
 // core outage. The sites that DECIDE on absence (adopt, launch, mark detached, hold, refuse, call a name free) ask the classified
@@ -81,7 +82,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
-  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
+  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
     .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 

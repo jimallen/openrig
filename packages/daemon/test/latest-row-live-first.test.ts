@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 import { createDb } from "../src/db/connection.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -97,7 +98,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("queue-owner.resolveSessionNodeId (also the startup activity reader) names the live node", () => {
-    expect(resolveSessionNodeId(db, NAME)).toBe(live.nodeId);
+    expect(resolveSessionNodeId(new SqliteSessionNameLookup(db), NAME)).toBe(live.nodeId);
   });
 
   it("workflow-projector.nodeRuntimeOf reports the live node's runtime", () => {
@@ -134,8 +135,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("claim-service session-name fallback maps to the live node", () => {
-    const svc = Object.create(SessionReconciler.prototype) as unknown as { db: Database.Database; resolveNodeIdForSessionName(n: string): string | null };
-    svc.db = db;
+    const svc = Object.create(SessionReconciler.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
+    svc.sessionNames = new SqliteSessionNameLookup(db);
     expect(svc.resolveNodeIdForSessionName(NAME)).toBe(live.nodeId);
   });
 
@@ -209,7 +210,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const newerRig = rigRepo.createRig("alpha-2");
     const newerNode = rigRepo.addNode(newerRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/newer/cwd" });
     registry.registerSession(newerNode.id, mintSessionName(NAME));
-    expect(resolveSessionNodeId(db, NAME)).toBe(newerNode.id);
+    expect(resolveSessionNodeId(new SqliteSessionNameLookup(db), NAME)).toBe(newerNode.id);
     expect(nodeRuntimeOf(db, NAME)).toBe("codex");
   });
 });
@@ -217,8 +218,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 describe("claim-service binding lookup is live-first (OF-2)", () => {
   const BOUND = "dev-impl@alpha";
   function resolve(db: Database.Database): string | null {
-    const svc = Object.create(SessionReconciler.prototype) as unknown as { db: Database.Database; resolveNodeIdForSessionName(n: string): string | null };
-    svc.db = db;
+    const svc = Object.create(SessionReconciler.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
+    svc.sessionNames = new SqliteSessionNameLookup(db);
     return svc.resolveNodeIdForSessionName(BOUND);
   }
   function seed(archivedFirst: boolean) {
@@ -237,6 +238,32 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
     const second = archivedFirst ? make("alpha", false) : make("alpha-old", true);
     return { db, liveNodeId: archivedFirst ? second : first, archivedNodeId: archivedFirst ? first : second };
   }
+
+  it("uses the binding before session history, then falls back when bindings are absent", () => {
+    const { db, liveNodeId, archivedNodeId } = seed(true);
+    try {
+      db.prepare("UPDATE sessions SET session_name = 'other' WHERE node_id = ?").run(liveNodeId);
+      expect(new SqliteSessionNameLookup(db).latest(BOUND)?.nodeId).toBe(archivedNodeId);
+      expect(resolve(db)).toBe(liveNodeId);
+      db.prepare("DELETE FROM bindings WHERE tmux_session = ?").run(BOUND);
+      expect(resolve(db)).toBe(archivedNodeId);
+    } finally { db.close(); }
+  });
+
+  it("queue resolution sees uncommitted changes on its own connection and rollback restores the live answer", () => {
+    const { db, liveNodeId, archivedNodeId } = seed(true);
+    const lookup = new SqliteSessionNameLookup(db);
+    const rollback = new Error("rollback");
+    try {
+      expect(resolveSessionNodeId(lookup, BOUND)).toBe(liveNodeId);
+      expect(() => db.transaction(() => {
+        db.prepare("UPDATE sessions SET session_name = 'other' WHERE node_id = ?").run(liveNodeId);
+        expect(resolveSessionNodeId(lookup, BOUND)).toBe(archivedNodeId);
+        throw rollback;
+      })()).toThrow(rollback);
+      expect(resolveSessionNodeId(lookup, BOUND)).toBe(liveNodeId);
+    } finally { db.close(); }
+  });
 
   it("a recreated live rig's binding wins over the archived predecessor's older binding", () => {
     const { db, liveNodeId, archivedNodeId } = seed(true);

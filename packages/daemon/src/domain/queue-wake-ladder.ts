@@ -1,3 +1,4 @@
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import type { QueueItems } from "./queue-items.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { latestHookMovedOn, latestHookWaitsOnPerson } from "./agent-activity-store.js";
@@ -433,6 +434,7 @@ export function queueRecoveryOwnsWake(db: Database.Database, transitions: Transi
  *  the bound), or the operator-declared override. Returns the reason, or null. */
 function readSuspension(
   db: Database.Database,
+  sessionNames: Pick<SessionNameLookup, "latest">,
   destination: string,
   graceSeconds: number,
   now: Date,
@@ -454,7 +456,7 @@ function readSuspension(
   }
   // The durable session→node binding — never a string transform of the session name
   // (canonical dash-form sessions and dotted logical ids are independent identities).
-  const nodeId = resolveSessionNodeId(db, destination);
+  const nodeId = resolveSessionNodeId(sessionNames, destination);
   if (!nodeId) return null;
   const row = db
     .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
@@ -469,15 +471,16 @@ function readSuspension(
   return null;
 }
 
-function suspensionReason(db: Database.Database, destination: string, graceSeconds: number, now: Date, override: string | undefined): string | null {
-  return readSuspension(db, destination, graceSeconds, now, override)?.reason ?? null;
+function suspensionReason(db: Database.Database, sessionNames: Pick<SessionNameLookup, "latest">, destination: string, graceSeconds: number, now: Date, override: string | undefined): string | null {
+  return readSuspension(db, sessionNames, destination, graceSeconds, now, override)?.reason ?? null;
 }
 
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery">, recoveryOwner: WaitingRecoveryOwner, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery">, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
+  if (!sessionNames.sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
   if (!recoveryOwner.sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
@@ -524,7 +527,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
     const attempts = destinationAttemptsSince(transitions, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
     if (attempts.length >= cap) due = Math.max(due, attempts[cap - 1]! + interval * 1000 + 1);
   }
-  const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
+  const suspension = readSuspension(db, sessionNames, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
   const orch = recoveryOwner.resolve(row.destinationSession);
   const operator = ladder.orchRung || orch === null || orch === row.destinationSession;
@@ -808,7 +811,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       const lastActivity =
         view.lastMarkerTs ?? storedInstantMs(row.lastNudgeAttempt); // workspaces-8vpk S8
       const due = lastActivity === null || now.getTime() - lastActivity >= intervalS * 1000;
-      const suspended = due ? suspensionReason(deps.db, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
+      const suspended = due ? suspensionReason(deps.db, deps.queueRepo.sessionNames, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
 
       const recovery = disposition;
       const recoveryRow = recovery ? readRow(recovery.qitemId) : null;
@@ -989,11 +992,13 @@ export function classifyPromptAfterRefusal(
  *  answers "clear" from the same evidence, as does the oracle's clear; anything else stays "unknown". */
 export function makePromptStateReader(deps: {
   db: Database.Database;
+  sessionNames: SessionNameLookup;
   getSeatState?: (nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
   getLatestHook?: (sessionName: string) => AgentActivity | null | undefined;
 }): (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown" {
+  if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("Prompt state session names must share the database connection");
   return (destination, refusedAt) => {
-    const nodeId = resolveSessionNodeId(deps.db, destination);
+    const nodeId = resolveSessionNodeId(deps.sessionNames, destination);
     const verdict = classifyPromptAfterRefusal(nodeId ? deps.getSeatState?.(nodeId) : null, refusedAt);
     if (verdict !== "unknown" || !nodeId) return verdict;
     const node = deps.db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(nodeId) as { runtime: string | null } | undefined;
@@ -1102,7 +1107,7 @@ async function advancePromptRefusals(
       }
       continue;
     }
-    if (state !== "blocked" || suspensionReason(deps.db, dest, graceS, now, deps.wakeSuspendOverride)) continue;
+    if (state !== "blocked" || suspensionReason(deps.db, deps.queueRepo.sessionNames, dest, graceS, now, deps.wakeSuspendOverride)) continue;
     const members = [...group.rows.values()].map(row => ({ row, reason: "interactive prompt refuses the parked-owner wake" }));
     // Recovery owned elsewhere already has a route. A fallback finding sent
     // into this same blocked seat does not: include it in the aggregate while

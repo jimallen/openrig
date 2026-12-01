@@ -10,6 +10,7 @@ const candidate = (row: MatchRow): SessionNameCandidate => ({ id: row.id, nodeId
 /** SQLite facts for the session-name rules. Reads use the supplied connection, including its caller's transaction. */
 export class SqliteSessionNameLookup implements SessionNameLookup {
   constructor(private readonly db: Database.Database) {}
+  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 
   private hasArchive(): boolean {
     return (this.db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");

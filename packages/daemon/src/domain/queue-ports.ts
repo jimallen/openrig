@@ -3,6 +3,7 @@
 // one must run on the repository's connection (pocg9-rules, "Same-connection guards"): `assertQueuePortsShare` refuses a
 // port built over another handle. It is transitional and goes with the repository's own raw handle (U12d / Q3).
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import type { QueueItems } from "./queue-items.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
@@ -11,6 +12,7 @@ import type { WatchdogJobs } from "./watchdog-jobs.js";
 import type { WaitingRecoveryOwner } from "./queue-waiting.js";
 
 export interface QueuePorts {
+  sessionNames: SessionNameLookup;
   /** The item reads (workspaces-m0u9). */
   items: QueueItems;
   transitions: QueueTransitions;
@@ -24,6 +26,9 @@ export interface QueuePorts {
 }
 
 export function assertQueuePortsShare(ports: QueuePorts, db: unknown): void {
+  if (!ports.sessionNames.sharesConnectionWith(db)) {
+    throw new Error("QueueRepository: queuePorts.sessionNames must share the repository's database connection");
+  }
   if (!ports.recoveryOwner.sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.recoveryOwner must share the repository's database connection");
   }

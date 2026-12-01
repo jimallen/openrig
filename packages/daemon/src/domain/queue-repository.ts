@@ -793,6 +793,7 @@ export class QueueRepository {
   readonly wakeReads: Pick<QueueWakes, "newestArmedQitemForRef">;
   /** The seat context's attachment answer (workspaces-egy6.14). */
   private readonly seats: SeatAttachmentQuery;
+  readonly sessionNames: QueuePorts["sessionNames"];
   private readonly items: QueueItems;
   /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
   /** Narrow wake-aggregate writes on this repository's guarded connection. */
@@ -880,6 +881,7 @@ export class QueueRepository {
     this.itemReads = queuePorts.items;
     this.itemWrites = queuePorts.items;
     this.seats = queuePorts.seats;
+    this.sessionNames = queuePorts.sessionNames;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
     this.transport = opts?.transport;
@@ -4312,7 +4314,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;

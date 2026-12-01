@@ -1,4 +1,4 @@
-import { findBindingNodeLiveFirst, findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRecords } from "./session-records.js";
@@ -68,6 +68,7 @@ interface SessionReconcilerDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
+  sessionNames: SessionNameLookup;
   eventBus: EventBus;
   /** Where a pane that cannot be resolved is recorded as the seat's identity observation (workspaces-pocg.10.5.2). It is called inside the
    *  reconcile transaction, so it must write on the same connection: the constructor refuses one that does not. */
@@ -104,6 +105,7 @@ export class SessionReconciler {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
+  private readonly sessionNames: SessionNameLookup;
   private eventBus: EventBus;
   private readonly seatWriter: SeatWriter;
   private tmuxAdapter: SessionReconcilerTerminal | null;
@@ -117,12 +119,14 @@ export class SessionReconciler {
 
   constructor(deps: SessionReconcilerDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("SessionReconciler: rigRepo must share the same db handle");
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionNames must share the same db handle");
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SessionReconciler: eventBus must share the same db handle");
     if (!deps.seatWriter.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
+    this.sessionNames = deps.sessionNames;
     this.eventBus = deps.eventBus;
     this.seatWriter = deps.seatWriter;
     this.tmuxAdapter = deps.tmuxAdapter ?? null;
@@ -496,8 +500,8 @@ export class SessionReconciler {
   /** Map a canonical session name to its persisted node via the daemon's own
    *  history: the current binding first, then the most recent session row. */
   private resolveNodeIdForSessionName(sessionName: string): string | null {
-    const boundNodeId = findBindingNodeLiveFirst(this.db, sessionName);
+    const boundNodeId = this.sessionNames.bindingNode(sessionName);
     if (boundNodeId) return boundNodeId;
-    return findLatestSessionNameMatch(this.db, sessionName)?.node_id ?? null;
+    return this.sessionNames.latest(sessionName)?.nodeId ?? null;
   }
 }

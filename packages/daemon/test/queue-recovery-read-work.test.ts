@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -69,7 +70,7 @@ describe("recovery lookup work and fresh disposition", () => {
     row("source"); row("disposition", "done", JSON.stringify([recoveryTag(mintQitemId("source"))]));
     transition("source", "2026-09-11T09:00:00.000Z"); transition("disposition");
     expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "disposition", state: "done" });
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, mintQitemId("source"))?.mechanism).toBe("queue-recovery:resolved");
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId("source"))?.mechanism).toBe("queue-recovery:resolved");
     if (reason === "transition-id") transition("source", "2026-09-11T09:00:00.000Z");
     if (reason === "transition-time") {
       db.prepare("DELETE FROM queue_transitions WHERE qitem_id='disposition'").run();
@@ -77,7 +78,7 @@ describe("recovery lookup work and fresh disposition", () => {
     }
     if (reason === "failed-attempt") db.prepare("UPDATE queue_items SET last_nudge_result='failed:fixture',last_nudge_attempt='2026-09-11T11:00:00.000Z' WHERE qitem_id='source'").run();
     expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, mintQitemId("source"))).toBeNull();
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), mintQitemId("source"))).toBeNull();
     db.prepare("UPDATE queue_items SET state='blocked' WHERE qitem_id='disposition'").run();
     expect(repo.getById(mintQitemId("source"))?.waiting?.nextBackstop.recovery).toEqual({ qitemId: "disposition", state: "blocked" });
     expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId("source")))).toBe(true);

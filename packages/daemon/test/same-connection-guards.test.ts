@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,7 +49,7 @@ import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-kee
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop, makePromptStateReader } from "../src/domain/queue-wake-ladder.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
@@ -124,6 +125,7 @@ function on(db: DB) {
     db,
     rigRepo,
     sessionRecords,
+    sessionNames: new SqliteSessionNameLookup(db),
     sessionRegistry,
     eventLog,
     eventBus,
@@ -171,9 +173,13 @@ const ROWS: Row[] = [
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, qitemId("source")) },
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery owner must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, qitemId("source")) },
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
+  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery session names must share the wake ladder database connection",
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(other), qitemId("source")) },
+  { site: "domain/queue-wake-ladder.ts", text: "Prompt state session names must share the database connection",
+    act: (db, other) => makePromptStateReader({ db, sessionNames: new SqliteSessionNameLookup(other) }) },
   // ---- adapters ----
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
@@ -258,7 +264,7 @@ const ROWS: Row[] = [
     act: (db, other) => new SliceIndexer({ db, queueItems: on(other).items, slicesRoot: "", dogfoodEvidenceRoot: null }) },
 
   // ---- queue and outbox ports ----
-  ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry", "recoveryOwner"] as const).map((member): Row => ({
+  ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry", "recoveryOwner", "sessionNames"] as const).map((member): Row => ({
     site: "domain/queue-ports.ts",
     text: member === "watchdogJobs" ? "QueueRepository: watchdog jobs must use the same database connection as db" : `QueueRepository: queuePorts.${member} must share the repository's database connection`,
     act: (db, other) => assertQueuePortsShare({ ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }, db),
@@ -288,7 +294,7 @@ const ROWS: Row[] = [
     act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   { site: "domain/session-registry.ts", text: "SessionRegistry: the session records must share the registry's db handle",
     act: (db, other) => new SessionRegistry(db, on(other).sessionRecords) },
-  ...(["sessionRecords", "seatWriter"] as const).map((member): Row => ({
+  ...(["sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({
     site: "domain/session-reconciler.ts", text: `SessionReconciler: ${member} must share the same db handle`,
     act: (db, other) => new SessionReconciler(partial<ConstructorParameters<typeof SessionReconciler>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),

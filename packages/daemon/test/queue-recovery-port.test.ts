@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -54,7 +55,7 @@ describe("Queue recovery item reads", () => {
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     const history = sqliteQueuePorts(db).transitions, items = sqliteQueuePorts(other).items;
     expect(() => queueRecoveryOwnsWake(db, history, items, null)).toThrow("must share the wake ladder database connection");
-    expect(() => readWakeLadderBackstop(db, history, items, sqliteQueuePorts(db).recoveryOwner, qitemId("source"))).toThrow("must share the wake ladder database connection");
+    expect(() => readWakeLadderBackstop(db, history, items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source"))).toThrow("must share the wake ladder database connection");
   });
 
 });

@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
 // workspaces-8vpk (j4r2 follow-up): every queue grace, deadline or due decision reads the Instant of a stored time (storedTimeOf), not its text.
 // A store may hold a time as SQLite's own UTC datetime text ("2026-11-26 11:50:00"), which the mint reads as that UTC moment. Compared with
@@ -357,7 +358,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         .run(opts.created, opts.result, opts.attempt, created.qitemId);
       return created.qitemId;
     }
-    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, toQitemId(id))!.dueAt!);
+    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), toQitemId(id))!.dueAt!);
 
     it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
       const last = ago(2);

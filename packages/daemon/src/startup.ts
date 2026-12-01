@@ -1635,7 +1635,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
-  const sessionReconciler = new SessionReconciler({ seatWriter,
+  const sessionReconciler = new SessionReconciler({ seatWriter, sessionNames: sessionNameLookup,
     db, rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
@@ -2903,7 +2903,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
     void postRestart.rederiveFromLog().catch((err) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
     queueRepoInstance.attachActivityReader((session) => {
-      const nodeId = resolveSessionNodeId(db, session);
+      const nodeId = resolveSessionNodeId(sessionNameLookup, session);
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;
     });
     const watchdogPolicyEngine = new WatchdogPolicyEngine({

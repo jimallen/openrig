@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // A wake the send gate holds (a latest person-waiting hook over an unreadable pane) must still reach someone.
 // The gate reads the store's retained hook; the wake ladder must read the same evidence through the production
 // reader, also after the activity service is rebuilt and for a hook source the oracle does not yet trust (Codex).
@@ -70,7 +71,7 @@ function fixture(runtime = "claude-code") {
   const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as never, agentActivityStore: store,
     now, sleep: async () => undefined, activityEndpointFile: () => null });
   // The production composition (index.ts): the oracle first, then the gate's retained-hook evidence.
-  const readPromptState = makePromptStateReader({ db,
+  const readPromptState = makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(db), db,
     getSeatState: (nodeId) => oracle.getSeatState(nodeId),
     getLatestHook: (sessionName) => store.getLatestForNode({ sessionName }) });
   return { db, bus, node, name, store, hook, transport, paste, enter, clock, readPromptState,
@@ -173,7 +174,7 @@ it("the reader keeps the oracle's verdicts; only a newer, generation-valid moved
   expect(f.readPromptState(f.name, refusedAt)).toBe("unknown");
   // The hook route also feeds each fixture's oracle; these reads isolate the store fallback (no oracle).
   const fallbackOnly = (fx: ReturnType<typeof fixture>) =>
-    makePromptStateReader({ db: fx.db, getLatestHook: (sessionName) => fx.store.getLatestForNode({ sessionName }) });
+    makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(fx.db), db: fx.db, getLatestHook: (sessionName) => fx.store.getLatestForNode({ sessionName }) });
   const g = fixture();
   await g.hook("Notification", "permission_prompt", 600_000);
   await g.hook("UserPromptSubmit", null, 20_000); // answered after the refusal: the hold ends, the episode clears
@@ -188,7 +189,7 @@ it("the reader keeps the oracle's verdicts; only a newer, generation-valid moved
   foreign.changeGeneration("successor-generation"); // a mismatched occupant's hook cannot clear it either
   expect(fallbackOnly(foreign)(foreign.name, refusedAt)).toBe("unknown");
   // An oracle verdict, when it has one, still decides.
-  const clearReader = makePromptStateReader({ db: g.db,
+  const clearReader = makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(g.db), db: g.db,
     getSeatState: () => ({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
       needsInputEvidence: { observedAt: g.clock.value.toISOString() } }) as never,
     getLatestHook: () => ({ state: "needs_input", evidenceSource: "runtime_hook", reason: "permission_prompt", sampledAt: g.clock.value.toISOString() }) as never });

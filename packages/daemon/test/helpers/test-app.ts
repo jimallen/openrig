@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
 import type { SeatAdmission } from "../../src/domain/seat-tasks/seat-admission.js";
 import { SqliteContextUsageSamples } from "../../src/adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "../../src/adapters/sqlite-bundle-install-facts.js";
@@ -483,7 +484,7 @@ export function createTestApp(
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
-  const sessionReconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
+  const sessionReconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });

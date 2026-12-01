@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.3.20 FR-3 — auto-capture of a seat's resume token at the adoption
 // boundary. Session adoption (adopt / bind) is gone (hc-w7); reconcileSession is the one adoption path left, and the
 // whole capture matrix is driven through it. Proves the capture matrix with injected fakes (a fake Claude sidecar
@@ -75,7 +76,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   afterEach(() => { db.close(); });
 
   function buildService(): SessionReconciler {
-    return new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    return new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
@@ -145,7 +146,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
       return { ok: true as const, sessionFile };
     });
     const piRead = vi.fn(() => { throw new Error("Pi state must not be read for OMP"); });
-    const service = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    const service = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       ompRunnerStateStore: { readSessionFile: ompRead },
       piRunnerStateStore: { readSessionFile: piRead },
@@ -382,7 +383,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("refuses a sessionRecords handle on another db connection", () => {
     const otherDb = createDb();
     migrate(otherDb, ALL_MIGRATIONS);
-    expect(() => new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+    expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
     })).toThrow(/sessionRecords must share the same db handle/);
     otherDb.close();

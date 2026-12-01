@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover W32: `rig release` is not a leftover of the removed adoption commands. Its input is a seat whose latest session row is
 // origin 'claimed', and `rig reconcile-session` (which still ships and works on hc, see hc-reconcile-binding.test.ts) is what makes one.
 // These drive the real SessionReconciler, SessionRegistry and RigLifecycleService over a fully migrated database; only the seat host is a
@@ -80,7 +81,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
-    const reconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
+    const reconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
     const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };
