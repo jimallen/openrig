@@ -215,6 +215,7 @@ export function presentedBearer(header: string | undefined, held: readonly strin
 export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string | null | undefined> }): MiddlewareHandler {
   const held = opts.tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
   return async (c, next) => {
+    if (c.req.path === "/api/terminal-auth-check") c.header("Cache-Control", "no-store");
     const peer = requestPeer(c);
     const action = requestAction(c.req.method, c.req.path);
     const headerBearer = presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held);
@@ -234,6 +235,8 @@ export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string |
       await next();
       return;
     }
+    // The terminal check exposes only accept/refuse, including when no tokens are held.
+    if (c.req.path === "/api/terminal-auth-check") return c.body(null, 401);
     const reason = verdict.reason === "no_token_held"
       ? `this daemon holds no token, so ${action === "read" ? "reads" : "writes"} are refused`
       : verdict.reason === "missing_bearer" ? "missing Authorization header" : "bearer token does not match a token this daemon holds";

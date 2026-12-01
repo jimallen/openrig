@@ -336,15 +336,29 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
         }
         return;
       }
-      const term = termRef.current as { write(data: string): void } | null;
-      if (term) {
-        term.write("\r\n\x1b[90m[disconnected - reconnecting...]\x1b[0m\r\n");
-      }
-      if (mountedRef.current && generationRef.current === gen) {
+      void (async () => {
+        if (evt.code === 1006) {
+          const abort = new AbortController();
+          const timeout = setTimeout(() => abort.abort(), 3000);
+          try {
+            const response = await fetch(`${base}/api/terminal-auth-check`, {
+              headers: { Authorization: `Bearer ${token}` }, signal: abort.signal, cache: "no-store",
+            });
+            if (response.status === 401 && mountedRef.current && generationRef.current === gen) {
+              disposeTerminal();
+              setError(BROWSER_NOT_PAIRED);
+              return;
+            }
+          } catch { /* An unavailable check is a transport failure, not proof of an auth refusal. */ }
+          finally { clearTimeout(timeout); }
+        }
+        if (!mountedRef.current || generationRef.current !== gen) return;
+        const term = termRef.current as { write(data: string): void } | null;
+        if (term) term.write("\r\n\x1b[90m[disconnected - reconnecting...]\x1b[0m\r\n");
         reconnectTimerRef.current = setTimeout(() => {
           if (mountedRef.current && generationRef.current === gen) connectForGeneration(gen);
         }, 3000);
-      }
+      })();
     };
 
     wsRef.current = ws;

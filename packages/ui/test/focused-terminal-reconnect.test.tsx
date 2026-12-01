@@ -3,6 +3,7 @@ import { render, cleanup, act } from "@testing-library/react";
 import React from "react";
 
 const instances: MockWS[] = [];
+let autoOpen = true;
 
 class MockWS {
   url: string;
@@ -16,7 +17,7 @@ class MockWS {
   constructor(url: string) {
     this.url = url;
     instances.push(this);
-    setTimeout(() => this.onopen?.(), 0);
+    setTimeout(() => { if (autoOpen) this.onopen?.(); }, 0);
   }
   send() {}
   close() { this.closeCalled = true; this.readyState = 3; }
@@ -66,9 +67,11 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 beforeEach(() => {
   instances.length = 0;
+  autoOpen = true;
   terminalWrites.length = 0;
   terminalDisposeCount = 0;
   window.localStorage.setItem("openrig.terminalBearerToken", "test-tok");
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
   vi.useFakeTimers();
 });
 
@@ -80,6 +83,52 @@ afterEach(() => {
 });
 
 describe("FocusedTerminal reconnect behavior", () => {
+  it("a rejected stored token stops reconnecting after the failed upgrade", async () => {
+    autoOpen = false;
+    window.localStorage.setItem("openrig.terminalBearerToken", "wrong-token");
+    const check = vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }));
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(check).toHaveBeenCalled();
+    expect(check).toHaveBeenCalledWith(expect.stringContaining("/api/terminal-auth-check"), expect.objectContaining({ headers: { Authorization: "Bearer wrong-token" } }));
+    expect(instances).toHaveLength(1);
+    expect(container.textContent).toMatch(/not paired|auth/i);
+  });
+  it("a failed auth check is not an auth refusal and still reconnects", async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error("network down"));
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(instances).toHaveLength(2);
+  });
+  it("a timed-out auth check still reconnects", async () => {
+    vi.mocked(fetch).mockImplementation((_input, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }));
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(instances).toHaveLength(2);
+  });
+  it("an old session's delayed auth refusal cannot stop the replacement", async () => {
+    let respond!: (response: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise<Response>((resolve) => { respond = resolve; }));
+    const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
+    const { rerender, container } = render(React.createElement(FocusedTerminal, { sessionName: "old" }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    rerender(React.createElement(FocusedTerminal, { sessionName: "new" }));
+    await act(async () => { respond(new Response(null, { status: 401 })); await vi.advanceTimersByTimeAsync(50); });
+    expect(instances).toHaveLength(2);
+    expect(container.textContent).not.toMatch(/not paired/i);
+  });
   it("does not open or retry a socket when the browser is not paired", async () => {
     window.localStorage.removeItem("openrig.terminalBearerToken");
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");

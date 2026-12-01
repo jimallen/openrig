@@ -63,7 +63,7 @@ export function terminalSizeFrame(cols: number, rows: number): string {
 }
 
 /** Terminal bearer authentication; server.ts applies the shared browser boundary before this route. */
-export function terminalAuthMiddleware(opts: { bearerToken: string | null }): MiddlewareHandler {
+export function terminalAuthMiddleware(opts: { bearerToken: string | null; quietRefusal?: boolean }): MiddlewareHandler {
   return async (c, next) => {
     if (requestPeer(c) === "loopback") { await next(); return; }
     const token = opts.bearerToken;
@@ -75,7 +75,7 @@ export function terminalAuthMiddleware(opts: { bearerToken: string | null }): Mi
     }
     const queryToken = c.req.query("token");
     if (queryToken && constantTimeEqual(queryToken.trim(), token)) { await next(); return; }
-    return c.json({ error: "unauthorized", hint: "Pass terminal token via Authorization header or ?token= query" }, 401);
+    return opts.quietRefusal ? c.body(null, 401) : c.json({ error: "unauthorized", hint: "Pass terminal token via Authorization header or ?token= query" }, 401);
   };
 }
 
@@ -91,6 +91,10 @@ export function registerTerminalWs(
   opts: { bearerToken: string | null; livenessIntervalMs?: number; hc?: HcTerminalDeps },
 ): void {
   const terminalAuth = terminalAuthMiddleware(opts);
+
+  // Browsers hide an HTTP 401 on a WebSocket upgrade as close 1006. This check uses the same listener and terminal guards as the upgrade,
+  // and returns only their accept/refuse result; it never opens or attaches a terminal.
+  (app as any).get("/api/terminal-auth-check", terminalAuthMiddleware({ ...opts, quietRefusal: true }), (c: any) => c.body(null, 204));
 
   // One daemon-owned broker registry shared across every WebSocket connection,
   // created lazily from the first connection's tmux adapter (a daemon
