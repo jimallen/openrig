@@ -92,6 +92,29 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null> {
+    const rows = this.db.prepare(`SELECT transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?
+       UNION ALL
+       SELECT transition_note FROM queue_transitions_archive WHERE qitem_id = ? AND transition_note LIKE ?`)
+      .all(qitemId, `${prefix}%`, qitemId, `${prefix}%`) as Array<{ transition_note: string | null }>;
+    return rows.map(row => row.transition_note);
+  }
+
+  sweepLadderNotesOf(qitemId: QitemId): Array<string | null> {
+    const rows = this.db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC")
+      .all(qitemId) as Array<{ transition_note: string | null }>;
+    return rows.map(row => row.transition_note);
+  }
+
+  sweepLastTransitionOf(qitemId: QitemId, bookkeepingActors: readonly string[]): { note: string | null; at: StoredTime } | null {
+    const row = this.db.prepare(`SELECT ts, transition_note FROM queue_transitions
+        WHERE qitem_id = ? AND actor_session NOT IN (${bookkeepingActors.map(() => "?").join(", ")})
+        ORDER BY transition_id DESC LIMIT 1`).get(qitemId, ...bookkeepingActors) as { ts: string; transition_note: string | null } | undefined;
+    const found = row ?? this.db.prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
+      .get(qitemId) as { ts: string; transition_note: string | null } | undefined;
+    return found ? { note: found.transition_note, at: storedTimeOf(found.ts) } : null;
+  }
+
   transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[] {
     const rows = this.db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
       WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${notePrefix}%`) as Array<{ ts: string }>;

@@ -31,6 +31,7 @@ import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
@@ -183,6 +184,41 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const overdueEvents4 = emitted.filter((e) => e.type === "qitem.closure_overdue");
     expect(overdueEvents4).toHaveLength(2);
+  });
+
+  it("uses the injected transition evidence for the finding display", async () => {
+    const row = await mkRow();
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    makeOverdue(row.qitemId);
+    vi.spyOn(repo.transitionLog, "sweepLastTransitionOf").mockReturnValue({ note: "injected evidence", at: storedTimeOf("raw time") });
+    await runSweep();
+    expect((await findingsFor(row.qitemId))[0]!.body).toContain("last transition: injected evidence at raw time");
+  });
+
+  it("uses injected live ladder facts to suppress an undelivered wake finding", async () => {
+    const row = await mkRow(); failNudge(row.qitemId);
+    vi.spyOn(repo.transitionLog, "sweepLadderNotesOf").mockReturnValue(["wake-attempt: injected"]);
+    await runSweep();
+    expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("uses injected custody-verification facts to suppress the matching finding", async () => {
+    const row = await mkRow(); const missing = "qitem-20990101000000-injected";
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: missing });
+    vi.spyOn(repo.transitionLog, "custodyVerificationNotesOf").mockReturnValue([`custody-verified: ${missing} confirmed`]);
+    await runSweep();
+    expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("refuses a transition port on another database connection", async () => {
+    vi.spyOn(repo.transitionLog, "sharesConnectionWith").mockReturnValue(false);
+    expect((await runSweep()).result).toMatchObject({ outcome: "failed", error: "runStuckSweep: transition log must use the same database connection as db" });
+  });
+
+  it("reports a failed sweep when transition evidence cannot be read", async () => {
+    const row = await mkRow(); failNudge(row.qitemId);
+    vi.spyOn(repo.transitionLog, "sweepLadderNotesOf").mockImplementation(() => { throw new Error("evidence unavailable"); });
+    expect((await runSweep()).result).toMatchObject({ outcome: "failed", error: expect.stringContaining("evidence unavailable") });
   });
 
   it("OVERDUE FINDING LAST TRANSITION: shows claimant's last transition, skipping daemon closure-overdue note", async () => {

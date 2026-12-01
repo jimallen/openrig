@@ -237,6 +237,12 @@ export interface QueueActivityRow {
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
 export interface QueueTransitions {
+  /** Custody verification notes from the live and archived logs, with store errors propagated. */
+  custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null>;
+  /** Live transition notes for stuck-sweep ladder classification, newest first. */
+  sweepLadderNotesOf(qitemId: QitemId): Array<string | null>;
+  /** The latest non-bookkeeping transition, or the latest transition if all are bookkeeping. */
+  sweepLastTransitionOf(qitemId: QitemId, bookkeepingActors: readonly string[]): { note: string | null; at: StoredTime } | null;
   /** Live transition times for a destination and note prefix, preserving stored text; storage errors propagate. */
   transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[];
   /** Whether the live log records a parked-owner wake delivery failure; an unreadable or absent table throws. */

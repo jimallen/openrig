@@ -25,6 +25,7 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 
 import { defaultResolveOrchestrator } from "./queue-owner.js";
 import type Database from "better-sqlite3";
+import type { QueueTransitions } from "./queue-transition-log.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "./queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -170,10 +171,6 @@ export interface StuckSweepResult {
 
 export { resolveSessionNodeId, defaultResolveOrchestrator } from "./queue-owner.js";
 
-interface TransitionNoteRow {
-  transition_note: string | null;
-}
-
 /** The latest ladder marker is authoritative: a retry after exhaustion makes the
  *  ladder live again. Unrelated transitions do not change the latest marker. */
 /** Durable custody-verification disposition: a transition note on the CLOSED source row,
@@ -188,16 +185,10 @@ interface TransitionNoteRow {
  *  union is the complete audit history. */
 export const CUSTODY_VERIFIED_PREFIX = "custody-verified:";
 
-function custodyVerifiedTargets(db: Database.Database, qitemId: QitemId): Set<string> {
-  const notes = db
-    .prepare(
-      `SELECT transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?
-       UNION ALL
-       SELECT transition_note FROM queue_transitions_archive WHERE qitem_id = ? AND transition_note LIKE ?`,
-    )
-    .all(qitemId, `${CUSTODY_VERIFIED_PREFIX}%`, qitemId, `${CUSTODY_VERIFIED_PREFIX}%`) as TransitionNoteRow[];
+function custodyVerifiedTargets(transitions: QueueTransitions, qitemId: QitemId): Set<string> {
+  const notes = transitions.custodyVerificationNotesOf(qitemId, CUSTODY_VERIFIED_PREFIX);
   const verified = new Set<string>();
-  for (const { transition_note: note } of notes) {
+  for (const note of notes) {
     if (!note) continue;
     const token = note.slice(CUSTODY_VERIFIED_PREFIX.length).trim().split(/\s+/)[0];
     if (token) {
@@ -271,11 +262,9 @@ function unreadableSeatTargetSuccessors(db: Database.Database, sourceQitemId: Qi
   }
 }
 
-function hasLiveLadder(db: Database.Database, qitemId: QitemId): boolean {
-  const notes = db
-    .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC")
-    .all(qitemId) as TransitionNoteRow[];
-  for (const { transition_note: note } of notes) {
+function hasLiveLadder(transitions: QueueTransitions, qitemId: QitemId): boolean {
+  const notes = transitions.sweepLadderNotesOf(qitemId);
+  for (const note of notes) {
     if (!note) continue;
     if (note.startsWith(LADDER_EXHAUSTED_PREFIX)) return false;
     if (note.startsWith(LADDER_ATTEMPT_PREFIX) || note.startsWith(LADDER_RUNG_PREFIX)) return true;
@@ -290,19 +279,9 @@ function minutesSince(iso: string | null | undefined, now: Date): number {
   return Math.max(0, Math.round((now.getTime() - then) / 60_000));
 }
 
-function lastTransitionLine(db: Database.Database, qitemId: QitemId): string {
-  const row = db
-    .prepare(
-      `SELECT ts, transition_note FROM queue_transitions
-        WHERE qitem_id = ? AND actor_session NOT IN (${BOOKKEEPING_ACTORS.map(() => "?").join(", ")})
-        ORDER BY transition_id DESC LIMIT 1`,
-    )
-    .get(qitemId, ...BOOKKEEPING_ACTORS) as { ts: string; transition_note: string | null } | undefined;
-  if (row) return `${row.transition_note ?? "(no note)"} at ${row.ts}`;
-  const anyRow = db
-    .prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
-    .get(qitemId) as { ts: string; transition_note: string | null } | undefined;
-  return anyRow ? `${anyRow.transition_note ?? "(no note)"} at ${anyRow.ts}` : "(no transitions)";
+function lastTransitionLine(transitions: QueueTransitions, qitemId: QitemId): string {
+  const row = transitions.sweepLastTransitionOf(qitemId, BOOKKEEPING_ACTORS);
+  return row ? `${row.note ?? "(no note)"} at ${row.at.text}` : "(no transitions)";
 }
 
 interface Candidate {
@@ -348,7 +327,7 @@ export function verificationCommand(target: string): string {
   return `OPENRIG_URL=<registered-host> rig queue list --destination ${target}`;
 }
 
-function evidenceBody(db: Database.Database, c: Candidate): string {
+function evidenceBody(transitions: QueueTransitions, c: Candidate): string {
   if (c.verificationTargets?.length) {
     const checks = c.verificationTargets
       .map((target) => `- ${target}\n  ${verificationCommand(target)}`)
@@ -358,7 +337,7 @@ function evidenceBody(db: Database.Database, c: Candidate): string {
       `row: ${c.row.qitemId}\n` +
       `destination: ${c.row.destinationSession} (source ${c.row.sourceSession}, state ${c.row.state})\n` +
       `age: ${c.ageMinutes} min\n` +
-      `last transition: ${lastTransitionLine(db, c.row.qitemId)}\n` +
+      `last transition: ${lastTransitionLine(transitions, c.row.qitemId)}\n` +
       `why: ${c.why}\n` +
       `verification targets (indeterminate until checked on the registered host):\n${checks}\n` +
       `After a registered-host read confirms a target, record it durably on the closed row so the sweep stops asking:\n` +
@@ -371,7 +350,7 @@ function evidenceBody(db: Database.Database, c: Candidate): string {
     `row: ${c.row.qitemId}\n` +
     `destination: ${c.row.destinationSession} (source ${c.row.sourceSession}, state ${c.row.state})\n` +
     `age: ${c.ageMinutes} min\n` +
-    `last transition: ${lastTransitionLine(db, c.row.qitemId)}\n` +
+    `last transition: ${lastTransitionLine(transitions, c.row.qitemId)}\n` +
     `why: ${c.why}\n` +
     `Resolve the underlying row; the sweep closes this finding itself once the row is no longer stuck.`
   );
@@ -390,6 +369,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
   try {
     const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
     if (!watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: watchdog jobs must use the same database connection as db");
+    if (!deps.queueRepo.transitionLog.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: transition log must use the same database connection as db");
     const now = deps.now ?? new Date();
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
@@ -493,7 +473,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const row of deps.queueRepo.findUndelivered({ damage: "mark" })) {
       if (skipUnreadable(row)) continue;
       if (isFindingRow(row)) continue;
-      if (hasLiveLadder(deps.db, row.qitemId)) continue;
+      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) continue;
       // Jim's inbox is a held destination: an older row still carrying the pre-inbox "unroutable:" literal
       // is not undelivered, and a recovery item routed back to the same inbox is only noise.
       if (isLocalHumanInbox(row.destinationSession)) continue;
@@ -535,7 +515,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const graceStart = actionableSince(deps.queueRepo.transitionLog, row.qitemId, storedTimeOf(row.tsCreated));
       const actionableAt = graceStart.at;
       if (actionableAt !== null && Date.parse(actionableAt) > Date.parse(cutoff)) continue;
-      if (hasLiveLadder(deps.db, row.qitemId)) continue;
+      if (hasLiveLadder(deps.queueRepo.transitionLog, row.qitemId)) continue;
       // #514 — an ask already posted to its registered human in the current delivery episode waits on
       // that human; it is not stuck, and a finding would post the human again. Unposted, failed,
       // legacy and non-human rows keep this net.
@@ -645,7 +625,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (targets.length === 0 && row.closureReason === "handed_off_to") {
         targets.push("(unspecified)");
       }
-      const verified = custodyVerifiedTargets(deps.db, row.qitemId);
+      const verified = custodyVerifiedTargets(deps.queueRepo.transitionLog, row.qitemId);
       const unreadableSuccessors = new Set<string>();
       const verificationTargets = targets.filter((target) => {
         if (verified.has(target)) return false;
@@ -723,7 +703,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           // finding's source (the workflow-exception precedent).
           sourceSession: c.row.sourceSession,
           destinationSession: c.route,
-          body: evidenceBody(deps.db, c),
+          body: evidenceBody(deps.queueRepo.transitionLog, c),
           summary: `Stuck sweep: ${c.verificationTargets ? "successor-verification-required" : c.kind} on ${c.row.qitemId} (${c.ageMinutes} min)`,
           evidenceRef: `rig queue show ${c.row.qitemId}`,
           tags: [STUCK_SWEEP_FINDING_TAG, dedupTag, recoveryTag(c.row.qitemId)],
