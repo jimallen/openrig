@@ -219,6 +219,29 @@ describe("Queue destination wake attempt times", () => {
   });
 });
 
+describe("Queue retired prompt recovery", () => {
+  it("requires exact item, valid tag, source actor and transition note, and propagates store failures", () => {
+    const db = database(); const items = new SqliteQueueItems(db);
+    const add = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES (?, ?, ?, 'source@rig', 'dest@rig', 'done', ?, 'body')`);
+    add.run("matching", T0, T0, '["prompt-tag"]'); add.run("wrong-tag", T0, T0, '["prompt-tag-extra"]');
+    add.run("bad-tags", T0, T0, '["prompt-tag",'); add.run("null-tags", T0, T0, null);
+    const transition = db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'done', ?, ?)");
+    for (const id of ["wrong-tag", "bad-tags", "null-tags"]) transition.run(id, T0, "source@rig", "retired");
+    transition.run("matching", T0, "other@rig", "retired"); transition.run("matching", T0, "source@rig", "retired extra");
+    const query = (id: string) => items.isRetiredPromptRecovery(mintQitemId(id), "prompt-tag", "retired");
+    for (const id of ["matching", "wrong-tag", "bad-tags", "null-tags", "missing"]) expect(query(id)).toBe(false);
+    transition.run("matching", T0, "source@rig", "retired");
+    expect(query("matching")).toBe(true);
+    db.exec("DROP TABLE queue_transitions"); expect(() => query("matching")).toThrow();
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)"); expect(() => query("matching")).toThrow();
+    db.exec("DROP TABLE queue_items"); expect(() => query("matching")).toThrow();
+  });
+  it("keeps retired prompt recovery lookup behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT 1 FROM queue_items q WHERE q.qitem_id = ?");
+  });
+});
+
 describe("Queue recovery disposition", () => {
   it("returns exact destination and raw tags, distinguishes missing items and propagates store failures", () => {
     const db = database(); const items = new SqliteQueueItems(db);

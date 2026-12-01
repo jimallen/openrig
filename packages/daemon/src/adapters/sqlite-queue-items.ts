@@ -26,6 +26,14 @@ export class SqliteQueueItems implements QueueItems {
     return row?.at == null ? null : storedTimeOf(row.at);
   }
 
+  isRetiredPromptRecovery(qitemId: QitemId, promptTag: string, retirementNote: string): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM queue_items q WHERE q.qitem_id = ?
+        AND json_valid(q.tags) AND EXISTS (SELECT 1 FROM json_each(q.tags) WHERE value = ?)
+        AND EXISTS (SELECT 1 FROM queue_transitions t WHERE t.qitem_id = q.qitem_id
+          AND t.actor_session = q.source_session AND t.transition_note = ?)`)
+      .get(qitemId, promptTag, retirementNote));
+  }
+
   recoveryDispositionOf(qitemId: QitemId): QueueRecoveryDisposition | null {
     const row = this.db.prepare("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?")
       .get(qitemId) as { destination_session: string; tags: string | null } | undefined;

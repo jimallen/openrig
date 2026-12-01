@@ -165,6 +165,35 @@ describe("original wake continuation after prompt clearing", () => {
       : [60, 120, 180].map(second => ({ via: "ladder", qitemId, second })));
   });
 
+  it("uses the injected retired-prompt answer across ownership, waiting and execution", async () => {
+    const f = await fixture("pending-failed");
+    const retired = vi.fn(() => false);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { isRetiredPromptRecovery: retired }));
+    const verifiedRow = { ...repo.getById(f.id)!, lastNudgeResult: "verified" };
+    const noRecovery = Object.assign(Object.create(repo.itemReads), { recoveryCandidatesOf: () => [] });
+    expect(queueRecoveryOwnsWake(db, repo.transitionLog, noRecovery, verifiedRow)).toBe(false);
+    expect(retired).not.toHaveBeenCalled();
+    expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
+    expect(retired).not.toHaveBeenCalled(); // open recoveries need no retirement lookup
+    vi.setSystemTime(at(15));
+    repo.update({ qitemId: f.alert!.qitemId, actorSession: f.alert!.destinationSession, state: "done", closureReason: "no-follow-on" });
+    expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:resolved");
+    retired.mockReturnValue(true);
+    expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(false);
+    expect(retired).toHaveBeenCalledWith(f.alert!.qitemId, "wake-prompt-refusal", retiredNote);
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    retired.mockImplementation(() => { throw new Error("retirement lookup failed"); });
+    expect(() => queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toThrow("retirement lookup failed");
+    expect(() => readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())).toThrow("retirement lookup failed");
+    const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, now: at(60), log: () => {} });
+    expect(tickResult).toMatchObject({ outcome: "failed", error: "retirement lookup failed" });
+    retired.mockReturnValue(true);
+    f.observe("clear", 20); await f.tick(120);
+    expect(f.wakes).toContainEqual({ via: "ladder", qitemId: f.id, second: 120 });
+  });
+
   it.each(["wrong-actor", "wrong-note", "missing-tag", "still-open"])("does not exempt a recovery with %s", async variant => {
     const f = await fixture("pending-failed");
     vi.setSystemTime(at(15));

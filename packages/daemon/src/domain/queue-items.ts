@@ -86,6 +86,8 @@ export interface WakeBackstopItem {
 }
 
 export interface QueueItems {
+  /** Whether a recovery carries the prompt tag and its producer recorded the exact retirement note. */
+  isRetiredPromptRecovery(qitemId: QitemId, promptTag: string, retirementNote: string): boolean;
   /** Recovery disposition facts for an item, or null if it is absent. */
   recoveryDispositionOf(qitemId: QitemId): QueueRecoveryDisposition | null;
   /** The item's waiting backstop facts, or null when the item does not exist. */
