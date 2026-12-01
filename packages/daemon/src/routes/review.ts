@@ -123,7 +123,6 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
   app.post("/freeze", async (c) => {
     const gatherer = getGatherer(c);
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
-    if (!files) return c.json({ error: "review_files_unavailable" }, 503);
     const writeService = (c.get("fileWriteService" as never) as FileWriteService | undefined) ?? null;
     const allowlist = (c.get("filesAllowlist" as never) as AllowlistRoot[] | undefined) ?? [];
     if (!writeService) {
@@ -152,6 +151,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
       ? requireActingIdentity(c, { verb: "review freeze", route: "review.freeze", bodyClaim: body.actor })
       : resolveActorWithDeferral(c, { verb: "review freeze", bodyClaim: body.actor });
     if (!identity.ok) return identity.response;
+    if (!files) return c.json({ error: "review_files_unavailable" }, 503);
     const ctx = gatherer.composeSliceWithContext(body.name);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);
     const outcome = freezeSliceExport({

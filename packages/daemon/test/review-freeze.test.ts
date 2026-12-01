@@ -341,8 +341,10 @@ describe("POST /api/review/freeze", () => {
   });
 
   it("refuses freeze if the route file port was not supplied", async () => {
+    const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
     const routeApp = new Hono<Vars>();
-    routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); await next(); });
+    routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); c.set("fileWriteService", writeService); await next(); });
     routeApp.route("/api/review", reviewRoutes());
     const res = await routeApp.request("/api/review/freeze", {
       method: "POST", headers: { "Content-Type": "application/json" },
