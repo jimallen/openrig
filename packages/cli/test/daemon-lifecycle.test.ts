@@ -415,7 +415,7 @@ describe("Daemon Lifecycle", () => {
     });
     vi.stubGlobal("fetch", fetch);
     try {
-      expect(await realDeps().fetchListenerHealth!("http://100.64.1.2:8000/healthz")).toEqual({ ok: true });
+      expect(await realDeps().fetchListenerHealth("http://100.64.1.2:8000/healthz")).toEqual({ ok: true });
       expect(fetch).toHaveBeenCalledOnce();
     } finally { vi.unstubAllGlobals(); }
   });
