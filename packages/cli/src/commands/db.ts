@@ -33,16 +33,16 @@ interface DryRunResponse {
 }
 
 /**
- * `rig db prune --dry-run [--json]` (workspaces-vxhz Phase 1).
+ * `rig db prune --dry-run [--json]` (workspaces-vxhz).
  * Calls the daemon's read-only dry-run endpoint so single-writer discipline and
- * predicate parity hold; refuses live deletion without --dry-run in Phase 1.
+ * predicate parity hold; live sweeps run inside the daemon's daily retention scheduler.
  */
 export function dbCommand(deps?: DbCommandDeps): Command {
   const cmd = new Command("db").description("Database maintenance and retention inspection");
 
   cmd
     .command("prune")
-    .description("Inspect rows eligible for retention pruning (Phase 1: --dry-run only)")
+    .description("Inspect rows eligible for daemon retention pruning (--dry-run)")
     .option("--dry-run", "Count prunable rows per retention lane without deleting anything")
     .option("--json", "Output JSON")
     .action(async (opts: { dryRun?: boolean; json?: boolean }) => {
@@ -50,7 +50,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       const writeErr = deps?.writeErr ?? ((line: string) => console.error(line));
 
       if (!opts.dryRun) {
-        const message = "rig db prune currently supports --dry-run only (Phase 2 live deletion requires approval).";
+        const message = "rig db prune supports --dry-run only (live retention runs in the daemon scheduler; reclaim disk space offline with rig daemon stop, backup via VACUUM INTO, VACUUM, rig daemon start).";
         if (opts.json) write(JSON.stringify({ ok: false, error: "dry_run_required", message }));
         else writeErr(message);
         process.exitCode = 1;
@@ -96,8 +96,9 @@ export function dbCommand(deps?: DbCommandDeps): Command {
         ["events (other ephemeral)", counts.eventsOtherEphemeral, lanesEnabled["events"] === true],
       ];
       for (const [label, c, active] of rows) {
-        write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "phase-1 off"}]`);
+        write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "disabled"}]`);
       }
+      write("Note: SQLite space reclamation runs offline (never on a live tick): rig daemon stop -> VACUUM INTO backup -> VACUUM -> rig daemon start.");
     });
 
   return cmd;

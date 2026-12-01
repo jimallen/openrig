@@ -5,13 +5,14 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
-describe("rig db prune (workspaces-vxhz Phase 1)", () => {
-  it("refuses without --dry-run in Phase 1", async () => {
+describe("rig db prune (workspaces-vxhz)", () => {
+  it("refuses without --dry-run and points to daemon scheduler + offline VACUUM", async () => {
     const errLines: string[] = [];
     const cmd = dbCommand({ writeErr: (l) => errLines.push(l) });
     await cmd.parseAsync(["node", "db", "prune"]);
     expect(process.exitCode).toBe(1);
     expect(errLines.join("\n")).toContain("--dry-run");
+    expect(errLines.join("\n")).toContain("VACUUM");
   });
 
   it("queries GET /api/db/prune/dry-run and prints JSON or human-readable lane summary", async () => {
@@ -24,7 +25,7 @@ describe("rig db prune (workspaces-vxhz Phase 1)", () => {
         queueTransitions: true,
         watchdogHistory: true,
         usageSamples: true,
-        events: false,
+        events: true,
         watchdogQuietSkips: false,
       },
       cutoffs: {},
@@ -55,6 +56,8 @@ describe("rig db prune (workspaces-vxhz Phase 1)", () => {
     const out = textLines.join("\n");
     expect(out).toContain("events (agent.activity)");
     expect(out).toContain("prunable=    800");
-    expect(out).toContain("[phase-1 off]");
+    expect(out).toContain("[active]");
+    expect(out).toContain("[disabled]");
+    expect(out).toContain("VACUUM");
   });
 });

@@ -41,6 +41,9 @@ export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
 export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
 export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;
 export const DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS = 24;
+/** Per-tick batch ceiling for the daemon's daily retention scheduler (200 * 500 = 100k rows/table/tick),
+ * draining large backlogs across ticks with cooperative yields without stalling WAL writers (workspaces-vxhz Phase 2). */
+export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
 
 export const STORAGE_RETENTION_DEFAULTS = {
   transitionsRetentionDays: 30,
@@ -291,11 +294,12 @@ export function buildDaemonRetentionPolicy(
     watchdogKeepPerJob: readNumber("retention.watchdog_keep_per_job", STORAGE_RETENTION_DEFAULTS.watchdogKeepPerJob),
     usageSamplesRetentionDays: readNumber("retention.usage_samples_days", STORAGE_RETENTION_DEFAULTS.usageSamplesRetentionDays),
     batchSize: readNumber("retention.batch_size", STORAGE_RETENTION_DEFAULTS.batchSize),
-    // Phase 1 (workspaces-vxhz): new lanes remain switched off until Phase 2 go;
-    // usageKeepLatestPerLane stays false so Phase 1 matches existing scheduler behaviour byte-for-byte.
-    eventsLaneEnabled: false,
-    watchdogQuietSkipLaneEnabled: false,
-    usageKeepLatestPerLane: false,
+    maxBatchesPerTable: DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE,
+    // Phase 2 (workspaces-vxhz, Jim go 2026-11-30): enable 48h ephemeral events,
+    // 24h non-audited watchdog quiet-skips, and per-lane keep-latest usage_samples.
+    eventsLaneEnabled: true,
+    watchdogQuietSkipLaneEnabled: true,
+    usageKeepLatestPerLane: true,
   });
 }
 

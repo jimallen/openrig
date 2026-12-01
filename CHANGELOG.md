@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Storage retention Phase 2: live 48h ephemeral `events`, 24h quiet-skip `watchdog_history`, and keep-latest `usage_samples` (workspaces-vxhz)
+
+- Enabled the Phase 2 storage retention lanes in `buildDaemonRetentionPolicy` (shared by `startQueueRetentionScheduler` and `GET /api/db/prune/dry-run`):
+  - **`events` (48h):** prunes only the explicit 5-type ephemeral allowlist (`agent.activity`, `seat.activity_changed`, `watchdog.evaluation_skipped`, `snapshot.created`, `view.changed`), preserving the newest `ACTIVITY_SCAN_ROWS` (200) `agent.activity` rows per node and retaining all durable events forever.
+  - **`watchdog_history` quiet skips (24h):** prunes non-audited `outcome = 'skipped'` rows older than 24h while honoring the keep-50-per-job floor, preserving audited skip reasons (`AUDITED_WATCHDOG_SKIP_REASONS`) for `>= 8` days, and protecting rows with non-empty `newlyBlind` (guarded with `json_valid`).
+  - **`usage_samples` (14d default, `>= 8d` floor):** enables `usageKeepLatestPerLane`, preserving `MAX(id)` per `seat_session` (`context`) and per `(seat_session, window, source)` (`provider_window`).
+- Bounded each table to `DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200` (100,000 rows/table/tick at `batchSize = 500`, yielding between batches) so large existing backlogs drain safely across ticks without stalling WAL writers.
+- **Offline space reclamation:** `VACUUM` is never run on a live daemon tick. After backlogs drain, reclaim file size offline: `rig daemon stop` → backup with `sqlite3 ~/.openrig/openrig.sqlite "VACUUM INTO '<backup>'"` → `sqlite3 ~/.openrig/openrig.sqlite "VACUUM;"` → `rig daemon start`.
+
 ### A Codex seat whose own home cannot be made is not launched (workspaces-o5hv)
 
 - **Behaviour change.** A Codex seat's own `CODEX_HOME` (under `codex-seats/`) that cannot be made now stops the launch: for example a permission error, a file where a folder must go, a read-only disk, a link that cannot be made, or another unexpected error. `rig up`, a fresh launch and a seat handover fail before any session is created or the old seat is touched, and the result names the failure (the launcher's own code is `codex_seat_home_failed`; `rig up` reports the seat as failed, a fresh launch as `launch_failed`, a handover as `successor_create_failed`). A fresh launch (`rig seat launch --fresh --stop`) makes the seat's own home before it stops a running Codex seat, so a home that cannot be made is refused while the seat still runs (workspaces-xitf). Before, the seat warned and launched on the shared `CODEX_HOME`, where it could take another seat's app-server identity (Jim's decision, 2026-12-01; it reverses workspaces-o9o.151's fallback for this case).
