@@ -223,7 +223,8 @@ files: []
     expect(() => lib.install(userRoot, manifest, new Map())).toThrow(/already exists/);
   });
 
-  it("workspace root wins on collision (last in roots array)", () => {
+  // workspaces-p646 (CoS ruling 2026-12-01): no root wins a collision any more. The library lists both copies and an id lookup refuses.
+  it("a collision keeps both copies, and a lookup by the shared id refuses rather than picks a root", () => {
     const sameManifest = `
 name: collision
 version: 1
@@ -242,7 +243,8 @@ files: []
       ],
     });
     lib.scan();
-    expect(lib.list()[0]!.sourceType).toBe("workspace");
+    expect(lib.list().map((e) => e.sourceType).sort()).toEqual(["user_file", "workspace"]);
+    expect(() => lib.get("agent-image:collision:1")).toThrow(/held by 2 library roots/);
   });
 });
 

@@ -160,6 +160,7 @@
     "daemon/test/activity-endpoint.test.ts": 1,
     "daemon/test/activity-relay-endpoint.test.ts": 1,
     "daemon/test/agent-image-evidence-guard.test.ts": 1,
+    "daemon/test/agent-image-fork-count-gate.test.ts": 1,
     "daemon/test/agent-image-fork-route.test.ts": 1,
     "daemon/test/agent-image-install-failure.test.ts": 1,
     "daemon/test/agent-image-install-order.test.ts": 1,

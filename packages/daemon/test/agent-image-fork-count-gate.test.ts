@@ -232,7 +232,8 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
     const tmux = mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const adapter = mockSucceedingAdapter();
+    const launchHarness = vi.fn(async (): ReturnType<RuntimeAdapter["launchHarness"]> => ({ ok: true }));
+    const adapter: RuntimeAdapter = { ...mockSucceedingAdapter(), launchHarness };
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
@@ -243,7 +244,7 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
     });
     const outcome = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     db.close();
-    return { outcome, launchHarness: adapter.launchHarness };
+    return { outcome, launchHarness };
   }
 
   it("refuses the launch with image_ambiguous, launches neither image and writes no stats", async () => {
