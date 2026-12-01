@@ -20,7 +20,7 @@ interface Pin extends Sites { owner: string }
 const ROUTE_DB_READS: Record<string, Pin> = {
   "routes/attention.ts": { member: 3, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/rigs.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
-  "routes/sessions.ts": { member: 5, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
+  "routes/sessions.ts": { member: 4, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
   "routes/startup.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U10 (restore readers); workspaces-pocg.9.22 took consent, revision and exclusion; workspaces-pocg.9.20 took rig advice" },
   "server.ts": { member: 32, ctxGet: 0, typed: 0, owner: "the composition root: 30 transitional same-connection asserts fall with sharesConnectionWith on each port; the context key (L706) goes with workspaces-pocg.9.5" },
 };

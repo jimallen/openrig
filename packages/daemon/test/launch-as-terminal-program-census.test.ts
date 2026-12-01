@@ -7,8 +7,7 @@
 // all launches go through) with the TypeScript parser, and fails for a call that is not in the table below, passes a different option set, or has
 // lost the option.
 //
-// The finding counted 13 call lines in 8 files (a `managed ? a : b` pair counted once). The parser counts calls: 16, because Claude's managed and classic
-// branches are two calls each at three of those lines.
+// After the retired PDA launch was removed, the parser counts 15 calls in seven files, including separate managed and classic Claude branches.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -89,13 +88,13 @@ describe("every launch of an agent into a seat's terminal says it is the termina
   const calls = launchCalls();
 
   it("the census finds exactly the classified launch sites, file by file, and the population is not empty (a new or removed call fails here)", () => {
-    expect(calls.length, "the population filtered: a zero here is a wrong filter, not a clean tree").toBe(16);
+    expect(calls.length, "the population filtered: a zero here is a wrong filter, not a clean tree").toBe(15);
     const counted = new Map<string, number>();
     for (const call of calls) counted.set(call.file, (counted.get(call.file) ?? 0) + 1);
     const known = new Map<string, number>();
     for (const site of SITES) known.set(site.file, (known.get(site.file) ?? 0) + 1);
     expect([...counted.entries()].sort()).toEqual([...known.entries()].sort());
-    expect(counted.size, "files").toBe(8);
+    expect(counted.size, "files").toBe(7);
   });
 
   // One row per call, in file order: the n-th call of a file is the n-th row of that file's table. A launch that drops the option, or passes a

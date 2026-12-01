@@ -8,7 +8,7 @@ import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { ProviderKind } from "../src/domain/provider/provider-types.js";
 import {
-  isNativeRuntime, isPluginType, isRuntime, isVendor, NATIVE_RUNTIMES, nativeRuntimeOf, parseRuntime, PLUGIN_TYPES, pluginTypeExcludes, programOf, programOfNative, RUNNER_RUNTIMES,
+  isNativeRuntime, isPluginType, isRetiredRuntime, isRuntime, isVendor, NATIVE_RUNTIMES, nativeRuntimeOf, parseRuntime, PLUGIN_TYPES, pluginTypeExcludes, programOf, programOfNative, RUNNER_RUNTIMES,
   RUNTIME_PROGRAMS, RUNTIMES, SKILL_RUNTIMES, vendorForWake, vendorOf, VENDORS,
   type NativeRuntime, type PluginType, type Runtime, type RuntimeHint, type SkillRuntime, type Vendor,
 } from "../src/domain/runtime.js";
@@ -44,6 +44,11 @@ describe("the Runtime value object", () => {
   it("recognizes a runtime only by its one spelling", () => {
     for (const runtime of RUNTIMES) expect(isRuntime(runtime), runtime).toBe(true);
     for (const other of ["claude", "Claude-Code", "claude_code", "gemini", "", " codex", null, undefined, 3]) expect(isRuntime(other), String(other)).toBe(false);
+  });
+
+  it("identifies the retired runtime without reclassifying other stored values", () => {
+    expect(isRetiredRuntime("pda")).toBe(true);
+    for (const other of ["builtin:terminal", "terminal", "unknown", null]) expect(isRetiredRuntime(other)).toBe(false);
   });
 
   it("parses the vendor spelling at an edge that takes a vendor's word, and nothing else", () => {

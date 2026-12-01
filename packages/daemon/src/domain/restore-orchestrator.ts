@@ -1,4 +1,4 @@
-import { isRuntime } from "./runtime.js";
+import { isRetiredRuntime } from "./runtime.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -1120,7 +1120,7 @@ export class RestoreOrchestrator {
     let node = entry.node;
     const liveNode = this.rigRepo.getRig(rigId)?.nodes.find(current => current.logicalId === node.logicalId);
     // A persisted runtime can outlive its adapter. Refuse before any seat state is changed.
-    if (liveNode?.runtime && !isRuntime(liveNode.runtime)) {
+    if (isRetiredRuntime(liveNode?.runtime) && liveNode) {
       return { nodeId: liveNode.id, logicalId: node.logicalId, status: "attention_required", error: `Unsupported runtime '${liveNode.runtime}' for ${node.logicalId}.` };
     }
     // OF-40: the gates before the seat's startup files (removed seat, ambiguous occupant, runtime mismatch, earlier

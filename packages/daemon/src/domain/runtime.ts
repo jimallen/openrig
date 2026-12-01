@@ -20,6 +20,11 @@ export function isRuntime(value: unknown): value is Runtime {
   return typeof value === "string" && (RUNTIMES as readonly string[]).includes(value);
 }
 
+/** A stored runtime retired by this daemon; its old seat remains readable but cannot be restored. */
+export function isRetiredRuntime(value: unknown): boolean {
+  return value === "pda";
+}
+
 /** The runtimes of a vendor's own CLI: native resume, process lineage, effort, skill projection and agent images apply to these. */
 export const NATIVE_RUNTIMES = ["claude-code", "codex"] as const satisfies readonly Runtime[];
 export type NativeRuntime = (typeof NATIVE_RUNTIMES)[number];
