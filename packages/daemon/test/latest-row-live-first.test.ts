@@ -187,12 +187,6 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     expect(meta.nodeId).toBe(live.nodeId);
     expect(meta.runtime).toBe("codex");
     expect(meta.resumeToken).toBe("LIVE-TOKEN");
-  });
-
-  it("transport metadata follows uncommitted name changes on the records connection and rollback", () => {
-    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; getSessionMeta(n: string): { nodeId: string | null } };
-    svc.db = db;
-    svc.sessionNames = new SqliteSessionNameLookup(db);
     const rollback = new Error("rollback");
     expect(svc.getSessionMeta(NAME).nodeId).toBe(live.nodeId);
     expect(() => db.transaction(() => {
