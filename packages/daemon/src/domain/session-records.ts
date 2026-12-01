@@ -34,6 +34,23 @@ export interface SessionOwner {
   rig_id: RigId;
 }
 
+/** An adopted session and the seat and binding it belongs to. */
+export interface ClaimedSession {
+  sessionId: string;
+  sessionName: SessionName;
+  nodeId: NodeId;
+  rigId: RigId;
+  logicalId: LogicalId;
+  tmuxSession: SessionName | null;
+}
+
+/** Session and seat facts needed to decide whether a fallback can receive work. */
+export interface FallbackSession {
+  nodeId: NodeId;
+  logicalId: LogicalId;
+  status: string;
+}
+
 /** How wide ownership reaches. `ignoreArchived` skips owners in archived rigs. `excludeNodeIds` skips further seats, such as the rest of a group removed
  *  together. `countReleased` (opt-in, for the callers that ask "may I KILL this name?") lets a released adopted session hold its name too (OF-68 F9). */
 export interface OwnerLookup {
@@ -102,6 +119,16 @@ export interface PreviewStoredSession {
 }
 
 export interface SessionRecords {
+  /** Resolve an adopted session by exact id before considering its name. */
+  claimedSessions(ref: string): { exact: boolean; matches: ClaimedSession[] };
+  /** The newest session id by creation time, with id breaking ties. */
+  latestSessionIdByCreation(seat: NodeId): string | null;
+  /** Whether another live session of this seat carries the same name. */
+  hasOtherLiveSessionNamed(seat: NodeId, except: string, name: SessionName): boolean;
+  /** Distinct live adopted session names for a seat, except the specified row. */
+  claimedLiveNamesExcept(seat: NodeId, except: string): SessionName[];
+  /** Resolve the name using the shared session-name rule and return its seat facts. */
+  fallbackSession(name: string): FallbackSession | null;
   /** The OTHER managed seat that currently owns `sessionName`, if any: a seat whose binding names it, or a seat with a live (not superseded, detached or
    *  exited) session row under it. A name can be shared across rigs, so the name alone never proves which seat a session belongs to. */
   ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null;
@@ -246,6 +273,11 @@ export class SessionRecordsUnavailableError extends Error {
 
 /** The honest "no port" value: it answers nothing and writes nothing. It shares every connection only because it uses none. */
 export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
+  claimedSessions: () => { throw new SessionRecordsUnavailableError("claimedSessions"); },
+  latestSessionIdByCreation: () => { throw new SessionRecordsUnavailableError("latestSessionIdByCreation"); },
+  hasOtherLiveSessionNamed: () => { throw new SessionRecordsUnavailableError("hasOtherLiveSessionNamed"); },
+  claimedLiveNamesExcept: () => { throw new SessionRecordsUnavailableError("claimedLiveNamesExcept"); },
+  fallbackSession: () => { throw new SessionRecordsUnavailableError("fallbackSession"); },
   ownerOtherThan: () => { throw new SessionRecordsUnavailableError("ownerOtherThan"); },
   markDetached: () => { throw new SessionRecordsUnavailableError("markDetached"); },
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },

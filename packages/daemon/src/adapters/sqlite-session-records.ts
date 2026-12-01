@@ -9,7 +9,7 @@ import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";
 import type { NodeId } from "../domain/node-id.js";
 import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSessionName, type SessionName } from "../domain/session-name.js";
-import type { MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, SessionOwner, SessionRecords } from "../domain/session-records.js";
+import type { ClaimedSession, FallbackSession, MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, SessionOwner, SessionRecords } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
@@ -159,6 +159,38 @@ export class SqliteSessionRecords implements SessionRecords {
   /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
    *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
   constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {}
+
+  claimedSessions(ref: string): { exact: boolean; matches: ClaimedSession[] } {
+    const select = `SELECT s.id AS sessionId, s.session_name AS sessionName, n.id AS nodeId, n.rig_id AS rigId, n.logical_id AS logicalId, b.tmux_session AS tmuxSession
+      FROM sessions s JOIN nodes n ON n.id = s.node_id LEFT JOIN bindings b ON b.node_id = n.id`;
+    const exact = this.db.prepare(`${select} WHERE s.id = ? AND s.origin = 'claimed' LIMIT 1`).get(ref) as ClaimedSession | undefined;
+    if (exact) return { exact: true, matches: [exact] };
+    const matches = this.db.prepare(`${select} WHERE s.session_name = ? AND s.origin = 'claimed' ORDER BY s.created_at DESC, s.id DESC`)
+      .all(ref) as ClaimedSession[];
+    return { exact: false, matches };
+  }
+
+  claimedLiveNamesExcept(seat: NodeId, except: string): SessionName[] {
+    return (this.db.prepare(`SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`)
+      .all(seat, except) as Array<{ session_name: SessionName }>).map((row) => row.session_name);
+  }
+
+  latestSessionIdByCreation(seat: NodeId): string | null {
+    return (this.db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1")
+      .get(seat) as { id: string } | undefined)?.id ?? null;
+  }
+
+  hasOtherLiveSessionNamed(seat: NodeId, except: string, name: SessionName): boolean {
+    return this.db.prepare(`SELECT 1 FROM sessions WHERE node_id = ? AND id <> ? AND session_name = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) LIMIT 1`)
+      .get(seat, except, name) !== undefined;
+  }
+
+  fallbackSession(name: string): FallbackSession | null {
+    const latest = this.sessionByName(name);
+    if (!latest) return null;
+    return this.db.prepare(`SELECT s.node_id AS nodeId, n.logical_id AS logicalId, s.status FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ?`)
+      .get(latest.id) as FallbackSession | undefined ?? null;
+  }
 
   ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null {
     const live = opts?.ignoreArchived ? " AND r.archived_at IS NULL" : "";

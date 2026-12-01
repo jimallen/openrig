@@ -159,8 +159,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("rig-lifecycle fallback validation judges the live seat's status", async () => {
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
-    const svc = Object.create(RigLifecycleService.prototype) as unknown as { db: Database.Database; validateFallbackDestination(d: string, t: Set<string>): Promise<{ code: string } | null> };
-    svc.db = db;
+    const svc = Object.create(RigLifecycleService.prototype) as unknown as { sessionRecords: SqliteSessionRecords; validateFallbackDestination(d: string, t: Set<string>): Promise<{ code: string } | null> };
+    svc.sessionRecords = new SqliteSessionRecords(db);
     // Target set names the ARCHIVED node: judged against the archived row this would be 'fallback_in_target'.
     const failure = await svc.validateFallbackDestination(NAME, new Set([archived.nodeId]));
     expect(failure?.code).toBe("fallback_not_running");

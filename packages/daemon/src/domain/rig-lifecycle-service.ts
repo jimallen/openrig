@@ -1,5 +1,4 @@
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
 import type { RigDirectory } from "./rig-directory.js";
@@ -16,18 +15,9 @@ import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
-import { isLiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList } from "./session-status.js";
+import { isLiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import { composeSeatName, type SessionName } from "./session-name.js";
-
-type ClaimedSessionRow = {
-  session_id: string;
-  session_name: SessionName;
-  node_id: NodeId;
-  rig_id: RigId;
-  logical_id: LogicalId;
-  tmux_session: SessionName | null;
-};
 
 type FallbackValidationFailure = {
   ok: false;
@@ -207,32 +197,12 @@ export class RigLifecycleService {
   }
 
   async unclaimSession(sessionRef: string): Promise<UnclaimSessionResult> {
-    const exactId = this.db.prepare(`
-      SELECT s.id AS session_id, s.session_name, n.id AS node_id, n.rig_id, n.logical_id, b.tmux_session
-      FROM sessions s
-      JOIN nodes n ON n.id = s.node_id
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE s.id = ?
-        AND s.origin = 'claimed'
-      LIMIT 1
-    `).get(sessionRef) as ClaimedSessionRow | undefined;
-
-    const matches = exactId
-      ? [exactId]
-      : this.db.prepare(`
-          SELECT s.id AS session_id, s.session_name, n.id AS node_id, n.rig_id, n.logical_id, b.tmux_session
-          FROM sessions s
-          JOIN nodes n ON n.id = s.node_id
-          LEFT JOIN bindings b ON b.node_id = n.id
-          WHERE s.session_name = ?
-            AND s.origin = 'claimed'
-          ORDER BY s.created_at DESC, s.id DESC
-        `).all(sessionRef) as ClaimedSessionRow[];
+    const { exact, matches } = this.sessionRecords.claimedSessions(sessionRef);
 
     if (matches.length === 0) {
       return { ok: false, code: "session_not_found", error: `Claimed session '${sessionRef}' not found.` };
     }
-    if (!exactId && matches.length > 1) {
+    if (!exact && matches.length > 1) {
       return {
         ok: false,
         code: "session_ambiguous",
@@ -244,18 +214,12 @@ export class RigLifecycleService {
     // OF-144: the node's binding, its tmux options and its discovery claims belong to the seat's LATEST row. An older
     // adopted row (one rig down detached, or one still live behind a newer occupant) owns none of them: releasing it
     // ends that row and frees that tmux session's discovery record, and leaves the seat's current occupant alone.
-    const latest = this.db.prepare(
-      "SELECT id FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-    ).get(session.node_id) as { id: string } | undefined;
-    const bound = latest?.id === session.session_id;
-    // A discovery record is keyed by tmux name, not by row. When another live row of this node carries the same name (the
-    // session was adopted again), the record cannot be told apart from that row's, so it stays claimed (review F1).
-    const sharedLiveName = !bound && this.db.prepare(
-      `SELECT 1 FROM sessions WHERE node_id = ? AND id <> ? AND session_name = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) LIMIT 1`,
-    ).get(session.node_id, session.session_id, session.session_name) !== undefined;
+    const bound = this.sessionRecords.latestSessionIdByCreation(session.nodeId) === session.sessionId;
+    // A discovery record is keyed by tmux name, so another live row with the same name keeps it claimed.
+    const sharedLiveName = !bound && this.sessionRecords.hasOtherLiveSessionNamed(session.nodeId, session.sessionId, session.sessionName);
 
     // Best-effort: clear OpenRig-owned tmux metadata from the adopted session.
-    if (bound && this.tmuxAdapter && session.tmux_session) {
+    if (bound && this.tmuxAdapter && session.tmuxSession) {
       const keys = [
         "@rigged_node_id",
         "@rigged_session_name",
@@ -265,7 +229,7 @@ export class RigLifecycleService {
       ];
       for (const key of keys) {
         try {
-          await this.tmuxAdapter.setSessionOption(session.tmux_session, key, "");
+          await this.tmuxAdapter.setSessionOption(session.tmuxSession, key, "");
         } catch {
           // best-effort only
         }
@@ -275,18 +239,18 @@ export class RigLifecycleService {
     let persistedSeq = 0;
     let persistedAt = "";
     const tx = this.db.transaction(() => {
-      this.sessionRecords.markDetached(session.session_id);
+      this.sessionRecords.markDetached(session.sessionId);
       if (bound) {
-        this.sessionRecords.clearBinding(session.node_id);
-        this.discoveryRepo.releaseClaimByNodeId(session.node_id);
+        this.sessionRecords.clearBinding(session.nodeId);
+        this.discoveryRepo.releaseClaimByNodeId(session.nodeId);
       } else if (!sharedLiveName) {
-        this.discoveryRepo.releaseClaimByNodeAndSession(session.node_id, session.session_name);
+        this.discoveryRepo.releaseClaimByNodeAndSession(session.nodeId, session.sessionName);
       }
       const event = this.eventBus.persistWithinTransaction({
         type: "session.detached",
-        rigId: session.rig_id,
-        nodeId: session.node_id,
-        sessionName: session.session_name,
+        rigId: session.rigId,
+        nodeId: session.nodeId,
+        sessionName: session.sessionName,
       });
       persistedSeq = event.seq;
       persistedAt = event.createdAt;
@@ -295,21 +259,21 @@ export class RigLifecycleService {
 
     this.eventBus.notifySubscribers({
       type: "session.detached",
-      rigId: session.rig_id,
-      nodeId: session.node_id,
-      sessionName: session.session_name,
+      rigId: session.rigId,
+      nodeId: session.nodeId,
+      sessionName: session.sessionName,
       seq: persistedSeq,
       createdAt: persistedAt,
     });
 
     return {
       ok: true,
-      rigId: session.rig_id,
-      nodeId: session.node_id,
-      logicalId: session.logical_id,
-      sessionId: session.session_id,
-      sessionName: session.session_name,
-      ...(sharedLiveName ? { warnings: [`Session '${session.session_name}' is also held by a live row of this seat, so its discovery record was left claimed for that row; release that row to free it.`] } : {}),
+      rigId: session.rigId,
+      nodeId: session.nodeId,
+      logicalId: session.logicalId,
+      sessionId: session.sessionId,
+      sessionName: session.sessionName,
+      ...(sharedLiveName ? { warnings: [`Session '${session.sessionName}' is also held by a live row of this seat, so its discovery record was left claimed for that row; release that row to free it.`] } : {}),
     };
   }
 
@@ -500,9 +464,7 @@ export class RigLifecycleService {
     }
     // OF-116 R3: an adopted older row that carries the newest row's name is not "left running" when that newest session
     // was just killed (it is the same tmux session).
-    const adoptedOlderNames = (this.db.prepare(
-      `SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`,
-    ).all(node.node_id, node.latest_session_id ?? "") as Array<{ session_name: SessionName }>).map((r) => r.session_name)
+    const adoptedOlderNames = this.sessionRecords.claimedLiveNamesExcept(node.node_id, node.latest_session_id ?? "")
       .filter((name) => keepSession || name !== node.latest_session_name);
 
     const removedSeats = this.simulatorLifecycle?.seatsForRemoval(rigId, node.node_id) ?? [];
@@ -715,13 +677,7 @@ export class RigLifecycleService {
     fallbackDestination: string,
     targetNodeIds: Set<string>,
   ): Promise<FallbackValidationFailure | null> {
-    const latest = findLatestSessionNameMatch(this.db, fallbackDestination);
-    const row = latest ? this.db.prepare(`
-      SELECT s.node_id, n.logical_id, s.status
-      FROM sessions s
-      JOIN nodes n ON n.id = s.node_id
-      WHERE s.id = ?
-    `).get(latest.id) as { node_id: NodeId; logical_id: LogicalId; status: string } | undefined : undefined;
+    const row = this.sessionRecords.fallbackSession(fallbackDestination);
 
     if (!row || row.status !== "running") {
       return {
@@ -730,11 +686,11 @@ export class RigLifecycleService {
         error: `Fallback destination '${fallbackDestination}' is not a currently running seat. No queue or topology changes were made.`,
       };
     }
-    if (targetNodeIds.has(row.node_id)) {
+    if (targetNodeIds.has(row.nodeId)) {
       return {
         ok: false,
         code: "fallback_in_target",
-        error: `Fallback destination '${fallbackDestination}' belongs to '${row.logical_id}', which is part of the removal target. No queue or topology changes were made.`,
+        error: `Fallback destination '${fallbackDestination}' belongs to '${row.logicalId}', which is part of the removal target. No queue or topology changes were made.`,
       };
     }
     // The classified probe: a host that does not answer is not a seat that is not running (OF-177). Both refuse (nothing is
@@ -766,9 +722,7 @@ export class RigLifecycleService {
    *  name once. */
   private olderSessionNamesToKill(node: { node_id: NodeId; latest_session_id: string | null; latest_session_name: SessionName | null }, excludeNodeIds: readonly string[] = []): string[] {
     if (!node.latest_session_id) return [];
-    const rows = this.db.prepare(
-      `SELECT session_name, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
-    ).all(node.node_id, node.latest_session_id) as Array<{ session_name: SessionName; origin: string | null }>;
+    const rows = this.sessionRecords.liveSessionsOfSeatExcept(node.node_id, node.latest_session_id);
     // OF-116 N3: a launched row that carries the name of one of the node's adopted rows is not a second session: the name
     // is the person's, so it is not killed through the launched row either.
     const adoptedNames = new Set(rows.filter((row) => row.origin === "claimed").map((row) => row.session_name));

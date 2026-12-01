@@ -25,7 +25,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/agent-images/resume-token-discovery.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/queue-owner.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/domain/rig-lifecycle-service.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/rig-mode/operating-posture.ts#findLatestSessionNameMatch": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/session-reconciler.ts#findLatestSessionNameMatch": 1,

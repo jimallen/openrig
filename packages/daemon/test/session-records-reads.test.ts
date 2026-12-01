@@ -89,6 +89,26 @@ describe("session reads: the port and the registry's copy answer alike, and both
   let w: World;
   beforeEach(() => { w = world(createFullTestDb()); });
 
+  it("resolves claimed sessions by id before name and retains ambiguous name matches", () => {
+    w.db.prepare("UPDATE sessions SET origin = 'claimed', session_name = 'a1' WHERE id = 'c2'").run();
+    expect(w.records.claimedSessions("a1")).toMatchObject({ exact: true, matches: [{ sessionId: "a1" }] });
+    w.db.prepare("UPDATE sessions SET session_name = 's1-claimed' WHERE id = 'c2'").run();
+    expect(w.records.claimedSessions("s1-claimed")).toMatchObject({ exact: false, matches: [{ sessionId: "c2" }, { sessionId: "a1" }] });
+    expect(w.records.claimedSessions("missing")).toEqual({ exact: false, matches: [] });
+  });
+
+  it("returns only distinct live claimed names and preserves fallback seat status", () => {
+    expect(w.records.latestSessionIdByCreation(w.seat("s5"))).toBe("e1");
+    expect(w.records.latestSessionIdByCreation(w.seat("s4"))).toBeNull();
+    w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("a3", w.seat("s1"), "s1-claimed", "running", "claimed", "2020-01-03");
+    expect(w.records.claimedLiveNamesExcept(w.seat("s1"), "a2")).toEqual(["s1-claimed"]);
+    expect(w.records.claimedLiveNamesExcept(w.seat("s1"), "a3")).toEqual(["s1-claimed"]);
+    expect(w.records.claimedLiveNamesExcept(w.seat("s4"), "none")).toEqual([]);
+    expect(w.records.fallbackSession("s1-gone")).toMatchObject({ nodeId: w.seat("s1"), logicalId: "s1", status: "exited" });
+    expect(w.records.fallbackSession("missing")).toBeNull();
+  });
+
   it("preview sessions preserve every selected row in base query order while excluding other seats", () => {
     w.db.prepare(`UPDATE sessions SET restore_policy = 'fresh', resume_type = 'native', resume_token = 'token-a',
       resume_provenance = 'hook', resume_last_verified = '2024-01-02', resume_last_probe_status = 'resumable',
