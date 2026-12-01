@@ -40,11 +40,14 @@ export function forkCommand(depsOverride?: StatusDeps): Command {
     .option("--image-name <name>", "Name for the kept image (with --keep-image; default fork-<member>)")
     .option("--image-version <version>", "Version for the kept image (default 1)")
     .option("--rig-root <path>", "Root directory for agent resolution")
+    .option("--task <ref>", "The task this seat is forked for (an open task id, for example a bead id). Required: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for the new seat (task_not_open) or cannot check (task_unknown). Recorded on the seat")
     .option("--json", "JSON output for agents")
     .addHelpText("after", `
+Every forked seat names the task it is for (--task); without one the daemon refuses the fork before any image is captured.
+
 Examples:
-  rig fork dev-impl@openrig-delivery --rig openrig-delivery --pod dev --member dev-impl-fork
-  rig fork dev-impl@openrig-delivery --rig openrig-delivery --pod dev --member dev-impl-2 --keep-image --image-name impl-primed
+  rig fork dev-impl@openrig-delivery --rig openrig-delivery --pod dev --member dev-impl-fork --task workspaces-gy8r
+  rig fork dev-impl@openrig-delivery --rig openrig-delivery --pod dev --member dev-impl-2 --task workspaces-gy8r --keep-image --image-name impl-primed
 `)
     .action(async (sourceSession: string, opts: {
       rig: string;
@@ -54,6 +57,7 @@ Examples:
       imageName?: string;
       imageVersion?: string;
       rigRoot?: string;
+      task?: string;
       json?: boolean;
     }) => {
       try {
@@ -75,6 +79,7 @@ Examples:
         if (opts.imageName) body["imageName"] = opts.imageName;
         if (opts.imageVersion) body["imageVersion"] = opts.imageVersion;
         if (opts.rigRoot) body["rigRoot"] = opts.rigRoot;
+        if (opts.task !== undefined) body["task"] = opts.task;
 
         const res = await client.post<ForkResponse>("/api/agent-images/fork", body);
         const data = res.data;

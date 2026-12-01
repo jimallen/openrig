@@ -1723,6 +1723,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
   });
+  // workspaces-gy8r PR-B: the add_member gate asks the configured tracker (the command source) whether the named task is open for the new seat;
+  // with none configured, the task reference's shape is the whole check. OpenRig's own queue is not asked: an added seat names a tracker task.
+  const seatAdmission = { tracker: () => (seatTasksCommand().kind === "off" ? null : commandTasks) };
   // workspaces-rang: where this host's own Herdr app shows each live seat (Jim, 2026-11-30: each host's own app is the view that must show every seat).
   // The app is read through `herdr-app ls` (bounded to 5 s, never started), the seats' terminals through this daemon's hc core; either failing makes a
   // seat UNKNOWN, never unplaced.
@@ -2115,6 +2118,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatMessages,
     queuedMessages: new SqliteQueuedMessages(db),
     seatRepresentation,
+    seatAdmission,
     seatPlacement,
     shadowCapture: shadow.capture,
     shadowCaptureError: shadow.error,

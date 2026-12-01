@@ -24,6 +24,8 @@ import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { convergeOp } from "../domain/topology-converge.js";
+import type { SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
+import { taskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
 import type { RigId } from "../domain/rig-id.js";
@@ -58,6 +60,8 @@ interface ForkBody {
   imageName?: string;
   imageVersion?: string;
   edges?: Array<{ from: string; to: string; kind: string }>;
+  /** workspaces-gy8r: the task the forked seat is added for (`rig fork --task`). */
+  task?: unknown;
 }
 
 function redactResumeToken<T extends Pick<AgentImageEntry, "sourceResumeToken">>(entry: T): Omit<T, "sourceResumeToken"> & { sourceResumeToken: string } {
@@ -158,7 +162,6 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       }, 400);
     }
     const rigRoot = typeof body.rigRoot === "string" ? body.rigRoot : ".";
-
     // Resolve the source seat's launch shape so the successor mirrors it
     // (agent_ref / profile / cwd / codex profile). The native resume id is
     // NOT read here — it is resolved separately below and kept daemon-local.
@@ -168,6 +171,17 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
         error: "session_not_found",
         message: `Source session '${sourceSession}' not found. Run 'rig ps --nodes' to see what's running.`,
       }, 404);
+    }
+
+    // workspaces-gy8r: refuse a fork with no well-formed task after the read-only source lookup and BEFORE any snapshot or image pin,
+    // so a refused fork leaves nothing behind and an unknown source is still session_not_found. The
+    // admission gate in the converge op makes the full check (the tracker); this is only its first rule, applied early.
+    if (taskRef(body.task) === null) {
+      return c.json({
+        ok: false,
+        code: "task_required",
+        message: "A seat is forked only for a task: name it with --task <ref> (an open task id: letters, digits and . _ : / # -, at most 200 characters). Nothing was created.",
+      }, 400);
     }
 
     let sessionSource: Record<string, unknown>;
@@ -237,10 +251,11 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       session_source: sessionSource,
     };
 
+    const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
     const converged = await convergeOp(
-      { instantiator: podInstantiator },
+      { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
       rigId,
-      { kind: "add_member", pod, member: memberFragment, edges: body.edges },
+      { kind: "add_member", pod, member: memberFragment, edges: body.edges, task: body.task },
       rigRoot,
     );
     if (converged.kind !== "add_member" || !converged.supported) {
@@ -252,8 +267,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!outcome.ok) {
       const status =
         outcome.code === "rig_not_found" || outcome.code === "pod_not_found" ? 404
-        : outcome.code === "member_conflict" ? 409
-        : outcome.code === "edge_unresolved" || outcome.code === "validation_failed" || outcome.code === "preflight_failed" ? 400
+        : outcome.code === "member_conflict" || outcome.code === "task_not_open" ? 409
+        : outcome.code === "edge_unresolved" || outcome.code === "validation_failed" || outcome.code === "preflight_failed" || outcome.code === "task_required" ? 400
+        : outcome.code === "task_unknown" ? 503
         : 500;
       // A kept image is already pinned/protected even if launch failed — report
       // it honestly so the operator knows it was retained.

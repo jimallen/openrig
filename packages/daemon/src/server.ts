@@ -152,6 +152,7 @@ import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js
 import type { SeatMessages } from "./domain/seat-messaging/message-store.js";
 import type { QueuedMessageReader } from "./domain/seat-messaging/queued-messages.js";
 import type { SeatRepresentationReader } from "./domain/seat-tasks/seat-tasks.js";
+import type { SeatAdmission } from "./domain/seat-tasks/seat-admission.js";
 import type { SeatPlacementReader } from "./domain/seat-placement/seat-placement.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
 import type { ClassifierOccupants } from "./domain/classification-ports.js";
@@ -321,6 +322,8 @@ export interface AppDeps {
   queuedMessages?: QueuedMessageReader;
   /** workspaces-gy8r: every live seat with the open task that represents it (GET /api/seat/representation). */
   seatRepresentation?: SeatRepresentationReader;
+  /** workspaces-gy8r PR-B: the add_member gate's tracker (members and fork routes). Absent refuses every add (fail closed). */
+  seatAdmission?: SeatAdmission;
   /** workspaces-rang: every live seat with where this host's Herdr app shows it (GET /api/seat/placement). */
   seatPlacement?: SeatPlacementReader;
   shadowCapture?: import("./domain/shadow-capture.js").ShadowCapture;
@@ -757,6 +760,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("seatMessages" as never, seatMessages);
     c.set("queuedMessages" as never, deps.queuedMessages);
     c.set("seatRepresentation" as never, deps.seatRepresentation);
+    c.set("seatAdmission" as never, deps.seatAdmission);
     c.set("seatPlacement" as never, deps.seatPlacement);
     c.set("shadowCapture" as never, deps.shadowCapture);
     c.set("shadowCaptureError" as never, deps.shadowCaptureError);

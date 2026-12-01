@@ -413,9 +413,10 @@ export function createMcpServer(client: DaemonClient): McpServer {
       member: z.record(z.string(), z.unknown()).describe("Member fragment with spec snake_case fields: id, runtime, agent_ref, profile, cwd (and optional model, codex_config_profile, restore_policy, label)"),
       edges: z.array(z.object({ from: z.string(), to: z.string(), kind: z.string() })).optional().describe("Optional pod-local edges (from/to are member ids within the pod; resolved against the new member + existing pod-mates)"),
       rigRoot: z.string().optional().describe("Root directory for agent resolution"),
+      task: z.string().optional().describe("The task this seat is added for (an open task id, for example a bead id). Required by the daemon: an add with no task is refused task_required; with a task tracker configured, one it does not report open for the new seat is refused task_not_open, and one it cannot check task_unknown. Same as `rig add --task`"),
       cultureFile: z.string().optional().describe("Absolute path to the rig's own culture file (CULTURE.md); the rig does not remember it, so name it to give the added seat the rig's culture. Same as `rig add --culture`, but must be absolute: an MCP caller shares no working directory with the daemon. The daemon API caller is trusted to name any readable file (its content is injected into the seat); the checks guard against accidents and swaps, not a hostile caller: only a regular, single-link file of at most 256 KiB is accepted, re-checked at every delivery, restore and relaunch (the remaining window is a content swap of a regular file)"),
     },
-    async ({ rigId, podNamespace, member, edges, rigRoot, cultureFile }) => {
+    async ({ rigId, podNamespace, member, edges, rigRoot, task, cultureFile }) => {
       try {
         if (cultureFile !== undefined && !isAbsolute(cultureFile)) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ ok: false, code: "validation_failed", error: `cultureFile must be an absolute path (got ${JSON.stringify(cultureFile)}). Nothing was added.` }) }], isError: true as const };
@@ -423,6 +424,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
         const body: Record<string, unknown> = { member };
         if (edges) body["edges"] = edges;
         if (rigRoot) body["rigRoot"] = rigRoot;
+        if (task !== undefined) body["task"] = task;
         if (cultureFile !== undefined) body["cultureFile"] = cultureFile;
         const res = await client.post(
           `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podNamespace)}/members`,

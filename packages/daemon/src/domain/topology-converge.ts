@@ -2,6 +2,7 @@ import type { PodRigInstantiator, AddMemberOutcome } from "./rigspec-instantiato
 import type { SessionReconciler, ReconcileSessionOutcome } from "./session-reconciler.js";
 import { LogicalId, qualifyLogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { admitSeat, noAdmissionWired, type SeatAdmission } from "./seat-tasks/seat-admission.js";
 
 /**
  * Topology-mutation converge spine (OPR.0.3.3.24, AC-6 scaffold).
@@ -24,7 +25,9 @@ import { RigId, rigId as mintRigId } from "./rig-id.js";
 export type TopologyOp =
   | { kind: "add_member"; pod: string; member: Record<string, unknown>; edges?: Array<{ from: string; to: string; kind: string }>;
       /** The rig's culture file (relative to rigRoot, or absolute), delivered to the added seat like a launch would. */
-      cultureFile?: string }
+      cultureFile?: string;
+      /** workspaces-gy8r: the task the seat is added for, as the caller sent it (checked by the admission gate, never here). */
+      task?: unknown }
   // OPR.0.3.4.3 — adopt a live hand-resumed canonical session back into its
   // persisted node WITHOUT launch/kill/input (the no-launch reconcile path).
   // An imperative REPAIR op: not derivable from a declarative membership diff
@@ -113,6 +116,8 @@ export interface ConvergeDeps {
   instantiator: PodRigInstantiator;
   /** Required for reconcile_session ops; add_member-only callers may omit it. */
   sessionReconciler?: SessionReconciler;
+  /** workspaces-gy8r: the add_member gate. Absent refuses every add_member (fail closed), never skips the gate. */
+  seatAdmission?: SeatAdmission;
 }
 
 /**
@@ -134,10 +139,12 @@ export async function convergeOp(
 ): Promise<ConvergeResult> {
   switch (op.kind) {
     case "add_member": {
+      const admission = deps.seatAdmission;
       const outcome = await deps.instantiator.addMemberToPod(mintRigId(rigId), op.pod, op.member, rigRoot, {
         cwdOverride: opts?.cwdOverride,
         edges: op.edges,
         ...(op.cultureFile !== undefined ? { cultureFile: op.cultureFile } : {}),
+        admit: async (seat) => (admission ? admitSeat(seat, op.task, admission) : noAdmissionWired(seat)),
       });
       return { kind: "add_member", supported: true, outcome };
     }

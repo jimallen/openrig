@@ -480,6 +480,22 @@ describe("rig grow --culture and --agent-ref", () => {
     cwdSpy.mockRestore();
   });
 
+  // workspaces-gy8r: every seat grown into an existing pod carries the task; a new pod (expand) carries none, so --task is refused there.
+  it("sends --task on every seat's add, as typed", async () => {
+    const client = growClient();
+    const { exitCode } = await run(client, "worker", "qa", "--pod", "main", "--cwd", "/work", "--task", "workspaces-gy8r", "--json");
+    expect(exitCode).toBeUndefined();
+    expect(client.post).toHaveBeenCalledTimes(2);
+    for (const call of client.post.mock.calls) expect(call[1]).toMatchObject({ task: "workspaces-gy8r" });
+  });
+
+  it("refuses --task with --new-pod before any call", async () => {
+    const client = growClient();
+    const { exitCode } = await run(client, "worker", "--new-pod", "review", "--cwd", "/work", "--task", "workspaces-gy8r", "--json");
+    expect(exitCode).toBe(1);
+    expect(client.post).not.toHaveBeenCalled();
+  });
+
   it("sends an absolute --culture as typed", async () => {
     const client = growClient();
     await run(client, "worker", "--culture", "/rigs/mine/CULTURE.md", "--cwd", "/work", "--json");

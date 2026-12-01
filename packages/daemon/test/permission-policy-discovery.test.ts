@@ -452,6 +452,7 @@ describe("Seam C permission-policy discovery", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rigRoot: OTHER_OPERATION_ROOT,
+          task: "workspaces-gy8r",
           member: {
             id: "late",
             runtime: "claude-code",
@@ -475,6 +476,7 @@ describe("Seam C permission-policy discovery", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           rigRoot: OTHER_OPERATION_ROOT,
+          task: "workspaces-gy8r",
           member: {
             id: "override",
             runtime: "claude-code",

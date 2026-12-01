@@ -25,6 +25,9 @@ import type { PodRigInstantiator, AddMemberOutcome } from "../src/domain/rigspec
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import type { SeatAdmission, SeatAdmissionVerdict } from "../src/domain/seat-tasks/seat-admission.js";
+import { taskRef, type TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -89,6 +92,8 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     lib?: AgentImageLibraryService;
     capturer?: SnapshotCapturer;
     wireSources?: boolean;
+    /** workspaces-gy8r: the add_member gate's tracker, as the server sets it on the context. */
+    seatAdmission?: SeatAdmission;
   }): Hono {
     const app = new Hono();
     const podInstantiator = { addMemberToPod: vi.fn(opts.addMember) } as unknown as PodRigInstantiator;
@@ -96,6 +101,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       c.set("podInstantiator" as never, podInstantiator);
       if (opts.lib) c.set("agentImageLibrary" as never, opts.lib);
       if (opts.capturer) c.set("snapshotCapturer" as never, opts.capturer);
+      if (opts.seatAdmission) c.set("seatAdmission" as never, opts.seatAdmission);
       await next();
     });
     // Expose the spy for assertions.
@@ -104,13 +110,64 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     return app;
   }
 
-  async function post(app: Hono, body: unknown) {
+  // workspaces-gy8r: every fork names its task; a body that sets `task` (or `task: undefined`, to omit it) overrides the default.
+  async function post(app: Hono, body: Record<string, unknown>) {
     return app.request("/api/agent-images/fork", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ task: "workspaces-gy8r", ...body }),
     });
   }
+
+  // An addMemberToPod fake that runs the gate the converge op hands it, as the real one does at step 5b, and creates nothing when refused.
+  const hasAdmit = (o: unknown): o is { admit: (seat: TaskSeat) => Promise<SeatAdmissionVerdict> } =>
+    typeof o === "object" && o !== null && "admit" in o && typeof o.admit === "function";
+  const gatedAddMember = () => vi.fn(async (_rigId: string, _pod: string, _member: Record<string, unknown>, _rigRoot: string, o?: unknown): Promise<AddMemberOutcome> => {
+    if (!hasAdmit(o)) throw new Error("convergeOp passed no admit gate");
+    const verdict = await o.admit({ rigName: "dst", logicalId: mintLogicalId("dev.forked"), sessionName: "dev-forked@dst" });
+    if (!verdict.admitted) return { ok: false, code: verdict.code, message: verdict.message };
+    return { ok: true, result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: "n2", status: "launched", sessionName: mintSessionName("dev-forked@dst") }, edges: [] } };
+  });
+
+  describe("seat admission (gy8r): the fork route is gated like the members route", () => {
+    it("a fork with no task is refused task_required before any snapshot, and add_member is never called", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const addMember = gatedAddMember();
+      // No snapshot capturer is wired: a task check placed after the keep-image step would answer 503 snapshot_capturer_unavailable, not 400.
+      const app = buildApp({ addMember, seatAdmission: { tracker: () => null } });
+      const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, task: undefined });
+      expect(res.status).toBe(400);
+      expect((await res.json() as { code: string }).code).toBe("task_required");
+      expect(addMember).not.toHaveBeenCalled();
+    });
+
+    it("a fork whose task the tracker does not report open is refused task_not_open (409)", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const app = buildApp({ addMember: gatedAddMember(), seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }) } });
+      const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+      expect(res.status).toBe(409);
+      expect((await res.json() as { code: string }).code).toBe("task_not_open");
+    });
+
+    it("a fork whose tracker cannot answer is refused task_unknown (503), and with no admission wired too", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const failing = buildApp({ addMember: gatedAddMember(), seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "unknown", reason: "exit 2" }) }) } });
+      const res = await post(failing, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+      expect(res.status).toBe(503);
+      expect((await res.json() as { code: string }).code).toBe("task_unknown");
+      const unwired = buildApp({ addMember: gatedAddMember() });
+      const res2 = await post(unwired, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+      expect(res2.status).toBe(503);
+      expect((await res2.json() as { code: string }).code).toBe("task_unknown");
+    });
+
+    it("a fork with an open task is admitted (201)", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const app = buildApp({ addMember: gatedAddMember(), seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-gy8r")!] }) }) } });
+      const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+      expect(res.status).toBe(201);
+    });
+  });
 
   it("missing fork source port preserves the unavailable response", async () => {
     const app = buildApp({ addMember: vi.fn(() => Promise.resolve({ ok: true } as unknown as AddMemberOutcome)), wireSources: false });
@@ -149,7 +206,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   });
 
   it("unknown source session → 404 session_not_found", async () => {
-    const app = buildApp({ addMember: vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome)) });
+    const app = buildApp({ addMember: vi.fn((): Promise<AddMemberOutcome> => Promise.reject(new Error("add_member must not be reached for an unknown source"))) });
     const res = await post(app, { sourceSession: "nope@nope", rigId: "r", pod: "p", member: "m" });
     expect(res.status).toBe(404);
     expect((await res.json() as { error: string }).error).toBe("session_not_found");

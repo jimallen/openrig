@@ -20,6 +20,8 @@ import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
 import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
+import type { TaskRef, TaskSeat } from "./seat-tasks/seat-tasks.js";
+import type { SeatAdmissionRefusalCode, SeatAdmissionVerdict } from "./seat-tasks/seat-admission.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -518,7 +520,9 @@ export type AddMemberOutcome =
   | { ok: false; code: "edge_unresolved"; message: string }
   | { ok: false; code: "materialize_error"; message: string }
   | { ok: false; code: "validation_failed"; errors: string[] }
-  | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] };
+  | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] }
+  // workspaces-gy8r: the add_member gate refused the seat (seat-admission.ts). Nothing was created.
+  | { ok: false; code: SeatAdmissionRefusalCode; message: string };
 
 /**
  * Pod-aware rig instantiator. Creates pods, nodes, edges, and runs
@@ -756,6 +760,8 @@ export class PodRigInstantiator {
       cwdOverride?: string;
       /** S9: ordinary member growth targets this already-persisted pod. */
       existingPodNamespace?: string;
+      /** workspaces-gy8r: the task the add_member gate admitted this one member for, recorded on its node (nodes.task_ref). */
+      memberTask?: { logicalId: LogicalId; task: TaskRef };
     },
   ): Promise<MaterializeOutcome> {
     const persistedEvents: Array<ReturnType<EventBus["persistWithinTransaction"]>> = [];
@@ -866,6 +872,7 @@ export class PodRigInstantiator {
               podId: podRecord.id,
               rigRoot,
               cwdOverride: opts?.cwdOverride,
+              ...(opts?.memberTask?.logicalId === qualifiedId ? { taskRef: opts.memberTask.task } : {}),
             });
             logicalIdToNodeId.set(qualifiedId, node.id);
             // Seam B R2: restart-stable provenance persists AT MATERIALIZE (a
@@ -1100,7 +1107,14 @@ export class PodRigInstantiator {
     podNamespace: string,
     memberFragment: Record<string, unknown>,
     rigRoot: string,
-    opts?: { cwdOverride?: string; edges?: Array<{ from: string; to: string; kind: string }>; cultureFile?: string },
+    opts?: {
+      cwdOverride?: string;
+      edges?: Array<{ from: string; to: string; kind: string }>;
+      cultureFile?: string;
+      /** workspaces-gy8r: the add_member gate. convergeOp, the only production caller (seat-creation census), always passes it; a direct
+       *  caller without it creates an unadmitted seat with no task_ref, which only the materializer's own tests do. */
+      admit?: (seat: TaskSeat) => Promise<SeatAdmissionVerdict>;
+    },
   ): Promise<AddMemberOutcome> {
     // 1. Resolve the rig.
     const rig = this.deps.rigRepo.getRig(rigId);
@@ -1194,6 +1208,18 @@ export class PodRigInstantiator {
       };
     }
 
+    // 5b. workspaces-gy8r: admit the seat for its task before anything is created or preflighted. A refusal creates nothing.
+    let admittedTask: TaskRef | undefined;
+    if (opts?.admit) {
+      const verdict = await opts.admit({
+        rigName: rig.rig.name,
+        logicalId: qualifiedId,
+        sessionName: deriveCanonicalSessionName(podNamespace, member.id, rig.rig.name),
+      });
+      if (!verdict.admitted) return { ok: false, code: verdict.code, message: verdict.message };
+      admittedTask = verdict.task;
+    }
+
     // 6. Preflight the new member on the normalized spec (same checks the
     // materialize front runs, via the core, using this adapter's fsOps).
     // rigNameOverride suppresses the rig-name-collision check (we are appending
@@ -1261,6 +1287,7 @@ export class PodRigInstantiator {
       suppressSummaryEvent: true,
       cwdOverride: opts?.cwdOverride,
       existingPodNamespace: podNamespace,
+      ...(admittedTask !== undefined ? { memberTask: { logicalId: qualifiedId, task: admittedTask } } : {}),
     });
     if (!materialized.ok) {
       const message = "message" in materialized
@@ -2110,6 +2137,8 @@ export class PodRigInstantiator {
     podId: string;
     rigRoot: string;
     cwdOverride?: string;
+    /** workspaces-gy8r: the task the add_member gate admitted this seat for. */
+    taskRef?: TaskRef;
   }) {
     const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
     // pda: the daemon-wide uniqueness check, here because every materialize/expand/add_member seat passes through this
@@ -2126,6 +2155,7 @@ export class PodRigInstantiator {
       remoteControl: input.member.remoteControl,
       askInModal: input.member.askInModal,
       codeMode: input.member.codeMode,
+      ...(input.taskRef !== undefined ? { taskRef: input.taskRef } : {}),
       ...(claudeHome.value ? { claudeConfigDir: claudeHome.value } : {}),
       pda: input.member.pda,
       envPassthrough: input.member.envPassthrough,

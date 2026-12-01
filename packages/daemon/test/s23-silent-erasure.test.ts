@@ -193,7 +193,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     const res = await app.request("/api/agent-images/fork", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" }),
+      body: JSON.stringify({ sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", task: "workspaces-gy8r" }),
     });
     expect(res.status).toBe(201);
     expect(addMember).toHaveBeenCalledTimes(1);

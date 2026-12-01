@@ -206,6 +206,18 @@ describe("rig add", () => {
     beforeEach(() => { cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(CALLER_CWD); });
     afterEach(() => { cwdSpy.mockRestore(); });
 
+    // workspaces-gy8r: the task is sent as typed (the daemon's admission gate checks it); without --task the body carries no task key.
+    it("--task is sent as the body's task, as typed, and is absent without the flag", async () => {
+      await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--task", "workspaces-gy8r"]);
+      });
+      expect(capturedBody).toMatchObject({ task: "workspaces-gy8r" });
+      await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath]);
+      });
+      expect(capturedBody).not.toHaveProperty("task");
+    });
+
     it("a relative --culture and a relative --rig-root are sent absolute", async () => {
       await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--culture", "CULTURE.md", "--rig-root", "rigs/mine"]);

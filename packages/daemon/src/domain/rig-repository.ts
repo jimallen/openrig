@@ -14,6 +14,7 @@ import { RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/seat-writer.js";
+import type { TaskRef } from "./seat-tasks/seat-tasks.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -125,6 +126,8 @@ interface NodeOptions {
   askInModal?: boolean;
   /** `code_mode: true` on the member: persisted so restore, handover and the resume probe know it. */
   codeMode?: boolean;
+  /** workspaces-gy8r: the task the add_member gate admitted this seat for (nodes.task_ref). Absent for a seat a spec path created. */
+  taskRef?: TaskRef;
   /** The seat's own Claude config home, already canonical (claude-config-dir.ts): persisted as nodes.claude_config_dir. */
   claudeConfigDir?: string;
   /** The pda agent the seat drives (runtime pda): persisted as nodes.pda_binding. */
@@ -630,6 +633,12 @@ export class RigRepository {
       // No silent skip: a Code Mode seat whose declaration was not stored would be resumed without the variable, and exit.
       if (!this.hasNodeColumn("code_mode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
       this.db.prepare("UPDATE nodes SET code_mode = 1 WHERE id = ?").run(id);
+    }
+
+    if (opts?.taskRef !== undefined) {
+      // No silent skip: an admitted seat whose task was not stored would look like a seat no task admitted.
+      if (!this.hasNodeColumn("task_ref")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
+      this.db.prepare("UPDATE nodes SET task_ref = ? WHERE id = ?").run(opts.taskRef, id);
     }
 
     if (opts?.claudeConfigDir) {

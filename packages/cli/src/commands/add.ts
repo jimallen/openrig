@@ -38,20 +38,23 @@ matches more than one rig is refused; use one of the listed ids instead.
 
 The fragment's agent_ref: Whoever can call the daemon is trusted to name any persona folder, so path: has no allowlist; the daemon guards against accidents and swaps, not a hostile caller: a local: ref must stay inside the spec tree it is written in (a stray .. or a symlink out is refused: use path:/abs/dir for a persona outside), and agent.yaml must be a regular, single-link file of at most 64 KiB. A shipped: ref (for example shipped:agents/shared) names a folder in the running OpenRig install's own specs folder and needs no rig root; it may not leave that folder. An agents-release: ref (for example agents-release:agents/rsi-steward) names a folder in the deployed agents release, ~/.agents-release/current, and needs no rig root; it may not leave that folder, and the folder must be yours, not writable by group or others, and not in a git checkout or temp folder.
 
+Every added seat names the task it is for (--task). Without one the daemon refuses the add and nothing is created.
+
 Examples:
-  rig add my-rig dev ./reviewer.member.yaml
-  rig add my-rig dev ./manager.member.yaml --rig-root ./my-rig --culture ./my-rig/CULTURE.md
-  rig add 01KXYZ... dev ./reviewer.member.yaml --json`);
+  rig add my-rig dev ./reviewer.member.yaml --task workspaces-gy8r
+  rig add my-rig dev ./manager.member.yaml --task workspaces-gy8r --rig-root ./my-rig --culture ./my-rig/CULTURE.md
+  rig add 01KXYZ... dev ./reviewer.member.yaml --task workspaces-gy8r --json`);
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
   cmd
     .argument("<rig>", "Rig name or ID of the target rig")
     .argument("<pod-namespace>", "Namespace of the existing pod to add the member to")
     .argument("<member-fragment-path>", "Path to YAML/JSON member fragment file (spec snake_case fields)")
+    .option("--task <ref>", "The task this seat is added for (an open task id, for example a bead id). Required: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for the new seat (task_not_open) or cannot check (task_unknown). Recorded on the seat")
     .option("--json", "JSON output for agents")
     .option("--rig-root <path>", "Root directory for agent resolution (a relative path is taken from the current directory). A local: agent_ref must stay inside the spec tree around it; use path:/abs/dir for a persona outside")
     .option("--culture <path>", "The rig's culture file (a relative path is taken from the current directory). The rig does not remember it, so name it to give the added seat the rig's own culture. Whoever can call the daemon is trusted to name any readable file, and its content is injected into the seat; the daemon guards against accidents and swaps, not a hostile caller: it refuses anything but a regular, single-link file of at most 256 KiB (symlinks are followed), and re-checks it at every delivery, restore and relaunch (the remaining window is a content swap of a regular file)")
-    .action(async (rigHandle: string, podNamespace: string, fragmentPath: string, opts: { json?: boolean; rigRoot?: string; culture?: string }) => {
+    .action(async (rigHandle: string, podNamespace: string, fragmentPath: string, opts: { json?: boolean; rigRoot?: string; culture?: string; task?: string }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(status)) return;
@@ -98,6 +101,8 @@ Examples:
       }
       const body: Record<string, unknown> = { member };
       if (Array.isArray(edges)) body["edges"] = edges;
+      // workspaces-gy8r: sent as typed; the daemon's admission gate checks it.
+      if (opts.task !== undefined) body["task"] = opts.task;
       // rig add always talks to the LOCAL daemon (it has no --host), and the daemon resolves a relative
       // path against its own cwd, not the operator's. Resolve both against the caller's cwd here so the
       // path means what a shell would mean by it.
@@ -134,7 +139,7 @@ Examples:
       }
 
       if (resolution.kind === "ambiguous") {
-        const rigRoot = (opts.rigRoot ? ` --rig-root ${shellArg(opts.rigRoot)}` : "") + (opts.culture !== undefined ? ` --culture ${shellArg(opts.culture)}` : "");
+        const rigRoot = (opts.task !== undefined ? ` --task ${shellArg(opts.task)}` : "") + (opts.rigRoot ? ` --rig-root ${shellArg(opts.rigRoot)}` : "") + (opts.culture !== undefined ? ` --culture ${shellArg(opts.culture)}` : "");
         const suggestions = resolution.ids.map((id) => `rig add ${id} ${shellArg(podNamespace)} ${shellArg(fragmentPath)}${rigRoot}`);
         refuse({
           code: "rig_ambiguous",

@@ -124,6 +124,13 @@ describe("rig fork", () => {
     expect(out).toContain("One-shot fork");
   });
 
+  it("--task is sent as the composer body's task (workspaces-gy8r)", async () => {
+    await captureLogs(async () => {
+      await makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "forked", "--task", "workspaces-gy8r"]);
+    });
+    expect(capturedBody).toMatchObject({ task: "workspaces-gy8r" });
+  });
+
   it("--keep-image sends keepImage and reports the pinned image", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "kept-fork", "--keep-image", "--image-name", "kept"]);

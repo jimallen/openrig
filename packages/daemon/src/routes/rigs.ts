@@ -47,6 +47,7 @@ import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
 import type { RigExpansionService } from "../domain/rig-expansion-service.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
+import type { SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
@@ -846,10 +847,12 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
     return c.json({ ok: false, code: "validation_failed", errors: ["cultureFile: must be a non-empty string (a path to the rig's culture file)"] }, 400);
   }
 
+  // workspaces-gy8r: the task the seat is added for (`rig add --task`). Passed as sent; the converge op's admission gate checks it.
+  const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
   const converged = await convergeOp(
-    { instantiator: podInstantiator },
+    { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
     rigId,
-    { kind: "add_member", pod: podNamespace, member: member as Record<string, unknown>, edges, ...(rawCulture !== undefined ? { cultureFile: rawCulture } : {}) },
+    { kind: "add_member", pod: podNamespace, member: member as Record<string, unknown>, edges, ...(rawCulture !== undefined ? { cultureFile: rawCulture } : {}), task: body["task"] },
     rigRoot,
   );
   // This route is the add_member sugar over the converge interface.
@@ -864,11 +867,15 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
       case "pod_not_found":
         return c.json(outcome, 404);
       case "member_conflict":
+      case "task_not_open":
         return c.json(outcome, 409);
       case "edge_unresolved":
       case "validation_failed":
       case "preflight_failed":
+      case "task_required":
         return c.json(outcome, 400);
+      case "task_unknown":
+        return c.json(outcome, 503);
       default:
         return c.json(outcome, 500);
     }

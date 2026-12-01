@@ -37,7 +37,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     return setup.app.request(`/api/rigs/${rigId}/pods/${podNamespace}/members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ member, rigRoot }),
+      body: JSON.stringify({ member, rigRoot, task: "workspaces-gy8r" }),
     });
   }
 
@@ -154,6 +154,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         member: terminalMember("server2"),
+        task: "workspaces-gy8r",
         edges: [{ from: "server2", to: "server", kind: "delegates_to" }],
       }),
     });
@@ -172,6 +173,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         member: terminalMember("server2"),
+        task: "workspaces-gy8r",
         edges: [{ from: "server2", to: "ghost", kind: "delegates_to" }],
       }),
     });
@@ -185,7 +187,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/pods/infra/members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ member: terminalMember("server2"), edges: { from: "server2", to: "server", kind: "delegates_to" } }),
+      body: JSON.stringify({ member: terminalMember("server2"), task: "workspaces-gy8r", edges: { from: "server2", to: "server", kind: "delegates_to" } }),
     });
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -199,7 +201,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/pods/infra/members`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ member: terminalMember("server2"), edges: [{ from: "server2", to: "server", kind: "nonsense_kind" }] }),
+      body: JSON.stringify({ member: terminalMember("server2"), task: "workspaces-gy8r", edges: [{ from: "server2", to: "server", kind: "nonsense_kind" }] }),
     });
     expect(res.status).toBe(400);
     const body = await res.json();

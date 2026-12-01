@@ -111,9 +111,10 @@ describe("topology-converge", () => {
         kind: "add_member",
         pod: "infra",
         member: { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" },
+        task: "workspaces-gy8r",
       };
 
-      const result = await convergeOp({ instantiator: setup.podInstantiator }, rig.id, op, ".");
+      const result = await convergeOp({ instantiator: setup.podInstantiator, seatAdmission: { tracker: () => null } }, rig.id, op, ".");
 
       expect(result.kind).toBe("add_member");
       expect(result.supported).toBe(true);

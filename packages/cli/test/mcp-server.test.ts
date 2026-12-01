@@ -144,6 +144,20 @@ describe("MCP Server", () => {
     await cleanup();
   });
 
+  // `rig add --task` parity (workspaces-gy8r): the task rides the request body as given.
+  it("rig_add forwards task as the request body's task", async () => {
+    const postFn = vi.fn(() => Promise.resolve({
+      status: 201,
+      data: { ok: true, result: { podId: "pod-1", podNamespace: "infra", node: { logicalId: "infra.server2", nodeId: "n2", status: "launched" } } },
+    }));
+    await setup({ post: postFn });
+    const member = { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" };
+    const result = await mcpClient.callTool({ name: "rig_add", arguments: { rigId: "rig-1", podNamespace: "infra", member, task: "workspaces-gy8r" } });
+    expect(result.isError).toBeFalsy();
+    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, task: "workspaces-gy8r" });
+    await cleanup();
+  });
+
   // `rig add --culture` parity: a seat added to a running rig gets the rig's own culture file.
   it("rig_add forwards an absolute cultureFile as the request body's cultureFile", async () => {
     const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
