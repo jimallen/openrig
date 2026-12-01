@@ -35,6 +35,7 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { objectOf, objectsOf } from "./helpers/json-values.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -208,9 +209,9 @@ describe("mission-control routes Phase B (PL-005)", () => {
       db.prepare("UPDATE mission_control_actions SET acted_at = ? WHERE action_id = ?").run("2026-05-04 05:00:00", entry.actionId);
       const res = await app.request("/api/mission-control/audit");
       expect(res.status).toBe(200);
-      const body = (await res.json()) as { rows: Array<Record<string, unknown>> };
-      expect(body.rows[0]!.actedAt).toBe("2026-05-04 05:00:00");
-      expect(Object.keys(body.rows[0]!)).toEqual(Object.keys(entry));
+      const [row] = objectsOf(objectOf(await res.json(), "audit page").rows, "rows");
+      expect(row!.actedAt).toBe("2026-05-04 05:00:00");
+      expect(Object.keys(row!)).toEqual(Object.keys(entry));
     });
 
     it("returns rows + pagination metadata", async () => {

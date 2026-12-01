@@ -20,6 +20,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../../daemon/src/domain/node-id.js";
 import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import { storedTimeOf } from "../../daemon/src/domain/time-values.js";
+import { stringOf } from "../../daemon/test/helpers/json-values.js";
 
 vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({running: true}), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
 vi.mock("../src/commands/daemon.js", () => ({ realDeps: () => { throw Error("real lifecycle forbidden"); } }));
@@ -44,7 +45,7 @@ function fixture() {
   let hook: (url:string)=>void = () => {};
   const leases = {
     evaluateDeadness: () => null,
-    acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:new Date().toISOString(),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString())} as ClassifierLease; return lease; },
+    acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:new Date().toISOString(),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString()),reclaimedBySession:null,reclaimReason:null}; return lease; },
     getActiveLease: () => lease,
     requireActiveHolder(session:string,id?:string) { if (!lease || session !== lease.classifierSession || (id && id !== lease.leaseId)) throw new ClassifierLeaseError("lease_mismatch","changed"); return lease; },
     heartbeat(id:string,session:string) { return leases.requireActiveHolder(session,id); },
@@ -56,7 +57,7 @@ function fixture() {
   };
   const ledger = {
     eligible({limit=20}:{limit?:number}) { const selected = items.filter(x=>!done.has(x.streamItemId)); return {items:selected.slice(0,limit),nextAfterSortKey:selected.length>limit?"next":null}; },
-    begin(input:Record<string,unknown>) { leases.requireActiveHolder(input.classifierSession as string,input.leaseId as string); const a={...input,attemptId:`attempt-${input.streamItemId}`,executionId:`exec-${input.streamItemId}`,status:"running",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}; attempts.set(a.attemptId,a); return a; },
+    begin(input:Record<string,unknown>) { leases.requireActiveHolder(stringOf(input.classifierSession,"classifierSession"),stringOf(input.leaseId,"leaseId")); const a={...input,attemptId:`attempt-${input.streamItemId}`,executionId:`exec-${input.streamItemId}`,status:"running",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}; attempts.set(a.attemptId,a); return a; },
     abstain(input:Record<string,unknown>) { const a=finish(input); done.add(a.streamItemId as string); return {...a,status:"abstained"}; },
     fail(input:Record<string,unknown>) { const a=finish(input); return {...a,status:"retryable",reason:input.reason}; },
   };

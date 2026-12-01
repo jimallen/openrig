@@ -20,6 +20,7 @@ import { projectsRoutes } from "../src/routes/projects.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { objectOf, stringOf } from "./helpers/json-values.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -277,7 +278,7 @@ describe("projects routes (PL-004 Phase B)", () => {
     const post = (path: string, body: unknown) => app.request(path, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` }, body: JSON.stringify(body),
     });
-    const acquired = (await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json()) as { leaseId: string };
+    const acquired = { leaseId: stringOf(objectOf(await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json(), "acquire").leaseId, "leaseId") };
     db.prepare("UPDATE classifier_leases SET acquired_at = ?, expires_at = ?, last_heartbeat = ? WHERE lease_id = ?")
       .run("2026-11-23 10:00:00", "2999-01-01T00:00:00Z", "2026-11-23 10:00:00", acquired.leaseId);
     const served = (lastHeartbeat: string, expiresAt: string, state = "active", reclaimedBySession: string | null = null, reclaimReason: string | null = null) =>
@@ -287,12 +288,11 @@ describe("projects routes (PL-004 Phase B)", () => {
     expect(await (await app.request("/api/projects/lease")).text()).toBe(served("2026-11-23 10:00:00", "2999-01-01T00:00:00Z"));
     expect(await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).text())
       .toBe(served("2026-11-23 10:00:00", "2999-01-01T00:00:00Z"));
-    const beat = (await (await post("/api/projects/lease/heartbeat", { leaseId: acquired.leaseId, classifierSession: "alice@rig" })).json()) as
-      { lastHeartbeat: string; expiresAt: string };
+    const beat = objectOf(await (await post("/api/projects/lease/heartbeat", { leaseId: acquired.leaseId, classifierSession: "alice@rig" })).json(), "heartbeat");
     expect(beat.expiresAt).not.toBe("2999-01-01T00:00:00Z");
     db.prepare("UPDATE classifier_leases SET expires_at = ? WHERE lease_id = ?").run("2999-01-01T00:00:00Z", acquired.leaseId);
     const reclaimed = await (await post("/api/projects/reclaim-classifier", { byClassifierSession: "operator@rig", reason: "r" })).text();
-    expect(reclaimed).toBe(served(beat.lastHeartbeat, "2999-01-01T00:00:00Z", "reclaimed", "operator@rig", "r"));
+    expect(reclaimed).toBe(served(stringOf(beat.lastHeartbeat, "lastHeartbeat"), "2999-01-01T00:00:00Z", "reclaimed", "operator@rig", "r"));
   });
 
   // workspaces-pocg.15: an attempt's stored times reach the port as StoredTime; begin, abstain and fail serve the text the store holds.
@@ -304,35 +304,36 @@ describe("projects routes (PL-004 Phase B)", () => {
     });
     seedStreamItem("item-1");
     seedStreamItem("item-2");
-    const lease = (await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json()) as { leaseId: string };
+    const lease = { leaseId: stringOf(objectOf(await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json(), "acquire").leaseId, "leaseId") };
     const identity = (streamItemId: string) => ({ streamItemId, classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" });
     const stored = "2026-11-23 10:00:00";
     const restamp = (attemptId: string) => db.prepare("UPDATE classification_attempts SET created_at = ?, updated_at = ? WHERE attempt_id = ?")
       .run(stored, stored, attemptId);
 
-    const begun = await (await post("/api/projects/attempts/begin", { ...identity("item-1"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
-      Record<string, unknown>;
+    const begun = objectOf(await (await post("/api/projects/attempts/begin", { ...identity("item-1"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json(),
+      "begin");
+    const begunId = stringOf(begun.attemptId, "begun.attemptId");
     expect(Object.keys(begun)).toEqual(["attemptId", "streamItemId", "classifierVersion", "taxonomyVersion", "evidenceEpoch", "status", "attemptCount",
       "executionId", "leaseId", "classifierSession", "retryAfter", "reason", "createdAt", "updatedAt"]);
     expect(typeof begun.createdAt).toBe("string");
-    restamp(begun.attemptId as string);
+    restamp(begunId);
     const finish = { executionId: begun.executionId, leaseId: lease.leaseId, classifierSession: "alice@rig", reason: "unsure" };
-    const abstained = await (await post(`/api/projects/attempts/${begun.attemptId as string}/abstain`, finish)).json() as Record<string, unknown>;
+    const abstained = objectOf(await (await post(`/api/projects/attempts/${begunId}/abstain`, finish)).json(), "abstain");
     expect(abstained.createdAt).toBe(stored);
     expect(abstained.updatedAt).not.toBe(stored);
-    const updatedText = (id: unknown) => (db.prepare("SELECT updated_at FROM classification_attempts WHERE attempt_id = ?").get(id) as { updated_at: string }).updated_at;
-    expect(abstained.updatedAt).toBe(updatedText(begun.attemptId));
+    const updatedText = (id: string) => stringOf(objectOf(db.prepare("SELECT updated_at FROM classification_attempts WHERE attempt_id = ?").get(id), "attempt row").updated_at, "updated_at");
+    expect(abstained.updatedAt).toBe(updatedText(begunId));
 
-    const second = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
-      Record<string, unknown>;
-    restamp(second.attemptId as string);
-    const failed = await (await post(`/api/projects/attempts/${second.attemptId as string}/fail`,
-      { ...finish, executionId: second.executionId })).json() as Record<string, unknown>;
+    const second = objectOf(await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json(),
+      "begin");
+    const secondId = stringOf(second.attemptId, "second.attemptId");
+    restamp(secondId);
+    const failed = objectOf(await (await post(`/api/projects/attempts/${secondId}/fail`, { ...finish, executionId: second.executionId })).json(), "fail");
     expect(failed.createdAt).toBe(stored);
-    expect(failed.updatedAt).toBe(updatedText(second.attemptId));
+    expect(failed.updatedAt).toBe(updatedText(secondId));
     db.prepare("UPDATE classification_attempts SET updated_at = ?, retry_after = ? WHERE attempt_id = ?").run(stored, "2000-01-01T00:00:00.000Z", second.attemptId);
-    const reissued = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
-      Record<string, unknown>;
-    expect(reissued).toMatchObject({ attemptId: second.attemptId, createdAt: stored, updatedAt: updatedText(second.attemptId) });
+    const reissued = objectOf(await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json(),
+      "begin");
+    expect(reissued).toMatchObject({ attemptId: secondId, createdAt: stored, updatedAt: updatedText(secondId) });
   });
 });

@@ -169,7 +169,9 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
   });
   it("a stored binding that fails validation while resolving by mode is refused, not read", () => {
     const bindings = new FakeBindingStore();
-    bindings.rows.set("rig:rig-1", { id: "rig:rig-1", mode: "focus", record: JSON.parse(JSON.stringify({ ...record("rig"), evidence_citation: null })) as OperatorContextModeRecord, qualifier: "rig-1", setAt: storedTimeOf("t"), setBy: "operator" });
+    const invalid = record("rig");
+    Reflect.set(invalid, "evidence_citation", null); // a stored record the validator refuses
+    bindings.rows.set("rig:rig-1", { id: "rig:rig-1", mode: "focus", record: invalid, qualifier: "rig-1", setAt: storedTimeOf("t"), setBy: "operator" });
     expect(() => new RigModeStore(bindings, { now }).resolveEffective({ rigId: "rig-1" }, ["focus"])).toThrow("stored mode binding is invalid");
   });
 });

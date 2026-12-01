@@ -15,6 +15,7 @@ import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js"
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { objectsOf } from "./helpers/json-values.js";
 
 /**
  * workspaces-o9o.9: since d0303ca8 `rig send` tells a sender "N queued (seat busy)", but nothing listed those rows: `rig seat held-messages`
@@ -169,7 +170,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture(); seed(f);
     f.db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, next_attempt_at = ? WHERE outbox_id = 'c1'").run("2026-05-04 01:00:00", "2026-05-04 01:05:00");
     const res = await f.get("/api/seat/queued/worker%40test");
-    const c1 = (res.body["items"] as Array<Record<string, unknown>>).find((i) => i["id"] === "c1")!;
+    const c1 = objectsOf(res.body["items"], "items").find((i) => i["id"] === "c1")!;
     expect([c1["recordedAt"], c1["nextAttemptAt"]]).toEqual(["2026-05-04 01:00:00", "2026-05-04 01:05:00"]);
     expect(Object.keys(c1)).toEqual(["id", "sender", "recordedAt", "state", "attempts", "lane", "pauseReason", "lastRefusal", "nextAttemptAt", "previousOccupant", "redeliveryOf", "preview", "bodyBytes", "endpointLost"]);
     f.db.close();

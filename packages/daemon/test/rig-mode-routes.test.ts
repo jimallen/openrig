@@ -27,6 +27,7 @@ import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import type { OperatorContextMode, OperatorContextModeRecord } from "../src/domain/rig-mode/rig-mode-types.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
+import { objectOf, objectsOf } from "./helpers/json-values.js";
 
 function makeRecord(overrides?: Partial<OperatorContextModeRecord>): OperatorContextModeRecord {
   return {
@@ -201,10 +202,10 @@ describe("rig-mode HTTP routes — slice 09", () => {
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     db.prepare("UPDATE operator_context_mode_bindings SET set_at = ? WHERE id = 'rig:rig-a'").run("2026-05-04 01:00:00");
     const keys = Object.keys(store.getBinding("rig", "rig-a")!);
-    const list = (await (await app.request("/api/rig-mode/bindings")).json()) as { bindings: Array<Record<string, unknown>> };
-    const one = (await (await app.request("/api/rig-mode/bindings/rig/rig-a")).json()) as { binding: Record<string, unknown> };
-    const eff = (await (await app.request("/api/rig-mode/effective?rig=rig-a")).json()) as { effective: { binding: Record<string, unknown> } };
-    for (const served of [list.bindings[0]!, one.binding, eff.effective.binding]) {
+    const listed = objectsOf(objectOf(await (await app.request("/api/rig-mode/bindings")).json(), "list").bindings, "bindings")[0];
+    const one = objectOf(objectOf(await (await app.request("/api/rig-mode/bindings/rig/rig-a")).json(), "one").binding, "binding");
+    const effective = objectOf(objectOf(await (await app.request("/api/rig-mode/effective?rig=rig-a")).json(), "effective").effective, "effective");
+    for (const served of [listed!, one, objectOf(effective.binding, "effective binding")]) {
       expect(served["setAt"]).toBe("2026-05-04 01:00:00");
       expect(Object.keys(served)).toEqual(keys);
     }

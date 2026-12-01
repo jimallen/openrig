@@ -34,6 +34,7 @@ import { slicesRoutes } from "../src/routes/slices.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { objectOf, objectsOf, stringOf } from "./helpers/json-values.js";
 
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono {
   const app = new Hono();
@@ -214,9 +215,11 @@ describe("PL-slice-story-view-v0 slices routes", () => {
          VALUES ('01HXX0000000000000000TEXTA', 'annotate', 'q-mc-t', 'human@r', '2026-05-04 01:00:00', 'kept')`
       ).run();
       const res = await app.request("/api/slices/mc-text-test");
-      const body = (await res.json()) as { decisions: { rows: Array<{ ts: string }> }; story: { events: Array<{ kind: string; ts: string }> } };
-      expect(body.decisions.rows.map((r) => r.ts)).toEqual(["2026-05-04 01:00:00"]);
-      expect(body.story.events.filter((e) => e.kind.startsWith("mission_control.")).map((e) => e.ts)).toEqual(["2026-05-04 01:00:00"]);
+      const body = objectOf(await res.json(), "slice");
+      const decisions = objectsOf(objectOf(body.decisions, "decisions").rows, "decision rows");
+      const events = objectsOf(objectOf(body.story, "story").events, "story events");
+      expect(decisions.map((r) => r.ts)).toEqual(["2026-05-04 01:00:00"]);
+      expect(events.filter((e) => stringOf(e.kind, "kind").startsWith("mission_control.")).map((e) => e.ts)).toEqual(["2026-05-04 01:00:00"]);
     });
 
     it("decisions tab lists the newest decision first, and an absent action log leaves the page composed with no decisions", async () => {
