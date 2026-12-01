@@ -14,7 +14,7 @@ import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { seatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
-import type { Binding, NodeOriented } from "../domain/types.js";
+import type { Binding, NodeOriented, SeatIdentityVerdict } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 
@@ -132,6 +132,8 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
   }
+
+  identityOfNode(node: NodeId): SeatIdentityVerdict | null { return this.seats.identityOfNode(node); }
 
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
     return this.seats.identityOfRig(rig);

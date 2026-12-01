@@ -1,5 +1,6 @@
 import type { ShadowCapture } from "../domain/shadow-capture.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
+import { checkedGenerationIdentity } from "../adapters/sqlite-seat-identity-guard.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatRehydrateCapture } from "../domain/rehydrate-snapshot-facts.js";
 import { Hono } from "hono";
@@ -37,7 +38,6 @@ import { CodexThreadIdResolver } from "../domain/codex-thread-id.js";
 import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
 import { createHash } from "node:crypto";
-import { SeatIdentityStore } from "../domain/seat-identity-store.js";
 import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
@@ -704,7 +704,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
   let sessionId: string | null;
   if (runtime === "codex") {
     const binding = sessionRecords.bindingOf(context!.nodeId);
-    const identity = new SeatIdentityStore(registry.db).getForNode(context!.nodeId);
+    const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, context!.nodeId);
     const boundPane = registeredPaneOf(binding);
     if (!occupant || !binding || !boundPane || binding.tmuxSession !== sessionName
       || identity?.verdict !== "verified" || identity.sessionName !== sessionName

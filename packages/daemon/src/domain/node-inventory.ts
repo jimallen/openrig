@@ -1404,6 +1404,8 @@ export interface SeatInventory {
   assignedWorkBySession(): Map<string, AssignedWorkCounts>;
   /** The node row at this seat position now, or null when the rig has none there (read at call time, not from an earlier snapshot). */
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null;
+  /** The seat's raw stored identity verdict, or null when absent or unreadable. */
+  identityOfNode(nodeId: NodeId): SeatIdentityVerdict | null;
   /** TRANSITIONAL (deleted at U12d-4 with its census): whether this inventory reads the connection `handle` is, for a domain class that reads it inside its own transaction. */
   sharesConnectionWith(handle: unknown): boolean;
 }
@@ -1415,6 +1417,7 @@ export class SeatInventoryService implements SeatInventory {
 
   ofRig(rigId: RigId): NodeInventoryEntry[] { return inventoryOfRig(this.deps, rigId); }
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null { return this.deps.facts.nodeIdOf(rigId, logicalId); }
+  identityOfNode(nodeId: NodeId): SeatIdentityVerdict | null { return this.deps.facts.identityOfNode(nodeId); }
   ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> { return inventoryOfRigs(this.deps, rigIds); }
   ofAllRigs(): Map<string, NodeInventoryEntry[]> { return inventoryOfAllRigs(this.deps); }
   detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null {

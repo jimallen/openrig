@@ -28,6 +28,8 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
+import { inventoryOver } from "./helpers/seat-inventory.js";
+import type { SeatInventory } from "../src/domain/node-inventory.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -42,7 +44,7 @@ import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
-type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver } };
+type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver; seatInventory: SeatInventory } };
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
@@ -402,12 +404,14 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   let app: Hono<GenerationEnv>;
   let db: Database.Database;
   let registry: SessionRegistry;
+  let inventory: SeatInventory;
   const threadId = "11111111-1111-4111-8111-111111111111";
 
   beforeEach(() => {
     stateDir = mkdtempSync(join(tmpdir(), "walk-genrec-"));
     db = createFullTestDb();
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    inventory = inventoryOver(db);
     const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });
@@ -418,6 +422,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       c.set("contextUsageStore" as never, store as never);
       c.set("sessionRegistry" as never, registry as never);
       c.set("tmuxAdapter" as never, { getPanePid: async () => 10 } as never);
+      c.set("seatInventory", inventory);
       c.set("generationCensus", generationCensus);
       c.set("generationThreadIds", generationThreadIds);
       await next();
@@ -452,10 +457,25 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   }
 
   it("Codex current bound thread resolves before its first token_count event", async () => {
-    const { url } = seedCodex();
+    const { url, node } = seedCodex();
+    const identity = vi.spyOn(inventory, "identityOfNode");
     const response = await app.request(url);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ runtime: "codex", sessionId: threadId });
+    expect(identity).toHaveBeenCalledWith(node.id);
+  });
+
+  it("refuses a generation record when the identity inventory uses another database", async () => {
+    const { url, node } = seedCodex();
+    const other = createFullTestDb();
+    try {
+      other.prepare("INSERT INTO seat_identity_verdicts(node_id, verdict, registered_pane, observed_pid, session_name, observed_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(node.id, "verified", "%42", 10, "dev-codex@codex-rig", new Date(Date.now() + 60_000).toISOString());
+      db.prepare("DELETE FROM seat_identity_verdicts WHERE node_id = ?").run(node.id);
+      inventory = inventoryOver(other);
+      const response = await app.request(url);
+      expect(response.status).toBe(500);
+    } finally { other.close(); }
   });
 
   it("Codex refuses a wrong rollout identity instead of accepting the thread table pointer", async () => {

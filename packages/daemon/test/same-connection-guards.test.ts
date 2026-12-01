@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkedGenerationIdentity } from "../src/adapters/sqlite-seat-identity-guard.js";
 import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory-capture-guard.js";
 import { ShadowCapture } from "../src/domain/shadow-capture.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
@@ -48,6 +49,7 @@ import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
@@ -156,6 +158,8 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
+    act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
     act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }), on(db).rigRepo) },
   { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
