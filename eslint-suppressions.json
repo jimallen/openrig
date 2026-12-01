@@ -5667,11 +5667,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/view-projector.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/watchdog-due.ts": {
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
