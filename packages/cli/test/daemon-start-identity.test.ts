@@ -119,7 +119,7 @@ describe("child-bound startup", () => {
     const f = fixture();
     const remote = "100.64.1.2";
     f.body.bind.hosts = [remote];
-    const owned = vi.fn(f.deps.fetch);
+    const owned = vi.fn((url: string) => f.deps.fetch(url));
     f.deps.fetchOwnedStartup = owned;
     const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
     Object.assign(f.deps, { fetchListenerHealth: anonymous });
