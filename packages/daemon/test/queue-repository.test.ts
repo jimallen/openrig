@@ -92,6 +92,17 @@ describe("QueueRepository", () => {
     expect(() => repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toThrow("overdue history read failed");
   });
 
+  it("uses injected successor facts for the optional handoff advisory and swallows lookup failures", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "x" });
+    db.prepare("UPDATE queue_items SET state = 'done', closure_reason = 'handed_off_to', closure_target = ? WHERE qitem_id = ?").run("next@rig", item.qitemId);
+    const read = vi.spyOn(repo["items"], "hasHandoffAdvisorySuccessor").mockReturnValue(false);
+    expect(repo.getById(item.qitemId)?.handoffAdvisory).toMatchObject({ status: "unverified", target: "next@rig" });
+    expect(read).toHaveBeenCalledWith(item.qitemId, "next@rig");
+    read.mockReturnValue(true); expect(repo.getById(item.qitemId)?.handoffAdvisory).toBeUndefined();
+    read.mockImplementation(() => { throw new Error("successor lookup failed"); });
+    expect(repo.getById(item.qitemId)?.handoffAdvisory).toBeUndefined();
+  });
+
   it("create stamps qitem_id + transition + queue.created event", async () => {
     const item = await repo.create({
       sourceSession: "alice@rig-a",

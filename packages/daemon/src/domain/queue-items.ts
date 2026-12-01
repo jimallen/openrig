@@ -175,6 +175,8 @@ export interface HistoricalStuckException { qitemId: QitemId; destinationSession
 export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: string }
 
 export interface QueueItems {
+  /** Whether a local target has recorded lineage from this handoff source. */
+  hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean;
   /** In-progress items claimed by a specific occupant generation, in database order. */
   claimsOfGeneration(generation: string): QitemId[];
   /** Blocked items waiting on this blocker, in database order. */

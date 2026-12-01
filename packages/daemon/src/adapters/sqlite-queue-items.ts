@@ -11,6 +11,14 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM queue_items s
+          WHERE (s.qitem_id = ? OR s.destination_session = ?) AND s.qitem_id != ?
+            AND (s.handed_off_from = ? OR EXISTS (
+              SELECT 1 FROM json_each(s.chain_of_record) WHERE value = ?
+            )) LIMIT 1`).get(target, target, source, source, source) !== undefined;
+  }
+
   claimsOfGeneration(generation: string): QitemId[] {
     const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
       .all(generation) as Array<{ qitem_id: string }>;
