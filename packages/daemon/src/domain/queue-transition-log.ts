@@ -241,6 +241,8 @@ export interface ReviewSettledCandidate {
 }
 
 export interface QueueTransitions {
+  /** Stored closure-overdue transition times for one item, from the selected log. */
+  closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null>;
   /** Most recent transition into pending, ignoring consecutive pending rows. */
   latestPendingEntryOf(id: QitemId): number | undefined;
   /** Whether a trusted actor recorded this exact reply thread, optionally requiring no provenance. */

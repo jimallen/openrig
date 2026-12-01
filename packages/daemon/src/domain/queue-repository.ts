@@ -3897,11 +3897,15 @@ export class QueueRepository {
       // workspaces-8vpk S3: "recorded since the claim" compares Instants. A recorded note whose time or claim the mint cannot read
       // counts as RECORDED, so the dedupe stays closed rather than emitting a second notice on a guess (the OF-136 rule below).
       const claimMs = storedInstantMs(claimSince);
-      const recordedSince = (table: string): boolean =>
-        (this.db.prepare(`SELECT ts FROM ${table} WHERE qitem_id = ? AND transition_note = 'closure-overdue'`).all(qitemId) as Array<{ ts: string }>)
-          .some(({ ts }) => { const at = storedInstantMs(ts); return claimMs === null || at === null || at >= claimMs; });
-      if (recordedSince("queue_transitions")) return null;
-      if (detectTable(this.db, "queue_transitions_archive") && recordedSince("queue_transitions_archive")) return null;
+      const recordedSince = (source: "live" | "archive"): boolean => {
+        for (const ts of this.transitionLog.closureOverdueTimesOf(qitemId, source)) {
+          const at = storedInstantMs(ts?.text);
+          if (claimMs === null || at === null || at >= claimMs) return true;
+        }
+        return false;
+      };
+      if (recordedSince("live")) return null;
+      if (detectTable(this.db, "queue_transitions_archive") && recordedSince("archive")) return null;
     } else {
       // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
       if (!this.transitionLog.sharesConnectionWith(this.db)) throw new Error("legacy closure overdue history must use the same database connection");

@@ -93,6 +93,13 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null> {
+    const table = source === "live" ? "queue_transitions" : "queue_transitions_archive";
+    const rows = this.db.prepare(`SELECT ts FROM ${table} WHERE qitem_id = ? AND transition_note = 'closure-overdue'`)
+      .all(id) as Array<{ ts: string | null }>;
+    return (function* () { for (const { ts } of rows) yield ts == null ? null : storedTimeOf(ts); })();
+  }
+
   latestPendingEntryOf(id: QitemId): number | undefined {
     const row = this.db.prepare(`SELECT transition_id FROM (
       SELECT transition_id, state, LAG(state) OVER (ORDER BY transition_id) AS previous_state

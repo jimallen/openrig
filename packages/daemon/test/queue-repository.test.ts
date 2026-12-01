@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -75,6 +76,20 @@ describe("QueueRepository", () => {
     expect(choice).toHaveBeenCalledWith("slack-reply-to-choice kind=thread thread_ts=1.2", "daemon@kernel", false);
     choice.mockImplementation(() => { throw new Error("choice read failed"); });
     expect(() => repo.isReplyToThread("1.2")).toThrow("choice read failed");
+  });
+
+  it("uses injected live and archive overdue history, fails closed on unreadable facts and propagates errors", async () => {
+    db.exec("CREATE TABLE queue_transitions_archive (qitem_id TEXT, ts TEXT, transition_note TEXT)");
+    const row = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "bob@rig" });
+    db.prepare("UPDATE queue_items SET claimed_at = ?, closure_required_at = ? WHERE qitem_id = ?").run("2026-01-02T00:00:00Z", "2026-01-03T00:00:00Z", row.qitemId);
+    const read = vi.spyOn(repo.transitionLog, "closureOverdueTimesOf").mockImplementation((_id, source) => source === "live" ? [storedTimeOf("2026-01-01T00:00:00Z")] : [storedTimeOf("2026-01-02T00:00:00Z")]);
+    expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toBeNull();
+    expect(read.mock.calls).toEqual([[row.qitemId, "live"], [row.qitemId, "archive"]]);
+    read.mockReturnValue([storedTimeOf("bad")]); expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toBeNull();
+    read.mockReturnValue([null]); expect(repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toBeNull();
+    read.mockImplementation(() => { throw new Error("overdue history read failed"); });
+    expect(() => repo.recordClosureOverdue(row.qitemId, { now: "2026-01-04T00:00:00Z" })).toThrow("overdue history read failed");
   });
 
   it("create stamps qitem_id + transition + queue.created event", async () => {
