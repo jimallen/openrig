@@ -278,6 +278,40 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     }
   });
 
+  it("uses injected claimed candidates for the stalled-claim scan", async () => {
+    const row = await mkRow(); repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" }); ageClaim(row.qitemId, 60);
+    expect(repo.getById(row.qitemId)!.pickup?.state).toBe("stalled-after-claim");
+    vi.spyOn(repo.itemReads, "claimedSweepCandidates").mockReturnValue([]);
+    await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("uses injected unclaimed candidates for the unclaimed scan", async () => {
+    const row = await mkRow(); ageCreated(row.qitemId, 120);
+    vi.spyOn(repo.itemReads, "unclaimedSweepCandidates").mockReturnValue([]);
+    await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("uses injected custody candidates to decide which closed rows to inspect", async () => {
+    const row = await mkRow();
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "qitem-missing" });
+    vi.spyOn(repo.itemReads, "custodySweepCandidates").mockReturnValue([]);
+    await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("uses injected dangling tag texts to keep old custody rows in scope", async () => {
+    const row = await mkRow(); const old = "2020-01-01T00:00:00Z";
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "qitem-missing" });
+    db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = ?").run(old, row.qitemId);
+    vi.spyOn(repo.itemReads, "openDanglingSweepTagTexts").mockReturnValue([JSON.stringify([`stuck-sweep:dangling-closure:${row.qitemId}`])]);
+    await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(1);
+  });
+
+  it("reports a failed sweep when candidate evidence cannot be read", async () => {
+    vi.spyOn(repo.itemReads, "claimedSweepCandidates").mockImplementation(() => { throw new Error("candidate evidence unavailable"); });
+    const result = (await runSweep()).result;
+    expect(result.outcome).toBe("failed"); expect(result.error).toContain("candidate evidence unavailable");
+  });
+
   it("S04 PICKUP SEAM: stalled-after-claim routes one finding to the claimant and later motion auto-closes it", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });

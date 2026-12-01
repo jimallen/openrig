@@ -219,6 +219,15 @@ const ROWS: Row[] = [
       return result;
     } },
 
+  { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: item reads must use the same database connection as db",
+    act: async (db, other) => {
+      const queueRepo = on(db).queueRepo;
+      Object.defineProperty(queueRepo, "itemReads", { value: on(other).queueRepo.itemReads });
+      const result = await runStuckSweep(partial<Parameters<typeof runStuckSweep>[0]>({ db, queueRepo, log: () => undefined }));
+      if (result.outcome === "failed") throw new Error(result.error);
+      return result;
+    } },
+
   // ---- queue and outbox ports ----
   ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry"] as const).map((member): Row => ({
     site: "domain/queue-ports.ts",

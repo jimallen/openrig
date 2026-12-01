@@ -370,6 +370,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
     if (!watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: watchdog jobs must use the same database connection as db");
     if (!deps.queueRepo.transitionLog.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: transition log must use the same database connection as db");
+    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: item reads must use the same database connection as db");
     const now = deps.now ?? new Date();
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
@@ -424,10 +425,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
 
     // S04 seam — a claimed row with no later motion past the pickup threshold. The
     // pickup module remains the ONE derivation rule; this loop only enumerates and routes.
-    const claimedRows = deps.db
-      .prepare("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL")
-      .all() as Array<{ qitem_id: QitemId }>;
-    for (const { qitem_id } of claimedRows) {
+    const claimedRows = deps.queueRepo.itemReads.claimedSweepCandidates();
+    for (const qitem_id of claimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       const stalled = stalledPickupFinding(row);
@@ -494,16 +493,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // The SQL selects by state only and makes no time decision: the grace is the domain's, read from the Instants below. A time filter
     // in SQL would read the stored text by SQLite's rules, which accept spellings the mint rejects, so a row whose grace start mints to
     // null could be dropped before the null branch surfaces it (workspaces-j4r2: DDD Q001, then verify-qa F001).
-    const unclaimedRows = deps.db
-      .prepare(
-        `SELECT qitem_id FROM queue_items
-          WHERE state = 'pending'
-            AND claimed_at IS NULL
-            AND destination_session IS NOT NULL AND destination_session != ''
-            AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`,
-      )
-      .all() as Array<{ qitem_id: QitemId }>;
-    for (const { qitem_id } of unclaimedRows) {
+    const unclaimedRows = deps.queueRepo.itemReads.unclaimedSweepCandidates();
+    for (const qitem_id of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
       // A creation inside its grace is never a finding, whatever its grace start says (the clock may have moved back between creation
@@ -575,42 +566,25 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // or after that day (SQLite's "YYYY-MM-DD HH:MM:SS" sorts before ISO's "YYYY-MM-DDT..."), so the index still bounds the scan;
     // the window itself is decided below on the Instant. A time the mint cannot read is not inside the window.
     const custodyBoundDay = new Date(custodyCutoffMs).toISOString().slice(0, 10);
-    const openDanglingIds: string[] = [];
+    const openDanglingIds: QitemId[] = [];
     const danglingPrefix = "stuck-sweep:dangling-closure:";
-    for (const { tags } of deps.db
-      .prepare(`SELECT tags FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
-      .all(`%"${danglingPrefix}%`) as Array<{ tags: string }>) {
+    for (const tags of deps.queueRepo.itemReads.openDanglingSweepTagTexts(danglingPrefix)) {
       try {
         for (const tag of JSON.parse(tags) as string[]) {
           if (tag.startsWith(danglingPrefix)) {
-            openDanglingIds.push(tag.slice(danglingPrefix.length));
+            openDanglingIds.push(mintQitemId(tag.slice(danglingPrefix.length)));
           }
         }
       } catch {
         // Skip malformed tags
       }
     }
-    const custodyRows = deps.db
-      .prepare(
-        // Bound candidates before checking state: including handed-off in the
-        // state index scan would otherwise revisit all historical atomic handoffs.
-        `WITH custody_candidates AS MATERIALIZED (
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 0 AS dangling
-             FROM queue_items WHERE ts_updated >= ?
-           UNION
-           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 1 AS dangling
-             FROM queue_items WHERE qitem_id IN (SELECT value FROM json_each(?))
-         )
-         SELECT q.qitem_id, q.ts_updated, q.dangling FROM custody_candidates q
-          WHERE (q.state IN ('done', 'canceled') OR (q.state = 'handed-off'
-            AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
-            AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`,
-      )
-      .all(custodyBoundDay, JSON.stringify(openDanglingIds)) as Array<{ qitem_id: QitemId; ts_updated: string; dangling: number }>;
+    // Bound candidates before checking state; the adapter preserves the indexed day bound and retained-ID union.
+    const custodyRows = deps.queueRepo.itemReads.custodySweepCandidates(custodyBoundDay, openDanglingIds);
     const custodyIds = new Set<QitemId>();
     for (const c of custodyRows) {
-      const updated = storedInstantMs(c.ts_updated);
-      if (c.dangling === 1 || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitem_id);
+      const updated = storedInstantMs(c.updatedAt.text);
+      if (c.dangling || (updated !== null && updated >= custodyCutoffMs)) custodyIds.add(c.qitemId);
     }
     for (const qitem_id of custodyIds) {
       const row = readRow(qitem_id);

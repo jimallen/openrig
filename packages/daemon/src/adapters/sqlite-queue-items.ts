@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,44 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  claimedSweepCandidates(): QitemId[] {
+    const rows = this.db.prepare("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL")
+      .all() as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
+  unclaimedSweepCandidates(): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
+          WHERE state = 'pending'
+            AND claimed_at IS NULL
+            AND destination_session IS NOT NULL AND destination_session != ''
+            AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`)
+      .all() as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
+  openDanglingSweepTagTexts(prefix: string): string[] {
+    const rows = this.db.prepare(`SELECT tags FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
+      .all(`%"${prefix}%`) as Array<{ tags: string }>;
+    return rows.map(row => row.tags);
+  }
+
+  custodySweepCandidates(boundDay: string, openIds: readonly QitemId[]): CustodySweepCandidate[] {
+    const rows = this.db.prepare(`WITH custody_candidates AS MATERIALIZED (
+           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 0 AS dangling
+             FROM queue_items WHERE ts_updated >= ?
+           UNION
+           SELECT qitem_id, state, handed_off_to, closure_target, closure_reason, ts_updated, 1 AS dangling
+             FROM queue_items WHERE qitem_id IN (SELECT value FROM json_each(?))
+         )
+         SELECT q.qitem_id, q.ts_updated, q.dangling FROM custody_candidates q
+          WHERE (q.state IN ('done', 'canceled') OR (q.state = 'handed-off'
+            AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
+            AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`)
+      .all(boundDay, JSON.stringify(openIds)) as Array<{ qitem_id: string; ts_updated: string; dangling: number }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), updatedAt: storedTimeOf(row.ts_updated), dangling: row.dangling === 1 }));
   }
 
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[] {

@@ -100,7 +100,18 @@ export interface PromptRefusalCandidate { qitemId: QitemId; destinationSession: 
 export interface DamagedTaggedItem { qitemId: QitemId; state: string; tsCreated: StoredTime }
 export interface DamagedTagQuery { tags: readonly string[]; without?: string; states?: readonly string[] }
 
+/** A custody scan row: the stored update time and whether an open finding explicitly retained it. */
+export interface CustodySweepCandidate { qitemId: QitemId; updatedAt: StoredTime; dangling: boolean }
+
 export interface QueueItems {
+  /** In-progress items carrying a non-null claim, in store order. */
+  claimedSweepCandidates(): QitemId[];
+  /** Pending, unclaimed destination items without a failed wake, in store order. */
+  unclaimedSweepCandidates(): QitemId[];
+  /** Open dangling-finding raw tag text; malformed text remains visible to the caller. */
+  openDanglingSweepTagTexts(prefix: string): string[];
+  /** Recently changed or explicitly retained closure candidates, before the domain time-window decision. */
+  custodySweepCandidates(boundDay: string, openIds: readonly QitemId[]): CustodySweepCandidate[];
   /** Damaged tag lists matching all quoted tags, optionally excluding a tag and limiting states. */
   damagedTaggedItems(query: DamagedTagQuery): DamagedTaggedItem[];
   /** Replace the saved tags of a wake aggregate on the Queue connection. */
