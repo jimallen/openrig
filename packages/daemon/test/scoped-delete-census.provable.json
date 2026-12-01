@@ -585,6 +585,7 @@
     "daemon/test/restore-orchestrator.test.ts": 16,
     "daemon/test/restore-startup-source-kinds.test.ts": 1,
     "daemon/test/retry-first-start.test.ts": 2,
+    "daemon/test/review-files-ports.test.ts": 1,
     "daemon/test/review-freeze.test.ts": 1,
     "daemon/test/review-routes.test.ts": 1,
     "daemon/test/rig-add-culture-guard.test.ts": 1,
