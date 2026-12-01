@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
 import { SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
 import {
@@ -70,7 +71,7 @@ describe("RSI retirement census (workspaces-oxsk)", () => {
       };
       fs.writeFileSync(path.join(healthDir, "policy.json"), JSON.stringify(persisted, null, 2));
 
-      const store = new HealthPolicyStore(tmp, () => ({ warningPercent: 95, criticalPercent: 99 }));
+      const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(tmp));
       // Stored policy with retired RSI ids loads cleanly with retired ids dropped from the effective set.
       const loaded = store.read();
       expect(loaded.policy.disabledDetectors).toEqual(["seat.lost"]);
