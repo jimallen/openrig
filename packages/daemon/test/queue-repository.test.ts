@@ -63,6 +63,20 @@ describe("QueueRepository", () => {
     expect(() => subject.countOpenFor("bob@r")).toThrow("open count failed");
   });
 
+  it("uses injected transition facts for wake freshness and reply choices", async () => {
+    const row = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
+    const latest = vi.spyOn(repo.transitionLog, "latestPendingEntryOf").mockReturnValue(42);
+    expect(repo["whyWakeNotWanted"]("wake-intent-blocker-42", row.qitemId)).toBeNull();
+    expect(repo["whyWakeNotWanted"]("wake-intent-blocker-41", row.qitemId)).toContain("left the transition");
+    latest.mockImplementation(() => { throw new Error("pending read failed"); });
+    expect(() => repo["whyWakeNotWanted"]("wake-intent-blocker-42", row.qitemId)).toThrow("pending read failed");
+    const choice = vi.spyOn(repo.transitionLog, "hasReplyThreadChoice").mockReturnValue(true);
+    expect(repo.isReplyToThread("1.2")).toBe(true);
+    expect(choice).toHaveBeenCalledWith("slack-reply-to-choice kind=thread thread_ts=1.2", "daemon@kernel", false);
+    choice.mockImplementation(() => { throw new Error("choice read failed"); });
+    expect(() => repo.isReplyToThread("1.2")).toThrow("choice read failed");
+  });
+
   it("create stamps qitem_id + transition + queue.created event", async () => {
     const item = await repo.create({
       sourceSession: "alice@rig-a",

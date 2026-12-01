@@ -93,6 +93,36 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  latestPendingEntryOf(id: QitemId): number | undefined {
+    const row = this.db.prepare(`SELECT transition_id FROM (
+      SELECT transition_id, state, LAG(state) OVER (ORDER BY transition_id) AS previous_state
+      FROM queue_transitions WHERE qitem_id = ?)
+      WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
+      .get(id) as { transition_id: number } | undefined;
+    return row?.transition_id;
+  }
+
+  hasReplyThreadChoice(note: string, actor: string, requireNoProvenance: boolean): boolean {
+    const provenance = requireNoProvenance ? " AND identity_provenance IS NULL" : "";
+    const withChannel = `${note} channel=`;
+    return this.db.prepare(`SELECT 1 FROM queue_transitions
+        WHERE (transition_note = ? OR substr(transition_note, 1, ?) = ?) AND actor_session = ?${provenance} LIMIT 1`)
+      .get(note, withChannel.length, withChannel, actor) !== undefined;
+  }
+
+  hasFallbackRoutedAfter(id: QitemId, transitionId: number): boolean {
+    return this.db.prepare("SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? AND transition_note LIKE 'fallback-routed:%' LIMIT 1")
+      .get(id, transitionId) !== undefined;
+  }
+
+  ownerNotificationNotesOf(id: QitemId): string[] {
+    const rows = this.db.prepare(`SELECT transition_note FROM queue_transitions
+        WHERE qitem_id = ? AND (transition_note LIKE 'slack-owner-notification-posted %'
+                             OR transition_note LIKE 'slack-owner-notification-transport-failed %')
+        ORDER BY transition_id DESC`).all(id) as Array<{ transition_note: string }>;
+    return rows.map(row => row.transition_note);
+  }
+
   idleGateSubstantiveMarker(id: QitemId, excludedPrefixes: readonly string[]): number {
     const exclusions = excludedPrefixes.map(() => "COALESCE(t.transition_note,'') NOT LIKE ?").join(" AND ");
     const where = exclusions ? ` AND ${exclusions}` : "";

@@ -241,6 +241,14 @@ export interface ReviewSettledCandidate {
 }
 
 export interface QueueTransitions {
+  /** Most recent transition into pending, ignoring consecutive pending rows. */
+  latestPendingEntryOf(id: QitemId): number | undefined;
+  /** Whether a trusted actor recorded this exact reply thread, optionally requiring no provenance. */
+  hasReplyThreadChoice(note: string, actor: string, requireNoProvenance: boolean): boolean;
+  /** Whether a fallback route was recorded after the specified transition. */
+  hasFallbackRoutedAfter(id: QitemId, transitionId: number): boolean;
+  /** Human owner notification receipt notes, newest transition first. */
+  ownerNotificationNotesOf(id: QitemId): string[];
   /** Latest live marker excluding notes beginning with the supplied machinery prefixes. */
   idleGateSubstantiveMarker(id: QitemId, excludedPrefixes: readonly string[]): number;
   /** Live handoffs at or after a stored-text floor, in stored-text descending order. */

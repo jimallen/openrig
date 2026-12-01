@@ -1200,12 +1200,8 @@ export class QueueRepository {
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
     if (!wakeId.startsWith(resumePrefix)) return null;
     const expected = Number(wakeId.slice(resumePrefix.length));
-    const latest = this.db.prepare(`SELECT transition_id FROM (
-      SELECT transition_id, state, LAG(state) OVER (ORDER BY transition_id) AS previous_state
-      FROM queue_transitions WHERE qitem_id = ?)
-      WHERE state = 'pending' AND previous_state IS NOT 'pending' ORDER BY transition_id DESC LIMIT 1`)
-      .get(auditPointer) as { transition_id: number } | undefined;
-    return expected === latest?.transition_id ? null : `queue item ${auditPointer} left the transition this wake was for`;
+    const latest = this.transitionLog.latestPendingEntryOf(mintQitemId(auditPointer ?? ""));
+    return expected === latest ? null : `queue item ${auditPointer} left the transition this wake was for`;
   }
 
   /**
@@ -3633,16 +3629,11 @@ export class QueueRepository {
   isReplyToThread(threadTs: string): boolean {
     if (!this.hasQueueTransitionsTable) return false;
     // Same trust rule as replyToChoiceFor: a pre-provenance schema reads every row as null.
-    const provenance = this.hasTransitionProvenanceColumn ? " AND identity_provenance IS NULL" : "";
     // #192: with a channel map the note carries a ` channel=<id>` suffix. Match the exact note, or
     // the exact note followed by that suffix; a prefix compare, not LIKE (the note itself contains
     // `_`), and the trailing space keeps thread 1.1 from matching 1.10.
     const note = formatReplyToChoice({ kind: "thread", threadTs });
-    const withChannel = `${note} channel=`;
-    return this.db.prepare(
-      `SELECT 1 FROM queue_transitions
-        WHERE (transition_note = ? OR substr(transition_note, 1, ?) = ?) AND actor_session = ?${provenance} LIMIT 1`,
-    ).get(note, withChannel.length, withChannel, REPLY_TO_CHOICE_ACTOR) !== undefined;
+    return this.transitionLog.hasReplyThreadChoice(note, REPLY_TO_CHOICE_ACTOR, this.hasTransitionProvenanceColumn);
   }
 
   private replyToFallbackFor(qitemId: QitemId): string | null {
@@ -4102,9 +4093,7 @@ export class QueueRepository {
     const owner = this.transitionLog.latestOwnerNotificationForQitem(qitemId);
     if (!owner || owner.state !== "pending") return false;
     if (owner.ownerNotificationKind !== "human-required" && owner.ownerNotificationKind !== "human-update") return false;
-    const rerouted = this.db.prepare(
-      "SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? AND transition_note LIKE 'fallback-routed:%' LIMIT 1",
-    ).get(qitemId, owner.transitionId);
+    const rerouted = this.transitionLog.hasFallbackRoutedAfter(qitemId, owner.transitionId);
     if (rerouted) return false;
     // The ledger's episode exists only when the destination resolves to a registered human (aliases included).
     const ledger = this.deliveryLedger(qitemId, owner);
@@ -4127,19 +4116,14 @@ export class QueueRepository {
     const episodeState = this.currentDeliveryEpisode(item, knownOwner);
     if (episodeState === "inactive") return null;
     const episode = episodeState;
-    const notes = this.db.prepare(
-      `SELECT transition_note FROM queue_transitions
-        WHERE qitem_id = ? AND (transition_note LIKE 'slack-owner-notification-posted %'
-                             OR transition_note LIKE 'slack-owner-notification-transport-failed %')
-        ORDER BY transition_id DESC`,
-    ).all(qitemId) as Array<{ transition_note: string }>;
+    const notes = this.transitionLog.ownerNotificationNotesOf(qitemId);
     const currentNotes = episode
-      ? notes.filter((note) => note.transition_note.split(/\s+/).includes(`notification_key=${episode.notificationKey}`))
+      ? notes.filter((note) => note.split(/\s+/).includes(`notification_key=${episode.notificationKey}`))
       : notes;
-    const posted = currentNotes.find((note) => note.transition_note.startsWith("slack-owner-notification-posted "));
-    if (posted) return { outcome: "posted", detail: posted.transition_note, episode };
-    const failed = currentNotes.find((note) => note.transition_note.startsWith("slack-owner-notification-transport-failed "));
-    if (failed) return { outcome: "transport-failed", detail: failed.transition_note, episode };
+    const posted = currentNotes.find((note) => note.startsWith("slack-owner-notification-posted "));
+    if (posted) return { outcome: "posted", detail: posted, episode };
+    const failed = currentNotes.find((note) => note.startsWith("slack-owner-notification-transport-failed "));
+    if (failed) return { outcome: "transport-failed", detail: failed, episode };
     const startedAt = episode?.startedAt ?? item.tsCreated;
     const gatewayRouted = episode !== null || item.lastNudgeResult?.startsWith("gateway-owned") === true;
     if (gatewayRouted) {

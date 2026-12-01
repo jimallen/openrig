@@ -1657,6 +1657,19 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
       && (i.tags ?? []).some((t) => t.endsWith(`:${qitemId}`)));
   }
 
+  it("uses injected fallback and receipt facts for the current human episode", async () => {
+    const row = await ask(); const id = row.qitemId;
+    const fallback = vi.spyOn(repo.transitionLog, "hasFallbackRoutedAfter").mockReturnValue(false);
+    const notes = vi.spyOn(repo.transitionLog, "ownerNotificationNotesOf").mockReturnValue([`slack-owner-notification-posted notification_key=${currentKey(id)}`]);
+    expect(repo.humanNotificationPostedThisEpisode(id)).toBe(true);
+    expect(notes).toHaveBeenCalledWith(id); expect(fallback).toHaveBeenCalled();
+    fallback.mockReturnValue(true); expect(repo.humanNotificationPostedThisEpisode(id)).toBe(false);
+    fallback.mockImplementation(() => { throw new Error("fallback read failed"); });
+    expect(() => repo.humanNotificationPostedThisEpisode(id)).toThrow("fallback read failed");
+    fallback.mockReturnValue(false); notes.mockImplementation(() => { throw new Error("receipt read failed"); });
+    expect(() => repo.humanNotificationPostedThisEpisode(id)).toThrow("receipt read failed");
+  });
+
   // human-owner@kernel is the registry alias form (canonical member name = entity id).
   it.each(["human-owner@external", "human-owner@kernel"])("a %s ask with a POSTED receipt for its current episode gets no finding and stays the human's open decision", async (destination) => {
     const row = await ask(destination);
