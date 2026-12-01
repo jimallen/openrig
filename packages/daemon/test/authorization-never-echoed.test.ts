@@ -125,6 +125,8 @@ function headerCollectionReads(source: string): number {
   const tree = ts.createSourceFile("header-census.ts", source, ts.ScriptTarget.Latest, true);
   const names = new Set(["headers", "rawHeaders", "headersDistinct"]);
   const isRequestName = (node: ts.Node): boolean => ts.isIdentifier(node) && /^(req|request|incoming)$/.test(node.text);
+  const isRequestReceiver = (node: ts.Node): boolean => isRequestName(node) ||
+    (ts.isPropertyAccessExpression(node) && /^(req|request|incoming)$/.test(node.name.text));
   const staticName = (node: ts.Node): string | undefined => {
     if (ts.isStringLiteralLike(node)) return node.text;
     if (ts.isComputedPropertyName(node)) return staticName(node.expression);
@@ -136,6 +138,8 @@ function headerCollectionReads(source: string): number {
   };
   let count = 0;
   const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.arguments.length === 0 && ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "header" && isRequestReceiver(node.expression.expression)) count++;
     if (ts.isPropertyAccessExpression(node) && names.has(node.name.text)) count++;
     if (ts.isElementAccessExpression(node) && node.argumentExpression) {
       const key = staticName(node.argumentExpression);
@@ -177,10 +181,19 @@ const HEADER_COLLECTIONS: Record<string, { count: number; does: string }> = {
 
 describe("workspaces-1tob census: every daemon src line that reads the Authorization header is classified", () => {
   it("the reader census recognizes raw Node header reads", () => {
-    for (const source of ["request.rawHeaders", "req['headers']", "incoming.headersDistinct", "const {rawHeaders: h} = req", "const {headers} = req", "req['raw' + 'Headers']", "request[key]", "const {[key]: h} = req", "const copy = {...request}", "Object.assign({}, request)", "Reflect.get(req, 'rawHeaders')", "Object.getOwnPropertyDescriptor(req, 'headers')"]) {
+    for (const source of ["request.rawHeaders", "req['headers']", "incoming.headersDistinct", "const {rawHeaders: h} = req", "const {headers} = req", "req['raw' + 'Headers']", "request[key]", "const {[key]: h} = req", "const copy = {...request}", "Object.assign({}, request)", "Reflect.get(req, 'rawHeaders')", "Object.getOwnPropertyDescriptor(req, 'headers')", "void c.req.header()", "request.header()"]) {
       expect(headerCollectionReads(source), source).toBe(1);
     }
     expect(headerCollectionReads("const header = 'rawHeaders'; // req.headers")).toBe(0);
+    expect(headerCollectionReads("res.header(); c.req.header('authorization'); facts.header();")).toBe(0);
+  });
+  it("a planted whole-header Hono read changes the classified count", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const file = "packages/daemon/src/middleware/request-phase.ts";
+    const source = fs.readFileSync(path.join(root, file), "utf8");
+    const baseline = HEADER_COLLECTIONS[file]?.count ?? 0;
+    expect(headerCollectionReads(source)).toBe(baseline);
+    expect(headerCollectionReads(`${source}\nvoid c.req.header();\n`)).toBe(baseline + 1);
   });
   it("the readers are exactly the classified ones (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
