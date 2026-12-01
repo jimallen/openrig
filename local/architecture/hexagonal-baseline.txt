@@ -126,7 +126,6 @@ src/domain/session-reconciler.ts better-sqlite3 type upstream
 src/domain/session-registry.ts better-sqlite3 type upstream
 src/domain/session-source-rebuild-resolver.ts node:fs value upstream
 src/domain/session-transport.ts better-sqlite3 type upstream
-src/domain/shadow-capture.ts better-sqlite3 type upstream
 src/domain/shadow-capture.ts node:fs/promises value upstream
 src/domain/simulator-lifecycle.ts better-sqlite3 type fork
 src/domain/simulator-lifecycle.ts node:fs value fork
