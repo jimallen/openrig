@@ -9,7 +9,7 @@ import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type Database from "better-sqlite3";
@@ -20,7 +20,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
-import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import type { CaptureSnapshotOpts, CaptureSnapshotResult, SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
 import type { PodRigInstantiator, AddMemberOutcome } from "../src/domain/rigspec-instantiator.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -44,8 +45,10 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   let specRoot: string;
   let db: Database.Database;
   let rigRepo: RigRepository;
+  let dstSeats: Set<string>;
 
   beforeEach(() => {
+    dstSeats = new Set();
     tmp = mkdtempSync(join(tmpdir(), "fork-route-"));
     libRoot = join(tmp, "lib");
     specRoot = join(tmp, "specs");
@@ -107,8 +110,9 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     // Expose the spy for assertions.
     (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)),
-      // workspaces-gy8r: the target rig's name, which a --keep-image fork admits its seat by before any capture ("dst-rig" is the fakes' rig).
-      targetRigName: (rigId) => (rigId === "dst-rig" ? "dst" : null) }));
+      // workspaces-gy8r: the target rig ("dst-rig" is the fakes' rig): its name, which a --keep-image fork admits its seat by before any
+      // capture, and its seats, which decide whether a failed fork created one (dstSeats: a fake that creates a seat adds it there).
+      targetRig: (rigId) => (rigId === "dst-rig" ? { name: "dst", seats: dstSeats } : null) }));
     return app;
   }
 
@@ -192,6 +196,154 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       expect(res.status).toBe(404);
       expect((await res.json() as { code: string }).code).toBe("rig_not_found");
       expect(capture).not.toHaveBeenCalled();
+    });
+
+    // workspaces-0zo6 (verify-qa, gy8r fix review): a --keep-image fork that fails anywhere after its capture and creates no seat leaves
+    // no image: not in the library, not on disk, not in the response. A failure after its seat exists keeps the image, which the seat's
+    // first-start retry needs.
+    describe("a kept image is discarded on every exit after capture that creates no seat (0zo6)", () => {
+      const OPEN = { kind: "known" as const, tasks: [taskRef("workspaces-gy8r")!] };
+      const CLOSED = { kind: "known" as const, tasks: [] };
+      const tracker = (...answers: Array<typeof OPEN | typeof CLOSED>) => {
+        const calls = { n: 0 };
+        const admission: SeatAdmission = { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve(answers[Math.min(calls.n++, answers.length - 1)]!) }) };
+        return { admission, calls };
+      };
+      const capturerInto = (lib: AgentImageLibraryService, imagePath?: (name: string) => string) => vi.fn((o: CaptureSnapshotOpts): CaptureSnapshotResult => {
+        writeImage(libRoot, o.name, `\nname: ${o.name}\nversion: ${o.version ?? "1"}\nruntime: claude-code\nsource_seat: dev-impl@src-rig\nsource_session_id: ${NATIVE_SECRET}\nsource_resume_token: ${NATIVE_SECRET}\nfiles: []\n`);
+        lib.scan();
+        const manifest: AgentImageManifest = { name: o.name, version: o.version ?? "1", runtime: "claude-code", sourceSeat: "dev-impl@src-rig", sourceSessionId: NATIVE_SECRET, sourceResumeToken: NATIVE_SECRET, createdAt: "2026-12-01T00:00:00.000Z", files: [] };
+        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: imagePath ? imagePath(o.name) : join(libRoot, o.name), manifest };
+      });
+      const newLib = () => new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      /** add_member that runs the converge gate, then does `after` (the step that fails). */
+      const addMemberThen = (after: () => Promise<AddMemberOutcome>) => vi.fn(async (_r: string, _p: string, _m: Record<string, unknown>, _root: string, o?: unknown): Promise<AddMemberOutcome> => {
+        if (!hasAdmit(o)) throw new Error("convergeOp passed no admit gate");
+        const verdict = await o.admit({ rigName: "dst", logicalId: mintLogicalId("dev.forked"), sessionName: "dev-forked@dst" });
+        if (!verdict.admitted) return { ok: false, code: verdict.code, message: verdict.message };
+        return after();
+      });
+      const forkKeepingImage = (app: Hono, imageName: string) => post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName });
+
+      it("the tracker answers open, then closed at convergence: 409 task_not_open, one capture, and no image anywhere", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const capture = capturerInto(lib);
+        const t = tracker(OPEN, CLOSED);
+        const app = buildApp({ addMember: gatedAddMember(), lib, capturer: { capture }, seatAdmission: t.admission });
+        const res = await forkKeepingImage(app, "racing");
+        expect(res.status).toBe(409);
+        const body = await res.json() as { code: string; image?: unknown };
+        expect(body.code).toBe("task_not_open");
+        expect(body.image).toBeUndefined();
+        expect(t.calls.n).toBe(2);
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(lib.list()).toEqual([]);
+        expect(existsSync(join(libRoot, "racing"))).toBe(false);
+      });
+
+      it("add_member reports member_conflict after admission: 409, and no image anywhere", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const capture = capturerInto(lib);
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: 'Member "dev.forked" already exists' }));
+        const app = buildApp({ addMember, lib, capturer: { capture }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "conflicting");
+        expect(res.status).toBe(409);
+        const body = await res.json() as { code: string; image?: unknown };
+        expect(body.code).toBe("member_conflict");
+        expect(body.image).toBeUndefined();
+        expect(capture).toHaveBeenCalledTimes(1);
+        expect(lib.list()).toEqual([]);
+        expect(existsSync(join(libRoot, "conflicting"))).toBe(false);
+      });
+
+      it("a member_conflict even with the seat present afterwards (another request made it) discards this fork's image", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const addMember = addMemberThen(() => { dstSeats.add("dev.forked"); return Promise.resolve({ ok: false, code: "member_conflict", message: "taken meanwhile" }); });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "raced-conflict");
+        expect(res.status).toBe(409);
+        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        expect(lib.list()).toEqual([]);
+      });
+
+      it("add_member throws: 500 fork_failed, and no image anywhere", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const addMember = addMemberThen(() => Promise.reject(new Error("database is locked")));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "thrown");
+        expect(res.status).toBe(500);
+        const body = await res.json() as { error: string; image?: unknown };
+        expect(body.error).toBe("fork_failed");
+        expect(body.image).toBeUndefined();
+        expect(lib.list()).toEqual([]);
+        expect(existsSync(join(libRoot, "thrown"))).toBe(false);
+      });
+
+      it("the pin fails after the capture: 500, and the captured image is not left behind", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        vi.spyOn(lib, "pin").mockImplementation(() => { throw new Error("disk full"); });
+        const addMember = gatedAddMember();
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "unpinnable");
+        expect(res.status).toBe(500);
+        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        expect(lib.list()).toEqual([]);
+        expect(existsSync(join(libRoot, "unpinnable"))).toBe(false);
+        expect(addMember).not.toHaveBeenCalled();
+      });
+
+      it("materialize_error with no seat created discards the image", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "materialize_error", message: "materialize failed" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "unmade");
+        expect(res.status).toBe(500);
+        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        expect(lib.list()).toEqual([]);
+      });
+
+      it("a launch that fails after the seat exists KEEPS the pinned image (the seat's retry needs it) and reports it", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const addMember = addMemberThen(() => { dstSeats.add("dev.forked"); return Promise.resolve({ ok: false, code: "materialize_error", message: "launch failed" }); });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "seated");
+        expect(res.status).toBe(500);
+        expect((await res.json() as { image?: unknown }).image).toEqual({ id: "agent-image:seated:1", name: "seated", version: "1", pinned: true });
+        expect(lib.get("agent-image:seated:1")?.pinned).toBe(true);
+      });
+
+      it("a seat that already exists is refused member_conflict before any capture", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        dstSeats.add("dev.forked");
+        const lib = newLib();
+        const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for a seat that exists"); });
+        const app = buildApp({ addMember: gatedAddMember(), lib, capturer: { capture }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "existing");
+        expect(res.status).toBe(409);
+        expect((await res.json() as { code: string }).code).toBe("member_conflict");
+        expect(capture).not.toHaveBeenCalled();
+      });
+
+      it("a captured path outside the library's roots is never deleted: the response keeps the image and says the discard was refused", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const outside = join(tmp, "not-a-root");
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib, (name) => join(outside, name)) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "stray");
+        expect(res.status).toBe(409);
+        const body = await res.json() as { image?: { id: string; discardFailed?: string } };
+        expect(body.image?.id).toBe("agent-image:stray:1");
+        expect(body.image?.discardFailed).toMatch(/not .*librar/i);
+        expect(existsSync(join(libRoot, "stray"))).toBe(true);
+      });
     });
 
     it("a fork with an open task is admitted (201)", async () => {

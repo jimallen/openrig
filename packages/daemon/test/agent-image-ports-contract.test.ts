@@ -26,6 +26,10 @@ class FakeShelf implements AgentImageShelf {
   isPinned(imageDir: string): boolean { return this.files.has(`${imageDir}/.pinned`); }
   pin(imageDir: string, stampText: string): void { this.files.set(`${imageDir}/.pinned`, stampText); }
   unpin(imageDir: string): void { this.files.delete(`${imageDir}/.pinned`); }
+  discard(imageDir: string): void {
+    this.dirs.delete(imageDir);
+    for (const path of [...this.files.keys()]) if (path.startsWith(`${imageDir}/`)) this.files.delete(path);
+  }
   install(imageDir: string, plan: ImageInstallPlan): ImageInstallResult {
     if (this.dirs.has(imageDir)) return { kind: "exists" };
     if (this.failInstallWith) { const error = this.failInstallWith; this.failInstallWith = null; return { kind: "failed", error }; }
@@ -73,6 +77,22 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     const lib = new AgentImageLibraryService({ roots, shelf });
     expect(() => lib.install("/lib", manifest(), new Map())).toThrow("fixture disk full");
     expect(shelf.dirs.size).toBe(0);
+  });
+
+  it("discardInstalled removes an installed image under a root, and refuses (removing nothing) a path that is not one (workspaces-0zo6)", () => {
+    const shelf = new FakeShelf();
+    const lib = new AgentImageLibraryService({ roots, shelf });
+    const dir = lib.install("/lib", manifest(), new Map([["n.md", "hello"]]));
+    lib.install("/lib", manifest("keep"), new Map());
+    lib.scan();
+    for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md", "/lib/..", "/lib/."]) {
+      expect(() => lib.discardInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    }
+    expect(lib.list().map((e) => e.name)).toEqual(["keep", "snap"]);
+    lib.discardInstalled(dir);
+    expect(shelf.dirs.has("/lib/snap")).toBe(false);
+    expect([...shelf.files.keys()].some((p) => p.startsWith("/lib/snap/"))).toBe(false);
+    expect(lib.list().map((e) => e.name)).toEqual(["keep"]);
   });
 
   it("rejects a member path that climbs out of the image before asking the shelf", () => {
@@ -148,6 +168,15 @@ describe("the node adapters keep the ports' promises", () => {
     expect(shelf.readStatsText(join(root, "lib", "one"))).toBeNull();
     expect(shelf.factsOf(join(dir, "stats.json"))).toMatchObject({ sizeBytes: 3 });
     expect(shelf.factsOf(join(dir, "missing"))).toBeNull();
+  });
+
+  it("discards an image directory with everything in it, and an absent one is fine (workspaces-0zo6)", () => {
+    const dir = join(root, "lib", "gone");
+    expect(shelf.install(dir, { statsText: "{}\n", members: [{ relativePath: "sub/n.md", content: "N" }], manifestText: "name: gone\n" })).toEqual({ kind: "installed" });
+    shelf.pin(dir, "stamp\n");
+    shelf.discard(dir);
+    expect(readdirSync(join(root, "lib")).includes("gone")).toBe(false);
+    expect(() => shelf.discard(dir)).not.toThrow();
   });
 
   it("the spec library offers .yaml/.yml files only, with text, depth-first, and none for an absent root", () => {

@@ -97,6 +97,10 @@ export class NodeAgentImageShelf implements AgentImageShelf {
       return { kind: "failed", error: asError(err) };
     }
   }
+
+  discard(imageDir: string): void {
+    rmSync(imageDir, { recursive: true, force: true });
+  }
 }
 
 export function createNodeAgentImageShelf(): AgentImageShelf {

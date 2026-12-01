@@ -13,7 +13,7 @@
 // Storage filesystem-canonical at ~/.openrig/agent-images/<name>/ +
 // workspace-local .openrig/agent-images/<name>/. NO new SQLite tables.
 
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import type { AgentImageShelf } from "./agent-image-ports.js";
 import { parseAgentImageManifest } from "./manifest-parser.js";
 import {
@@ -195,6 +195,20 @@ export class AgentImageLibraryService {
     if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
     this.shelf.unpin(entry.sourcePath);
     entry.pinned = false;
+  }
+
+  /**
+   * workspaces-0zo6: remove an image that a capture in this process just installed, when the --keep-image fork that kept it created no
+   * seat. `imageDir` is the path that install returned (never an id: entries are last-wins across roots, so an id can name another root's
+   * image). It must be a directory directly under one of this library's roots; anything else is refused and nothing is removed.
+   */
+  discardInstalled(imageDir: string): void {
+    const name = basename(imageDir);
+    if (name === "" || name === "." || name === ".." || !this.roots.some((root) => join(root.path, name) === imageDir)) {
+      throw new AgentImageError("image_not_found", `'${imageDir}' is not an image directory in this library's roots; nothing was removed`, { imageDir });
+    }
+    this.shelf.discard(imageDir);
+    this.scan();
   }
 
   private readImageEntry(

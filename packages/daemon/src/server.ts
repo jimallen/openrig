@@ -1022,8 +1022,12 @@ export function createApp(deps: CreateAppDeps): Hono {
     forkSources: rigDb ? new SqliteForkSources(rigDb, deps.sessionRecords) : undefined,
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
-    // workspaces-gy8r: the rig a --keep-image fork admits its seat in, resolved as the add_member converge resolves it.
-    targetRigName: (rigId) => deps.rigRepo.getRig(mintRigId(rigId))?.rig.name ?? null,
+    // workspaces-gy8r: the rig a --keep-image fork admits its seat in, resolved as the add_member converge resolves it, with its seats
+    // (workspaces-0zo6: whether a fork that failed after its capture created its seat).
+    targetRig: (rigId) => {
+      const rig = deps.rigRepo.getRig(mintRigId(rigId));
+      return rig ? { name: rig.rig.name, seats: new Set<string>(rig.nodes.map((node) => node.logicalId)) } : null;
+    },
   }));
   app.route("/api/whoami", whoamiRoutes());
   // Slice-04 OPR.0.5.0.4: registered so the endpoints exist and 503 honestly; the providerService
