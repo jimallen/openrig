@@ -26,6 +26,7 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 import { defaultResolveOrchestrator } from "./queue-owner.js";
 import type Database from "better-sqlite3";
 import type { QueueTransitions } from "./queue-transition-log.js";
+import type { QueueItems } from "./queue-items.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "./queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -224,39 +225,18 @@ function defaultIsRegisteredHost(log: (line: string) => void, credentialFiles: C
   };
 }
 
-function hasSeatTargetSuccessor(db: Database.Database, sourceQitemId: QitemId, target: string): boolean {
+function hasSeatTargetSuccessor(items: Pick<QueueItems, "hasSweepSeatSuccessor">, sourceQitemId: QitemId, target: string): boolean {
   try {
-    const successor = db
-      .prepare(
-        `SELECT 1 FROM queue_items s
-          WHERE (s.destination_session = ? OR s.qitem_id = ?) AND s.qitem_id != ?
-            AND (s.handed_off_from = ? OR (
-              s.chain_of_record IS NOT NULL
-              AND json_valid(s.chain_of_record)
-              AND EXISTS (
-                SELECT 1 FROM json_each(s.chain_of_record) WHERE value = ?
-              )
-            )) LIMIT 1`,
-      )
-      .get(target, target, sourceQitemId, sourceQitemId, sourceQitemId);
-    return Boolean(successor);
+    return items.hasSweepSeatSuccessor(sourceQitemId, target);
   } catch {
     return false;
   }
 }
 
-/** OF-168: the rows that could be this closed row's successor on a seat target but whose `chain_of_record` is not JSON, so
- *  `hasSeatTargetSuccessor` cannot tell. Found by the quoted source id (instr: exact, no wildcards). The finding still opens
- *  (unknown is not "verified"); these rows are named in it and in the log so it does not read as "there is no successor". */
-function unreadableSeatTargetSuccessors(db: Database.Database, sourceQitemId: QitemId, target: string): string[] {
+/** Name unreadable candidate lineage; an unreadable successor is not proof of a match. */
+function unreadableSeatTargetSuccessors(items: Pick<QueueItems, "unreadableSweepSeatSuccessors">, sourceQitemId: QitemId, target: string): string[] {
   try {
-    return (db.prepare(
-      `SELECT s.qitem_id FROM queue_items s
-        WHERE (s.destination_session = ? OR s.qitem_id = ?) AND s.qitem_id != ?
-          AND s.chain_of_record IS NOT NULL AND NOT json_valid(s.chain_of_record)
-          AND instr(s.chain_of_record, '"' || ? || '"') > 0
-        ORDER BY s.qitem_id`,
-    ).all(target, target, sourceQitemId, sourceQitemId) as Array<{ qitem_id: QitemId }>).map((row) => row.qitem_id);
+    return items.unreadableSweepSeatSuccessors(sourceQitemId, target);
   } catch {
     return [];
   }
@@ -617,8 +597,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           // A successor row that exists but cannot be read is still a local successor (named in the log, not a failed tick).
           return readRow(mintQitemId(target), true) === null;
         }
-        if (hasSeatTargetSuccessor(deps.db, row.qitemId, target)) return false;
-        for (const id of unreadableSeatTargetSuccessors(deps.db, row.qitemId, target)) unreadableSuccessors.add(id);
+        if (hasSeatTargetSuccessor(deps.queueRepo.itemReads, row.qitemId, target)) return false;
+        for (const id of unreadableSeatTargetSuccessors(deps.queueRepo.itemReads, row.qitemId, target)) unreadableSuccessors.add(id);
         return true;
       });
       if (verificationTargets.length === 0) continue;
@@ -653,24 +633,12 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         continue;
       }
       liveDedupTags.add(dedupTag);
-      const existing = deps.db
-        .prepare(
-          // The first term is implied by the second (its pattern starts with that literal); it lets
-          // the planner use idx_queue_items_recovery_tags (migration 099) instead of a full scan.
-          `SELECT qitem_id, source_session, state, ts_updated FROM queue_items
-            WHERE (tags LIKE '%"stuck-sweep:%') AND tags LIKE ?
-            ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END,
-                     stored_instant_ms(ts_updated) DESC NULLS FIRST, stored_instant_ms(ts_created) DESC NULLS FIRST, qitem_id DESC
-            LIMIT 1`,
-        )
-        .get(`%"${dedupTag}"%`) as
-        | { qitem_id: QitemId; source_session: string; state: string; ts_updated: string }
-        | undefined;
+      const existing = deps.queueRepo.itemReads.sweepFindingByDedupTag(dedupTag);
       const existingIsOpen = existing && ["pending", "in-progress", "blocked"].includes(existing.state);
       if (existing && existingIsOpen) {
         // Age is derived at read time; an unchanged scan is not a transition.
-        findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitem_id, action: "refreshed" });
-      } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.ts_updated)) {
+        findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitemId, action: "refreshed" });
+      } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.updatedAt.text)) {
         const created = await deps.queueRepo.create({
           qitemId: recoveryId(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the
@@ -688,13 +656,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
 
     // Resolution: an open finding whose underlying condition is no longer detected closes
     // with its reason — the sweep cleans up after itself, no human unwind.
-    const openFindings = deps.db
-      .prepare(
-        `SELECT qitem_id, source_session, tags FROM queue_items
-          WHERE state IN ('pending', 'in-progress', 'blocked')
-            AND tags LIKE ?`,
-      )
-      .all(`%"${STUCK_SWEEP_FINDING_TAG}"%`) as Array<{ qitem_id: QitemId; source_session: string; tags: string }>;
+    const openFindings = deps.queueRepo.itemReads.openSweepFindings(STUCK_SWEEP_FINDING_TAG);
     for (const f of openFindings) {
       let tags: string[] = [];
       try {
@@ -704,7 +666,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       }
       // A finding row whose tags are valid JSON of the wrong shape cannot be read either: leave it, do not end the tick on it.
       if (!Array.isArray(tags)) {
-        log(`[stuck-sweep] ${f.qitem_id} skipped: its saved tags is not a readable list (repair or remove the row)`);
+        log(`[stuck-sweep] ${f.qitemId} skipped: its saved tags is not a readable list (repair or remove the row)`);
         continue;
       }
       const dedupTag = tags.find((t) => typeof t === "string" && t.startsWith("stuck-sweep:"));
@@ -712,8 +674,8 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const [, kind, stuckId] = dedupTag.match(/^stuck-sweep:([a-z-]+):(.+)$/) ?? [];
       if (stuckId && unreadableIds.has(stuckId)) continue; // not detected because unreadable: the finding stays open
       await deps.queueRepo.update({
-        qitemId: f.qitem_id,
-        actorSession: f.source_session,
+        qitemId: f.qitemId,
+        actorSession: f.sourceSession,
         state: "done",
         closureReason: "no-follow-on",
         transitionNote: `stuck-sweep resolved: ${kind ?? "finding"} on ${stuckId ?? "row"} no longer detected`,
@@ -722,7 +684,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         findings.push({
           kind: kind as StuckFindingKind,
           qitemId: mintQitemId(stuckId),
-          findingQitemId: f.qitem_id,
+          findingQitemId: f.qitemId,
           action: "closed",
         });
       }

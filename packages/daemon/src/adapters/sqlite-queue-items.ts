@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,42 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  hasSweepSeatSuccessor(sourceQitemId: QitemId, target: string): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM queue_items s
+          WHERE (s.destination_session = ? OR s.qitem_id = ?) AND s.qitem_id != ?
+            AND (s.handed_off_from = ? OR (
+              s.chain_of_record IS NOT NULL
+              AND json_valid(s.chain_of_record)
+              AND EXISTS (SELECT 1 FROM json_each(s.chain_of_record) WHERE value = ?)
+            )) LIMIT 1`).get(target, target, sourceQitemId, sourceQitemId, sourceQitemId));
+  }
+
+  unreadableSweepSeatSuccessors(sourceQitemId: QitemId, target: string): QitemId[] {
+    const rows = this.db.prepare(`SELECT s.qitem_id FROM queue_items s
+        WHERE (s.destination_session = ? OR s.qitem_id = ?) AND s.qitem_id != ?
+          AND s.chain_of_record IS NOT NULL AND NOT json_valid(s.chain_of_record)
+          AND instr(s.chain_of_record, '"' || ? || '"') > 0
+        ORDER BY s.qitem_id`).all(target, target, sourceQitemId, sourceQitemId) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
+  sweepFindingByDedupTag(dedupTag: string): SweepFinding | null {
+    // Repeat migration 099's predicate exactly to keep the partial index eligible.
+    const row = this.db.prepare(`SELECT qitem_id, source_session, state, ts_updated FROM queue_items
+            WHERE (tags LIKE '%"stuck-sweep:%') AND tags LIKE ?
+            ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END,
+                     stored_instant_ms(ts_updated) DESC NULLS FIRST, stored_instant_ms(ts_created) DESC NULLS FIRST, qitem_id DESC
+            LIMIT 1`).get(`%"${dedupTag}"%`) as { qitem_id: string; state: string; ts_updated: string } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) } : null;
+  }
+
+  openSweepFindings(findingTag: string): OpenSweepFinding[] {
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, tags FROM queue_items
+          WHERE state IN ('pending', 'in-progress', 'blocked') AND tags LIKE ?`)
+      .all(`%"${findingTag}"%`) as Array<{ qitem_id: string; source_session: string; tags: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags }));
   }
 
   claimedSweepCandidates(): QitemId[] {

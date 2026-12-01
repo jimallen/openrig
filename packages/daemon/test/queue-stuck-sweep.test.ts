@@ -278,6 +278,45 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     }
   });
 
+  it("uses injected seat-successor evidence to suppress the custody finding", async () => {
+    const row = await mkRow();
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "next@r" });
+    vi.spyOn(repo.itemReads, "hasSweepSeatSuccessor").mockReturnValue(true);
+    await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
+  });
+
+  it("uses injected unreadable successor evidence in the custody finding", async () => {
+    const row = await mkRow();
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "next@r" });
+    vi.spyOn(repo.itemReads, "unreadableSweepSeatSuccessors").mockReturnValue([mintQitemId("damaged-successor")]);
+    await runSweep(); expect((await findingsFor(row.qitemId))[0]!.body).toContain("damaged-successor");
+  });
+
+  it("uses injected dedup evidence when routing a finding", async () => {
+    const row = await mkRow(); ageCreated(row.qitemId, 120);
+    vi.spyOn(repo.itemReads, "sweepFindingByDedupTag").mockReturnValue({ qitemId: mintQitemId("injected-finding"), state: "pending", updatedAt: storedTimeOf("raw time") });
+    const { result } = await runSweep();
+    expect(result.findings.some(f => f.qitemId === row.qitemId && f.findingQitemId === "injected-finding" && f.action === "refreshed")).toBe(true);
+  });
+
+  it("uses injected open finding facts for resolution", async () => {
+    const row = await mkRow(); ageCreated(row.qitemId, 120); await runSweep();
+    const finding = (await findingsFor(row.qitemId))[0]!;
+    db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(new Date().toISOString(), row.qitemId);
+    vi.spyOn(repo.itemReads, "openSweepFindings").mockReturnValue([]);
+    await runSweep(); expect(repo.getById(finding.qitemId)?.state).toBe("pending");
+  });
+
+  it("keeps successor read errors inconclusive and finding read errors loud", async () => {
+    const row = await mkRow();
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "next@r" });
+    vi.spyOn(repo.itemReads, "hasSweepSeatSuccessor").mockImplementation(() => { throw new Error("successor unreadable"); });
+    vi.spyOn(repo.itemReads, "unreadableSweepSeatSuccessors").mockImplementation(() => { throw new Error("successor unreadable"); });
+    expect((await runSweep()).result.outcome).toBe("findings"); expect(await findingsFor(row.qitemId)).toHaveLength(1);
+    vi.spyOn(repo.itemReads, "openSweepFindings").mockImplementation(() => { throw new Error("findings unreadable"); });
+    const failed = (await runSweep()).result; expect(failed.outcome).toBe("failed"); expect(failed.error).toContain("findings unreadable");
+  });
+
   it("uses injected claimed candidates for the stalled-claim scan", async () => {
     const row = await mkRow(); repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" }); ageClaim(row.qitemId, 60);
     expect(repo.getById(row.qitemId)!.pickup?.state).toBe("stalled-after-claim");

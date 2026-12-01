@@ -103,7 +103,19 @@ export interface DamagedTagQuery { tags: readonly string[]; without?: string; st
 /** A custody scan row: the stored update time and whether an open finding explicitly retained it. */
 export interface CustodySweepCandidate { qitemId: QitemId; updatedAt: StoredTime; dangling: boolean }
 
+/** Finding facts required for stuck-sweep deduplication and resolution. */
+export interface SweepFinding { qitemId: QitemId; state: string; updatedAt: StoredTime }
+export interface OpenSweepFinding { qitemId: QitemId; sourceSession: string; tags: string }
+
 export interface QueueItems {
+  /** Whether a seat or ID names a successor linked to the source item. */
+  hasSweepSeatSuccessor(sourceQitemId: QitemId, target: string): boolean;
+  /** IDs of matching candidate successors with unreadable lineage, sorted by ID. */
+  unreadableSweepSeatSuccessors(sourceQitemId: QitemId, target: string): QitemId[];
+  /** The best existing finding for a dedup tag, or null. */
+  sweepFindingByDedupTag(dedupTag: string): SweepFinding | null;
+  /** Open finding rows, including raw tags for the sweep to inspect. */
+  openSweepFindings(findingTag: string): OpenSweepFinding[];
   /** In-progress items carrying a non-null claim, in store order. */
   claimedSweepCandidates(): QitemId[];
   /** Pending, unclaimed destination items without a failed wake, in store order. */
