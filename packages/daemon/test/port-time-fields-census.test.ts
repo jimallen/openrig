@@ -53,7 +53,6 @@ const PENDING: readonly string[] = [
   "mission-control/mission-control-write-contract.ts#ResolutionApplied.evaluatedAt",
   "native-permission-store.ts#StoredNativePermissionSelection.updatedAt", // base debt, made a port type by pocg.9.25b2 (SeatWriter.selectPermissions returns it); field unchanged; CoS ruling 2026-11-30 07:31Z. Kept PENDING by workspaces-pocg.15 slice 2 (CoS 2026-12-01 18:54Z, F2 option 1): NativePermissionStore runs its own SQL in domain/, so no adapter reads the row to mint it
   "openrouter-charge.ts#PiProviderCharge.generationCreatedAt",
-  "pda-usage-ledger.ts#PdaUsageEntry.entryTimestamp",
   "pi-usage-facts.ts#PiUsageFact.entryTimestamp",
   "pi-usage-ledger.ts#PiUsageEntry.entryTimestamp",
   "provider/claude-usage-windows.ts#ClaudeWindowSample.resetsAt",
@@ -64,7 +63,6 @@ const PENDING: readonly string[] = [
   "provider/claude-usage-windows.ts#Pick.resetsAt",
   "rig-event-log.ts#StoredEvent.createdAt",
   "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
-  "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
   "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
   "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",
   "seat-question-policy.ts#SeatQuestionRow.askedAt",

@@ -46,8 +46,6 @@ function snapshot(): FleetSnapshot {
   snap.cost = { status: { body: { seats: [
     { seatSession: "pi-seat@r", runtime: "pi", status: "reported", costUsd: 1.5, entries: { own: 3 }, tokens, kinds: {},
       window: { piSessionId: "pi-1", since: "2026-10-13T08:00:00.000Z", asOf: "2026-10-13T09:00:00.000Z" } },
-    { seatSession: "pda-seat@r", runtime: "pda", status: "reported", costUsd: 0.5, entries: { own: 2 }, tokens,
-      window: { conversationId: "conv-1", since: "2026-10-13T10:00:00.000Z", asOf: "2026-10-13T11:00:00.000Z" } },
     { seatSession: "cc-seat@r", runtime: "claude-code", status: "reported", costUsd: 2, resets: 0, stale: false, ageSeconds: 5, tokens,
       window: { nativeSessionId: "sess-1", since: "2026-10-13T12:00:00.000Z", asOf: "2026-10-13T13:00:00.000Z" } },
   ], note: "" } } };
@@ -94,7 +92,6 @@ describe("workspaces-9fa: served times read in the view's zone", () => {
     for (const local of [
       "for Pi session pi-1 since 2026-10-13 17:00:00 GMT+9, last 2026-10-13 18:00:00 GMT+9",
       "first own entry 2026-10-13 17:00:00 GMT+9 · last 2026-10-13 18:00:00 GMT+9",
-      "for pda conversation conv-1 since 2026-10-13 19:00:00 GMT+9, last 2026-10-13 20:00:00 GMT+9",
       "for session sess-1 since 2026-10-13 21:00:00 GMT+9, as of 2026-10-13 22:00:00 GMT+9",
       "native session sess-1 · since 2026-10-13 21:00:00 GMT+9 · as of 2026-10-13 22:00:00 GMT+9",
     ]) expect(text).toContain(local);

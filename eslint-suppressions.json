@@ -369,7 +369,7 @@
   },
   "packages/cli/src/commands/seat.ts": {
     "@typescript-eslint/no-base-to-string": {
-      "count": 18
+      "count": 16
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -487,7 +487,7 @@
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 12
+      "count": 11
     }
   },
   "packages/cli/src/commands/view.ts": {
@@ -2488,14 +2488,6 @@
       "count": 1
     }
   },
-  "packages/cli/test/ps-pda-held.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
   "packages/cli/test/ps-pl012-context-usage.test.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1
@@ -3149,11 +3141,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 5
-    }
-  },
-  "packages/cli/test/seat-pda-release.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
     }
   },
   "packages/cli/test/seat-queued.test.ts": {
@@ -4183,53 +4170,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/adapters/pda-client.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/adapters/pda-runner.ts": {
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/adapters/pda-runtime-adapter.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/adapters/pda-usage-sink.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/adapters/pi-model-error-loop.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -4907,16 +4847,6 @@
       "count": 2
     }
   },
-  "packages/daemon/src/domain/pda-launch-reservations.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/domain/pda-release.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/permission-drift.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -5248,7 +5178,7 @@
   },
   "packages/daemon/src/domain/rig-repository.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/src/domain/rig-teardown.ts": {
@@ -5275,7 +5205,7 @@
       "count": 2
     },
     "@typescript-eslint/only-throw-error": {
-      "count": 7
+      "count": 6
     },
     "@typescript-eslint/require-await": {
       "count": 1
@@ -6085,10 +6015,10 @@
   },
   "packages/daemon/src/routes/sessions.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 23
+      "count": 22
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 2
@@ -9023,11 +8953,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/helpers/pda-runner-rig.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/test/helpers/relay-crash-preload.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -9679,11 +9604,8 @@
     }
   },
   "packages/daemon/test/of105-usage-posters.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 7
-    },
     "@typescript-eslint/require-await": {
-      "count": 7
+      "count": 2
     }
   },
   "packages/daemon/test/of117-unreadable-readers.test.ts": {
@@ -9701,13 +9623,13 @@
   },
   "packages/daemon/test/of119-pi-liveness-paste-hint.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-call": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 14
@@ -9736,9 +9658,6 @@
     }
   },
   "packages/daemon/test/of148-paste-open-send-refusal.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-call": {
       "count": 1
     },
@@ -10036,333 +9955,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 3
-    }
-  },
-  "packages/daemon/test/pda-client.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-held-send-gate.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 16
-    }
-  },
-  "packages/daemon/test/pda-held-visible.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-l2a-resume.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-l2a-runner-seat.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    }
-  },
-  "packages/daemon/test/pda-l2a-seat-decisions.test.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 17
-    },
-    "@typescript-eslint/unbound-method": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/pda-l2a-send.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 14
-    }
-  },
-  "packages/daemon/test/pda-l2a-startup-wiring.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-of92-effective-token.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    }
-  },
-  "packages/daemon/test/pda-of94-restore-snapshot-token.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 6
-    },
-    "@typescript-eslint/require-await": {
-      "count": 5
-    }
-  },
-  "packages/daemon/test/pda-of95-token-holders-at-the-doors.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 8
-    }
-  },
-  "packages/daemon/test/pda-of96-atomic-claim.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
-    },
-    "@typescript-eslint/require-await": {
-      "count": 3
-    }
-  },
-  "packages/daemon/test/pda-of98-restart-wait.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 16
-    }
-  },
-  "packages/daemon/test/pda-outbox.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-runner-protocol.test.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-runner.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 2
-    },
-    "@typescript-eslint/no-floating-promises": {
-      "count": 9
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
-    "@typescript-eslint/restrict-template-expressions": {
-      "count": 14
-    }
-  },
-  "packages/daemon/test/pda-runtime-adapter.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 11
-    },
-    "@typescript-eslint/require-await": {
-      "count": 5
-    }
-  },
-  "packages/daemon/test/pda-sanitize-linear.test.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-seat-e2e.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-promise-reject-errors": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/pda-spec-binding-paths.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 6
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 14
-    }
-  },
-  "packages/daemon/test/pda-spec-binding.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/daemon/test/pda-sse.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/pda-usage-sink-inflight-gap.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
-  "packages/daemon/test/pda-usage-sink-stop.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 11
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 4
-    },
-    "@typescript-eslint/require-await": {
-      "count": 20
-    }
-  },
-  "packages/daemon/test/pda-usage-sink.test.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 8
-    },
-    "@typescript-eslint/require-await": {
-      "count": 4
-    }
-  },
-  "packages/daemon/test/pda-usage.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    }
-  },
-  "packages/daemon/test/pda-v1-exclusivity-2.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 12
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    },
-    "@typescript-eslint/require-await": {
-      "count": 5
     }
   },
   "packages/daemon/test/periodic-snapshot-scheduler.test.ts": {
@@ -12070,7 +11662,7 @@
       "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 30
+      "count": 27
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 1
@@ -12082,7 +11674,7 @@
       "count": 7
     },
     "@typescript-eslint/unbound-method": {
-      "count": 38
+      "count": 35
     }
   },
   "packages/daemon/test/review-composer.test.ts": {
@@ -12457,7 +12049,7 @@
       "count": 1
     },
     "no-control-regex": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/test/runner-hc-title.test.ts": {
@@ -12475,7 +12067,7 @@
   },
   "packages/daemon/test/runner-line-echo.real.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/test/runner-line-echo.test.ts": {
@@ -12493,7 +12085,7 @@
   },
   "packages/daemon/test/runner-pane-guard.real.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/daemon/test/runner-pane-guard.test.ts": {
@@ -12530,7 +12122,7 @@
   },
   "packages/daemon/test/runner-terminal-ended.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/require-await": {
       "count": 5
@@ -15315,9 +14907,6 @@
     }
   },
   "packages/daemon/test/y4-paste-input.test.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-call": {
       "count": 1
     },
@@ -15374,7 +14963,7 @@
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 9
+      "count": 8
     }
   },
   "packages/tui/src/daemon-client.ts": {
@@ -15869,11 +15458,6 @@
   "packages/tui/test/parity.test.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3
-    }
-  },
-  "packages/tui/test/pda-cost-line.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
     }
   },
   "packages/tui/test/presentation-guidance.test.ts": {

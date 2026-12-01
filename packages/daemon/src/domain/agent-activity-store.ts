@@ -5,7 +5,7 @@ import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
-import { PDA_RUNTIME, isPdaHeldCode } from "./runner-vocabulary.js";
+import { isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -560,7 +560,7 @@ export interface OpenToolCall {
   startedAt: string;
 }
 
-/** Events that end a turn: what is still open at one of them never ends with a hook (an interrupted call fires none). Pi and pda runs
+/** Events that end a turn: what is still open at one of them never ends with a hook (an interrupted call fires none). Pi runs
  *  begin with `active` (agent_start / run_start). */
 function isTurnBoundary(activity: Pick<OrderingActivity, "rawEvent" | "rawSubtype">): boolean {
   const e = activity.rawEvent;
@@ -653,8 +653,7 @@ function turnCalls<A extends OrderingActivity>(newestFirst: Array<{ activity?: A
 /** The activity a runtime hook event means, before freshness or generation checks. The one mapping behind
  *  ingest, the send gate and the wake ladder. `seatRuntime` is the managed seat's runtime: runtime_error is
  *  a Pi/OMP runner signal (OMP on each model error, Pi when a turn ends on one), and a hook claiming it on another
- *  runtime's seat must not escalate it. The same
- *  holds for a pda runner's held-message report (OF-89): `Notification/<held code>` is needs_input on a pda seat only. */
+ *  runtime's seat must not escalate it. */
 export function hookEventState(rawEvent: string | null | undefined, rawSubtype: string | null | undefined, seatRuntime: string | null): AgentActivity["state"] {
   if (rawEvent === "UserPromptSubmit" || rawEvent === "PreToolUse" || rawEvent === "active") return "running";
   // Native comms step 2 (design-native-comms-20261030 §7 F1): a tool finished, so any permission prompt it raised was
@@ -671,18 +670,14 @@ export function hookEventState(rawEvent: string | null | undefined, rawSubtype: 
   // the relay forwards tool_name as the subtype, so `evidence` names the tool being approved.
   if (rawEvent === "PermissionRequest") return "needs_input";
   if (rawEvent === "Notification") {
-    if (rawSubtype === "permission_prompt" || rawSubtype === "elicitation_dialog" || ((seatRuntime === "omp" || seatRuntime === "pi") && rawSubtype === "runtime_error")
-      || (seatRuntime === PDA_RUNTIME && isPdaHeldCode(rawSubtype))) return "needs_input";
+    if (rawSubtype === "permission_prompt" || rawSubtype === "elicitation_dialog" || ((seatRuntime === "omp" || seatRuntime === "pi") && rawSubtype === "runtime_error")) return "needs_input";
     return rawSubtype === "idle_prompt" ? "idle" : "unknown";
   }
   if (rawEvent === "Stop" || rawEvent === "SessionEnd" || rawEvent === "stop" || rawEvent === "idle") return "idle";
   return "unknown";
 }
 
-/** A pda runner's held-message report (OF-89): `Notification/<held code>`. It is DISPLAY evidence. It reads
- *  needs_input on a pda seat so `rig ps` and the UI show the hold, but it is not a prompt on the pane and no
- *  consumer that decides whether to send or wake may treat it as one: a pda seat's send gate is its runner's
- *  sidecar (OF-88), and a hold the runner cannot answer for must behave as it did before this report existed. */
+/** Historical held-message reports are display evidence, never authority to send. */
 export function isPdaHeldReport(activity: Pick<AgentActivity, "rawEvent" | "rawSubtype"> | null | undefined): boolean {
   return activity?.rawEvent === "Notification" && isPdaHeldCode(activity.rawSubtype);
 }

@@ -1,11 +1,11 @@
-// OF-90: the limits of one usage post (pi-usage, pi-usage-charges, pda-usage), shared by the daemon routes that
+// OF-90: the limits of one usage post (pi-usage, pi-usage-charges), shared by the daemon routes that
 // enforce them and the posters that must stay under them. A poster that sends more than this gets a 413, so it chunks.
 
 /** The most facts (or charges) one usage post may carry. */
 export const USAGE_MAX_FACTS = 5000;
 /** The most bytes one usage post body may hold. */
 export const USAGE_MAX_BODY_BYTES = 4 * 1024 * 1024;
-/** OF-106: the most bytes one /api/activity/hooks body may hold. Every poster (the Claude relay, the stub, Pi and pda
+/** OF-106: the most bytes one /api/activity/hooks body may hold. Every poster (the Claude relay, the stub and Pi
  *  runners, `rig` startup proof) sends a flat object of a few hundred bytes; the longest field is a 1024-character
  *  session-file path. 64 KiB is two orders of magnitude over that and small enough that a token holder cannot make the
  *  daemon buffer more. */

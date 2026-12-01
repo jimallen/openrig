@@ -5,7 +5,6 @@
 import { Hono } from "hono";
 import type { UsageSamples } from "../domain/usage-samples.js";
 import type { PiUsage } from "../domain/pi-usage-ledger.js";
-import type { PdaUsage } from "../domain/pda-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
 
@@ -13,9 +12,8 @@ export interface TelemetryRouteDeps {
   history: () => TelemetryHistoryFacts;
   /** The usage series (workspaces-pocg.9 U6a): what the three /usage reads are answered from. */
   usageSamples: () => UsageSamples;
-  /** Pi's and pda's usage ledgers (workspaces-pocg.9 U6b): the cost view unions their seats into the same list. */
+  /** Pi's usage ledger contributes seat estimates to the cost view. */
   piUsage: () => PiUsage;
-  pdaUsage: () => PdaUsage;
   /** injectable clock so tests and VM seeds are deterministic */
   nowIso?: () => string;
   source?: TelemetrySource;
@@ -70,7 +68,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
   // OPR.0.7.0.2: what each seat's harness reports about cost, labelled; absent and stale stay visible.
   app.get("/usage/cost", (c) => {
     const seat = c.req.query("seat") || undefined;
-    return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), deps.pdaUsage(), { nowIso: now(), seatSession: seat }));
+    return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: now(), seatSession: seat }));
   });
 
   app.get("/usage/top", (c) => {

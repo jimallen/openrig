@@ -1,8 +1,8 @@
 // user-login-paths.ts — the user's runtime logins outside the instance home, as the file routes refuse them (workspaces-oqgv). An
 // allowlist root may cover the user's HOME, and the instance list (instance-credential-paths.ts) names only the home's own files, so the
 // user's runtime logins are listed here, at every location the daemon resolves and at each runtime's default beside it (a login left at
-// ~/.codex after CODEX_HOME moved is still a login). The composition root (startup.ts) passes each Codex home, Claude home and PDA token
-// file with its default, since it resolves those defaults already; this module adds the two no other code places, ~/.claude.json and
+// ~/.codex after CODEX_HOME moved is still a login). The composition root (startup.ts) passes each Codex home and Claude home
+// with their defaults, since it resolves those defaults already; this module adds the two no other code places, ~/.claude.json and
 // Pi's default folder, from the user's home:
 // - each Codex home (startup.ts codexHome: CODEX_HOME, and ~/.codex): auth.json is the login every Codex seat links to (codex-seat-home.ts),
 //   config.toml can carry MCP servers' environment and keys, and the saved logins folder (CODEX_SAVED_LOGINS_FOLDER) holds what rig auth
@@ -11,7 +11,6 @@
 //   claude_config_dir): .credentials.json is the login, and .claude.json holds the user's MCP servers with their environment values
 //   (measured on Claude Code 2.1.332 in a scratch HOME: `claude mcp add --scope user -e KEY=value` writes the value there in clear);
 //   with no CLAUDE_CONFIG_DIR, Claude Code keeps that file in HOME itself (~/.claude.json);
-// - the PDA token file (pda-runtime-adapter.ts resolvePdaTokenFile: OPENRIG_PDA_TOKEN_FILE, and ~/.pi-durable/token);
 // - Pi's logins, auth.json and models.json: in the operator's Pi login folder (pi.operator_login_dir), which pi-operator-login.ts links
 //   into each Pi seat, and in Pi's default folder (~/.pi/agent, `pi --help`: PI_CODING_AGENT_DIR "default: ~/.pi/agent").
 // Login files, saved logins and conversation folders are listed, not the homes: skills and plugins use other folders in those homes.
@@ -48,8 +47,6 @@ export interface UserLoginLocations {
   readonly codexHomes: readonly string[];
   /** The daemon's Claude home, the default one and each seat's own, as stored. */
   readonly claudeHomes: readonly string[];
-  /** The PDA token file the adapter opens, and the default one. */
-  readonly pdaTokenFiles: readonly string[];
   /** The operator's Pi login folder, or null when the host declares none. */
   readonly piOperatorLoginDir: string | null;
   /** PI_CODING_AGENT_DIR from this process; undefined or empty means Pi default. */
@@ -59,7 +56,7 @@ export interface UserLoginLocations {
 /** A login location this list cannot place: refusing it keeps the list from protecting another file than the one the runtime reads. */
 export class RelativeUserLoginLocationError extends Error {
   constructor(readonly location: keyof UserLoginLocations, readonly value: string) {
-    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", pdaTokenFiles: "PDA token file", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR" }[location]} must be named by an absolute path, not "${value}"`);
+    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR" }[location]} must be named by an absolute path, not "${value}"`);
     this.name = "RelativeUserLoginLocationError";
   }
 }
@@ -108,7 +105,8 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
       ...codexHomes.flatMap((home) => CODEX_LOGIN_FILES.map((name) => childPath(home, name))),
       ...claudeHomes.flatMap((home) => [childPath(home, CLAUDE_LOGIN_FILE), childPath(home, CLAUDE_CONFIG_FILE)]),
       childPath(userHome, CLAUDE_CONFIG_FILE),
-      ...locations.pdaTokenFiles.map((file) => absolute("pdaTokenFiles", file)),
+      // A retired integration may have left its token on disk; keep it private.
+      childPath(userHome, ".pi-durable/token"),
       ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => childPath(dir, name))),
     ]),
     folders: bothForms([

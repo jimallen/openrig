@@ -465,21 +465,21 @@ profiles:
     expect(result.errors).toEqual([]);
   });
 
-  // pda L2a (census row 4): `pda` is a supported runtime at the modern-pod gate; the probe is offline (nothing is run).
-  it("accepts a modern pod member with runtime: pda and its pda block, running no probe", async () => {
+  // A retired runtime must be refused before any launch.
+  it("refuses a modern pod member with the retired pda runtime", async () => {
     const files: Record<string, string> = {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const rigYaml = makeRigYaml({
       pods: [{
         id: "dev", label: "Dev",
-        members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "pda", cwd: ".", pda: { agent: "research", baseUrl: "http://127.0.0.1:8150" } }],
+        members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "pda", cwd: "." }],
         edges: [],
       }],
     });
     const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
-    expect(result.errors.filter((e) => e.includes("unsupported runtime"))).toEqual([]);
-    expect(result.ready, `preflight must accept runtime: pda; errors: ${JSON.stringify(result.errors)}`).toBe(true);
+    expect(result.errors.some((e) => e.includes("unsupported runtime") && e.includes("pda"))).toBe(true);
+    expect(result.ready).toBe(false);
   });
 
   // T7: missing cwd

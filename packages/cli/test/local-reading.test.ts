@@ -180,7 +180,6 @@ it("protects the physical database and normalized transcript folder through syml
 it.each([
   "codex/auth.json", "codex/config.toml", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl",
   "claude/.credentials.json", "claude/.claude.json", "claude/projects/work.jsonl",
-  "pda/token",
 ])("protects physical and lexical runtime path %s through symlink and dot-dot", (file) => {
   const instance = path.join(home, "instance");
   fs.mkdirSync(instance, { recursive: true });
@@ -198,7 +197,6 @@ it.each([
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
   vi.stubEnv("CODEX_HOME", `${raw}/codex`);
   vi.stubEnv("CLAUDE_CONFIG_DIR", `${raw}/claude`);
-  vi.stubEnv("OPENRIG_PDA_TOKEN_FILE", `${raw}/pda/token`);
   vi.stubEnv("OPENRIG_PI_OPERATOR_LOGIN_DIR", `${raw}/pi`);
   for (const location of ["actual", "links"]) {
     expect(() => localRead({ op: "read", root: "all", path: `${location}/${file}` }), `${location}/${file}`).toThrow(expect.objectContaining({ code: "path_protected" }));

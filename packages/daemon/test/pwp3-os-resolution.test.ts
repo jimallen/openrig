@@ -72,7 +72,6 @@ describe("OS path resolution through a symlink and dot-dot", () => {
     ["Claude login", "claude", ".credentials.json"],
     ["Claude conversation", "claude", "projects/work.jsonl"],
     ["Pi login", "pi", "auth.json"],
-    ["PDA token", "pda", "token"],
   ])("protects the physical %s named through link/..", (_name, kind, suffix) => {
     const f = fixture();
     for (const dir of [f.actual, join(f.root, "links")]) {
@@ -86,7 +85,6 @@ describe("OS path resolution through a symlink and dot-dot", () => {
       userHome: join(f.root, "home"),
       codexHomes: kind === "codex" ? [raw] : [],
       claudeHomes: kind === "claude" ? [raw] : [],
-      pdaTokenFiles: kind === "pda" ? [`${raw}/token`] : [],
       piOperatorLoginDir: kind === "pi" ? raw : null,
     });
     const safety = PathSafety.fromRaw(`all:${f.root}`, createNodeFileIo().reader, paths);

@@ -28,9 +28,8 @@ export class SqliteRigRecords implements RigRecords {
 
   unarchiveRig(rigId: RigId): UnarchiveCommitted {
     return this.db.transaction((): UnarchiveCommitted => {
-      const restored = this.rigRepo.unarchiveRigUnlessPdaConflict(rigId);
-      if (!restored.ok) return { ok: false, conflicts: restored.conflicts };
-      return { ok: true, changed: restored.changed, event: restored.changed ? appendEventInTransaction(this.db, { type: "rig.unarchived", rigId }) : null };
+      const changed = this.rigRepo.unarchiveRig(rigId);
+      return { ok: true, changed, event: changed ? appendEventInTransaction(this.db, { type: "rig.unarchived", rigId }) : null };
     })();
   }
 

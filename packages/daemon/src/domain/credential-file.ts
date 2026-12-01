@@ -3,7 +3,7 @@
 // adapter implements (adapters/node-credential-file-reader.ts); the CLI reaches the same adapter through the
 // `@openrig/daemon/credential-file` surface, and the plugin hook scripts carry an inline copy pinned by a parity test.
 //
-// The rule (o9o.78's terminal token and pda-client.ts follow it): open the path itself with O_NOFOLLOW|O_NONBLOCK (a symlink at
+// The rule (o9o.78's terminal token follows it): open the path itself with O_NOFOLLOW|O_NONBLOCK (a symlink at
 // the file is refused, a FIFO cannot hang the open), fstat the OPEN descriptor, require a regular file owned by the current
 // user, check its mode by the file's kind, cap the size, and read from that same descriptor.
 //  - secret:   no group or other bits at all (a token, an auth file, a secrets env file, the endpoint snapshot);

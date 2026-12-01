@@ -46,7 +46,7 @@ export interface RuntimeSeatPortsDeps {
   now?: () => number;
 }
 
-/** Which gate a seat declared at launch. Only these runtimes have one: pda, terminal and stub seats are not the pump's, and a seat of a
+/** Which gate a seat declared at launch. Only these runtimes have one: terminal and stub seats are not the pump's, and a seat of a
  *  gated runtime that never declared (an older relay or runner) stays as it was. */
 export class RuntimeSeatPorts implements SeatMessagingPorts {
   private readonly claudeHop: LastHop;

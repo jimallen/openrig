@@ -1,4 +1,4 @@
-// pda L0 (pda-runtime-design-9l Rev 2 D7/A3; review nits D1 and A3): the runner send-readiness seam in
+// fixture L0 (fixture-runtime-design-9l Rev 2 D7/A3; review nits D1 and A3): the runner send-readiness seam in
 // SessionTransport. A runner-hosted seat's readiness comes from its runner (RuntimeAdapter.sendReadiness,
 // wired as the `runnerSendReadiness` dep), consulted before any hook or pane heuristic, and believed only
 // while the pane's foreground is not a shell. No runtime answers in production until L2a wires the dep, so
@@ -26,7 +26,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
-const SEAT = "dev-pda@my-rig";
+const SEAT = "dev-fixture@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
 // pane classifier reads it as a permission prompt (pinned below as the control), which is why the runner
 // must decide.
@@ -39,7 +39,7 @@ function runnerAnswer(state: AgentActivity["state"], reason: string): AgentActiv
   return { state, reason, evidenceSource: "runtime_hook", sampledAt: "2026-10-23T12:00:00.000Z", evidence: null };
 }
 
-describe("pda L0: runner send readiness at the SessionTransport seam", () => {
+describe("fixture L0: runner send readiness at the SessionTransport seam", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
@@ -54,7 +54,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     rigId = rigRepo.createRig("my-rig").id;
-    seat(SEAT, "dev.pda", "pda");
+    seat(SEAT, "dev.fixture", "fixture");
   });
   afterEach(() => db.close());
 
@@ -86,12 +86,12 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
   type Ask = (t: { sessionName: string; runtime: string; nodeId: string | null }) => Promise<AgentActivity | null>;
   /** A source declaring `runtimes`. It is also callable, so the same rows ran against ccbdc005's
    *  function-shaped dep for the red-at-ccbdc005 run (that dep ignores `runtimes`). */
-  function source(ask: Ask, runtimes: ReadonlySet<string> = new Set(["pda"])): RunnerSendReadinessSource {
+  function source(ask: Ask, runtimes: ReadonlySet<string> = new Set(["fixture"])): RunnerSendReadinessSource {
     return Object.assign(ask, { runtimes, ask }) as unknown as RunnerSendReadinessSource;
   }
   function transport(adapter: TmuxAdapter, dep?: Ask | RunnerSendReadinessSource) {
-    // A bare ask is wrapped as a pda source. A built source is passed as is: it is callable too, so test for
-    // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as pda-only).
+    // A bare ask is wrapped as a fixture source. A built source is passed as is: it is callable too, so test for
+    // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as fixture-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
     return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, agentActivityStore, eventBus,
@@ -106,7 +106,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
 
   it("A3: an idle, alive runner decides a default send; the F1 frame on screen does not refuse it", async () => {
     const t = tmux({ paneCommand: () => "node" });
-    const r = await transport(t.adapter, async ({ runtime }) => runtime === "pda" ? runnerAnswer("idle", "runner_idle") : null)
+    const r = await transport(t.adapter, async ({ runtime }) => runtime === "fixture" ? runnerAnswer("idle", "runner_idle") : null)
       .send(SEAT, "hello");
     expect(r.ok).toBe(true);
     expect(r.reason).toBeUndefined();
@@ -168,11 +168,11 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
 
   it("A3: --dangerously-interact on a runner's needs-input is refused, and the refusal never offers it", async () => {
     const t = tmux({ paneCommand: () => "node" });
-    const r = await transport(t.adapter, async () => runnerAnswer("needs_input", "pda_message_held"))
+    const r = await transport(t.adapter, async () => runnerAnswer("needs_input", "runner_message_held"))
       .send(SEAT, "1", { dangerouslyInteract: true, reason: "drive it" });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("runner_input_no_override");
-    expect(r.error).toContain("pda_message_held");
+    expect(r.error).toContain("runner_message_held");
     expect(r.error).not.toContain("dangerously-interact");
     expect(t.sendText).not.toHaveBeenCalled();
     expect(t.sendKeys).not.toHaveBeenCalled();
@@ -182,10 +182,10 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
 
   it("A3: a plain send to a runner's needs-input is refused without suggesting the override", async () => {
     const t = tmux({ paneCommand: () => "node" });
-    const r = await transport(t.adapter, async () => runnerAnswer("needs_input", "pda_message_held")).send(SEAT, "hello");
+    const r = await transport(t.adapter, async () => runnerAnswer("needs_input", "runner_message_held")).send(SEAT, "hello");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
-    expect(r.error).toContain("pda_message_held");
+    expect(r.error).toContain("runner_message_held");
     expect(r.error).not.toContain("dangerously-interact");
   });
 
@@ -201,7 +201,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     const asked: unknown[] = [];
     await transport(t.adapter, async (target) => { asked.push(target); return runnerAnswer("idle", "runner_idle"); }).send(SEAT, "hello");
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ sessionName: SEAT, runtime: "pda" });
+    expect(asked[0]).toMatchObject({ sessionName: SEAT, runtime: "fixture" });
   });
 
   // ── Review round 2 (ccbdc005 verdict, N1-N3 and the seam guard) ─────────────────────────────────
@@ -265,7 +265,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  // Seam guard: a source that declares only pda, but whose ask would answer idle for anything, cannot touch
+  // Seam guard: a source that declares only fixture, but whose ask would answer idle for anything, cannot touch
   // any other runtime. Each runtime's outcome equals the no-dep outcome, and its runner is never asked.
   it.each(["claude-code", "codex", "pi", "omp", "terminal", "stub"])("seam guard: %s is never asked and never affected", async (runtime) => {
     const name = `dev-${runtime}@my-rig`;
@@ -276,21 +276,21 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
       return { ok: r.ok, reason: r.reason ?? null, sent: r.sent ?? null, bytes: t.sendText.mock.calls.length, source: r.activity?.evidenceSource ?? null };
     };
     const ask = vi.fn(idleAsk);
-    const withSource = await outcome(source(ask, new Set(["pda"])));
+    const withSource = await outcome(source(ask, new Set(["fixture"])));
     expect(ask).not.toHaveBeenCalled();
     expect(withSource).toEqual(await outcome());
   });
 
   it("runnerSendReadinessFromAdapters declares exactly the adapters that define sendReadiness", async () => {
     const calls: unknown[] = [];
-    const pda = { sendReadiness: async (target: unknown) => { calls.push(target); return runnerAnswer("idle", "runner_idle"); } };
+    const fixture = { sendReadiness: async (target: unknown) => { calls.push(target); return runnerAnswer("idle", "runner_idle"); } };
     const built = runtimeAdapter.runnerSendReadinessFromAdapters({
-      "claude-code": {}, codex: {}, pi: {}, omp: {}, terminal: {}, stub: {}, pda,
+      "claude-code": {}, codex: {}, pi: {}, omp: {}, terminal: {}, stub: {}, fixture,
     });
-    expect([...built.runtimes]).toEqual(["pda"]);
+    expect([...built.runtimes]).toEqual(["fixture"]);
     expect(await built.ask({ sessionName: "x@r", nodeId: null, runtime: "codex" })).toBeNull();
     expect(calls).toHaveLength(0);
-    expect(await built.ask({ sessionName: SEAT, nodeId: mintNodeId("n1"), runtime: "pda" })).toMatchObject({ state: "idle" });
+    expect(await built.ask({ sessionName: SEAT, nodeId: mintNodeId("n1"), runtime: "fixture" })).toMatchObject({ state: "idle" });
     expect(calls).toEqual([{ sessionName: SEAT, nodeId: "n1" }]);
   });
 });

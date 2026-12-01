@@ -4,7 +4,6 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPaneFilter, filterPaneText, guardPaneStream, installPaneGuard, paneGuard, rawWriterOf } from "../src/adapters/runner-pane-guard.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
-import { PdaPane } from "../src/adapters/pda-render.js";
 import fs from "node:fs";
 
 const ESC = "\u001b";
@@ -282,21 +281,6 @@ describe("the runner's own mode writes (security F7)", () => {
   });
 });
 
-describe("the pda pane's bracketed-paste re-assert is the runner's own write (security F7)", () => {
-  it("endBatch writes ESC[?2004h by the mode writer, never the pane writer the guard filters; and falls back to the pane writer when none is given", () => {
-    const pane: string[] = []; const mode: string[] = [];
-    const withMode = new PdaPane((t) => pane.push(t), () => [], (t) => mode.push(t));
-    withMode.line("hello");
-    withMode.endBatch();
-    expect(mode).toEqual([`${ESC}[?2004h`]);
-    expect(pane.join("")).toBe("hello\n");
-    const only: string[] = [];
-    const plain = new PdaPane((t) => only.push(t), () => []);
-    plain.line("hi"); plain.endBatch();
-    expect(only.join("")).toBe(`hi\n${ESC}[?2004h`);
-  });
-});
-
 describe("installPaneGuard", () => {
   it("guards BOTH the pane's stdout and stderr, and hands the status sink the unfiltered stdout writer only", async () => {
     const out = new PassThrough(); const err = new PassThrough();
@@ -326,13 +310,13 @@ describe("installPaneGuard", () => {
 describe("census of the runners' pane writers (source)", () => {
   const dir = new URL("../src/adapters/", import.meta.url);
   const src = (name: string) => fs.readFileSync(new URL(name, dir), "utf8");
-  const ENTRY = ["pi-runner.ts", "pda-runner.ts", "stub-runner.ts"];
-  const LOADED = ["pi-runner.ts", "pda-runner.ts", "stub-runner.ts", "runner-pane-io.ts", "pda-render.ts", "runner-hc-status.ts", "pi-readiness.ts", "pda-usage-sink.ts", "pda-outbox.ts", "pda-client.ts", "pda-sse.ts", "pi-openrouter-charge.ts"];
+  const ENTRY = ["pi-runner.ts", "stub-runner.ts"];
+  const LOADED = ["pi-runner.ts", "stub-runner.ts", "runner-pane-io.ts", "runner-hc-status.ts", "pi-readiness.ts", "pi-openrouter-charge.ts"];
 
   it.each(ENTRY)("%s installs the pane guard in its direct-execution entry", (name) => {
     expect(src(name)).toMatch(/if \(invokedDirectly\) \{\s*(?:\/\/[^\n]*\n\s*)*installPaneGuard\(\);/);
   });
-  it.each(["pi-runner.ts", "pda-runner.ts"])("%s hands the status sink the guard's raw writer, not process.stdout", (name) => {
+  it.each(["pi-runner.ts"])("%s hands the status sink the guard's raw writer, not process.stdout", (name) => {
     const text = src(name);
     expect(text).toMatch(/createRunnerHcStatusSink\(process\.env, \(text\) => \{ paneGuard\.statusWrite\(text\); \}/);
     expect(text).not.toMatch(/createRunnerHcStatusSink\(process\.env, \(text\) => \{ process\.stdout/);

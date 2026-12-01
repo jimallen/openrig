@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { until as coreUntil } from "./hc-private-core.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
 import { until as paneUntil } from "./helpers/pi-runner-pane.js";
-import { waitFor } from "./helpers/pda-runner-rig.js";
+import { waitFor } from "./helpers/wait-for.js";
 
 // Part 3 adds the bound it named, the load scale and the reading at both ends (test/wait-bound.test.ts pins the scaling itself).
 const EVIDENCE = String.raw`after (\d+) ms \(bound \d+ ms x \d+\.\d{2} = \d+ ms; 1-minute load \d+\.\d{2} on \d+ cores at the start, \d+\.\d{2} at the end\)`;
@@ -24,7 +24,7 @@ describe("workspaces-o9o.174: a shared test wait that times out reports the time
     await expect(paneUntil(async () => 0, (v) => v === 1, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for the probe ${EVIDENCE}; last: 0$`));
   });
 
-  it("helpers/pda-runner-rig waitFor() reports the time it waited and the load", async () => {
+  it("helpers/wait-for waitFor() reports the time it waited and the load", async () => {
     await expect(waitFor(() => false, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for: the probe ${EVIDENCE}$`));
   });
 

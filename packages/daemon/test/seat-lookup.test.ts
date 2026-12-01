@@ -100,12 +100,5 @@ describe("workspaces-pocg.9.3: createApp hands the activity routes their ports (
     expect(res.status).toBe(401);
   });
 
-  it("pdaUsage: a pda usage read reaches the sessionName check (400) instead of pda_usage_unconfigured (503)", async () => {
-    const db = createDb();
-    migrate(db, ALL_MIGRATIONS);
-    closers.push(() => db.close());
-    const { app } = createTestApp(db, { activityHookToken: "tok" });
-    const res = await Promise.resolve(app.request("/api/activity/pda-usage"));
-    expect(res.status).toBe(400);
-  });
+
 });

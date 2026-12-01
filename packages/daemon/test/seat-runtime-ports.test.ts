@@ -1,5 +1,5 @@
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-// Which seats the pump serves: those that declared a gate at launch. pda, terminal and stub seats have none, and a seat of a gated runtime
+// Which seats the pump serves: those that declared a gate at launch. fixture, terminal and stub seats have none, and a seat of a gated runtime
 // on an older relay or runner stays as it was.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -109,8 +109,8 @@ describe("the seats the pump serves", () => {
     for (const name of [claude, codex, pi]) await expect(ports.gateFor(name)!.lookup(name, messageId("m1")), name).resolves.toEqual({ kind: "not_seen" });
   });
 
-  it("pda, terminal and stub seats are never gated, whatever files say", () => {
-    for (const runtime of ["pda", "terminal", "stub"]) {
+  it("fixture, terminal and stub seats are never gated, whatever files say", () => {
+    for (const runtime of ["fixture", "terminal", "stub"]) {
       const { name } = seat(runtime);
       declareHook(name);
       sidecar(roots().pi, name, { seatGate: 1 });
@@ -141,7 +141,7 @@ describe("the seats the pump serves", () => {
   });
 
   it("a live seat beats an archived one of the same name, and two live ones prove nothing", () => {
-    const old = seat("pda");
+    const old = seat("fixture");
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
     const rigs = new RigRepository(db);
     const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });

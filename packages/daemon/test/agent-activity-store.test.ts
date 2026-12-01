@@ -615,8 +615,8 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
 
 describe("OF-89: hookEventState for a pda runner's held-message report", () => {
   // Restated, not imported: the three codes the runner writes into its sidecar and posts as Notification subtypes.
-  it.each(["pda_message_held", "pda_agent_missing", "pda_unauthorized"])("Notification/%s is needs_input on a pda seat", (code) => {
-    expect(hookEventState("Notification", code, "pda")).toBe("needs_input");
+  it.each(["pda_message_held", "pda_agent_missing", "pda_unauthorized"])("Notification/%s is unknown for the retired runtime", (code) => {
+    expect(hookEventState("Notification", code, "pda")).toBe("unknown");
   });
 
   it.each(["pda_message_held", "pda_agent_missing", "pda_unauthorized"])("Notification/%s is unknown on every other seat runtime", (code) => {

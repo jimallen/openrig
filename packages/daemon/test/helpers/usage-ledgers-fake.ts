@@ -1,6 +1,5 @@
 // workspaces-pocg.9 U6b: in-memory Pi and pda usage ledgers for the domain tests of the cost view. They answer the read questions from a description,
 // run no SQL, and record every question asked. The write side is not modelled: no domain code writes through these ports in these rows.
-import type { PdaUsage, PdaUsageEntry } from "../../src/domain/pda-usage-ledger.js";
 import type { PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../../src/domain/pi-usage-ledger.js";
 
 export interface FakePi {
@@ -32,20 +31,4 @@ export function fakePiUsage(fake: FakePi): PiUsage & { asked: string[] } {
   };
 }
 
-export function fakePdaUsage(fake: { entries?: PdaUsageEntry[] }): PdaUsage & { asked: string[] } {
-  const asked: string[] = [];
-  const entries = fake.entries ?? [];
-  return {
-    asked,
-    holdsEntries: () => true,
-    record: () => { throw new Error("the fake pda ledger does not model record"); },
-    latestConversations: (seat) => {
-      asked.push(`latestConversations ${seat ?? "*"}`);
-      return [...new Map(entries.map((e) => [e.seatSession, { seatSession: e.seatSession, conversationId: e.conversationId }])).values()].filter((s) => !seat || s.seatSession === seat);
-    },
-    conversationEntries: (seat, conversation) => { asked.push(`conversationEntries ${seat} ${conversation}`); return entries.filter((e) => e.seatSession === seat && e.conversationId === conversation); },
-  };
-}
-
 export const noPi = (): PiUsage & { asked: string[] } => fakePiUsage({});
-export const noPda = (): PdaUsage & { asked: string[] } => fakePdaUsage({});

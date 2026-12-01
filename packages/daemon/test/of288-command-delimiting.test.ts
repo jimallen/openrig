@@ -14,15 +14,15 @@ const setOffSpans = (text: string) => [...text.matchAll(/(``+) (.+?) \1(?!`)|'([
 
 describe("noFreshStartRemedy: the resume-token pipeline and the rig up command are set off (OF-288)", () => {
   it("a plain name: the exact text", () => {
-    expect(noFreshStartRemedy("pda", mintLogicalId("dev.impl"), "workshop")).toBe(
-      "A pda seat has no fresh start (pda owns the conversation). To resume it, record the agent its spec binds as its resume token, "
+    expect(noFreshStartRemedy("fixture", mintLogicalId("dev.impl"), "workshop")).toBe(
+      "A fixture seat has no fresh start (fixture owns the conversation). To resume it, record the agent its spec binds as its resume token, "
       + "`printf '%s' 'http://127.0.0.1:<port>/agents/<agent>' | rig seat set-resume-token 'dev.impl@workshop' --token-stdin --reason \"<why>\"`, "
       + "then run 'rig up workshop --existing'. To drive another agent, re-instantiate the seat.",
     );
   });
 
   it.each(HOSTILE)("a rig named %j: rig up pastes as its own words, the pipeline sets the token of exactly this seat", (name) => {
-    const text = noFreshStartRemedy("pda", mintLogicalId("dev.impl"), name);
+    const text = noFreshStartRemedy("fixture", mintLogicalId("dev.impl"), name);
     expect(setOffCommands(text).map(rigWords)).toEqual([["up", name, "--existing"]]);
     expect(closesCleanly(text, setOffCommands(text)[0]!)).toBe(true);
     const pipeline = setOffSpans(text).find((span) => span.startsWith("printf "))!;

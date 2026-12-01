@@ -1,27 +1,8 @@
-// The runner ports' adapters (workspaces-31l): src/domain/runner-ports.ts answered with the pda and pi runner
-// protocols. The seat-path and sidecar functions it calls stay, unchanged, in pda-runner-protocol.ts and
-// pi-runner-protocol.ts; this file only adapts them to the domain's ports.
+// Adapt the Pi runner protocol to the domain's runner port.
 
 import fs from "node:fs";
-import { parsePdaRunnerState, pdaSeatPaths, pdaSidecarAlive } from "./pda-runner-protocol.js";
 import { parsePiRunnerState, piSeatPaths, type PiRunnerState } from "./pi-runner-protocol.js";
-import type { PdaSeatRunner, PiSeatRunner } from "../domain/runner-ports.js";
-
-export const pdaSeatRunner: PdaSeatRunner = {
-  paths(stateRoot, sessionName) {
-    const { seatRoot, runnerStatePath, releaseRequestPath } = pdaSeatPaths(stateRoot, sessionName);
-    return { seatRoot, runnerStatePath, releaseRequestPath };
-  },
-  sidecar(raw) {
-    const state = parsePdaRunnerState(raw);
-    if (!state) return null;
-    return {
-      held: state.held ? { requestId: state.held.requestId, code: state.held.code } : null,
-      exited: Boolean(state.exited),
-      alive: (nowMs) => pdaSidecarAlive(state, nowMs),
-    };
-  },
-};
+import type { PiSeatRunner } from "../domain/runner-ports.js";
 
 export const piSeatRunner: PiSeatRunner<PiRunnerState> = {
   state(stateRoot, seat) {

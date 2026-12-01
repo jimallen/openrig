@@ -3,7 +3,6 @@
 // write stamps `aliveAt`, which a ready runner refreshes on a 60 s tick (PI_SIDECAR_TICK_MS) and piSidecarAlive believes
 // for PI_SIDECAR_ALIVE_WINDOW_MS. That is self-dated live state, which the lifecycle hooks are not, so it can hold a seat's
 // working/idle between hooks. A seat held as an hc terminal has no sampling rung at all (hc has no activity clock).
-// workspaces-9h7: a pda seat's runner publishes the same two fields in its own sidecar and gets the same rung (readPdaRunnerSelfReportEvidence).
 //
 // A sidecar that exists but is no answer (the runner exited, is not ready, its launch is still pending, or its alive tick
 // stopped: a runner that died without an `exited` record or hung, inside a terminal that stays live) is reported as
@@ -19,9 +18,6 @@ import nodePath from "node:path";
 import {
   parsePiRunnerState, PI_SIDECAR_ALIVE_WINDOW_MS, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState,
 } from "./pi-runner-protocol.js";
-import {
-  parsePdaRunnerState, PDA_RUNTIME, PDA_SIDECAR_ALIVE_WINDOW_MS, pdaSeatPaths, pdaSidecarAlive, type PdaRunnerState,
-} from "./pda-runner-protocol.js";
 import type { NodeId } from "../domain/node-id.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
@@ -59,37 +55,8 @@ export function readPiRunnerSelfReportEvidence(input: {
   };
 }
 
-/** workspaces-9h7: the same rung for a pda seat, from its runner's sidecar. pda's own rules, not pi's: `parsePdaRunnerState`
- *  admits only a sidecar with `busy` and `aliveAt` (an older runner's parses to null: no evidence), `pdaSidecarAlive` is
- *  the one alive rule every pda reader applies, and a runner that has lost its link to pda (`connected: false`) cannot know
- *  whether pda is running a task, so it is no answer either (the send path says the same: unknown, pda_disconnected). The
- *  runner's held request and open paste are needs-input signals the hooks carry; this rung makes no needs-input claim. */
-export function readPdaRunnerSelfReportEvidence(input: {
-  /** The parsed sidecar (parsePdaRunnerState), or null when there is none or it does not parse. */
-  state: PdaRunnerState | null;
-  sessionName: string;
-  seatNodeId: NodeId;
-  nowMs: number;
-}): ActivityEvidence | null {
-  const { state } = input;
-  if (!state) return null;
-  const base = {
-    seatNodeId: input.seatNodeId,
-    sessionName: input.sessionName,
-    rung: "self-report" as const,
-    sourceId: `${PDA_RUNTIME}:runner-sidecar`,
-  };
-  if (state.exited || !state.ready || !state.connected || !pdaSidecarAlive(state, input.nowMs)) {
-    return { ...base, seq: input.nowMs, observedAt: new Date(input.nowMs).toISOString(), activity: "unknown" };
-  }
-  return {
-    ...base, seq: input.nowMs, observedAt: new Date(Date.parse(state.aliveAt)).toISOString(),
-    activity: state.busy ? "working" : "idle-at-prompt", staleAfterMs: PDA_SIDECAR_ALIVE_WINDOW_MS,
-  };
-}
-
 /** The daemon's one self-report reader (SeatActivityService's selfReportReader): a pi or omp seat reads its runner's sidecar
- *  under `<openrigHome>/state/<runtime>`, and a pda seat its runner's under `<openrigHome>/state/pda` (workspaces-9h7); a codex seat reads its hc terminal's status (`codex`, workspaces-oqvx; absent when
+ *  under `<openrigHome>/state/<runtime>`; a codex seat reads its hc terminal's status (`codex`, workspaces-oqvx; absent when
  *  the daemon has no hc core, and then the rung has not answered); any other seat goes to `claude` (the pid.json rung). The
  *  inventory decides whether the rung is consulted at all, so a runtime whose inventory has no self-report never reaches this. */
 export function createSeatSelfReportReader(deps: {
@@ -107,11 +74,6 @@ export function createSeatSelfReportReader(deps: {
     let evd: ActivityEvidence | null;
     if (runtime === "codex") {
       evd = deps.codex ? deps.codex(sessionName, seatNodeId, now()) : null;
-    } else if (runtime === PDA_RUNTIME) {
-      const { runnerStatePath } = pdaSeatPaths(nodePath.join(deps.openrigHome, "state", PDA_RUNTIME), sessionName);
-      let state: PdaRunnerState | null;
-      try { state = parsePdaRunnerState(deps.readFile(runnerStatePath)); } catch { state = null; }
-      evd = readPdaRunnerSelfReportEvidence({ state, sessionName, seatNodeId, nowMs: now() });
     } else if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) {
       return deps.claude(sessionName, seatNodeId);
     } else {

@@ -1734,7 +1734,6 @@ export class SeatLifecycleService {
         ...(node.remoteControl ? { remoteControl: true } : {}),
         ...(node.askInModal ? { askInModal: true } : {}),
         ...(node.codeMode ? { codeMode: true } : {}),
-        ...(node.pda ? { pda: node.pda } : {}),
         codexConfigProfile: node.codexConfigProfile ?? undefined,
         launchPosture,
       },

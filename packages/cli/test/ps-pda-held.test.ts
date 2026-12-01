@@ -1,8 +1,5 @@
-// OF-89: what the daemon reports for a pda seat that holds a message (agentActivity needs_input, reason
-// pda_message_held; daemon side: packages/daemon/test/pda-held-visible.test.ts) reaches the operator in `rig ps`,
-// in the compact text table (the seat shows as needing input with the reason) and in --json. The CLI renders
-// agentActivity generically; this pins that nothing in the rendering hides a pda seat's held reason, and that a pda
-// seat that holds nothing shows no reason. Mirrors the ps-compact.test.ts harness.
+// Generic held activity remains visible in `rig ps` text and JSON for a supported runtime.
+// This keeps the original rendering coverage after retiring the PDA runtime.
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
@@ -35,12 +32,12 @@ async function capture(fn: () => Promise<void>): Promise<string[]> {
   return logs;
 }
 
-function pdaNode(logicalId: string, activity: { state: string; reason: string }) {
+function runnerNode(logicalId: string, activity: { state: string; reason: string }) {
   return {
-    rigId: "rig-p", rigName: "pda-rig", logicalId,
+    rigId: "rig-p", rigName: "runner-rig", logicalId,
     podId: "pod-lab", podNamespace: "lab",
-    canonicalSessionName: `${logicalId.replace(".", "-")}@pda-rig`,
-    nodeKind: "agent", runtime: "pda",
+    canonicalSessionName: `${logicalId.replace(".", "-")}@runner-rig`,
+    nodeKind: "agent", runtime: "pi",
     sessionStatus: "running", startupStatus: "ready", restoreOutcome: "n-a", lifecycleState: "running",
     identityVerdict: null, latestError: null, terminalActive: true,
     hasAssignedWork: false, assignedWorkCount: 0, pendingWorkCount: 0, inProgressWorkCount: 0, blockedWorkCount: 0,
@@ -49,11 +46,11 @@ function pdaNode(logicalId: string, activity: { state: string; reason: string })
 }
 
 const NODES = [
-  pdaNode("lab.held", { state: "needs_input", reason: "pda_message_held" }),
-  pdaNode("lab.fine", { state: "idle", reason: "attached_idle" }),
+  runnerNode("lab.held", { state: "needs_input", reason: "permission_prompt" }),
+  runnerNode("lab.fine", { state: "idle", reason: "attached_idle" }),
 ];
 
-describe("OF-89: rig ps shows a pda seat that holds a message", () => {
+describe("OF-89: rig ps shows a seat that needs input", () => {
   let server: http.Server;
   let port: number;
   let savedSessionName: string | undefined;
@@ -65,7 +62,7 @@ describe("OF-89: rig ps shows a pda seat that holds a message", () => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url?.match(/^\/api\/rigs\/rig-p\/nodes/)) res.end(JSON.stringify(NODES));
       else if (req.url === "/api/ps") {
-        res.end(JSON.stringify([{ rigId: "rig-p", name: "pda-rig", rigName: "pda-rig", nodeCount: 2, runningCount: 2, status: "running", lifecycleState: "running", uptime: "1h", latestSnapshot: null }]));
+        res.end(JSON.stringify([{ rigId: "rig-p", name: "runner-rig", rigName: "runner-rig", nodeCount: 2, runningCount: 2, status: "running", lifecycleState: "running", uptime: "1h", latestSnapshot: null }]));
       } else res.end("[]");
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -94,20 +91,20 @@ describe("OF-89: rig ps shows a pda seat that holds a message", () => {
 
   it("text: the held seat reads needs_input with its reason on the row; the seat that holds nothing carries none", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
-    const held = lines.find((l) => l.includes("lab-held@pda-rig"));
-    const fine = lines.find((l) => l.includes("lab-fine@pda-rig"));
+    const held = lines.find((l) => l.includes("lab-held@runner-rig"));
+    const fine = lines.find((l) => l.includes("lab-fine@runner-rig"));
     expect(held, lines.join("\n")).toBeDefined();
     expect(held).toContain("needs_input");
-    expect(held).toContain("pda_message_held");
+    expect(held).toContain("permission_prompt");
     expect(fine).toBeDefined();
-    expect(fine).not.toContain("pda_message_held");
+    expect(fine).not.toContain("permission_prompt");
     expect(fine).not.toContain("attached_idle"); // an idle seat shows no reason
   });
 
   it("--json: the held seat's agentActivity carries state needs_input and the reason", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; agentActivity: { state: string; reason?: string } }>;
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-held@pda-rig")!.agentActivity).toMatchObject({ state: "needs_input", reason: "pda_message_held" });
-    expect(nodes.find((n) => n.canonicalSessionName === "lab-fine@pda-rig")!.agentActivity.state).toBe("idle");
+    expect(nodes.find((n) => n.canonicalSessionName === "lab-held@runner-rig")!.agentActivity).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
+    expect(nodes.find((n) => n.canonicalSessionName === "lab-fine@runner-rig")!.agentActivity.state).toBe("idle");
   });
 });

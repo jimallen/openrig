@@ -2,7 +2,7 @@
 // the oracle; the new scanner must give its output on every input of a fuzz over the escape alphabet. Cost: 200 KB of unterminated
 // introducers took 4.5 s with the regex.
 import { describe, expect, it } from "vitest";
-import { sanitizeForPane } from "../src/adapters/pda-runner-protocol.js";
+import { sanitizeForPane } from "../src/adapters/runner-pane-sanitizer.js";
 
 // The oracle: the previous implementation, verbatim.
 const OLD_ESCAPES = new RegExp([
@@ -14,7 +14,8 @@ const OLD_ESCAPES = new RegExp([
   "[\\u0090\\u0098\\u009e\\u009f][\\s\\S]*?(?:\\u009c|\\u001b\\\\)",
   "\\u009b[0-?]*[ -/]*[@-~]",
 ].join("|"), "g");
-const OLD_CONTROLS = new RegExp("[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]", "g");
+const range = (first: number, last: number) => `${String.fromCharCode(first)}-${String.fromCharCode(last)}`;
+const OLD_CONTROLS = new RegExp(`[${range(0, 8)}${range(11, 31)}${range(127, 159)}]`, "g");
 const OLD_BIDI = new RegExp("[\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]", "g");
 const oldSanitize = (t: string): string => t.replace(OLD_ESCAPES, "").replace(OLD_CONTROLS, "").replace(OLD_BIDI, "");
 

@@ -11,10 +11,9 @@
 //   - The event and the change to the record are one transaction: if either fails, neither happened and nobody is told.
 //   - Subscribers are told only after the commit. After an archive that changed something the rig's session rows are reconciled first, best
 //     effort (the next boot reconcile retries a failure); after a delete the removed seats' simulators are erased, last.
-//   - Unarchiving checks that no pda agent would be driven by two seats (the repository owns that rule) in the same transaction as the write.
 import type { EventBus } from "./event-bus.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
-import type { Committed, PdaConflicts, RigRecords, UnarchiveCommitted } from "./rig-records.js";
+import type { Committed, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
 import { identityVerdictConfirmsSessionMissing, type NodeLifecycleState, type PersistedEvent, type RigLifecycleState } from "./types.js";
 import type { RigId } from "./rig-id.js";
@@ -97,7 +96,6 @@ export async function archiveRigRecord(
 
 export type UnarchiveOutcome =
   | { kind: "not_found" }
-  | { kind: "pda_conflict"; rigName: string; conflicts: PdaConflicts }
   | { kind: "unarchived"; changed: boolean };
 
 export function unarchiveRigRecord(
@@ -107,7 +105,6 @@ export function unarchiveRigRecord(
   const rig = ports.rigs.find(rigId);
   if (!rig) return { kind: "not_found" };
   const restored = ports.transitions.unarchive(rigId);
-  if (!restored.ok) return { kind: "pda_conflict", rigName: rig.name, conflicts: restored.conflicts };
   if (restored.event) ports.broadcast.notify(restored.event);
   return { kind: "unarchived", changed: restored.changed };
 }

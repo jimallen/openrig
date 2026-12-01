@@ -26,7 +26,6 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -89,7 +88,7 @@ describe("SqliteUsageSamples keeps the estimate with its session", () => {
     const samples = new SqliteUsageSamples(db);
     expect(claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4)).toBe(true);
     expect(queryUsageSeries(new SqliteUsageSamples(db), { lane: "context" })[0]).not.toHaveProperty("clientCostEstimateUsd");
-    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: "2026-10-13T10:01:00.000Z" }).seats[0]).toMatchObject({ status: "absent", reason: expect.stringContaining("no cost columns") });
+    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: "2026-10-13T10:01:00.000Z" }).seats[0]).toMatchObject({ status: "absent", reason: expect.stringContaining("no cost columns") });
   });
 });
 
@@ -102,7 +101,7 @@ describe("computeCostView", () => {
   it("a Claude estimate: cumulative for its native session, labelled, with its window and coverage", () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
     claude(samples, "2026-10-13T10:03:00.000Z", "s1", 0.9, 300);
-    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats;
+    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats;
     expect(seat).toMatchObject({
       seatSession: "dev-claude@r", runtime: "claude-code", status: "reported", kind: "client-side estimate",
       source: "Claude statusline cost.total_cost_usd", costUsd: 0.9, resets: 0, stale: false, ageSeconds: 120,
@@ -116,24 +115,24 @@ describe("computeCostView", () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 2.0);
     claude(samples, "2026-10-13T10:01:00.000Z", "s1", 0.3);
     claude(samples, "2026-10-13T10:02:00.000Z", "s1", 0.5);
-    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ costUsd: 0.5, resets: 1, window: { since: "2026-10-13T10:01:00.000Z" } });
+    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ costUsd: 0.5, resets: 1, window: { since: "2026-10-13T10:01:00.000Z" } });
   });
 
   it("a new native session is a new window; the old session's estimate stays in the series as history", () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 3.0);
     claude(samples, "2026-10-13T10:02:00.000Z", "s2", 0.2);
-    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ costUsd: 0.2, resets: 0, window: { nativeSessionId: "s2" } });
+    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ costUsd: 0.2, resets: 0, window: { nativeSessionId: "s2" } });
     expect(queryUsageSeries(new SqliteUsageSamples(db), { lane: "context" }).map((r) => r.clientCostEstimateUsd)).toEqual([3.0, 0.2]);
   });
 
   it("an old estimate reads stale and is still shown, never expired to zero", () => {
     claude(samples, "2026-10-13T08:00:00.000Z", "s1", 1.5);
-    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ status: "reported", costUsd: 1.5, stale: true, ageSeconds: 7500 });
+    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats[0]).toMatchObject({ status: "reported", costUsd: 1.5, stale: true, ageSeconds: 7500 });
   });
 
   it("a Claude session with no reported cost reads absent, not $0", () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", null);
-    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats;
+    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats;
     expect(seat).toMatchObject({ status: "absent", reason: "Claude's statusline has reported no cost for this session" });
     expect(seat).not.toHaveProperty("costUsd");
   });
@@ -141,14 +140,14 @@ describe("computeCostView", () => {
   it("a Codex seat shows tokens and the method-scoped no-cost note, and no dollar figure", () => {
     samples.appendContextSample({ nodeId: mintNodeId("n2"), seatSession: "dev-codex@r", source: "codex_token_count_jsonl", sampledAt: "2026-10-13T10:04:00.000Z",
       totalInputTokens: 5000, totalOutputTokens: 400, usedPercentage: 12, nativeSessionId: "019a-thread", clientCostEstimateUsd: null }, "2026-10-13T10:04:00.000Z");
-    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW }).seats;
+    const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats;
     expect(seat).toEqual({ seatSession: "dev-codex@r", runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,
       window: { nativeSessionId: "019a-thread", asOf: "2026-10-13T10:04:00.000Z" }, tokens: { input: 5000, output: 400 } });
   });
 
   it("the route serves the view, filtered by seat; an empty series is an empty list", async () => {
     claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4);
-    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), nowIso: () => NOW });
+    const app = telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), nowIso: () => NOW });
     const all = await (await app.request("/usage/cost")).json() as { seats: unknown[]; note: string };
     expect(all.seats).toHaveLength(1);
     expect(all.note).toContain("no subscription window is shown in dollars");

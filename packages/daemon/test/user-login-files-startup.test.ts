@@ -25,7 +25,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     configured: [
       "codex-home/auth.json", "codex-home/config.toml", "codex-home/auth-profiles/work.json",
       "claude-home/.credentials.json", "claude-home/.claude.json",
-      "pda/token.file", "pi-agent/auth.json", "pi-agent/models.json",
+      "pi-agent/auth.json", "pi-agent/models.json",
     ],
   };
 
@@ -44,7 +44,6 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     if (configured) {
       vi.stubEnv("CODEX_HOME", join(userHome, "codex-home"));
       vi.stubEnv("CLAUDE_CONFIG_DIR", join(userHome, "claude-home"));
-      vi.stubEnv("OPENRIG_PDA_TOKEN_FILE", join(userHome, "pda", "token.file"));
       vi.stubEnv("OPENRIG_PI_OPERATOR_LOGIN_DIR", join(userHome, "pi-agent"));
     }
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
@@ -154,7 +153,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
 
   it.each([
     ["the default locations", false, logins.defaults],
-    ["the configured locations (CODEX_HOME, CLAUDE_CONFIG_DIR, OPENRIG_PDA_TOKEN_FILE, pi.operator_login_dir), and the defaults beside them", true, [...logins.defaults, ...logins.configured]],
+    ["the configured locations (CODEX_HOME, CLAUDE_CONFIG_DIR, pi.operator_login_dir), and the defaults beside them", true, [...logins.defaults, ...logins.configured]],
   ])("%s answer 403 path_protected; an ordinary file beside them reads", async (_label, configured, files) => {
     const userHome = mkdtempSync(join(tmpdir(), "oqgv-startup-userhome-"));
     scratch.push(userHome);
@@ -248,30 +247,11 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     }
   }));
 
-  // pda opens a relative OPENRIG_PDA_TOKEN_FILE from the daemon's working directory, so the list places it there too.
-  it("a relative PDA token file, from the daemon's own working directory, answers 403 path_protected", () => withUserHome(async (userHome) => {
-    mkdirSync(join(userHome, "pda-rel"));
-    writeFileSync(join(userHome, "pda-rel", "token"), "secret-pda-rel\n");
-    const before = process.cwd();
-    process.chdir(userHome);
-    try {
-      const { app, db } = await bootOver(userHome, false, { OPENRIG_PDA_TOKEN_FILE: join("pda-rel", "token") });
-      try {
-        expect(await answer(app, "pda-rel/token")).toBe("403 path_protected");
-        expect(await answer(app, "plain.md")).toBe("200 ");
-      } finally {
-        db.close();
-        vi.resetModules();
-      }
-    } finally {
-      process.chdir(before);
-    }
-  }));
+
 
   it.each([
     "codex/auth.json", "codex/config.toml", "codex/auth-profiles/work.json", "codex/sessions/work.jsonl",
     "claude/.credentials.json", "claude/.claude.json", "claude/projects/work.jsonl",
-    "pda/token",
   ])("protects physical and lexical runtime path %s through symlink followed by dot-dot", (file) => withUserHome(async (userHome) => {
     mkdirSync(join(userHome, "actual", "nested"), { recursive: true });
     mkdirSync(join(userHome, "links"));
@@ -283,7 +263,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     }
     const raw = `${userHome}/links/jump/..`;
     const { app, db } = await bootOver(userHome, false, {
-      CODEX_HOME: `${raw}/codex`, CLAUDE_CONFIG_DIR: `${raw}/claude`, OPENRIG_PDA_TOKEN_FILE: `${raw}/pda/token`, OPENRIG_PI_OPERATOR_LOGIN_DIR: `${raw}/pi`,
+      CODEX_HOME: `${raw}/codex`, CLAUDE_CONFIG_DIR: `${raw}/claude`, OPENRIG_PI_OPERATOR_LOGIN_DIR: `${raw}/pi`,
     });
     try {
       for (const location of ["actual", "links"]) expect(await answer(app, `${location}/${file}`), `${location}/${file}`).toBe("403 path_protected");

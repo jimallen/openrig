@@ -31,7 +31,6 @@ const SITES: Array<{ file: string; flags: Flags; why: string }> = [
   { file: "adapters/pi-runtime-adapter.ts", flags: RUNNER, why: "Pi / OMP launch, bare command when routing cannot fit" },
   { file: "adapters/pi-resume.ts", flags: RUNNER, why: "Pi / OMP resume" },
   { file: "adapters/pi-resume.ts", flags: RUNNER, why: "Pi / OMP resume, bare command when routing cannot fit" },
-  { file: "adapters/pda-runtime-adapter.ts", flags: RUNNER, why: "PDA launch" },
   { file: "adapters/stub-runtime-adapter.ts", flags: ["asTerminalProgram", "execInScript"], why: "stub launch" },
   { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram"], why: "Codex fork" },
   { file: "adapters/codex-runtime-adapter.ts", flags: ["asTerminalProgram"], why: "Codex launch / resume" },

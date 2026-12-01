@@ -1,5 +1,5 @@
-// pda L0 (pda-runtime-design-9l Rev 2, "Input framing"; T5, T5b): the shared pane-input editor. The Pi
-// default must stay what it was (Ctrl-C submits "/abort", and an ETX inside a paste still interrupts); a pda
+// fixture L0 (fixture-runtime-design-9l Rev 2, "Input framing"; T5, T5b): the shared pane-input editor. The Pi
+// default must stay what it was (Ctrl-C submits "/abort", and an ETX inside a paste still interrupts); a fixture
 // runner passes `onInterrupt` (Ctrl-C never stops its agent) and `interruptInsidePaste: "content"` (a paste
 // is content, ETX included). The pi-runner suite exercises the rest of the editor through the re-export.
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
@@ -23,9 +23,9 @@ function terminal(options?: RunnerInputOptions) {
   return { input, output, editor, blocks, screen: () => screen };
 }
 
-const PDA: RunnerInputOptions = { label: "pda-runner", interruptInsidePaste: "content" };
+const FIXTURE: RunnerInputOptions = { label: "fixture-runner", interruptInsidePaste: "content" };
 
-describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
+describe("runner-pane-io: createRunnerInput options (fixture L0)", () => {
   beforeEach(() => { vi.stubEnv("TERM", "xterm"); });
   afterEach(() => { vi.unstubAllEnvs(); });
   it("pi-runner re-exports the shared editor and endpoint lookup, not a copy", () => {
@@ -37,7 +37,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
     // A streamed reply sits on the row the cursor is on. The editor's refresh (CHA 1, then ED 0) lands on that row and erases it.
     // The hook runs before the first byte of the paste is handled, so the row is ended first and the refresh finds a fresh row.
     const holder: { out?: PassThrough } = {};
-    const t = terminal({ ...PDA, onInterrupt: () => undefined, beforeInput: () => { holder.out!.write("<row-break>"); } });
+    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined, beforeInput: () => { holder.out!.write("<row-break>"); } });
     holder.out = t.output;
     try {
       t.input.write(START + "pasted" + END);
@@ -51,7 +51,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
 
   it("the hook runs before the editor sees each chunk, and a throwing hook does not break the editor", () => {
     const order: string[] = [];
-    const t = terminal({ ...PDA, onInterrupt: () => undefined, beforeInput: () => { order.push("hook"); throw new Error("pane bookkeeping"); } });
+    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined, beforeInput: () => { order.push("hook"); throw new Error("pane bookkeeping"); } });
     try {
       t.input.write("a");
       t.input.write("b\r");
@@ -62,7 +62,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
 
   it("T5: with onInterrupt, Ctrl-C clears the line and submits nothing", () => {
     const interrupts = vi.fn();
-    const t = terminal({ ...PDA, onInterrupt: interrupts });
+    const t = terminal({ ...FIXTURE, onInterrupt: interrupts });
     try {
       t.input.write("half typed");
       t.input.write(ETX);
@@ -83,7 +83,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
   });
 
   it("T5b: in content mode an ETX inside a paste is pasted text: one block, byte included", () => {
-    const t = terminal({ ...PDA, onInterrupt: () => undefined });
+    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined });
     try {
       t.input.write(START + "one" + ETX + "\nline two" + END + "\r");
       expect(t.blocks).toEqual(["one" + ETX + "\nline two"]);
@@ -91,7 +91,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
   });
 
   it("T5b control: the same paste without ETX is one block in both modes", () => {
-    for (const options of [PDA, undefined]) {
+    for (const options of [FIXTURE, undefined]) {
       const t = terminal(options);
       try {
         t.input.write(START + "one\nline two" + END + "\r");
@@ -110,7 +110,7 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
 
   it("content mode: an ETX after the paste closes is still Ctrl-C", () => {
     const interrupts = vi.fn();
-    const t = terminal({ ...PDA, onInterrupt: interrupts });
+    const t = terminal({ ...FIXTURE, onInterrupt: interrupts });
     try {
       t.input.write(START + "kept" + END + ETX + "after\r");
       expect(interrupts).toHaveBeenCalledTimes(1);
@@ -119,10 +119,10 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
   });
 
   it("label: the editor's own lines carry the runner's label", () => {
-    const t = terminal({ ...PDA, onInterrupt: () => undefined });
+    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined });
     try {
       t.input.write(START + "x".repeat(1024 * 1024 + 1));
-      expect(t.screen()).toContain("[pda-runner] input rejected");
+      expect(t.screen()).toContain("[fixture-runner] input rejected");
       expect(t.screen()).not.toContain("[pi-runner]");
     } finally { t.editor.close(); }
   });
@@ -130,6 +130,6 @@ describe("runner-pane-io: createRunnerInput options (pda L0)", () => {
   it("resolveActivityEndpoint reads the env pair first", () => {
     expect(resolveActivityEndpoint({ OPENRIG_URL: "http://127.0.0.1:7433", OPENRIG_ACTIVITY_HOOK_TOKEN: "t0k" }))
       .toEqual({ baseUrl: "http://127.0.0.1:7433", token: "t0k" });
-    expect(resolveActivityEndpoint({ OPENRIG_HOME: "/nonexistent-pda-l0", OPENRIG_URL: "http://127.0.0.1:7433" })).toBeNull();
+    expect(resolveActivityEndpoint({ OPENRIG_HOME: "/nonexistent-fixture-l0", OPENRIG_URL: "http://127.0.0.1:7433" })).toBeNull();
   });
 });

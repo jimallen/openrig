@@ -1,5 +1,5 @@
 // Seat Messaging, stage S2: the daemon's read of the Pi and OMP gate, the `SeatGate` port over seat-gate.log. Read only: the runner owns
-// the log. A pda seat has no gate.
+// the log.
 //
 // A forged marker leaves a `seen` line under its own nonce, so an id can have several lines and only the row's nonce says which is real.
 // The port's `lookup` takes no nonce, so the row's nonce comes in through `nonceOf`: a seat confirms an id only under that nonce.

@@ -37,7 +37,7 @@ export const PANE_TAIL_LINES = 4;
 /** Longest quote a failure carries. */
 export const PANE_QUOTE_MAX_CHARS = 400;
 
-/** A runner's own failure line: every pane runner (pi, omp, pda, stub) prints `[<runtime>-runner] ERROR <what>`. Matched by
+/** A runner's own failure line: every pane runner (pi, omp, stub) prints `[<runtime>-runner] ERROR <what>`. Matched by
  *  shape, not by a list of runtimes, so a new runner is covered without an edit here. */
 const RUNNER_ERROR_LINE = /\[[a-z]+-runner\] ERROR\b/;
 

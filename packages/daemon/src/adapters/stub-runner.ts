@@ -110,7 +110,7 @@ export interface StubActivityIdentity {
   sessionName: string;
   nodeId?: string;
   /** The occupant generation the launcher gives the seat (OPENRIG_OCCUPANT_GENERATION). The activity store resolves a hook without
-   *  it to unknown (generation_unverifiable), so a stub seat sends it as pi-runner and pda-runner do (workspaces-mai). */
+   *  it to unknown (generation_unverifiable), so a stub seat sends it as pi-runner does (workspaces-mai). */
   generation?: string;
 }
 

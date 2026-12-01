@@ -21,7 +21,7 @@ import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
-/** pda L2a (design T29b): what a stop-for-decision tells the operator to do about a seat whose runtime has no fresh
+/** What a stop-for-decision tells the operator to do about a seat whose runtime has no fresh
  *  start, instead of a `--fresh` command that would then be refused. Its resume token is its binding (no secret), so
  *  the way back is to record the token and resume; the token is never quoted from the snapshot here. */
 export function noFreshStartRemedy(runtime: string, logicalId: LogicalId, rigName: string): string {

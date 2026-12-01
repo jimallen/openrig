@@ -48,7 +48,6 @@ const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$|(^|[/.])(LICENSE|VENDORED)$/
 const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
   "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete); its subprocess bridge runs `node <relay>`, where both come from argv: the callers (delivery-review.real.test.ts, cross-host-messages.real.test.ts) pass process.execPath and assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, whose deletes are non-recursive rmSync(..., { force: true }) of single files (read by hand: assets/ is not a census root)",
-  "daemon/test/helpers/pty-hangup.py": "deletes nothing itself; its os.execvp bridge runs the command its argv names, and its one caller (pda-of98-restart-wait.test.ts) passes process.execPath --import tsx src/adapters/pda-runner.ts, a source this census reads",
   "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
 };
 
@@ -546,7 +545,6 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/host-readiness.real.test.ts|it(callback)|zsh": { count: 1, why: "zsh (`command -v zsh`), printing its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/launch-failure-scenarios.integration.test.ts|leftovers|hc!": { count: 1, why: "the hc binary (findHc()) with `ls --json`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/orphan-reaper.test.ts|startOf|ps": { count: 1, why: "ps (the real one or the test's stand-in) reading a start time; the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/pda-client.test.ts|it(callback)|tsx": { count: 1, why: "the repo's tsx (node_modules/.bin/tsx); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/pod-bundle-assembler.test.ts|read|files[p]": { count: 1, why: "mockFs's files parameter (a plain record); the file also binds files = fs elsewhere, so a computed member on that name is counted (fail closed)" },
   "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.hcPath": { count: 1, why: "the hc binary the worker reported, with `server stop`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/public-world-pack.test.ts|runRig|join(rigPath, \"rig\")": { count: 1, why: "the rig CLI the test wrote into its fixture; the command word is a variable, so it is listed (CoS ruling 2)" },

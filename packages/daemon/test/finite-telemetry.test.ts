@@ -12,7 +12,6 @@ import { QUEUE_TRANSITION_TELEMETRY_SQL, SqliteQueueTransitionTelemetry } from "
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 const source = { hostId: "host-test", bootEpoch: "boot-test" };
 const time = "2026-10-04T09:00:00.000Z";
 const databases: Database.Database[] = [];
@@ -52,7 +51,7 @@ function tenures(db: Database.Database, count: number, node = "node-a") {
         insert.run(`${node}-${i}`, node, i, `uuid-${node}-${i}`, time); })();
 }
 function app(db: Database.Database) {
-    return new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
+    return new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
 }
 afterEach(() => { for (const db of databases.splice(0))
     db.close(); });
@@ -263,7 +262,7 @@ describe("finite telemetry history", () => {
     it("over the route, an unwired queue stream answers 503 while events still answer", async () => {
         const db = fixture();
         events(db, 1);
-        const unwired = new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), source, nowIso: () => time }));
+        const unwired = new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), source, nowIso: () => time }));
         expect((await unwired.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
         expect((await unwired.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
         transitions(db, 2);

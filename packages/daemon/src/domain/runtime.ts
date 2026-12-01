@@ -1,6 +1,6 @@
 // workspaces-pocg.5 (build-arch's daemon DDD review, Tier 1 item 2): the Runtime value object.
 //
-// A seat runs under one runtime: Claude Code, Codex, Pi, OMP, PDA, the stub of the scenario fixtures, or a bare terminal. The daemon
+// A seat runs under one runtime: Claude Code, Codex, Pi, OMP, the stub of the scenario fixtures, or a bare terminal. The daemon
 // used to name that concept eleven times (one type alias per file) in two spellings, "claude-code" and "claude", so a ProviderKind
 // value could never equal a NativeRuntime value for the same runtime, and the two SkillRuntime definitions disagreed about "pi".
 //
@@ -13,7 +13,7 @@
 // Domain core: no I/O, no framework import.
 
 /** Every runtime a seat can run under, as registered by the daemon (startup.ts). The one spelling of each. */
-export const RUNTIMES = ["claude-code", "codex", "pi", "omp", "pda", "stub", "terminal"] as const;
+export const RUNTIMES = ["claude-code", "codex", "pi", "omp", "stub", "terminal"] as const;
 export type Runtime = (typeof RUNTIMES)[number];
 
 export function isRuntime(value: unknown): value is Runtime {
@@ -88,8 +88,7 @@ export function parseRuntime(raw: unknown): Runtime | null {
 
 const PROGRAMS: Readonly<Partial<Record<Runtime, string>>> = { "claude-code": "claude", codex: "codex", pi: "pi", omp: "omp" };
 
-/** The program a runtime launches on PATH (`claude` for "claude-code"), or null for a runtime with no program of its own (pda, stub,
- *  terminal). */
+/** The program a runtime launches on PATH (`claude` for "claude-code"), or null for a runtime with no program of its own (stub and terminal). */
 export function programOf(runtime: Runtime): string | null {
   return PROGRAMS[runtime] ?? null;
 }

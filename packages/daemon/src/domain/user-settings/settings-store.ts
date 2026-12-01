@@ -161,10 +161,6 @@ export const SETTINGS_VALID_KEYS = [
   "provider.usage_windows",
   "usage.pi_cost_facts",
   "usage.pi_openrouter_charge",
-  // pda L0 (pda-runtime-design-9l Rev 2, J-3; review D2) — pda seats post usage facts from their runner's
-  // stream; default off. Registered here and in the CLI twin by L0 so L2a's resolveOne type-checks before
-  // L2c lands its consumer, help text and TUI label.
-  "usage.pda_cost_facts",
   // OPR.0.4.6.FS-1 W2 — queue-retention maintenance knobs (arch D3; closed-set,
   // arch-safe defaults BAKED in getDefaultValue, bounded validation in
   // KEY_CONSTRAINTS). CLI-settable twin: lockstep with cli/src/config-store.ts
@@ -294,7 +290,6 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "provider.usage_windows": { primary: "OPENRIG_PROVIDER_USAGE_WINDOWS" },
   "usage.pi_cost_facts": { primary: "OPENRIG_USAGE_PI_COST_FACTS" },
   "usage.pi_openrouter_charge": { primary: "OPENRIG_USAGE_PI_OPENROUTER_CHARGE" },
-  "usage.pda_cost_facts": { primary: "OPENRIG_USAGE_PDA_COST_FACTS" },
   // OPR.0.4.6.FS-1 W2 — retention knobs; net-new keys, OPENRIG_* primary only.
   "retention.enabled": { primary: "OPENRIG_RETENTION_ENABLED" },
   "retention.transitions_days": { primary: "OPENRIG_RETENTION_TRANSITIONS_DAYS" },
@@ -389,7 +384,6 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "provider.usage_windows": ["provider", "usageWindows"],
   "usage.pi_cost_facts": ["usage", "piCostFacts"],
   "usage.pi_openrouter_charge": ["usage", "piOpenRouterCharge"],
-  "usage.pda_cost_facts": ["usage", "pdaCostFacts"],
   "simulators.size_cap_gb": ["simulators", "sizeCapGb"],
   "simulators.claim_dirs": ["simulators", "claimDirs"],
   "retention.enabled": ["retention", "enabled"],
@@ -681,8 +675,6 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     // Slice 02 — Pi cost facts from persisted entries; off until the switch is on.
     case "usage.pi_cost_facts": return false;
     case "usage.pi_openrouter_charge": return false;
-    // pda L0 — pda cost facts; off until the switch is on (J-3).
-    case "usage.pda_cost_facts": return false;
     // OPR.0.4.6.FS-1 W2 — retention defaults (arch D3 safe values: archive
     // terminal+aged transitions >30d; prune watchdog_history >14d keep-50/job;
     // 500 rows/qitems per bounded batch; enabled by default).
@@ -1370,4 +1362,3 @@ export function parseNamedPairs(raw: string): NamedPair[] {
   }
   return Array.from(out.entries()).map(([name, path]) => ({ name, path }));
 }
-

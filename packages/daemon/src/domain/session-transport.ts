@@ -1230,7 +1230,7 @@ interface SessionTransportDeps {
   /** S01/S02 P2: optional read-only capture observer. Absent by default (no activation). */
   captureObserver?: CaptureObserverSink;
   listProcesses?: NativeProcessLister;
-  /** pda L0 (design 9l Rev 2 D7/A3; reviews D1, N1-N3): a runner-hosted seat's own send readiness. L2a wires
+  /** A runner-hosted seat's own send readiness. Startup wires
    *  it in startup.ts as `runnerSendReadinessFromAdapters(adapterMap)`. Absent = no runtime answers (today).
    *  The transport asks only a runtime the source declares, and believes an answer only while the pane's
    *  foreground is observed and is not a shell. */
@@ -1261,18 +1261,16 @@ const RUNNER_SEAM_FAILURES: ReadonlySet<string> = new Set([
  *  state the editor keeps Ctrl-C and Enter as pasted text, so text sent now would be swallowed into the paste or torn.
  *  Like every runner-sourced needs_input, no override applies (--dangerously-interact sends unbracketed input, which
  *  the open paste would swallow as well). The remedy is the one the runner prints on its own pane. */
-function pasteOpenRefusal(sessionName: string, runtime: string | null | undefined): string {
-  // Ctrl-C after the paste closes clears the line; on a Pi or OMP runner it also submits /abort (the runner's own hint
-  // says so), which would stop a running turn. Only a pda runner's Ctrl-C is the line clear alone.
-  const ctrlC = runtime === "pda" ? "clears the line" : "clears the line and aborts the current turn";
+function pasteOpenRefusal(sessionName: string): string {
+  const ctrlC = "clears the line and aborts the current turn";
   return `Refused: '${sessionName}' has a paste still open in its runner (the paste's end marker never arrived, so Ctrl-C and Enter are pasted text and a message sent now would be swallowed or torn). Close it in the seat's pane: type Esc then [201~ (or paste anything), then Ctrl-C ${ctrlC}. No override applies. No text was sent.`;
 }
 
 /** OF-153: the refusal while a runner's editor line holds text from a lost paste that was recovered but not cleared. A
  *  message sent now would be pasted after it and submitted with it. Like every runner-sourced needs_input, no override
  *  applies. The remedy is Ctrl-C in the seat's pane, worded per runtime as for an open paste. */
-function pasteLeftoverRefusal(sessionName: string, runtime: string | null | undefined): string {
-  const ctrlC = runtime === "pda" ? "clears the line" : "clears the line and aborts the current turn";
+function pasteLeftoverRefusal(sessionName: string): string {
+  const ctrlC = "clears the line and aborts the current turn";
   return `Refused: '${sessionName}' has text left on its runner's input line from a paste that had been stuck open (a message sent now would be appended to it and submitted with it). In the seat's pane, Ctrl-C ${ctrlC} (so does editing it empty). No override applies. No text was sent.`;
 }
 
@@ -1295,13 +1293,13 @@ function pasteTerminatorRefusal(sessionName: string): SendResult {
  *  runner-hosted seat takes only bracketed input, and what holds it is the runner's, not a picker's. */
 function needsInputRefusal(sessionName: string, readiness: AgentActivity): string {
   if (readiness.evidenceSource === "runner_sidecar" && readiness.reason === RUNNER_PASTE_OPEN_REASON) {
-    return pasteOpenRefusal(sessionName, readiness.runtime);
+    return pasteOpenRefusal(sessionName);
   }
   if (readiness.evidenceSource === "runner_sidecar" && readiness.reason === RUNNER_PASTE_LEFTOVER_REASON) {
-    return pasteLeftoverRefusal(sessionName, readiness.runtime);
+    return pasteLeftoverRefusal(sessionName);
   }
   if (readiness.evidenceSource === "runner_sidecar") {
-    return `Refused: '${sessionName}' reports ${readiness.reason} from its runner. A runner-hosted seat never takes unbracketed input, so no override applies; resolve what the runner is holding (for a pda seat: ${setOff(`rig seat pda-release ${shellWord(sessionName)} --reason "<why>"`)}). No text was sent.`;
+    return `Refused: '${sessionName}' reports ${readiness.reason} from its runner. A runner-hosted seat never takes unbracketed input, so no override applies; resolve what the runner is holding. No text was sent.`;
   }
   return `Refused: '${sessionName}' is at an interactive prompt (${readiness.reason}). A message must not select or approve it. To deliberately drive the prompt: ${setOff(`rig send ${shellWord(sessionName)} '<text>' --dangerously-interact --reason '<why>'`)}. No text was sent.`;
 }
@@ -2486,7 +2484,7 @@ export class SessionTransport {
         // cannot be audited so an unauditable override never sends). Otherwise refuse with the
         // proceed-path. This is the ONLY state --dangerously-interact bypasses.
         if (opts?.dangerouslyInteract && readiness.evidenceSource === "runner_sidecar") {
-          // pda L0 (design A3): the override sends UNBRACKETED input, which a runner splits per line. A
+          // The override sends UNBRACKETED input, which a runner splits per line. A
           // runner's needs-input is never a prompt to drive, so the override is refused before any audit.
           return {
             ok: false,
@@ -2823,9 +2821,9 @@ export class SessionTransport {
           ok: false,
           reason: "target_needs_input",
           error: activity.evidenceSource === "runner_sidecar" && activity.reason === RUNNER_PASTE_OPEN_REASON
-            ? pasteOpenRefusal(input.sessionName, activity.runtime)
+            ? pasteOpenRefusal(input.sessionName)
             : activity.evidenceSource === "runner_sidecar" && activity.reason === RUNNER_PASTE_LEFTOVER_REASON
-            ? pasteLeftoverRefusal(input.sessionName, activity.runtime)
+            ? pasteLeftoverRefusal(input.sessionName)
             : `Target requires attention (${activity.reason}). No text was sent.`,
           activity,
           waitedMs,
@@ -2936,7 +2934,7 @@ export class SessionTransport {
   /** OF-120: what the sender should hear when a Pi/OMP runner answered a plain send but its seat last reported an
    *  attention (a model or provider error, or an approval request the runner cancelled). The runner's answer is the
    *  gate; the attention stays display evidence (the Notification hook), so this only words an advisory and never
-   *  refuses. Null for any other runtime (a pda hold is not worded here: its send gating is unchanged) and when the
+   *  refuses. Null for any other runtime and when the
    *  latest hook is anything else, which is the case once the next turn has started. */
   private runnerAttentionAdvisory(sessionName: string, runtime: string | null): string | null {
     if (runtime !== "omp" && runtime !== "pi") return null;
@@ -2960,7 +2958,7 @@ export class SessionTransport {
     binding?: ObservedBinding;
     readinessFromPaneOnly?: boolean;
   }): Promise<AgentActivity> {
-    // pda L0 (design 9l Rev 2 D7/A3): a runner-hosted seat answers from its runner, before any hook or pane
+    // A runner-hosted seat answers from its runner, before any hook or pane
     // heuristic, so a reply ending in a question can never read as a prompt. All three callers (the default
     // send, the wait loop, the recheck after a wait) come through here. Pane-only readiness asks the pane.
     if (!input.readinessFromPaneOnly) {

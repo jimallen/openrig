@@ -151,13 +151,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig seat pda-release: 'error: unauthorized', then the hint", async () => {
-    const d = daemon();
-    const out = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "pda-release", "dev@my-rig", "--reason", "retry"]));
-    expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/pda-release", status: 401 });
-    expectHintUnder(out.stderr, "error: unauthorized");
-    expect(out.exitCode).toBe(1);
-  });
+
 
   it("rig seat set-resume-token: the body's message, then the hint", async () => {
     const d = daemon();
@@ -205,7 +199,7 @@ describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be re
   // the auth middleware (the producer of what_to_do): the terminal-guarded and operator-guarded routes of daemon/src/routes at
   // release-7 (hosts pair-request is deliberately open, so /api/hosts/pair matches only exactly).
   const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|transportBroadcastOptions)\b/;
-  const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|pda-release|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
+  const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
   const EXEMPT: Record<string, string> = {
     "packages/cli/src/commands/daemon.ts": "internal health probes return status to the daemon lifecycle",
     "packages/cli/src/commands/host.ts": "the local health probe supplies bind information or returns no binding",

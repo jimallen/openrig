@@ -134,13 +134,10 @@ import { sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
 import { occupantInvalidatorQueue } from "./adapters/occupant-invalidator-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "./adapters/sqlite-pda-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
-import { PdaResumeAdapter } from "./adapters/pda-resume.js";
-import { PdaRuntimeAdapter, resolvePdaTokenFile } from "./adapters/pda-runtime-adapter.js";
 import { programOfNative } from "./domain/runtime.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
@@ -312,7 +309,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
-import { OMP_STATE_FOLDER, PDA_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
+import { OMP_STATE_FOLDER, PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
 import { userLoginPaths } from "./domain/user-login-paths.js";
 import { mergeProtectedPaths } from "./domain/files/path-safety.js";
 import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
@@ -1014,29 +1011,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }) },
     { stateRoot: ompStateRoot, runnerEntryPath: piRunnerEntryPath },
   );
-  // pda runtime (pda-runtime-design-9l, L2a): a pda seat's runner state lives under <OPENRIG_HOME>/state/pda. The
-  // adapter is built here, before the restore orchestrator, because the legacy resume path launches through it too.
-  // The daemon passes pda's token file to the runner as a PATH and only lstats it (D1); usage.pda_cost_facts is read
-  // at each launch; a launch or restore is refused while another seat holds the binding (one agent, one seat).
-  const pdaUsageFactsEnabled = (): boolean => {
-    try { return openSettingsStore().resolveOne("usage.pda_cost_facts").value === true; } catch { return false; }
-  };
-  const pdaAdapter = new PdaRuntimeAdapter({
-    tmux: tmuxAdapter,
-    fsOps: {
-      readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-      exists: (p: string) => fs.existsSync(p),
-      lstat: (p: string) => { try { return { isFile: fs.lstatSync(p).isFile() }; } catch { return null; } },
-    },
-    stateRoot: nodePath.join(OPENRIG_HOME, PDA_STATE_FOLDER),
-    runnerEntryPath: nodePath.resolve(import.meta.dirname, "./adapters/pda-runner.js"),
-    tokenFile: () => resolvePdaTokenFile(process.env, daemonHome),
-    usageFactsEnabled: pdaUsageFactsEnabled,
-    reserveBinding: (binding, nodeId) => rigRepo.reservePdaLaunch(binding, nodeId),
-  });
-  // OF-109: which agent a seat's live runner is attached to is the runner's word (its sidecar), not the database's.
-  rigRepo.setPdaRunnerProbe((sessionName) => pdaAdapter.runnerAttachedTo(sessionName));
-  const pdaResume = new PdaResumeAdapter(pdaAdapter);
   // Services infrastructure (RigEnv) — created early so restore/bootstrap can use it
   const { ComposeServicesAdapter } = await import("./adapters/compose-services-adapter.js");
   const { ServiceOrchestrator } = await import("./domain/service-orchestrator.js");
@@ -1052,7 +1026,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
+    checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume,
     transcriptStore, serviceOrchestrator,
     seatLeases: nodeRelaunchChecks(seatLeaseStore),
     // OF-32: a seat restored fresh re-reads its rig's spec through the same reader `rig seat launch --fresh` uses.
@@ -1418,7 +1392,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
     storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
-    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
+    adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
     agentImageLibrary,
     continuityPolicyMaterializer,
@@ -1912,10 +1886,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   });
 
-  // The runtime adapter map the routes see, and the ONE map `rig send`'s runner readiness is built from (pda L0/L2a):
-  // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness (pda, pi and omp), so a
+  // The runtime adapter map the routes see, and the one map used for runner send readiness.
+  // runnerSendReadinessFromAdapters asks only a runtime whose adapter declares sendReadiness, so a
   // mis-wired source can never touch another runtime's send.
-  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
+  const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
   // Native comms step 3 (review R3/F3): the queue write-back and the sender notice (domain/native-inbox-settlement.ts).
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
@@ -1965,13 +1939,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
     // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
     protectedPaths: { current: () => {
-      const pdaToken = resolvePdaTokenFile(process.env, daemonHome);
       return mergeProtectedPaths(instancePaths, userLoginPaths({
         userHome: daemonHome,
         codexHomes: [codexHome, defaultCodexHome],
         claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
-        // pda opens the token at launch from this process, so a relative OPENRIG_PDA_TOKEN_FILE means this process's working directory.
-        pdaTokenFiles: [nodePath.isAbsolute(pdaToken) ? pdaToken : `${process.cwd()}${nodePath.sep}${pdaToken}`, resolvePdaTokenFile({}, daemonHome)],
         piOperatorLoginDir: piOperatorLoginDirOrThrow(),
         piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
       }));
@@ -1983,7 +1954,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatCredentialEnforce: seatCredentialEnforce.routes,
     rigRepo,
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
-    telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db) },
+    telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db) },
     sessionRegistry,
     daemonLifecycleStore,
     daemonBootEpoch,
@@ -2192,7 +2163,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     activityHookToken: resolvedActivityHookToken,
     seatLookup: new SqliteSeatLookup(rigRepo.db),
     piUsage: () => new SqlitePiUsage(rigRepo.db),
-    pdaUsage: () => new SqlitePdaUsage(rigRepo.db),
     contextUsageStore,
     healthProjection,
     healthDiagnosis,

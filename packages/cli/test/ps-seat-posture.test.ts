@@ -1,7 +1,7 @@
 // OF-267: a seat busy in a long tool call reads `unknown / stale_runtime_hook` in ACTIVITY, which a sender takes for a broken seat.
 // The daemon now serves `seatPosture` (daemon side: packages/daemon/test/seat-posture.test.ts). This pins what `rig ps` does with it:
 // the human tables show the posture line for a busy seat and for an open turn the hooks cannot confirm (and for no other posture),
-// and --json / --fields carry the field. Mirrors the ps-pda-held.test.ts harness.
+// and --json / --fields carry the field.
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
@@ -149,4 +149,20 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
     const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; seatPosture?: unknown }> };
     expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-open@pi-rig")!.seatPosture).toEqual(POSTURE.open);
   });
+  it("shows a retired runtime as unsupported in compact and full node views", async () => {
+    NODES.push(Object.assign(piNode("lab.legacy", "unknown"), { runtime: "pda", runtimeSupport: "unsupported" }));
+    try {
+      const compact = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
+      expect(line(compact, "lab-legacy@pi-rig")).toContain("unsupported runtime: pda");
+      const full = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--full"]); });
+      expect(line(full, "lab-legacy@pi-rig")).toContain("unsupported");
+      const json = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
+      const nodes = JSON.parse(json.join("")) as Array<{ canonicalSessionName: string; runtime: string; runtimeSupport?: string }>;
+      expect(nodes.find((node) => node.canonicalSessionName === "lab-legacy@pi-rig")).toMatchObject({ runtime: "pda", runtimeSupport: "unsupported" });
+      const selected = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,runtimeSupport"]); });
+      const envelope = JSON.parse(selected.join("")) as { entries: Array<{ canonicalSessionName: string; runtimeSupport?: string }> };
+      expect(envelope.entries.find((node) => node.canonicalSessionName === "lab-legacy@pi-rig")?.runtimeSupport).toBe("unsupported");
+    } finally { NODES.pop(); }
+  });
+
 });

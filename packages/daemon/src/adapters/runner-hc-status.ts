@@ -1,5 +1,5 @@
 
-// hc cutover W37: a pane-hosted runner (the Pi runner, the pda runner) tells herdr-core what the seat is doing.
+// hc cutover W37: a pane-hosted runner (the Pi runner) tells herdr-core what the seat is doing.
 //
 // Why. herdr-core reads a program's state from OSC 7501 in the program's own output (hc-runtime-requirements.ts). Bare Pi
 // writes it; the OpenRig runners do not, because Pi runs behind them over RPC and its terminal output never reaches the pane.

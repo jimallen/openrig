@@ -4,8 +4,6 @@
 import { describe, expect, it } from "vitest";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { createRunnerHcStatusSink, hcAppNameForSeat, hcStateForActivity, hcStatusRecord, type RunnerHcState } from "../src/adapters/runner-hc-status.js";
-import { makeRig, runEnd, runStart, snapshotEvent } from "./helpers/pda-runner-rig.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // Restated here on purpose (not imported from the module): the wire form hc was measured to accept, spike-hc-1-2 section 2.3.
 const OSC = (state: string, app: string) => `\u001b]7501;state=${state}:app=${app}\u001b\\`;
@@ -160,33 +158,3 @@ describe("the Pi runner core", () => {
     expect(() => core.handlePiLine(JSON.stringify({ type: "agent_start" }))).not.toThrow();
   });
 });
-
-describe("the pda runner", () => {
-  it("reports idle on attach, working for a run and idle at its end", async () => {
-    const states: RunnerHcState[] = [];
-    const rig = await makeRig({ reportHcStatus: (s) => states.push(s) });
-    try {
-      void rig.start();
-      const stream = await rig.stream();
-      stream.push(snapshotEvent());
-      await until(() => states.length >= 1);
-      expect(states).toEqual(["idle"]);
-      stream.push(runStart());
-      await until(() => states.length >= 2);
-      expect(states).toEqual(["idle", "working"]);
-      stream.push(runEnd());
-      await until(() => states.length >= 3);
-      expect(states).toEqual(["idle", "working", "idle"]);
-    } finally {
-      await rig.cleanup();
-    }
-  });
-});
-
-async function until(cond: () => boolean): Promise<void> {
-  const bound = waitBound(5000);
-  while (!cond()) {
-    if (bound.expired()) throw waitTimedOut("timed out", bound);
-    await new Promise((r) => setTimeout(r, 5));
-  }
-}

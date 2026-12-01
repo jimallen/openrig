@@ -3,7 +3,6 @@ import type Database from "better-sqlite3";
 import {
   CLAUDE_ACTIVITY_RUNG_INVENTORY,
   CODEX_ACTIVITY_RUNG_INVENTORY,
-  PDA_RUNNER_ACTIVITY_RUNG_INVENTORY,
   PI_RUNNER_ACTIVITY_RUNG_INVENTORY,
   RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY,
   STUB_RUNNER_ACTIVITY_RUNG_INVENTORY,
@@ -41,7 +40,6 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     expect(runtimeRungInventory("claude-code")).toBe(CLAUDE_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("codex")).toBe(CODEX_ACTIVITY_RUNG_INVENTORY);
     for (const runtime of ["pi", "omp"]) expect(runtimeRungInventory(runtime), runtime).toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
-    expect(runtimeRungInventory("pda")).toBe(PDA_RUNNER_ACTIVITY_RUNG_INVENTORY); // workspaces-9h7: hooks + sampling + its sidecar's self-report
     expect(runtimeRungInventory("stub")).toBe(STUB_RUNNER_ACTIVITY_RUNG_INVENTORY); // workspaces-knd: hooks bounded by runner liveness
     expect(runtimeRungInventory("terminal")).toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory(null)).toBe(TMUX_GENERIC_RUNG_INVENTORY);

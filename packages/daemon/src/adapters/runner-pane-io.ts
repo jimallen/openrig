@@ -1,11 +1,11 @@
-// pda runtime L0 (pda-runtime-design-9l Rev 2, "Input framing"): the pane-input editor and the activity
+// The pane-input editor and the activity
 // endpoint lookup shared by every pane-hosted runner. Extracted from pi-runner.ts unchanged; pi-runner.ts
 // imports and re-exports both, so the Pi and OMP runners behave byte-for-byte as before.
 //
 // Three options exist for runners that are not Pi:
 //   - `label`: the "[<label>]" prefix of the editor's own pane lines (default "pi-runner").
 //   - `onInterrupt`: what Ctrl-C does after it clears the line. The default prints "input cleared" and
-//     submits "/abort", which is Pi's interrupt. A pda runner must never stop its agent, so it passes its own.
+//     submits "/abort", which is Pi's interrupt.
 //   - `interruptInsidePaste`: "interrupt" (default, Pi's behaviour) treats an ETX byte anywhere as Ctrl-C,
 //     even inside a bracketed paste. "content" keeps an ETX between ESC[200~ and ESC[201~ as pasted text: a
 //     paste is content, never a key. The review measured the default splitting one paste into

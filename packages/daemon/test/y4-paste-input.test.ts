@@ -5,15 +5,7 @@
 //     of148-paste-open-send-refusal.test.ts ("stayed open 2 s (not at 1.999 s)"), which fed the editor no delay option.
 //  3. OF-153: a paste that was flagged open (hint fired) and later closed leaves its text on the editor line; the runner
 //     records `pasteLeftover` and `rig send` refuses until the line is empty. Ordinary partial lines never refuse.
-// Deployed chain: startup.ts passes runnerSendReadinessFromAdapters(map) (pi, omp, pda) to SessionTransport.send, which
-// asks PiRuntimeAdapter / PdaRuntimeAdapter.sendReadiness (reads the sidecar RunnerCore / PdaRunner write); both runners
-// build their pane editor with createRunnerInput in "content" mode (wirePiRunnerInput / wirePdaRunnerInput). routes/
-// transport.ts maps the refusal reason to HTTP 400; routes/terminal-ws.ts feeds TerminalSessionBroker.input.
-// Production consequence of (1): tmux frames a send as a bracketed paste and leaves the inside alone, so ESC[201~ in the
-// text ends the paste early and the rest arrives as typed keys (a shell runs it on the next Enter).
-// Production consequence of (3): after a recovered stuck paste, the next `rig send` was pasted after the stale text and the
-// two were submitted as one message. The sequences, the 2 s delay, the 180 s alive window and the key names are
-// literals here; nothing imports them.
+// Pi and OMP runner readiness carries the pane editor's paste state to SessionTransport.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +13,6 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
-import { makeRig, snapshotEvent, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -30,11 +21,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
-import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { piSeatPaths, parsePiRunnerState, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
-import { pdaSeatPaths, parsePdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { RunnerCore, wirePiRunnerInput, type RunnerIo } from "../src/adapters/pi-runner.js";
-import { wirePdaRunnerInput } from "../src/adapters/pda-runner.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import { containsPasteTerminator, stripPasteTerminators } from "../src/domain/packet-text.js";
 import { TerminalSessionBroker, type BrokerTmux } from "../src/terminal/TerminalSessionBroker.js";
@@ -476,23 +464,19 @@ describe("OF-153 pane editor: a flagged-open paste that closed leaves its text o
     } finally { rl.close(); }
   });
 
-  it("wiring: the Pi and pda wire functions pass the edge to setPasteLeftover", () => {
+
+  it("the Pi wire function passes the edge to setPasteLeftover", () => {
     const setPi = vi.fn();
-    const a = terminal();
-    const rlPi = wirePiRunnerInput({ handleUserBlock: () => undefined, setPasteOpen: () => undefined, setPasteLeftover: setPi }, a.stdin, a.stdout);
-    const setPda = vi.fn();
-    const b = terminal();
-    const rlPda = wirePdaRunnerInput({ submit: () => undefined, interrupted: () => undefined, setPasteOpen: () => undefined, setPasteLeftover: setPda }, b.stdin, b.stdout);
+    const t = terminal();
+    const rl = wirePiRunnerInput({ handleUserBlock: () => undefined, setPasteOpen: () => undefined, setPasteLeftover: setPi }, t.stdin, t.stdout);
     try {
-      for (const t of [a, b]) {
-        t.input.write(START + "stale");
-        vi.advanceTimersByTime(2_000);
-        t.input.write(END);
-      }
+      t.input.write(START + "stale");
+      vi.advanceTimersByTime(2_000);
+      t.input.write(END);
       expect(setPi.mock.calls).toEqual([[true]]);
-      expect(setPda.mock.calls).toEqual([[true]]);
-    } finally { rlPi.close(); rlPda.close(); }
+    } finally { rl.close(); }
   });
+
 });
 
 // ── (3) the Pi/OMP runner records it ──
@@ -567,104 +551,27 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
   });
 });
 
-// ── (3) the pda runner records it ──
-describe("OF-153 pda runner: the sidecar carries pasteLeftover only while the line holds a recovered paste", () => {
-  let rigs: Rig[] = [];
-  afterEach(async () => {
-    vi.useRealTimers();
-    for (const r of rigs) await r.cleanup();
-    rigs = [];
-  });
-  async function attached() {
-    const rig = await makeRig({ realStreams: false });
-    rigs.push(rig);
-    rig.start();
-    const stream = await rig.stream();
-    stream.push(snapshotEvent());
-    await waitFor(() => rig.pane().includes("READY"), "READY");
-    return rig;
-  }
 
-  it("held writes at once with the key; free removes it at once; the rest of the record is intact", async () => {
-    const rig = await attached();
-    expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-    rig.runner.setPasteLeftover(true);
-    expect(rig.sidecar()).toMatchObject({ ready: true, connected: true, pasteLeftover: true });
-    expect(parsePdaRunnerState(rig.sidecarRaw())).toMatchObject({ pasteLeftover: true });
-    rig.runner.setPasteLeftover(false);
-    expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-    expect(rig.sidecar()).toMatchObject({ ready: true });
-  });
-
-  it("after the runner finished, the exited record is the last word: nothing is rewritten and no flag appears", async () => {
-    const rig = await attached();
-    await rig.stop();
-    const stopped = rig.sidecarRaw();
-    await new Promise((r) => setTimeout(r, 25));
-    rig.runner.setPasteLeftover(true);
-    expect(rig.sidecarRaw()).toBe(stopped);
-    expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-  });
-
-  it("a held leftover does not survive the runner exiting: the exited record carries no flag", async () => {
-    const rig = await attached();
-    rig.runner.setPasteLeftover(true);
-    expect(rig.sidecar()).toMatchObject({ pasteLeftover: true });
-    await rig.stop();
-    expect(rig.sidecar().exited).toBeDefined();
-    expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-  });
-
-  it("through the real editor: a lost paste recovered by its marker is in the sidecar until the line is cleared", async () => {
-    const rig = await attached();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const t = terminal();
-    const rl = wirePdaRunnerInput(rig.runner, t.stdin, t.stdout);
-    try {
-      t.input.write(START + "stale");
-      vi.advanceTimersByTime(2_000);
-      expect(rig.sidecar()).toMatchObject({ pasteOpen: true });
-      expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-      t.input.write(END);
-      expect(rig.sidecar()).toMatchObject({ pasteLeftover: true });
-      expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-      t.input.write(ETX);
-      expect(rig.sidecar()).not.toHaveProperty("pasteLeftover");
-    } finally { rl.close(); }
-  });
-
-  it("the parser reads a boolean and refuses a non-boolean", async () => {
-    const rig = await attached();
-    const base = rig.sidecar();
-    expect(parsePdaRunnerState(JSON.stringify({ ...base, pasteLeftover: true }))).toMatchObject({ pasteLeftover: true });
-    expect(parsePdaRunnerState(JSON.stringify(base))).not.toBeNull();
-    expect(parsePdaRunnerState(JSON.stringify({ ...base, pasteLeftover: "yes" }))).toBeNull();
-  });
-});
 
 // ── (3) the daemon refuses ──
 describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered paste refuses; ordinary partial lines do not", () => {
   const PI_SEAT = "dev-pi@my-rig";
   const OMP_SEAT = "dev-omp@my-rig";
-  const PDA_SEAT = "dev-pda@my-rig";
   const PANE = ["you ▸ plan it", "Plan drafted.", "── idle ──"].join("\n");
   let db: Database.Database;
   let dir: string;
   let piRoot: string;
-  let pdaRoot: string;
 
   beforeEach(() => {
     db = createFullTestDb();
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "y4-left-"));
     piRoot = path.join(dir, "state", "pi");
-    pdaRoot = path.join(dir, "state", "pda");
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("my-rig");
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
       [OMP_SEAT, "dev.omp", "omp", piRoot, piSeatPaths],
-      [PDA_SEAT, "dev.pda", "pda", pdaRoot, pdaSeatPaths],
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
@@ -677,11 +584,6 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
 
   const piSidecar = (seat: string, over: Record<string, unknown> = {}) =>
     fs.writeFileSync(piSeatPaths(piRoot, seat).runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy: false, ...over }));
-  const pdaSidecar = (over: Record<string, unknown> = {}) =>
-    fs.writeFileSync(pdaSeatPaths(pdaRoot, PDA_SEAT).runnerStatePath, JSON.stringify({
-      ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), agent: "research", baseUrl: "http://127.0.0.1:8150",
-      connected: true, busy: false, outboxPending: 0, ...over,
-    }));
 
   function setup(options: { clock?: { t: number } } = {}) {
     const clock = options.clock ?? { t: NOW };
@@ -696,26 +598,21 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
       tmux, stateRoot: piRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(clock.t),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
-    const pda = new PdaRuntimeAdapter({
-      tmux, stateRoot: pdaRoot, runnerEntryPath: "/x/pda-runner.js", tokenFile: () => "/nope", now: () => new Date(clock.t),
-      fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), exists: (p) => fs.existsSync(p), lstat: () => null },
-    });
     const pi = new PiRuntimeAdapter(piDeps);
     const omp = new OmpRuntimeAdapter(piDeps);
-    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp, pda };
+    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { transport, sendText, sendKeys, pi, omp, pda, clock };
+    return { transport, sendText, sendKeys, pi, omp, clock };
   }
 
   const SEATS = [
     ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
     ["omp", OMP_SEAT, (over: Record<string, unknown> = {}) => piSidecar(OMP_SEAT, over)],
-    ["pda", PDA_SEAT, (over: Record<string, unknown> = {}) => pdaSidecar(over)],
   ] as const;
 
   describe.each(SEATS)("%s seat", (runtime, seat, write) => {
@@ -728,8 +625,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
       expect(r.activity).toMatchObject({ state: "needs_input", reason: "paste_leftover", evidenceSource: "runner_sidecar" });
       expect(r.error).toContain(seat);
       expect(r.error).toContain("left on its runner's input line");
-      expect(r.error).toContain(runtime === "pda" ? "Ctrl-C clears the line (so does" : "Ctrl-C clears the line and aborts the current turn (so does");
-      if (runtime === "pda") expect(r.error).not.toContain("abort");
+      expect(r.error).toContain("Ctrl-C clears the line and aborts the current turn (so does");
       expect(r.error).toContain("No text was sent");
       expect(r.error).not.toContain("--dangerously-interact");
       expect(sendText).not.toHaveBeenCalled();
@@ -795,18 +691,12 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
 
     it("a non-boolean pasteLeftover is an unreadable record: no runner answer, so today's pane logic decides (as for a non-boolean pasteOpen, x1)", async () => {
       write({ pasteLeftover: "yes" });
-      const { transport, pi, omp, pda } = setup();
-      const adapter = seat === PDA_SEAT ? pda : seat === OMP_SEAT ? omp : pi;
+      const { transport, pi, omp } = setup();
+      const adapter = seat === OMP_SEAT ? omp : pi;
       expect(await adapter.sendReadiness({ sessionName: seat, nodeId: null })).toBeNull();
       expect((await transport.send(seat, "hello")).ok).toBe(true);
     });
   });
 
-  it("pda: a held message keeps its own answer over the leftover", async () => {
-    pdaSidecar({ pasteLeftover: true, held: { requestId: "r1", code: "pda_message_held", at: iso(NOW) } });
-    const { transport } = setup();
-    const r = await transport.send(PDA_SEAT, "hello");
-    expect(r.ok).toBe(false);
-    expect(r.activity).toMatchObject({ state: "needs_input", reason: "pda_message_held" });
-  });
+
 });

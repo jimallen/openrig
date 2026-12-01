@@ -198,7 +198,6 @@ export interface RiggedConfig {
   usage: {
     piCostFacts: boolean;
     piOpenRouterCharge: boolean;
-    pdaCostFacts: boolean;
   };
   // OPR.0.4.6.FS-1 W2 — queue-retention maintenance knobs (twin of the daemon
   // settings-store): enabled + the four bounded numeric tunables.
@@ -584,7 +583,6 @@ export class ConfigStore {
       usage: {
         piCostFacts: v("usage.pi_cost_facts") as boolean,
         piOpenRouterCharge: v("usage.pi_openrouter_charge") as boolean,
-        pdaCostFacts: v("usage.pda_cost_facts") as boolean,
       },
       simulators: {
         sizeCapGb: v("simulators.size_cap_gb") as number,

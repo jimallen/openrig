@@ -6,7 +6,7 @@ import { setOff, shellPath, shellWord } from "./active-occupant.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
-/** `setOff` lives beside `shellWord` (OF-288) so the pda-runner can use it without loading this module's imports, and `shellPath` with them
+/** `setOff` lives beside `shellWord` (OF-288), and `shellPath` with them
  *  (OF-289) so the CLI's command-text surface loads none of them either; importers here keep both. */
 export { setOff, shellPath };
 

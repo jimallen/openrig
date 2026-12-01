@@ -15,13 +15,9 @@ import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/pi-usage-ledger.js";
-import type { PdaUsage } from "../domain/pda-usage-ledger.js";
 import type { SeatLookup } from "../domain/seat-lookup.js";
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
-import { pdaSeatCosts } from "../domain/usage-series.js";
-import { parsePdaUsageFact } from "../adapters/pda-runner-protocol.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -100,7 +96,7 @@ async function readCappedJson(c: Context, what: string, maxBytes: number, tooLar
 }
 
 /** The JSON object body of a usage post (see readCappedJson). */
-async function readUsageBody(c: Context, what: string, notObjectCode: "invalid_pi_usage" | "invalid_pda_usage"): Promise<{ body: Record<string, unknown> } | { error: Response }> {
+async function readUsageBody(c: Context, what: string, notObjectCode: "invalid_pi_usage"): Promise<{ body: Record<string, unknown> } | { error: Response }> {
   const read = await readCappedJson(c, what, USAGE_MAX_BODY_BYTES, "usage_body_too_large");
   if ("error" in read) return read;
   const body = read.value;
@@ -187,76 +183,6 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
   const result = req.usage.recordCharges(
     { seatSession: req.seat.sessionName, piSessionId: req.piSessionId, charges: valid }, new Date().toISOString());
   return c.json({ ok: true, ...result, rejected: charges.length - valid.length });
-});
-
-/** usage.pda_cost_facts, read at each request so a change takes effect without a restart. Off when the daemon
- *  has no settings store or cannot resolve the key: a fact is stored only on a positive reading. */
-function pdaCostFactsEnabled(c: Context): boolean {
-  const settings = c.get("settingsStore" as never) as SettingsStore | undefined;
-  try { return settings?.resolveOne("usage.pda_cost_facts").value === true; } catch { return false; }
-}
-
-// pda runtime (pda-runtime-design-9l, J-3): a pda-runner started with --usage-facts (usage.pda_cost_facts on)
-// posts the usage facts of the assistant entries its agent produced. Same local hook token as /hooks and
-// /pi-usage. The daemon never calls pda and holds no pda bearer: the runner reports what its own stream saw.
-// Each (conversation, entry) is stored once. A post for a seat that is not a managed pda seat is refused,
-// never stored under another name; with the setting off nothing is stored (503, so a runner keeps its facts).
-// Every fact is checked by L0's parsePdaUsageFact, which refuses a cost that contradicts its basis (J-5).
-activityRoutes.post("/pda-usage", async (c) => {
-  const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const expectedToken = c.get("activityHookToken" as never) as string | undefined;
-  const pdaUsage = c.get("pdaUsage" as never) as (() => PdaUsage) | undefined;
-  if (!store || !expectedToken || !pdaUsage || !pdaUsage().holdsEntries()) {
-    return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't accepted by this daemon." }, 503);
-  }
-  const authHeader = c.req.header("authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length).trim() : null;
-  if (bearerToken !== expectedToken && (c.req.header("x-openrig-activity-token") ?? null) !== expectedToken) {
-    return c.json({ ok: false, code: "activity_hook_unauthorized", error: "pda usage facts require the configured local hook token." }, 401);
-  }
-  if (!pdaCostFactsEnabled(c)) {
-    return c.json({ ok: false, code: "pda_usage_disabled", error: "pda usage facts are off (usage.pda_cost_facts); nothing was stored." }, 503);
-  }
-  const read = await readUsageBody(c, "pda usage facts", "invalid_pda_usage");
-  if ("error" in read) return read.error;
-  const body = read.body;
-  const sessionName = stringOrNull(body.sessionName);
-  const agent = stringOrNull(body.agent);
-  if (!sessionName || !agent || !Array.isArray(body.facts)) {
-    return c.json({ ok: false, code: "invalid_pda_usage", error: "pda-usage requires sessionName, agent and facts[]" }, 400);
-  }
-  const seat = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(body.nodeId), runtime: "pda" });
-  if (!seat || seat.runtime !== "pda") {
-    return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
-  }
-  const tooMany = usageListTooLong(c, body.facts as unknown[], "pda usage facts");
-  if (tooMany) return tooMany;
-  const facts = (body.facts as unknown[]).map(parsePdaUsageFact);
-  const valid = facts.filter((fact): fact is NonNullable<typeof fact> => fact !== null);
-  const result = pdaUsage().record({
-    seatSession: seat.sessionName, nodeId: seat.nodeId, generation: stringOrNull(body.generation), agent, facts: valid,
-  }, new Date().toISOString());
-  return c.json({ ok: true, ...result, rejected: facts.length - valid.length });
-});
-
-// pda runtime (J-3): the stored cost view of one managed pda seat, the same view `rig usage cost` unions into its
-// seat lines. A seat that is not a managed pda seat is refused, never answered with another runtime's figures.
-// Readable with the setting off: what was recorded while it was on stays visible.
-activityRoutes.get("/pda-usage", (c) => {
-  const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const pdaUsage = c.get("pdaUsage" as never) as (() => PdaUsage) | undefined;
-  if (!store || !pdaUsage || !pdaUsage().holdsEntries()) {
-    return c.json({ ok: false, code: "pda_usage_unconfigured", error: "pda usage facts aren't held by this daemon." }, 503);
-  }
-  const sessionName = stringOrNull(c.req.query("sessionName"));
-  if (!sessionName) {
-    return c.json({ ok: false, code: "invalid_pda_usage", error: "pda-usage requires ?sessionName=" }, 400);
-  }
-  const seat = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(c.req.query("nodeId")), runtime: "pda" });
-  if (!seat || seat.runtime !== "pda") {
-    return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
-  }
-  return c.json({ ok: true, sessionName: seat.sessionName, cost: pdaSeatCosts(pdaUsage(), seat.sessionName)[0] ?? null });
 });
 
 // Native comms step 3: the routes the activity relay posts a Claude seat's inbox endpoint (SessionStart) and the native
@@ -385,10 +311,9 @@ activityRoutes.post("/hooks", async (c) => {
     if (!resolved) {
       return c.json({ ok: false, code: "session_not_found", error: `No session found for ${sessionName}` }, 404);
     }
-    // pda L2a: a pda seat's resume token IS its binding (the agent restore re-attaches to), recorded by the seat's own
-    // launch. A hook must never set it: with the local hook token alone it would re-point the seat at another agent.
+    // A hook must not mutate identity for a retired runtime or impersonate one.
     if (runtime === "pda" || resolved.runtime === "pda") {
-      return c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: "A pda seat's resume token is recorded by its launch; a hook cannot set it." }, 409);
+      return c.json({ ok: false, code: "session_identity_not_accepted", tokenPersisted: false, error: "The pda runtime is unsupported; a hook cannot set its identity." }, 409);
     }
     // OF-91: the resume-token type a hook may write is the one of the seat's STORED runtime (nodes.runtime), never
     // the runtime the body claims. A body that names another runtime is refused whole: no token written, no

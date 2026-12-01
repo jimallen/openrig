@@ -44,14 +44,12 @@ export function localRead(request: LocalRequest) {
   };
   const codexDefault = path.join(userHome, ".codex");
   const claudeDefault = path.join(userHome, ".claude");
-  const pdaDefault = path.join(userHome, ".pi-durable", "token");
   // An explicitly empty Pi override is not the same as an absent setting: do not silently lose it.
   if (process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR !== undefined) placed("OPENRIG_PI_OPERATOR_LOGIN_DIR", process.env.OPENRIG_PI_OPERATOR_LOGIN_DIR);
   const piDir = config.pi.operatorLoginDir ? placed("pi.operator_login_dir", config.pi.operatorLoginDir) : null;
   const userPaths = userLoginPaths({ userHome,
     codexHomes: [override("CODEX_HOME", codexDefault), codexDefault],
     claudeHomes: [override("CLAUDE_CONFIG_DIR", claudeDefault), claudeDefault],
-    pdaTokenFiles: [override("OPENRIG_PDA_TOKEN_FILE", pdaDefault), pdaDefault],
     piOperatorLoginDir: piDir,
     piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
   });

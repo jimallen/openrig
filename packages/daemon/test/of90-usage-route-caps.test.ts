@@ -1,12 +1,5 @@
-// OF-90: the usage routes of /api/activity (pi-usage, pi-usage-charges, pda-usage) accepted any number of facts
-// and any body size from a holder of the local hook token. Measured in review-pda-l2c: 100k facts block the daemon's
-// event loop for ~0.55s and the rows grow without bound. They now answer 413 BEFORE a fact is parsed or stored.
-// Also: a Pi usage fact's token counts are safe integers (a 2**53 count would store a rounded, wrong total).
-//
-// Deployed entrypoint: startup.ts mounts activityRoutes at /api/activity (server.ts). Posters: pi-runner.ts
-// (/pi-usage, /pi-usage-charges) and pda-usage-sink.ts (/pda-usage). The caps are written out literally here;
-// nothing in this file imports them. Legit load: the pda sink holds at most 2000 pending facts (one post), and a
-// Pi runner posts one session's unposted facts per refresh.
+// OF-90: Pi usage routes reject oversized bodies and fact lists before parsing or storing them.
+// Pi usage token counts must also be safe integers.
 import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -15,7 +8,6 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
-import { pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { setContextValue } from "./helpers/context.js";
 
@@ -116,36 +108,5 @@ describe("OF-90: /api/activity/pi-usage-charges", () => {
   it("refuses a body over 4 MiB with 413", async () => {
     const res = await piApp().post("pi-usage-charges", chargeBody([{ ...charge(1), reason: pad(MAX_BODY_BYTES) }]));
     expect(res.status).toBe(413);
-  });
-});
-
-describe("OF-90: /api/activity/pda-usage", () => {
-  const rowsCount = (a: ReturnType<typeof pdaUsageApp>) => a.rows().length;
-  it("accepts exactly 5000 facts and stores them", async () => {
-    const a = pdaUsageApp(); dbs.push(a.db);
-    const res = await a.postPdaUsage(pdaPayload(Array.from({ length: MAX_FACTS }, (_, i) => pdaFact(`e${i}`))));
-    expect(res.status).toBe(200);
-    expect(rowsCount(a)).toBe(MAX_FACTS);
-  });
-  it("refuses 5001 facts with 413 and stores nothing", async () => {
-    const a = pdaUsageApp(); dbs.push(a.db);
-    const res = await a.postPdaUsage(pdaPayload(Array.from({ length: MAX_FACTS + 1 }, (_, i) => pdaFact(`e${i}`))));
-    expect(res.status).toBe(413);
-    expect(await res.json()).toMatchObject({ ok: false, code: "usage_facts_too_many" });
-    expect(rowsCount(a)).toBe(0);
-  });
-  it("refuses a body over 4 MiB with 413 and stores nothing", async () => {
-    const a = pdaUsageApp(); dbs.push(a.db);
-    const res = await a.postPdaUsage(pdaPayload([pdaFact("e1", { model: pad(MAX_BODY_BYTES) })]));
-    expect(res.status).toBe(413);
-    expect(await res.json()).toMatchObject({ ok: false, code: "usage_body_too_large" });
-    expect(rowsCount(a)).toBe(0);
-  });
-  it("authenticates, and honours the setting gate, before it measures", async () => {
-    const big = pdaPayload(Array.from({ length: MAX_FACTS + 1 }, (_, i) => pdaFact(`e${i}`)));
-    const a = pdaUsageApp(); dbs.push(a.db);
-    expect((await a.postPdaUsage(big, "nope")).status).toBe(401);
-    const off = pdaUsageApp({ setting: false }); dbs.push(off.db);
-    expect((await off.postPdaUsage(big)).status).toBe(503);
   });
 });

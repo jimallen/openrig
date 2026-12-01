@@ -179,10 +179,9 @@ export class RigExpansionService {
             ...("codeMode" in member && member.codeMode !== undefined ? { code_mode: member.codeMode } : {}),
             // claude_config_dir: PRESENCE-preserving like remote_control; the canonical validator owns the checks.
             ...("claudeConfigDir" in member && member.claudeConfigDir !== undefined ? { claude_config_dir: member.claudeConfigDir } : {}),
-            // pda: PRESENCE-preserving RAW carry like remote_control -- a present-invalid block reaches the canonical
-            // validator (parsePdaSpecBlock) and rejects there; only an absent key is omitted.
+            // Preserve a retired block only so canonical validation rejects it.
             ...("pda" in member && member.pda !== undefined ? { pda: member.pda } : {}),
-            // env_passthrough: PRESENCE-preserving RAW carry like pda -- a present-invalid list reaches the canonical
+            // env_passthrough: PRESENCE-preserving RAW carry -- a present-invalid list reaches the canonical
             // validator and rejects there; only an absent key is omitted.
             ...("envPassthrough" in member && member.envPassthrough !== undefined ? { env_passthrough: member.envPassthrough } : {}),
             // model_overrides (OF-270): PRESENCE-preserving RAW carry like env_passthrough; the canonical validator owns the checks.

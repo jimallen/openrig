@@ -1,22 +1,12 @@
-// hc cutover W41 (security F4), on a PRIVATE herdr-core (helpers/hc-scratch.ts): text a runner prints or echoes can not set the
-// seat's hc status. The real Pi runner and the real pda runner run as the pane's program (Pi against a fake `pi`, pda against
-// the loopback fake pda); text carrying `ESC ] 7501 ; state=blocked ESC \` arrives the three ways security measured: as the
-// model's own words, as another seat's `rig send` during a run (a steer) and while idle (the editor's echo and the mirror).
-// POSITIVE CONTROL: the same bytes printed by a plain program DO set `blocked` on this core, so a pass here is the guard.
-//
-// What this does not cover: a plain program's own screen (a Claude or Codex TUI, a shell) is the program's to sanitise;
-// OpenRig can not filter what another program writes to its own terminal.
+// On a private terminal host, untrusted Pi output and echo cannot set the seat's host status.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
-import { PDA_RUNNER_READY_MARKER } from "../src/adapters/pda-runner-protocol.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { startFakePda, type FakePda } from "./helpers/fake-pda.js";
-import { BEARER } from "./helpers/pda-runner-rig.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
@@ -40,8 +30,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 describe.skipIf(!findHc())("forged status text on a runner's pane, private hc core", () => {
   let scratch: HcScratch;
   let temp: string;
-  let fake: FakePda | undefined;
-  const allFakes: FakePda[] = [];
   const client = () => scratch.client();
   const get = (name: string) => client().call<HcTerminal>("terminal.get", { terminal: name });
   const screen = async (name: string) => (await client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
@@ -59,7 +47,7 @@ describe.skipIf(!findHc())("forged status text on a runner's pane, private hc co
     scratch = startHcScratch();
     temp = fs.mkdtempSync(path.join(scratch.root, "w41-"));
   }, 60_000);
-  afterAll(async () => { for (const f of allFakes) await f.close(); scratch?.cleanup(); });
+  afterAll(() => { scratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
     await client().call("terminal.run", { argv, name, cwd: PACKAGE_DIR, env, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
@@ -158,17 +146,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect({ reported: filtered.reported, status: filtered.status }).toEqual({ reported: false, status: null });
   }, 120_000);
 
-  async function startPda(name: string): Promise<FakePda> {
-    fake = await startFakePda({ token: BEARER, agents: ["research"] });
-    allFakes.push(fake);
-    const tokenFile = path.join(temp, `token-${name}`);
-    fs.writeFileSync(tokenFile, BEARER, { mode: 0o600 });
-    await run(name, [process.execPath, "--import", "tsx", path.join(RUNNERS, "pda-runner.ts"), "--session-name", name, "--state-root", path.join(temp, `state-${name}`), "--launch-id", "w41", "--agent", "research", "--base-url", fake.baseUrl, "--token-file", tokenFile],
-      { PATH: path.dirname(process.execPath), OPENRIG_HOME: path.join(temp, "home") });
-    await until(() => screen(name), (t) => t.includes(PDA_RUNNER_READY_MARKER), `${name} READY`);
-    await until(() => state(name), (s) => s === "idle", `${name} idle`, 10_000);
-    return fake;
-  }
+
 
   /** The raw bytes a terminal's program writes, as an observer attach sees them (the core relays them, escape sequences included). */
   async function watchBytes(name: string): Promise<{ text: () => string; stop: () => Promise<void> }> {
@@ -206,35 +184,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect(await screen("w46f7pi")).not.toContain(`${ESC}[?2004`);
   }, 120_000);
 
-  it("F7: the same for the pda runner: the multi-line message after the mode-switching one is ONE submission, not four", async () => {
-    const f = await startPda("w46f7pda");
-    const watch = await watchBytes("w46f7pda");
-    await send("w46f7pda", F7_FIRST);
-    await send("w46f7pda", F7_MULTI);
-    expect(watch.text(), "the mode-off form never reaches the terminal").not.toContain(`${ESC}[?2004l`);
-    await watch.stop();
-    await until(async () => f.entries("research").length, (n) => n >= 2, "both messages to reach pda", 20_000);
-    await sleep(500);
-    const contents = f.entries("research").map((e) => e.content);
-    expect(contents, "two submissions: nothing was split into lines").toHaveLength(2);
-    expect(contents[1]).toContain(F7_MULTI);
-  }, 120_000);
 
-  it("pda runner: model text with the record, in an open run, and a forged send to the idle seat, change nothing", async () => {
-    const f = await startPda("w41pda");
-    const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    f.emit("research", { type: "run_start", inputs: [0] });
-    await until(() => state("w41pda"), (s) => s === "working", "the run to open");
-    f.emit("research", { type: "message_start", message: { role: "assistant", content: [], api: "openai-completions", provider: "test", model: "m", usage, stopReason: "stop", timestamp: Date.now() } });
-    f.emit("research", { type: "message_update", usage, changes: [{ type: "text_delta", contentIndex: 0, delta: `sure ${FORGED_BLOCKED}${FORGED_TURNS} done` }] });
-    const during = await observe("w41pda", 1500);
-    expect(during.has("blocked")).toBe(false);
-    f.emit("research", { type: "run_end", inputs: [0] });
-    const end = await until(() => get("w41pda"), (t) => t.status?.state === "idle", "the run to end");
-    expect(end.turn).toBe(1);
-    await send("w41pda", `plain ${FORGED_BLOCKED}`);
-    const idle = await observe("w41pda", 1500);
-    expect(idle.has("blocked")).toBe(false);
-    expect(await screen("w41pda")).not.toContain(`${ESC}]`);
-  }, 90_000 * MAX_LOAD_SCALE);
+
+
 });

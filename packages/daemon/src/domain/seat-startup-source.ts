@@ -218,7 +218,7 @@ export interface FreshStartupRefusal {
   guidance?: string;
 }
 
-/** pda L2a (design A4, census row 25): the refusal for a seat whose runtime has no fresh start. One text, so restore,
+/** The refusal for a seat whose runtime has no fresh start. One text, so restore,
  *  restore-check, the plan and `rig seat launch --fresh` say the same thing. It never suggests `--fresh`. */
 export function freshStartUnsupportedRefusal(runtime: string, logicalId: LogicalId): FreshStartupRefusal {
   return {
@@ -264,7 +264,7 @@ export async function resolveFreshSeatStartup(
     storedEscapeGuidance?: string;
   },
 ): Promise<{ ok: true; context: FreshStartupContext } | FreshStartupRefusal> {
-  // pda L2a (design A4): checked FIRST, before any source is read, for every caller of this one decision (restore of a
+  // Checked FIRST, before any source is read, for every caller of this one decision (restore of a
   // `--fresh`-listed seat, its prediction in restore-check and the plan, and `rig seat launch --fresh`).
   const runtimeAdapter = input.runtime ? deps.runtimeAdapters[input.runtime] : undefined;
   if (runtimeAdapter && adapterFreshStart(runtimeAdapter) === "unsupported") return freshStartUnsupportedRefusal(input.runtime!, input.logicalId);

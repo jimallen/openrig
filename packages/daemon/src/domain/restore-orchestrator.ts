@@ -1,3 +1,4 @@
+import { isRuntime } from "./runtime.js";
 import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
@@ -25,8 +26,7 @@ import type { NodeLauncher } from "./node-launcher.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { LaunchLineObservation } from "./launch-line-observation.js";
-import type { ClaudeSeatResume, CodexSeatResume, PdaSeatResume, PiSeatResume } from "./seat-resume-ports.js";
-import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "./runner-vocabulary.js";
+import type { ClaudeSeatResume, CodexSeatResume, PiSeatResume } from "./seat-resume-ports.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "./native-process-lineage.js";
@@ -209,8 +209,6 @@ interface RestoreOrchestratorDeps {
    *  resume without the adapter falls through to the honest no-adapter error. */
   piResume?: PiSeatResume;
   ompResume?: PiSeatResume;
-  /** pda L2a: re-attaches a pda seat to the agent its `pda_agent` token names (legacy resume path). */
-  pdaResume?: PdaSeatResume;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
@@ -256,7 +254,6 @@ export class RestoreOrchestrator {
   private codexResume: CodexSeatResume;
   private piResume: PiSeatResume | null;
   private ompResume: PiSeatResume | null;
-  private pdaResume: PdaSeatResume | null;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
@@ -314,7 +311,6 @@ export class RestoreOrchestrator {
     this.codexResume = deps.codexResume;
     this.piResume = deps.piResume ?? null;
     this.ompResume = deps.ompResume ?? null;
-    this.pdaResume = deps.pdaResume ?? null;
     this.seatLeases = deps.seatLeases ?? null;
     this.transcriptStore = deps.transcriptStore ?? null;
     this.serviceOrchestrator = deps.serviceOrchestrator ?? null;
@@ -709,7 +705,7 @@ export class RestoreOrchestrator {
             const runtime = liveTarget?.runtime ?? node.runtime;
             // Launch needs consistent positive evidence: both samples idle with the same fingerprint, and the
             // bound pane still in this session (a recycled pane id could name another session's shell).
-            if (pane && ["claude-code", "codex", "pi", "omp", "pda"].includes(runtime ?? "")
+            if (pane && ["claude-code", "codex", "pi", "omp"].includes(runtime ?? "")
               && isShellForeground(await this.tmuxAdapter.getPaneCommand(pane) ?? "")
               && (await this.tmuxAdapter.listPanes(session.sessionName)).some(candidate => candidate.id === pane)
               && (await observeClaudeDelivery({ target: pane, tmux: this.tmuxAdapter, listProcesses: this.listProcesses }, { unknownKeepsIdle: false })).state === "idle_shell"
@@ -1080,8 +1076,8 @@ export class RestoreOrchestrator {
     });
   }
 
-  /** pda L2a round 2 (review N5): the fresh-start advice a stop-for-decision message gives, by the seat's runtime. A seat
-   *  whose runtime has no fresh start (pda) is never told to run a `--fresh` command that would then be refused; it gets
+  /** The fresh-start advice a stop-for-decision message gives, by the seat's runtime. A seat
+   *  whose runtime has no fresh start is never told to run a `--fresh` command that would then be refused; it gets
    *  the same remedy the shared seat gates give (record the binding's token, then resume). */
   private freshStartAdvice(rigId: RigId, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom, lead = "To start only this seat fresh, run: "): string {
     // OF-135: advice names the rig by its name while that reaches it alone, else by its id.
@@ -1123,6 +1119,10 @@ export class RestoreOrchestrator {
     // logical id but has a new node id, and a write keyed by the old one violates the foreign key to `nodes`.
     let node = entry.node;
     const liveNode = this.rigRepo.getRig(rigId)?.nodes.find(current => current.logicalId === node.logicalId);
+    // A persisted runtime can outlive its adapter. Refuse before any seat state is changed.
+    if (liveNode?.runtime && !isRuntime(liveNode.runtime)) {
+      return { nodeId: liveNode.id, logicalId: node.logicalId, status: "attention_required", error: `Unsupported runtime '${liveNode.runtime}' for ${node.logicalId}.` };
+    }
     // OF-40: the gates before the seat's startup files (removed seat, ambiguous occupant, runtime mismatch, earlier
     // occupant's token, `restoring` continuity, resumable seat with no token) are decided by restore-seat-gates.ts,
     // the function restore-check asks, so the check cannot be greener than this.
@@ -1600,19 +1600,6 @@ export class RestoreOrchestrator {
         // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,
         // here as a gap and again by checkRestoredGuidance on the file as it stands once the seat is up.
         for (const gap of repair.gaps) warnings?.push(`Restore guidance: ${node.logicalId}: ${gap}`);
-      }
-    }
-
-    // pda L2a (L0 review D4): restore resumes the agent the TOKEN names. When the seat's saved spec binding names another
-    // agent or URL, or cannot be read, say so on the restore result, for both resume paths below.
-    if (resumeRequested && resumeToken && resumeType === PDA_RESUME_TYPE) {
-      const tokenBinding = parsePdaResumeToken(resumeToken.trim());
-      const live = this.rigRepo.getRig(rigId)?.nodes.find((candidate) => candidate.id === node.id);
-      if (tokenBinding && live?.pdaBindingUnreadable !== undefined) {
-        warnings?.push(`Restore: ${node.logicalId}: the seat's saved pda binding cannot be read (${live.pdaBindingUnreadable}); restore resumes pda agent '${tokenBinding.agent}' at ${tokenBinding.baseUrl}, which its resume token names. Repair the binding, or re-instantiate the seat; a pda seat has no fresh start.`);
-      } else if (tokenBinding) {
-        const mismatch = pdaRestoreBindingWarning(live?.pda ?? null, tokenBinding);
-        if (mismatch) warnings?.push(`Restore: ${node.logicalId}: ${mismatch}`);
       }
     }
 
@@ -2172,13 +2159,6 @@ export class RestoreOrchestrator {
     try {
       const runtime = this.claudeResume.canResume(resumeType, resumeToken) ? "claude-code"
         : this.codexResume.canResume(resumeType, resumeToken) ? "codex"
-        // pda L2a: a pda token is labelled pda, never the Pi fallback. Equivalent today (proved in the L2a battery, M37):
-        // launchOverride compares the label only with "claude-code"/"codex" and with a stored selection's runtime, which
-        // read() admits only as codex or claude-code, so "pda" and "pi" give the same override or the same refusal.
-        : this.pdaResume?.canResume(resumeType, resumeToken) ? "pda"
-        // OF-59: an OMP token is labelled omp, not the Pi fallback (it is resumed by ompResume below). Equivalent to "pi"
-        // today for the same reason as pda: launchOverride answers the same for any label that is neither claude-code
-        // nor codex. The label is named truthfully so the next rule that reads it does not mistake an OMP seat for Pi.
         : this.ompResume?.canResume(resumeType, resumeToken) ? "omp" : "pi";
       const override = new NativePermissionStore(this.db).launchOverride(nodeId, runtime);
       kernelAuthority = override.kernelAuthority === true;
@@ -2282,17 +2262,6 @@ export class RestoreOrchestrator {
       }
       return { kind: "failed", message: result.message };
     }
-    // pda L2a: re-attach to the agent the token names. Never retry_fresh (pda has no fresh start): a missing agent or
-    // a refused token is attention_required, an unreachable pda a plain failure (pda-runtime-adapter.ts).
-    if (this.pdaResume?.canResume(resumeType, resumeToken)) {
-      const result = await this.pdaResume.resume(nodeId, sessionName, resumeType, resumeToken, cwd);
-      if (result.ok) return { kind: "resumed" };
-      if (result.code === "attention_required") {
-        return { kind: "attention_required", message: result.message, evidence: (result as { evidence?: string }).evidence };
-      }
-      return { kind: "failed", message: result.message };
-    }
-
     return { kind: "failed", message: "No resume adapter available for this runtime/token combination." };
   }
 

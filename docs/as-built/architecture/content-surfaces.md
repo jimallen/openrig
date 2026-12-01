@@ -64,7 +64,7 @@ the response, not the memory required to read the file. The TUI's local
 reader runs as a CLI subprocess without the daemon: it resolves
 `files.allowlist` from the CLI configuration, offers four fixed workspace
 targets as roots, and hides dot-prefixed entries in listings
-(`packages/cli/src/local-reading.ts`). The local reader refuses the user's known runtime login locations derived from its own environment (including PI_CODING_AGENT_DIR) and defaults, and refuses `.credentials.json` and `.claude.json` by name under any root. It cannot know a Codex home, PDA token path or Pi login directory configured only in the daemon's different environment; such a login may still be displayed locally. This is an accepted accidental-display limitation for a same-user local reader, which remains usable without a daemon.
+(`packages/cli/src/local-reading.ts`). The local reader refuses the user's known runtime login locations derived from its own environment (including PI_CODING_AGENT_DIR) and defaults, and refuses `.credentials.json` and `.claude.json` by name under any root. It cannot know a Codex home or Pi login directory configured only in the daemon's different environment; such a login may still be displayed locally. This is an accepted accidental-display limitation for a same-user local reader, which remains usable without a daemon.
 
 ## Writes and audit
 

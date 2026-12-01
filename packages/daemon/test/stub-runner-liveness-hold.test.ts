@@ -183,10 +183,10 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     expect(health).toEqual([]);
   });
 
-  it("control: a pda seat (hooks only, no liveness port of its own) is not read and keeps the 15 s window", async () => {
-    const { svc, db, clock, reads } = harness("pda", (now) => alive(now));
+  it("control: a fixture seat (hooks only, no liveness port of its own) is not read and keeps the 15 s window", async () => {
+    const { svc, db, clock, reads } = harness("fixture", (now) => alive(now));
     await svc.pollAllRunningTmuxSeats(db);
-    svc.reportEvidence({ ...hook(1, clock.now, idle), sourceId: "pda:hooks" });
+    svc.reportEvidence({ ...hook(1, clock.now, idle), sourceId: "fixture:hooks" });
     clock.now += 16_000;
     await svc.pollAllRunningTmuxSeats(db);
     expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");

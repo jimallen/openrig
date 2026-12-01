@@ -847,7 +847,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
   // here as either single-spelling or dual-spelling. A newly added key fails this test until it is
   // classified (and, if dual, given a shadow row and a camel-only row).
   // relaunch_checks (workspaces-o9o.64) is read from the recorded spec source at launch and never stored on the node: one spelling.
-  const SINGLE_SPELLING = ["cwd", "effort", "id", "label", "mcp_servers", "mechanic", "model", "pda", "pi", "profile", "relaunch_checks", "role", "runtime", "startup"];
+  const SINGLE_SPELLING = ["cwd", "effort", "id", "label", "mcp_servers", "mechanic", "model", "pi", "profile", "relaunch_checks", "role", "runtime", "startup"];
   it("census: every MEMBER_KEYS entry is classified, and each dual-spelling field has a shadow row", () => {
     const dual = [...new Set(rows.map((r) => r[0]))].sort();
     expect([...SINGLE_SPELLING, ...dual].sort()).toEqual([...MEMBER_KEYS].sort());
@@ -857,6 +857,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
   // Snake_case-only non-string / empty values: rig up rejects each; the old string-only read erased
   // them to "absent" so expand created the seat. [snake key, value, runtime]
   const snakeOnly: Array<[string, unknown, string]> = [
+    ["pda", { agent: "research" }, "claude-code"], // retired blocks must not disappear before validation
     ["restore_policy", 7, "claude-code"],
     ["restore_policy", "", "claude-code"],
     ["codex_config_profile", 5, "codex"],

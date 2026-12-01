@@ -544,7 +544,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
 
   // Each row is a wait the first, textual census passed (verify-qa's five), in the shape it had at d9ed29975.
   it.each([
-    ["pda-seat-e2e (\"timed out after\")", "async function w() { const end = Date.now() + ms;\n  for (;;) {\n    try { return await probe(); } catch (e) { last = e; }\n    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for: ${what}`);\n    await new Promise((r) => setTimeout(r, 200));\n  }\n}", 4],
+    ["retrying wait (\"timed out after\")", "async function w() { const end = Date.now() + ms;\n  for (;;) {\n    try { return await probe(); } catch (e) { last = e; }\n    if (Date.now() > end) throw new Error(`timed out after ${ms} ms waiting for: ${what}`);\n    await new Promise((r) => setTimeout(r, 200));\n  }\n}", 4],
     ["stub-runner-clock (\"sidecar not ready within\")", "async function w() { const deadline = Date.now() + timeoutMs;\n  while (true) {\n    if (existsSync(p)) return;\n    if (Date.now() > deadline) throw new Error(`sidecar not ready within ${timeoutMs}ms: ${p}`);\n    await new Promise((r) => setTimeout(r, 25));\n  }\n}", 4],
     ["stub-runner-restore-e2e (\"condition not met within\")", "async function w() { const deadline = Date.now() + timeoutMs;\n  while (true) {\n    if (cond()) return;\n    if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);\n    await new Promise((r) => setTimeout(r, 25));\n  }\n}", 4],
     ["stub-runner-compaction-e2e (\"file not produced within\")", "async function w() { const deadline = Date.now() + timeoutMs;\n  while (true) {\n    if (existsSync(p)) return;\n    if (Date.now() > deadline) throw new Error(`file not produced within ${timeoutMs}ms: ${p}`);\n    await new Promise((r) => setTimeout(r, 25));\n  }\n}", 4],
@@ -647,7 +647,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "unscaled")).toEqual([]);   // part 3: every give-up asks a load-scaled bound, never the raw clock or a fixed count
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(40);   // the give-ups found, so a clean result is not a blind scanner
     // Rethrows hand back the failure the wait last saw (an assertion's diff; the CLI's own error after its retries), kept as it is.
-    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:174"]);
+    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:173"]);
     // workspaces-ktm: every wait that gives up throws waitTimedOut; what still falls through is exactly the named dwells, by file and
     // count (per file, so an edit that only moves lines does not break the pin).
     expect(fileCounts(at(rows, "fallthrough"))).toEqual(Object.fromEntries(Object.entries(DAEMON_DWELLS).map(([f, d]) => [f, d.count])));

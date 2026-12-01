@@ -4,7 +4,7 @@
 // is parsed or recorded.
 //
 // Deployed entrypoint: startup.ts mounts activityRoutes at /api/activity. Posters: activity-relay.cjs (Claude hooks),
-// stub-runner.ts, pi-runner.ts, pda-runner.ts and `rig` startup proof (startup-proof.ts). Each sends a flat object of
+// stub-runner.ts, pi-runner.ts and `rig` startup proof (startup-proof.ts). Each sends a flat object of
 // a few hundred bytes. The cap is written out literally here; nothing in this file imports it.
 import { describe, it, expect, vi } from "vitest";
 import { Hono } from "hono";

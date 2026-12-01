@@ -63,7 +63,7 @@ export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause }
  *     (a) a lost send with `pi` declared, on a real runner seat, reads `gone` only when the text never arrived, and a send delivered
  *     before the restart never does (its screen differs: editor echo, then the runner's mirror line); (b) the runner's screen is
  *     byte-identical across an idle wait (no tick, clock or spinner output), measured, since an unchanged screen is the evidence.
- *     Row 6 also needs the seat to report status, which the Pi and pda runners did not before hc-w37 (`reported` was false, so
+ *     Row 6 also needs the seat to report status, which the Pi runner did not before hc-w37 (`reported` was false, so
  *     "at rest with no turn" could never hold for them); with the runners reporting, (a) is now measurable. Until then: empty.
  *   - A slash command is a turn-less input (measured: the core's record is the same as for a send that never arrived), so it can
  *     never be `gone`, and its token does not tie a turn.

@@ -47,7 +47,7 @@ import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js
 import { PI_TRANSPORT_CONTINUE_PROMPT, hasTransportFailureDiagnostic, transportRecoveryFor, type TransportRecoveryKind } from "./pi-transport-recovery.js";
 
 // ── Submitted input boundaries ─────────────────────────────────────────────
-// pda L0: the editor and the activity endpoint lookup live in runner-pane-io.ts, shared with other
+// The editor and the activity endpoint lookup live in runner-pane-io.ts, shared with other
 // pane-hosted runners. Pi calls them with the defaults, which are this runner's behaviour unchanged.
 export { createRunnerInput, MAX_RUNNER_INPUT_BYTES as MAX_PI_INPUT_BYTES } from "./runner-pane-io.js";
 
@@ -129,7 +129,7 @@ function modelErrorNotice(event: Record<string, unknown>, runtime: RunnerRuntime
   return {};
 }
 
-/** A tool call made inside another tool call (a sub-agent's, say) names its parent. The pda runner hides these, and
+/** A tool call made inside another tool call (a sub-agent's, say) names its parent. The runner hides these, and
  *  so does the Pi runner: the parent's line and activity already stand for the work. */
 /** workspaces-o9o.4: a tool event's call id (Pi's and OMP's toolCallId), when it has one. */
 function toolCallIdOf(event: Record<string, unknown>): { toolCallId?: string } {
@@ -1075,7 +1075,7 @@ export class RunnerCore {
       sessionId: this.sessionId,
       lastEntryId: this.lastEntryId,
       // OF-88: the runner's turn state, for `rig send` readiness. OMP attention is NOT written here: it is display
-      // evidence (the Notification hook, rig ps, the UI), never send gating, as a pda hold is after OF-89.
+      // evidence (the Notification hook, rig ps, the UI), never send gating.
       busy: this.streaming,
       updatedAt: this.io.now(),
       // OF-119: every write proves the runner is running; tickAlive() keeps proving it while nothing else is written.
@@ -1137,7 +1137,7 @@ interface RunnerArgs {
 
 /** OF-87: the pane editor for the Pi and OMP runners. A Ctrl-C byte inside a bracketed paste is pasted text, so one
  *  paste is one message and only a real key press submits /abort. (A paste whose closing marker never arrives
- *  therefore keeps swallowing Ctrl-C until it does, as in the pda runner; after PASTE_OPEN_HINT_MS the editor prints a
+ *  therefore keeps swallowing Ctrl-C until it does; after PASTE_OPEN_HINT_MS the editor prints a
  *  pane line saying so and how to close it, OF-119.) */
 export function wirePiRunnerInput(
   core: Pick<RunnerCore, "handleUserBlock"> & Partial<Pick<RunnerCore, "setPasteOpen" | "setPasteLeftover">>,

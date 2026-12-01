@@ -6,7 +6,7 @@
 // refused) or gains a turn. W37 made that matter by making the runners report at all.
 //
 // The rule, in two layers:
-//   1. TEXT: every string a runner prints goes through `sanitizeForPane` (the pda runner's own sanitiser) at the point it is
+//   1. TEXT: every string a runner prints goes through `sanitizeForPane` (the shared sanitiser) at the point it is
 //      handed to the pane, so no escape sequence of any kind is printed from text.
 //   2. CHOKEPOINT: `installPaneGuard` replaces `write` on the runner's stdout and stderr, so EVERY other writer (console.log,
 //      readline's echo of a paste or a typed line, the line editor's own prompts, a path nobody listed) leaves only plain text
@@ -20,7 +20,7 @@
 // Only node builtins and local runner helpers, so a compiled runner entry stays runnable with no daemon dependencies.
 
 import { StringDecoder } from "node:string_decoder";
-import { sanitizeForPane } from "./pda-runner-protocol.js";
+import { sanitizeForPane } from "./runner-pane-sanitizer.js";
 
 export { sanitizeForPane };
 

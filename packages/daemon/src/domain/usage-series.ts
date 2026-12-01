@@ -15,7 +15,6 @@
 import type { ContextCostSample, UsageSamples, UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 export type { UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 import type { PiUsage, PiUsageEntry } from "./pi-usage-ledger.js";
-import type { PdaUsage, PdaUsageEntry } from "./pda-usage-ledger.js";
 import { openRouterChargeTarget } from "./openrouter-charge.js";
 
 /** Serve the RAW stored rows, oldest first. Bounds are absolute on captured_at (since inclusive-of-later, i.e. `>=`; until exclusive `<`). */
@@ -195,7 +194,6 @@ export type SeatCost =
       tokens: { input: number | null; output: number | null };
     }
   | PiSeatCost
-  | PdaSeatCost
   | { seatSession: string; runtime: null; status: "unknown"; reason: string };
 
 /** OPR.0.7.0.2 (Pi atom): a Pi seat's model-priced estimate from its persisted entries. */
@@ -228,35 +226,6 @@ export type PiSeatCost = {
    *  to it). Present once the store can hold charges. */
   providerCharge?: PiProviderChargeView;
 };
-
-/** pda runtime (J-3): a pda seat's model-priced estimate from the assistant entries the runner reported. Spend in
- *  runs this seat took part in (a run that took one of the seat's submissions is `own`, whoever else also sent
- *  to the agent), never the agent's whole bill. */
-export type PdaSeatCost = {
-  seatSession: string;
-  runtime: "pda";
-  status: "reported" | "absent";
-  kind: "model-priced estimate";
-  source: "pda assistant entries (usage.cost.total)";
-  /** The `own` entries that carried a priced cost, summed; absent when none did. */
-  costUsd?: number;
-  reason?: string;
-  window: { conversationId: string; agent: string; since: string | null; asOf: string | null };
-  coverage: string;
-  entries: {
-    own: number;
-    /** Own entries stored without a cost, by why (J-5): a declared zero price table is not spend, and not $0. */
-    ownWithoutCost: { declaredZeroPrice: number; absent: number };
-    errorOrAborted: number;
-    /** Entries from runs whose inputs were all foreign (Jim in `pda chat`): not this seat's spend. */
-    other: { count: number; costUsd: number | null };
-    /** Gap-filled entries and runs the runner saw no inputs for: kept apart from the total. */
-    unknownOrigin: { count: number; costUsd: number | null };
-  };
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
-};
-
-export const PDA_COST_COVERAGE = "spend in runs this seat took part in: this pda agent's assistant entries, each counted once, in runs that took at least one of this seat's submissions (a run that also took another client's input counts in full); a model-priced estimate from pda's catalog rates, not a provider charge. pda: assistant entries only; excludes compaction and tool usage. An entry priced at a declared zero rate is named, never counted as $0";
 
 export type PiProviderChargeView = {
   kind: "provider charge";
@@ -294,7 +263,7 @@ export interface CostViewResult {
   note: string;
 }
 
-export function computeCostView(samples: UsageSamples, pi: PiUsage, pda: PdaUsage, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
+export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso: string; seatSession?: string; staleAfterMs?: number }): CostViewResult {
   const note = "Costs are what each harness reports: a client-side estimate is not an invoice, and no subscription window is shown in dollars.";
   const withCost = samples.recordsCostEstimates();
   const rows = samples.contextCostSamples(q.seatSession);
@@ -350,10 +319,6 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, pda: PdaUsag
   for (const piSeat of piSeatCosts(pi, q.seatSession)) {
     const at = seats.findIndex((seat) => seat.seatSession === piSeat.seatSession);
     if (at >= 0) seats[at] = piSeat; else seats.push(piSeat);
-  }
-  for (const pdaSeat of pdaSeatCosts(pda, q.seatSession)) {
-    const at = seats.findIndex((seat) => seat.seatSession === pdaSeat.seatSession);
-    if (at >= 0) seats[at] = pdaSeat; else seats.push(pdaSeat);
   }
   return { seats, note };
 }
@@ -444,47 +409,6 @@ function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
       },
       // Only once this session has a charge outcome, so with the charge lookup off the view is unchanged.
       ...(charged ? { providerCharge: providerChargeView(pi, seat, piSession) } : {}),
-    };
-  });
-}
-
-/** Each pda seat's latest conversation (the one whose facts first arrived most recently), as one row per seat.
- *  The `own` entries carry the seat's cost; `other` and `unknown` are counted apart and never added in. */
-export function pdaSeatCosts(pda: PdaUsage, seatSession?: string): PdaSeatCost[] {
-  const latest = pda.latestConversations(seatSession);
-  const sum = (rows: PdaUsageEntry[]): number | null => {
-    const priced = rows.filter((r) => r.costTotal !== null);
-    return priced.length ? priced.reduce((total, r) => total + r.costTotal!, 0) : null;
-  };
-  return latest.map(({ seatSession: seat, conversationId: conversation }) => {
-    const rows = pda.conversationEntries(seat, conversation);
-    const own = rows.filter((r) => r.origin === "own");
-    const other = rows.filter((r) => r.origin === "other");
-    const unknown = rows.filter((r) => r.origin === "unknown");
-    const ownCost = sum(own);
-    const declaredZero = own.filter((r) => r.costBasis === "declared_zero_price").length;
-    return {
-      seatSession: seat, runtime: "pda" as const,
-      status: ownCost === null ? "absent" as const : "reported" as const,
-      kind: "model-priced estimate" as const, source: "pda assistant entries (usage.cost.total)" as const,
-      ...(ownCost === null
-        ? { reason: own.length === 0 ? "no own entries with usage are stored for this pda conversation yet"
-            : declaredZero === own.length ? "pda's provider declares a zero price table, so its entries carry no cost (tokens are shown)"
-            : "pda recorded no cost on this conversation's own entries" }
-        : { costUsd: ownCost }),
-      window: { conversationId: conversation, agent: rows[0]?.agent ?? "", since: own[0]?.entryTimestamp ?? null, asOf: own.at(-1)?.entryTimestamp ?? null },
-      coverage: PDA_COST_COVERAGE,
-      entries: {
-        own: own.length,
-        ownWithoutCost: { declaredZeroPrice: declaredZero, absent: own.filter((r) => r.costBasis === "absent").length },
-        errorOrAborted: own.filter((r) => r.stopReason === "error" || r.stopReason === "aborted").length,
-        other: { count: other.length, costUsd: sum(other) },
-        unknownOrigin: { count: unknown.length, costUsd: sum(unknown) },
-      },
-      tokens: {
-        input: own.reduce((t, r) => t + r.inputTokens, 0), output: own.reduce((t, r) => t + r.outputTokens, 0),
-        cacheRead: own.reduce((t, r) => t + r.cacheReadTokens, 0), cacheWrite: own.reduce((t, r) => t + r.cacheWriteTokens, 0),
-      },
     };
   });
 }

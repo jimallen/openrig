@@ -47,9 +47,7 @@ export class RigSpecExporter {
     // OF-45: a node whose saved package_refs / session_source_json is damaged would export with that field silently
     // missing, a spec that cannot recreate the seat. Refuse, naming the seat and the column.
     for (const node of rig.nodes) {
-      // pda L2a (review L2b N-1): a damaged pda_binding too. Exporting without it gives a spec that is refused on
-      // import ("pda: required when runtime is pda") at best, and drops which agent the seat drives at worst.
-      const damage = [node.sessionSourceUnreadable, node.packageRefsUnreadable, node.pdaBindingUnreadable].filter((reason): reason is string => !!reason);
+      const damage = [node.sessionSourceUnreadable, node.packageRefsUnreadable].filter((reason): reason is string => !!reason);
       if (damage.length > 0) {
         throw new UnreadableNodeRowError(`Cannot export node '${node.logicalId}': its saved row is damaged (${damage.join("; ")}), so the exported spec would silently drop it. Repair the row, then export again.`);
       }
@@ -185,8 +183,6 @@ export class RigSpecExporter {
         if (node.codeMode) member.codeMode = true;
         // The seat's own Claude config home round-trips export -> import (canonical absolute path).
         if (node.claudeConfigDir) member.claudeConfigDir = node.claudeConfigDir;
-        // The pda binding round-trips export -> import (D2: export reads the column).
-        if (node.pda) member.pda = node.pda;
         // A Pi or OMP seat's extra environment names round-trip export -> import (names only).
         const envPassthrough = this.rigRepo.getNodeEnvPassthrough(node.id);
         if (envPassthrough.length > 0) member.envPassthrough = envPassthrough;

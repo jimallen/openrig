@@ -6,7 +6,6 @@ import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
 import { safeCredentialFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
-import { createPdaUsagePoster } from "../src/adapters/pda-usage-sink.js";
 import { localConnectionOwnership } from "../src/adapters/connection-ownership.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -41,13 +40,7 @@ it("checks the resolved local peer even for an explicit remote-style target", as
   }
 });
 
-it("keeps pda usage for retry when an injected transport cannot prove its socket", async () => {
-  const opaque = vi.fn<typeof fetch>();
-  const post = createPdaUsagePoster({ baseUrl: "http://127.0.0.1:1", token: "synthetic-activity-token" }, opaque);
-  const payload: Parameters<typeof post>[0] = { sessionName: "test", nodeId: "test", agent: "test", facts: [] };
-  expect(await post(payload)).toBe("keep");
-  expect(opaque).not.toHaveBeenCalled();
-});
+
 
 it("refuses an opaque injected transport even when a protector lacks an ownership port", async () => {
   const opaque = vi.fn<typeof fetch>();

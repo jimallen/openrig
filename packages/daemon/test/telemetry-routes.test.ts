@@ -11,7 +11,6 @@ import { queryUsageSeries, computeTopBurn, computeCostView } from "../src/domain
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -39,7 +38,7 @@ function seeded(): Database {
 
 function appWith(db: Database, nowIso: string): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), pdaUsage: () => new SqlitePdaUsage(db), nowIso: () => nowIso }));
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), nowIso: () => nowIso }));
   return app;
 }
 
@@ -56,7 +55,7 @@ describe("telemetry routes", () => {
       const top = await app.request("/api/telemetry/usage/top?window_hours=4&top=2");
       expect(await top.json()).toEqual(computeTopBurn(samples, { windowHours: 4, nowIso: NOW, topN: 2 }));
       const cost = await app.request("/api/telemetry/usage/cost?seat=burner%40r");
-      expect(await cost.json()).toEqual(computeCostView(samples, new SqlitePiUsage(db), new SqlitePdaUsage(db), { nowIso: NOW, seatSession: "burner@r" }));
+      expect(await cost.json()).toEqual(computeCostView(samples, new SqlitePiUsage(db), { nowIso: NOW, seatSession: "burner@r" }));
     } finally { db.close(); }
   });
 

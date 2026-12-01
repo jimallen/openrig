@@ -725,17 +725,17 @@ describe("transport routes", () => {
 
   function seedRunnerSeat() {
     const { rig } = seedRig();
-    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
-    const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-pda@my-rig"));
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.fixture"), { role: "worker", runtime: "fixture" });
+    const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-fixture@my-rig"));
     forceSessionStatus(sessionRegistry, sess.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-pda@my-rig" });
+    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-fixture@my-rig" });
   }
 
   const runnerAnswer = (state: AgentActivity["state"], reason: string): AgentActivity =>
     ({ state, reason, evidenceSource: "runtime_hook", sampledAt: "2026-10-28T00:00:00.000Z", evidence: null });
 
   function runnerSource(answer: AgentActivity): RunnerSendReadinessSource {
-    return { runtimes: new Set(["pda"]), ask: async () => answer };
+    return { runtimes: new Set(["fixture"]), ask: async () => answer };
   }
 
   function runnerTransport(tmux: TmuxAdapter, source: RunnerSendReadinessSource): SessionTransport {
@@ -747,10 +747,10 @@ describe("transport routes", () => {
   it("OF-160: POST /send refused for a runner seat's needs-input override returns 409 runner_input_no_override, not 500", async () => {
     seedRunnerSeat();
     const tmux = mockTmux({ getPaneCommand: async () => "node", capturePaneContent: async () => "Do you want to proceed?" });
-    const app = createApp({ sessionTransport: runnerTransport(tmux, runnerSource(runnerAnswer("needs_input", "pda_message_held"))) });
+    const app = createApp({ sessionTransport: runnerTransport(tmux, runnerSource(runnerAnswer("needs_input", "runner_message_held"))) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session: "dev-pda@my-rig", text: "1", dangerouslyInteract: true, reason: "drive it" }),
+      body: JSON.stringify({ session: "dev-fixture@my-rig", text: "1", dangerouslyInteract: true, reason: "drive it" }),
     });
     expect(res.status).toBe(409);
     const body = await res.json();
@@ -764,7 +764,7 @@ describe("transport routes", () => {
     const app = createApp({ sessionTransport: runnerTransport(tmux, runnerSource(runnerAnswer("idle", "runner_idle"))) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session: "dev-pda@my-rig", text: "hello" }),
+      body: JSON.stringify({ session: "dev-fixture@my-rig", text: "hello" }),
     });
     expect(res.status).toBe(409);
     const body = await res.json();

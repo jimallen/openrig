@@ -165,8 +165,6 @@ export class RigSpecCodec {
         if (m.askInModal) member["ask_in_modal"] = true;
         if (m.codeMode) member["code_mode"] = true;
         if (m.claudeConfigDir) member["claude_config_dir"] = m.claudeConfigDir;
-        // Parse carries pda (schema normalize), so serialize must too: a bundle or draft would otherwise drop the binding.
-        if (m.pda) member["pda"] = { agent: m.pda.agent, base_url: m.pda.baseUrl };
         if (m.envPassthrough && m.envPassthrough.length > 0) member["env_passthrough"] = [...m.envPassthrough];
         if (m.modelOverrides) member["model_overrides"] = JSON.parse(JSON.stringify(m.modelOverrides));
         if (m.piLinkOperatorModels) member["pi"] = { link_operator_models: true };

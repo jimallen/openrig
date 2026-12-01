@@ -62,7 +62,6 @@ for (const file of NODE_FILES) {
  *  large fixtures (process-table-large-output writes tables of up to 66 MiB). */
 const VITEST_FILES = [
   { file: "test/reply-path.test.ts" },
-  { file: "test/pda-sidecar-hold.test.ts" },
   { file: "test/process-table-large-output.test.ts", filter: "rejects as unavailable" },
 ];
 

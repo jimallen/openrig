@@ -1,7 +1,6 @@
 import type { Binding } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { StartupFile } from "./startup-block.js";
-import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 import type { NodeId } from "./node-id.js";
 
@@ -40,8 +39,6 @@ export interface NodeBinding extends Binding {
   launchGeneration?: string;
   /** #25: the rig's `managed_blocks.claude-code` file. Absent = CLAUDE.md. Only the Claude adapter reads it. */
   claudeManagedBlockFile?: import("./managed-blocks.js").ClaudeManagedBlockFile;
-  /** pda L0: the pda agent a `runtime: pda` seat drives (`nodes.pda_binding`, L2b). Only the pda adapter reads it. */
-  pda?: import("./runner-vocabulary.js").PdaBinding;
 }
 
 // -- Resolved startup file with source-root provenance --
@@ -102,12 +99,6 @@ export const ATTENTION_REQUIRED_READINESS_CODES = new Set([
   // but adding it here keeps the two paths semantically aligned.
   "codex_auth_refusal",
   "codex_client_incompatible",
-  // pda L0 (design 9l Rev 2): a pda runner's checkReady codes that need a person. Inert until a pda adapter
-  // (L2a) returns them. pda_agent_missing: OpenRig never creates a pda agent, so a missing one needs a person.
-  "pda_unauthorized",
-  "pda_token_format",
-  "pda_agent_missing",
-  "pda_message_held",
 ]);
 
 export function isAttentionRequiredReadinessCode(code: string | undefined): boolean {
@@ -170,7 +161,7 @@ export const RUNNER_PASTE_LEFTOVER_REASON = "paste_leftover";
  *  launch typed has not started reading its input, so text sent now would arrive split from its marker. A runner seam failure: it refuses. */
 export const RUNNER_STARTING_REASON = "runner_starting";
 
-/** pda L0: what `RuntimeAdapter.sendReadiness` is asked about. Identity only: a runner's readiness is a
+/** What `RuntimeAdapter.sendReadiness` is asked about. Identity only: a runner's readiness is a
  *  file the runner writes, found by session name. */
 export interface RunnerReadinessTarget {
   sessionName: string;
@@ -179,7 +170,7 @@ export interface RunnerReadinessTarget {
 
 /** What SessionTransport consults for a runner-hosted seat's send readiness (review N3 seam guard). The
  *  transport asks, and believes, ONLY a runtime in `runtimes`: a runtime whose adapter declares
- *  `sendReadiness` (today: pda, pi and omp). A mis-wired source can therefore never touch claude-code, codex,
+ *  `sendReadiness` (today: pi and omp). A mis-wired source can therefore never touch claude-code, codex,
  *  terminal or stub. Build it with `runnerSendReadinessFromAdapters`, never by hand. */
 export interface RunnerSendReadinessSource {
   readonly runtimes: ReadonlySet<string>;
@@ -205,10 +196,10 @@ export function runnerSendReadinessFromAdapters(
   };
 }
 
-/** pda L2a: the runtimes whose adapter declares `freshStart: "unsupported"`, for the decisions that run without an
+/** The runtimes whose adapter declares `freshStart: "unsupported"`, for the decisions that run without an
  *  adapter map (restore-seat-gates' remedy text). The adapter's declaration is the authority; a startup pin checks
  *  this set equals the adapter map's "unsupported" keys, so the two cannot drift. */
-export const RUNTIMES_WITHOUT_FRESH_START: ReadonlySet<string> = new Set([PDA_RUNTIME]);
+export const RUNTIMES_WITHOUT_FRESH_START: ReadonlySet<string> = new Set();
 
 /** How an adapter's optional `freshStart` reads when absent: supported, every runtime's behaviour today. */
 export function adapterFreshStart(adapter: Pick<RuntimeAdapter, "freshStart"> | null | undefined): "supported" | "unsupported" {
@@ -282,9 +273,9 @@ export interface RuntimeAdapter {
   checkReady(binding: NodeBinding): Promise<ReadinessResult>;
 
   /**
-   * pda L0 (design 9l Rev 2 D7/A3; review D1). Send readiness from a runner-authored surface (the runner's
+   * Send readiness from a runner-authored surface (the runner's
    * sidecar), consulted by `rig send` BEFORE any pane heuristic. Null = no runner answer: today's logic
-   * decides. Declared today by the pda, pi and omp adapters; absent on the rest.
+   * decides. Declared today by the pi and omp adapters; absent on the rest.
    *
    * ASYNC by contract (review D1). The answer is believed only while the pane's foreground is not a shell:
    * a sidecar outlives a SIGKILLed runner for up to its alive window, and on `--wait-for-idle` the transport's
@@ -294,11 +285,11 @@ export interface RuntimeAdapter {
    */
   sendReadiness?(target: RunnerReadinessTarget): Promise<AgentActivity | null>;
 
-  /** pda L0 (design A4). "unsupported": the runtime owns the conversation and has no fresh start, so a
+  /** "unsupported": the runtime owns the conversation and has no fresh start, so a
    *  `--fresh` request is refused at the shared fresh decision (L2a). Absent = "supported" (adapterFreshStart). */
   readonly freshStart?: "supported" | "unsupported";
 
-  /** pda L0 (design D4). "withhold": OpenRig delivers no startup content, actions, preload or proof challenge
+  /** "withhold": OpenRig delivers no startup content, actions, preload or proof challenge
    *  to this runtime (the orchestrator gate is L2a). Absent = "deliver" (adapterStartupContent). */
   readonly startupContent?: "deliver" | "withhold";
 }

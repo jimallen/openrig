@@ -62,6 +62,7 @@ interface NodeEntry {
   canonicalSessionName: string | null;
   nodeKind: "agent" | "infrastructure";
   runtime: string | null;
+  runtimeSupport?: "unsupported";
   model: string | null;
   sessionStatus: string | null;
   intentionallyStopped?: boolean;
@@ -220,6 +221,7 @@ const ALLOWED_NODE_FIELDS = new Set([
   "canonicalSessionName",
   "nodeKind",
   "runtime",
+  "runtimeSupport",
   "model",
   "sessionStatus",
   "intentionallyStopped",
@@ -706,6 +708,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       // runtime is complete fleet-wide; model is a DECLARATION, absent on 13 of
       // 15 claude-code seats — see formatDeclaredModel for the render rule.
       runtime: n.runtime ?? null,
+      ...(n.runtimeSupport ? { runtimeSupport: n.runtimeSupport } : {}),
       model: n.model ?? null,
       // lifecycle + session/startup state.
       sessionStatus: n.sessionStatus,
@@ -893,7 +896,7 @@ contextUsage.percent, contextUsage.state. Other keys are rejected.
 activeCount, hasWorkCount, attentionCount, status, lifecycleState, uptime,
 latestSnapshot.
 --fields accepts (node-level, with --nodes): nodeId, rigId, rigName, logicalId, podId,
-podNamespace, hostSelfId, canonicalSessionName, nodeKind, runtime, model, sessionStatus,
+podNamespace, hostSelfId, canonicalSessionName, nodeKind, runtime, runtimeSupport, model, sessionStatus,
 intentionallyStopped, startupStatus, restoreOutcome, lifecycleState, tmuxAttachCommand,
 resumeCommand, latestError, terminalActive, hasAssignedWork,
 assignedWorkCount, pendingWorkCount, inProgressWorkCount, blockedWorkCount,
@@ -1296,7 +1299,7 @@ async function handleNodes(
         ? [n.latestError ? truncate(n.latestError, 40) : n.agentActivity?.reason ?? "—", heldNote(n)].filter((x): x is string => x !== null).join("; ")
         : quietNote(n) ?? "—");
       // OF-286: a seat looping on model errors leads with that line (count, last error, since); what else it carries follows.
-      const reason = n.modelErrorLoop && !missingSessionGuidance(n, adviceRigs) ? [n.modelErrorLoop.line, other === "—" ? null : other].filter((x): x is string => x !== null).join("; ") : other;
+      const reason = n.runtimeSupport === "unsupported" ? `unsupported runtime: ${n.runtime ?? "unknown"}` : n.modelErrorLoop && !missingSessionGuidance(n, adviceRigs) ? [n.modelErrorLoop.line, other === "—" ? null : other].filter((x): x is string => x !== null).join("; ") : other;
       console.log(padCompactNodeRow(
         n.rigName,
         n.canonicalSessionName ?? "—",
@@ -1319,7 +1322,7 @@ async function handleNodes(
         pod,
         member,
         n.canonicalSessionName ?? "—",
-        n.runtime ?? "—",
+        n.runtimeSupport === "unsupported" ? "unsupported" : n.runtime ?? "—",
         formatDeclaredModel(n.model),
         n.sessionStatus ?? "—",
         n.startupStatus ?? "—",

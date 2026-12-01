@@ -10,7 +10,7 @@ import ts from "typescript";
 
 const REPO = resolve(import.meta.dirname, "../../..");
 /** Every spelling the daemon's runtime module uses, for a runtime ("claude-code", "pi", ...) or for its vendor ("claude", "codex"). */
-const SPELLINGS: ReadonlySet<string> = new Set(["claude-code", "codex", "claude", "pi", "omp", "pda", "stub", "terminal"]);
+const SPELLINGS: ReadonlySet<string> = new Set(["claude-code", "codex", "claude", "pi", "omp", "stub", "terminal"]);
 
 interface Hit { file: string; line: number; form: "union" | "array"; text: string }
 

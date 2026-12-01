@@ -51,11 +51,6 @@ export interface Node {
   codeMode?: boolean;
   /** The seat's own Claude config home (nodes.claude_config_dir, canonical absolute path); absent = the daemon's own. */
   claudeConfigDir?: string;
-  /** The pda agent this seat drives (runtime pda only; nodes.pda_binding). Absent for every other seat. */
-  pda?: import("./runner-vocabulary.js").PdaBinding;
-  /** Set (to the reason) ONLY when nodes.pda_binding is damaged: the value above then reads as absent, but a
-   *  damaged column is not an absent one, so a launch or a copy that needs the binding must refuse on this. */
-  pdaBindingUnreadable?: string;
   /** OPR.0.7.0.7: the seat's explicit effort choice (rig seat set-effort); null = none. */
   effortChoice?: string | null;
   codexConfigProfile?: string | null;
@@ -534,6 +529,8 @@ export interface NodeInventoryEntry {
   attachmentType?: BindingAttachmentType | null;
   nodeKind: "agent" | "infrastructure";
   runtime: string | null;
+  /** The saved runtime is not registered by this daemon. */
+  runtimeSupport?: "unsupported";
   /** Effective current status; confirmed session absence projects as detached. */
   sessionStatus: string | null;
   /** Persisted session status, retained for history and registry-based rollups. */
@@ -920,8 +917,6 @@ export interface RigSpecPodMember {
   /** `claude_config_dir`: this seat's own Claude Code config home (claude-code only), as written in the spec;
    *  stored on the node in canonical form (claude-config-dir.ts). Absent = the daemon's own selection. */
   claudeConfigDir?: string;
-  /** The pda agent this seat drives (runtime pda only, required there). Parsed by L0's parsePdaSpecBlock. */
-  pda?: import("./runner-vocabulary.js").PdaBinding;
   /** A Pi seat's extra environment names (`env_passthrough`): its child keeps these, taken by name from the
    *  seat pane's environment. Names only. */
   envPassthrough?: string[];

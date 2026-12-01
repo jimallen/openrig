@@ -1,7 +1,7 @@
 // hc-w45 (QA F1): how long a client of the daemon's transport routes (`/api/transport/send`, `/broadcast`) waits for the answer.
 //
 // The 5 s read default of the CLI client is wrong for these routes. herdr-core holds a send for about 5 s to see whether a
-// status-reporting program goes `working` (it does not when the program starts no run: a pda post, a slash command), longer
+// status-reporting program goes `working` (it does not when the program starts no run: a slash command), longer
 // while a person types, and the daemon answers `waiting` after its own bound. A client that gives up first calls a delivered
 // message UNCONFIRMED, and a person who resends has delivered it twice (a broadcast has a fresh identity each time).
 //

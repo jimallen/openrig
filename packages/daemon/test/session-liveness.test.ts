@@ -96,7 +96,7 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
     await expect(seatProgramEvidence(paneOf("bash"), "s@r", async () => { throw new Error("ps failed"); })).resolves.toBe("unobservable");
   });
 
-  it.each([["claude-code", true], ["codex", true], ["pi", true], ["omp", true], ["pda", true], ["terminal", false], ["something-new", false], [null, false], [undefined, false]] as const)(
+  it.each([["claude-code", true], ["codex", true], ["pi", true], ["omp", true], ["pda", false], ["terminal", false], ["something-new", false], [null, false], [undefined, false]] as const)(
     "a bare shell is an empty agent shell for runtime %s: %s", async (runtime, expected) => {
       await expect(isEmptyAgentShell(paneOf("bash"), "s@r", runtime, async () => idle)).resolves.toBe(expected);
     });

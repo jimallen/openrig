@@ -1,13 +1,7 @@
 // OF-148 (product call, option A): a runner whose pane editor holds a bracketed paste that never closed records
 // `pasteOpen: true` in its sidecar, and `rig send` to that seat refuses with the remedy instead of delivering text the
 // open paste swallows (or tears, with the raw ESC[200~ in it).
-// Deployed chain: startup.ts passes runnerSendReadinessFromAdapters(map) (pi, omp, pda adapters) to SessionTransport;
-// its send path asks PiRuntimeAdapter / PdaRuntimeAdapter.sendReadiness, which reads the sidecar the seat's runner
-// (pi-runner.ts main -> RunnerCore, pda-runner.ts main -> PdaRunner) writes; both build their pane editor with
-// createRunnerInput in "content" mode (wirePiRunnerInput / wirePdaRunnerInput), which is where the paste is observed.
-// Production consequence: a paste whose end marker is lost keeps Ctrl-C and Enter as pasted text. Before this, every
-// later `rig send` was typed into that paste and reported delivered, with nothing on the sender's side saying why.
-// The 2 s delay (OF-151; was 10 s), the 180 s alive window and the field name are literals here; nothing imports them.
+// Startup passes Pi and OMP runner readiness to SessionTransport. Their pane editor records paste state.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +9,6 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
-import { makeRig, snapshotEvent, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -24,11 +17,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
-import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { piSeatPaths, parsePiRunnerState, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
-import { pdaSeatPaths, parsePdaRunnerState, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { RunnerCore, wirePiRunnerInput, type RunnerIo } from "../src/adapters/pi-runner.js";
-import { wirePdaRunnerInput } from "../src/adapters/pda-runner.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -256,92 +246,28 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
   });
 });
 
-// ── the pda runner records it ──
-describe("OF-148 pda runner: the sidecar carries pasteOpen only while a paste is open", () => {
-  let rigs: Rig[] = [];
-  afterEach(async () => {
-    vi.useRealTimers();
-    for (const r of rigs) await r.cleanup();
-    rigs = [];
-  });
-  async function attached() {
-    const rig = await makeRig({ realStreams: false });
-    rigs.push(rig);
-    rig.start();
-    const stream = await rig.stream();
-    stream.push(snapshotEvent());
-    await waitFor(() => rig.pane().includes("READY"), "READY");
-    return rig;
-  }
 
-  it("an open paste past 2 s is in the sidecar at once; closing it removes the key at once", async () => {
-    const rig = await attached();
-    expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const t = terminal();
-    const editor = wirePdaRunnerInput(rig.runner, t.stdin, t.stdout);
-    try {
-      t.input.write(START + "torn");
-      vi.advanceTimersByTime(1_999);
-      expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-      vi.advanceTimersByTime(1);
-      expect(rig.sidecar()).toMatchObject({ ready: true, connected: true, busy: false, pasteOpen: true });
-      t.input.write(END);
-      expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-      expect(rig.sidecar()).toMatchObject({ ready: true });
-    } finally { editor.close(); }
-  });
-
-  it("a paste that closes in time never touches the sidecar's key", async () => {
-    const rig = await attached();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const t = terminal();
-    const editor = wirePdaRunnerInput(rig.runner, t.stdin, t.stdout);
-    try {
-      t.input.write(START + "fine" + END);
-      vi.advanceTimersByTime(60_000);
-      expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-    } finally { editor.close(); }
-  });
-
-  it("after the runner stopped, an open paste is not written and the exited record carries no pasteOpen", async () => {
-    const rig = await attached();
-    rig.runner.setPasteOpen(true);
-    expect(rig.sidecar()).toMatchObject({ pasteOpen: true });
-    await rig.stop();
-    const stopped = rig.sidecarRaw();
-    expect(rig.sidecar().exited).toBeDefined();
-    expect(rig.sidecar()).not.toHaveProperty("pasteOpen");
-    await new Promise((r) => setTimeout(r, 25)); // the runner stamps with the wall clock: a rewrite would carry a later aliveAt
-    rig.runner.setPasteOpen(true);
-    expect(rig.sidecarRaw()).toBe(stopped);
-  });
-});
 
 // ── the daemon refuses ──
 describe("OF-148 daemon: rig send to a runner seat with an open paste refuses with the remedy", () => {
   const PI_SEAT = "dev-pi@my-rig";
   const OMP_SEAT = "dev-omp@my-rig";
-  const PDA_SEAT = "dev-pda@my-rig";
   // Neutral pane text: when the runner gives no answer, today's pane logic lets a send through (so a refusal here is the sidecar's).
   const PANE = ["you ▸ plan it", "Plan drafted.", "── idle ──"].join("\n");
   let db: Database.Database;
   let dir: string;
   let piRoot: string;
-  let pdaRoot: string;
 
   beforeEach(() => {
     db = createFullTestDb();
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "of148-"));
     piRoot = path.join(dir, "state", "pi");
-    pdaRoot = path.join(dir, "state", "pda");
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("my-rig");
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
       [OMP_SEAT, "dev.omp", "omp", piRoot, piSeatPaths],
-      [PDA_SEAT, "dev.pda", "pda", pdaRoot, pdaSeatPaths],
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
@@ -354,11 +280,6 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
 
   const piSidecar = (seat: string, over: Record<string, unknown> = {}) =>
     fs.writeFileSync(piSeatPaths(piRoot, seat).runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy: false, ...over }));
-  const pdaSidecar = (over: Record<string, unknown> = {}) =>
-    fs.writeFileSync(pdaSeatPaths(pdaRoot, PDA_SEAT).runnerStatePath, JSON.stringify({
-      ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), agent: "research", baseUrl: "http://127.0.0.1:8150",
-      connected: true, busy: false, outboxPending: 0, ...over,
-    }));
 
   function setup(options: { paneCommand?: string; clock?: { t: number } } = {}) {
     const clock = options.clock ?? { t: NOW };
@@ -373,36 +294,31 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
       tmux, stateRoot: piRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(clock.t),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
-    const pda = new PdaRuntimeAdapter({
-      tmux, stateRoot: pdaRoot, runnerEntryPath: "/x/pda-runner.js", tokenFile: () => "/nope", now: () => new Date(clock.t),
-      fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), exists: (p) => fs.existsSync(p), lstat: () => null },
-    });
     const pi = new PiRuntimeAdapter(piDeps);
     const omp = new OmpRuntimeAdapter(piDeps);
-    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp, pda };
+    const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi, omp };
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
-    return { transport, sendText, sendKeys, pi, omp, pda, clock };
+    return { transport, sendText, sendKeys, pi, omp, clock };
   }
 
   const REMEDY = "Esc then [201~";
   const SEATS = [
     ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
     ["omp", OMP_SEAT, (over: Record<string, unknown> = {}) => piSidecar(OMP_SEAT, over)],
-    ["pda", PDA_SEAT, (over: Record<string, unknown> = {}) => pdaSidecar(over)],
   ] as const;
 
   describe.each(SEATS)("%s seat", (runtime, seat, write) => {
     // What Ctrl-C does once the paste is closed differs by runtime: Pi and OMP also run /abort (the runner's own hint
-    // says "aborts the current turn"), pda only clears the line. The refusal must not send a Pi user to abort a turn unwarned.
+    // says "aborts the current turn"), so the refusal must not omit that consequence.
     it("the refusal words what Ctrl-C does for this runtime, on the default, override and wait-for-idle refusals alike", async () => {
       write({ pasteOpen: true });
       const { transport } = setup();
-      const ends = runtime === "pda" ? "then Ctrl-C clears the line. No override" : "then Ctrl-C clears the line and aborts the current turn. No override";
+      const ends = "then Ctrl-C clears the line and aborts the current turn. No override";
       const results = [
         await transport.send(seat, "hello"),
         await transport.send(seat, "hello", { dangerouslyInteract: true, reason: "drive it" }),
@@ -411,7 +327,6 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
       for (const r of results) {
         expect(r.ok).toBe(false);
         expect(r.error).toContain(ends);
-        if (runtime === "pda") expect(r.error).not.toContain("abort");
       }
     });
 
@@ -520,8 +435,8 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
 
     it("a pasteOpen that is not a boolean is a record the daemon does not understand: no runner answer, and nothing is read as open or closed", async () => {
       write({ pasteOpen: "yes" });
-      const { transport, pi, omp, pda } = setup();
-      const adapter = seat === PDA_SEAT ? pda : seat === OMP_SEAT ? omp : pi;
+      const { transport, pi, omp } = setup();
+      const adapter = seat === OMP_SEAT ? omp : pi;
       expect(await adapter.sendReadiness({ sessionName: seat, nodeId: null })).toBeNull();
       // And the send falls to today's logic, which this neutral pane lets through.
       expect((await transport.send(seat, "hello")).ok).toBe(true);
@@ -539,23 +454,9 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     expect((await setup().transport.send(PI_SEAT, "hello")).ok).toBe(true); // control: busy alone goes in with an advisory
   });
 
-  it("pda: a disconnected runner with an open paste refuses; disconnected alone goes in with an advisory (unchanged)", async () => {
-    pdaSidecar({ connected: false, pasteOpen: true });
-    const refused = setup();
-    expect((await refused.transport.send(PDA_SEAT, "hello")).ok).toBe(false);
-    expect(refused.sendText).not.toHaveBeenCalled();
-    pdaSidecar({ connected: false });
-    expect((await setup().transport.send(PDA_SEAT, "hello")).ok).toBe(true);
-  });
 
-  it("pda: a held message keeps its own answer and refusal when a paste is also open (gating for a hold is unchanged)", async () => {
-    pdaSidecar({ held: { requestId: "openrig/n/l/1", code: "pda_message_held", at: iso(NOW) }, pasteOpen: true });
-    const { pda, transport } = setup();
-    expect(await pda.sendReadiness({ sessionName: PDA_SEAT, nodeId: null })).toMatchObject({ state: "needs_input", reason: "pda_message_held" });
-    const r = await transport.send(PDA_SEAT, "hello");
-    expect(r.ok).toBe(false);
-    expect(r.error).not.toContain("paste still open");
-  });
+
+
 
   it("pi: the flag is read only from a parseable record: an unparseable sidecar still means no runner answer", async () => {
     fs.writeFileSync(piSeatPaths(piRoot, PI_SEAT).runnerStatePath, "{\"pasteOpen\": true");
@@ -567,11 +468,6 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     const piBase = { ready: true, updatedAt: iso(NOW), busy: false };
     expect(parsePiRunnerState(JSON.stringify({ ...piBase, pasteOpen: true }))).toMatchObject({ pasteOpen: true });
     expect(parsePiRunnerState(JSON.stringify({ ...piBase, pasteOpen: 1 }))).toBeNull();
-    const pdaBase: PdaRunnerState = {
-      ready: true, launchId: "l", updatedAt: iso(NOW), aliveAt: iso(NOW), agent: "a", baseUrl: "http://127.0.0.1:1", connected: true, busy: false, outboxPending: 0,
-    };
-    expect(parsePdaRunnerState(JSON.stringify({ ...pdaBase, pasteOpen: true }))).toMatchObject({ pasteOpen: true });
-    expect(parsePdaRunnerState(JSON.stringify({ ...pdaBase, pasteOpen: "true" }))).toBeNull();
-    expect(parsePdaRunnerState(JSON.stringify(pdaBase))).not.toBeNull(); // control: absent is an older runner
+
   });
 });

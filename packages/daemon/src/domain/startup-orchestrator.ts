@@ -377,8 +377,7 @@ export class StartupOrchestrator {
     this.guardAttention.delete(input.sessionId);
     const deliveryInput: StartupDeliveryInput = { ...input, warnings, submissionWarnings: [], startupAttemptId: randomUUID(), sendOrder: 0, submissionDiagnostics: [] };
     const errors: string[] = [];
-    // pda L2a (design D4, census row 14): a runtime that withholds startup content (pda: the agent's conversation is
-    // pda's, and OpenRig never types into it) gets no session-identity prompt, no restore preload, no proof challenge
+    // A runtime that withholds startup content gets no session-identity prompt, no restore preload, no proof challenge
     // and no startup action, on a first launch, a restore replay or a continued fresh start alike. Files go to the
     // adapter, which delivers nothing and says so. What was withheld is said once, never silently dropped.
     const withholdStartup = adapterStartupContent(input.adapter) === "withhold";

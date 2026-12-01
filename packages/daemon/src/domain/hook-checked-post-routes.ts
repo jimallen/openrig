@@ -10,7 +10,6 @@
 export const HOOK_CHECKED_POST_ROUTES = [
   "/api/activity/pi-usage",
   "/api/activity/pi-usage-charges",
-  "/api/activity/pda-usage",
   "/api/activity/native-endpoint",
   "/api/activity/native-ack",
   "/api/activity/question-wait",

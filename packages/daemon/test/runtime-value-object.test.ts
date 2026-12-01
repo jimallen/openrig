@@ -37,7 +37,7 @@ describe("the Runtime value object", () => {
     const line = /const runtimeAdapterMap: Record<string, RuntimeAdapter> = \{([^}]*)\}/.exec(startup.replace(/\n/g, " "));
     expect(line, "positive control: the registry line is found").not.toBeNull();
     const keys = [...line![1]!.matchAll(/"([a-z-]+)":/g)].map((match) => match[1]!);
-    expect(keys.length, "positive control: the registry has its keys").toBeGreaterThanOrEqual(7);
+    expect(keys.length, "positive control: the registry has its keys").toBeGreaterThanOrEqual(6);
     expect([...RUNTIMES].sort()).toEqual([...keys].sort());
   });
 
@@ -94,7 +94,7 @@ describe("the Runtime value object", () => {
 
   it("names the program each runtime launches, and none for a runtime with no program of its own", () => {
     expect(RUNTIMES.map((runtime) => [runtime, programOf(runtime)])).toEqual([
-      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["omp", "omp"], ["pda", null], ["stub", null], ["terminal", null],
+      ["claude-code", "claude"], ["codex", "codex"], ["pi", "pi"], ["omp", "omp"], ["stub", null], ["terminal", null],
     ]);
     expect(Object.keys(RUNTIME_PROGRAMS).sort()).toEqual(["claude-code", "codex", "omp", "pi"]);
   });

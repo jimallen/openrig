@@ -6,8 +6,6 @@ import { deriveComposeProjectName } from "./compose-project-name.js";
 import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
 import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
-import { PdaLaunchReservations, type PdaClaimPhase, type PdaLaunchReservation } from "./pda-launch-reservations.js";
-import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken, parsePdaSpecBlock, type PdaBinding } from "./runner-vocabulary.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
@@ -130,8 +128,6 @@ interface NodeOptions {
   taskRef?: TaskRef;
   /** The seat's own Claude config home, already canonical (claude-config-dir.ts): persisted as nodes.claude_config_dir. */
   claudeConfigDir?: string;
-  /** The pda agent the seat drives (runtime pda): persisted as nodes.pda_binding. */
-  pda?: PdaBinding;
   /** A Pi seat's extra environment names (spec `env_passthrough`): persisted as nodes.env_passthrough. */
   envPassthrough?: string[];
   /** A Pi seat's model overrides (spec `model_overrides`): persisted as nodes.model_overrides (JSON text). */
@@ -181,98 +177,14 @@ export function readSavedSessionSource(text: string | null | undefined): { value
     : { value: null, unreadable: "session_source_json is not an object" };
 }
 
-/** nodes.pda_binding as stored: `{"agent":..,"base_url":..}`, both keys always written. */
-export function serializePdaBinding(binding: PdaBinding): string {
-  return JSON.stringify({ agent: binding.agent, base_url: binding.baseUrl });
-}
-
-/** A node's saved pda binding. NULL is the real "no binding"; a damaged column (empty, not JSON, not a mapping, a key
- *  missing, or a value L0's parsePdaSpecBlock refuses) reads as no binding WITH the reason, because a seat that
- *  drives a pda agent must never be launched or copied as if it drove none. The defaults of the spec block do not
- *  apply to a stored row: both keys must be present. */
-export function readSavedPdaBinding(text: string | null | undefined): { value?: PdaBinding; unreadable?: string } {
-  // Review D-1: NULL (or no column) is the ONLY absence. Any stored text that is not a binding, the empty string
-  // included, is damaged: serializePdaBinding never writes '', so '' is a hand edit, and every reader (the node, the
-  // retry gate, the exporter, the holder check) now reads it the same way, fail closed.
-  if (text === null || text === undefined) return {};
-  if (text === "") return { unreadable: "pda_binding is empty" };
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { return { unreadable: "pda_binding is not JSON" }; }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { unreadable: "pda_binding is not an object" };
-  const keys = Object.keys(parsed as Record<string, unknown>);
-  if (!keys.includes("agent") || !keys.includes("base_url")) return { unreadable: "pda_binding lacks agent or base_url" };
-  const result = parsePdaSpecBlock(parsed);
-  return result.ok ? { value: result.binding } : { unreadable: "pda_binding is not a valid pda binding" };
-}
-
-/** A seat that drives a pda agent, or may (the holder side of the duplicate-binding check). `unreadable` is set when
- *  the seat's saved binding is damaged: the agent it drives cannot be known, so it is treated as a possible holder of
- *  EVERY agent (fail closed) and the reason says what to repair. */
-export interface PdaBindingHolder {
-  nodeId: NodeId;
-  rigId: RigId;
-  rigName: string;
-  logicalId: LogicalId;
-  unreadable?: string;
-  /** Set when the seat is a holder because its RESUME TOKEN names the agent (what a restore of that seat would
-   *  launch with), not because its saved binding does. The two can differ: an operator may set a token. */
-  viaResumeToken?: true;
-  /** Set when the seat is a holder only because a launch of it holds a claim on the agent right now (OF-96). */
-  viaLaunch?: true;
-  /** With `viaLaunch`: where that launch stands (it decides what the refusal may truthfully say). */
-  launchPhase?: PdaClaimPhase;
-  /** Set when the seat is a holder because its LIVE RUNNER is attached to the agent, whatever its saved binding or resume
-   *  token say (OF-109): the runner's own sidecar is the truth about which agent a pane drives. */
-  viaRunner?: true;
-}
-
-/** The ONE refusal text for "this pda agent is already taken", used by instantiation, unarchive and the rollback of a
- *  replacement, so the three never drift. Names the holding seat and rig; carries no token. */
-export function describePdaHolder(binding: PdaBinding, holder: PdaBindingHolder): string {
-  if (holder.unreadable !== undefined && holder.viaRunner) {
-    return `seat "${holder.logicalId}" in rig "${holder.rigName}" has a pda runner whose lock cannot be read (${holder.unreadable}), so it may already drive pda agent "${binding.agent}" at ${binding.baseUrl}; fix the permissions of that seat's pda state directory or stop that runner, then retry`;
-  }
-  if (holder.unreadable !== undefined) {
-    return `seat "${holder.logicalId}" in rig "${holder.rigName}" has an unreadable pda binding (${holder.unreadable}), so it may already drive pda agent "${binding.agent}" at ${binding.baseUrl}; repair its pda_binding or archive that rig, then retry`;
-  }
-  if (holder.viaResumeToken) {
-    return `pda agent "${binding.agent}" at ${binding.baseUrl} is already driven by seat "${holder.logicalId}" in rig "${holder.rigName}" (that seat's resume token names it); one pda agent is driven by one seat`;
-  }
-  if (holder.viaRunner) {
-    return `pda agent "${binding.agent}" at ${binding.baseUrl} is already driven by seat "${holder.logicalId}" in rig "${holder.rigName}" (that seat's pda runner is attached to it, whatever its saved binding or resume token say); one pda agent is driven by one seat`;
-  }
-  if (holder.viaLaunch) {
-    // Three truths, three texts (OF-96 review F2): a launch still running, a launch that returned (its token is not
-    // recorded yet), and a launch that failed while its runner may still be retrying in the pane (OF-112).
-    const state = holder.launchPhase === "runner_may_live"
-      ? "its launch failed, but its runner may still be running in the pane and retrying; the agent is held until that runner has stopped"
-      : holder.launchPhase === "returned"
-        ? "it was just launched and its resume token is not recorded yet"
-        : "its launch is under way";
-    return `pda agent "${binding.agent}" at ${binding.baseUrl} is being taken by seat "${holder.logicalId}" in rig "${holder.rigName}" (${state}); one pda agent is driven by one seat`;
-  }
-  return `pda agent "${binding.agent}" at ${binding.baseUrl} is already driven by seat "${holder.logicalId}" in rig "${holder.rigName}"; one pda agent is driven by one seat`;
-}
-
-/** A binding of one rig that another live seat already holds (the unarchive check). */
-export interface PdaBindingConflict {
-  binding: PdaBinding;
-  /** The rig's own seat that carries the binding. */
-  seat: string;
-  holder: PdaBindingHolder;
-}
-
 export class RigRepository {
   readonly db: Database.Database;
   /** OPR.0.5.6.24 — born-armed (advisor-ruled birth-property principle):
    *  protection arms in the same act that creates the rig. Wired at startup;
    *  optional so repo construction stays dependency-free. */
   onRigCreated?: (rig: Rig) => void;
-  /** OF-96: pda agents claimed by launches in flight (see reservePdaLaunch). */
-  private readonly pdaReservations: PdaLaunchReservations;
-  constructor(db: Database.Database, opts?: { pdaReservationNow?: () => number }) {
+  constructor(db: Database.Database) {
     this.db = db;
-    this.pdaReservations = new PdaLaunchReservations(opts?.pdaReservationNow);
   }
 
   createRig(name: string, installRoot?: string): Rig {
@@ -647,12 +559,6 @@ export class RigRepository {
       this.db.prepare("UPDATE nodes SET claude_config_dir = ? WHERE id = ?").run(opts.claudeConfigDir, id);
     }
 
-    if (opts?.pda) {
-      // No silent skip: a pda seat whose binding was not stored would restore and export as bound to nothing.
-      if (!this.hasNodeColumn("pda_binding")) throw new Error("nodes.pda_binding is missing (migration 115 has not run); the pda binding cannot be stored");
-      this.db.prepare("UPDATE nodes SET pda_binding = ? WHERE id = ?").run(serializePdaBinding(opts.pda), id);
-    }
-
     if (opts?.envPassthrough && opts.envPassthrough.length > 0) {
       // No silent skip: a seat whose names were not stored would launch without the variables its spec names.
       if (!this.hasNodeColumn("env_passthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
@@ -677,204 +583,6 @@ export class RigRepository {
     return this.rowToNode(
       this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(id) as NodeRow
     );
-  }
-
-  /** pda L2a (review L2b action 3, and its forward note): who stops THIS seat from launching or restoring onto
-   *  `binding`, as refusal texts. Every other seat that holds the binding counts, as does every damaged seat in
-   *  ANOTHER live rig (fail closed: it may drive any agent). A damaged sibling in the seat's OWN rig does not: the
-   *  in-spec duplicate rule and the creating doors (which count every holder, own rig included) mean no OpenRig path
-   *  puts two seats of one rig on one agent, so one damaged row must not hold every healthy pda seat of its rig
-   *  hostage at restore. The binding is the one being launched: the resume token's on a restore. */
-  findPdaLaunchConflicts(binding: PdaBinding, nodeId: NodeId): string[] {
-    const own = this.db.prepare(
-      "SELECT n.rig_id AS rig_id, n.logical_id AS logical_id, r.name AS rig_name FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?",
-    ).get(nodeId) as { rig_id: RigId; logical_id: LogicalId; rig_name: string } | undefined;
-    const holders = this.findPdaDrivers(binding, { excludeNodeId: nodeId, ...(own ? { ignoreDamagedInRigId: own.rig_id } : {}) });
-    const who = own ? `seat "${own.logical_id}" in rig "${own.rig_name}" cannot take it: ` : "";
-    return holders.map((holder) => who + describePdaHolder(binding, holder));
-  }
-
-  /** OF-96: take the agent for ONE launch, atomically with the check. Synchronous from the check to the claim, so two
-   *  launches that both found the agent free cannot both pass: the second sees the first's claim. The claim lasts for the
-   *  launch (`failed()` frees it at once) and, after a launch that succeeded (`launched()`), until the seat's resume token
-   *  names the agent in the database (the token is then the holder) or `PDA_RESERVATION_LEASE_MS` has passed. In memory
-   *  by design: only this process launches, and a crash must not leave a claim behind. */
-  reservePdaLaunch(binding: PdaBinding, nodeId: NodeId): { ok: true; reservation: PdaLaunchReservation } | { ok: false; conflicts: string[] } {
-    const conflicts = this.findPdaLaunchConflicts(binding, nodeId);
-    if (conflicts.length > 0) return { ok: false, conflicts };
-    return { ok: true, reservation: this.pdaReservations.claim(binding, nodeId) };
-  }
-
-  /** Every seat that drives, or may drive, this pda agent: those whose saved binding names it (or is damaged), those whose
-   *  resume token names it (OF-92), and any seat whose launch holds a claim on it right now (OF-96). A seat appears once.
-   *  `excludeRigIds` are rigs about to be archived by the same operation; `excludeNodeId` is the seat being re-checked. */
-  findPdaDrivers(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId; ignoreDamagedInRigId?: RigId }): PdaBindingHolder[] {
-    const seen = new Set<string>();
-    const out: PdaBindingHolder[] = [];
-    const add = (holders: PdaBindingHolder[]) => {
-      for (const holder of holders) {
-        if (seen.has(holder.nodeId)) continue;
-        seen.add(holder.nodeId);
-        out.push(holder);
-      }
-    };
-    // A damaged sibling in the asking seat's OWN rig is dropped before the union, so the same seat can still count
-    // through its resume token (the order the OF-92 launch check always had).
-    add(this.findPdaBindingHolders(binding, opts).filter((holder) => !(holder.unreadable !== undefined && holder.rigId === opts?.ignoreDamagedInRigId)));
-    add(this.findPdaResumeTokenHolders(binding, opts));
-    add(this.findPdaReservationHolders(binding, opts));
-    add(this.findPdaRunnerHolders(binding, opts));
-    return out;
-  }
-
-  /** OF-109: how the repository asks "which pda agent is this seat's live runner attached to?" (the runner's own sidecar;
-   *  the adapter answers, the repository stays database-only). Set once at startup; absent in tests that do not need it. */
-  private pdaRunnerProbe: ((sessionName: SessionName) => PdaBinding | "unknown" | null) | null = null;
-  setPdaRunnerProbe(probe: ((sessionName: SessionName) => PdaBinding | "unknown" | null) | null): void {
-    this.pdaRunnerProbe = probe;
-  }
-
-  /** Seats whose live runner is attached to this agent, by the runner's own sidecar. The database can disagree with the
-   *  pane: an operator may set a resume token after a runner launched on another agent, so the seat's row names an agent
-   *  the runner is not driving, and the one it IS driving is named by nothing stored. Seat -> pane is the seat's binding. */
-  private findPdaRunnerHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
-    const probe = this.pdaRunnerProbe;
-    if (!probe) return [];
-    const rows = this.db.prepare(
-      "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, b.tmux_session AS tmux_session " +
-      "FROM nodes n JOIN rigs r ON r.id = n.rig_id JOIN bindings b ON b.node_id = n.id " +
-      "WHERE n.runtime = ? AND b.tmux_session IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all(PDA_RUNTIME) as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: SessionName }>;
-    const excludedRigs = new Set(opts?.excludeRigIds ?? []);
-    const holders: PdaBindingHolder[] = [];
-    for (const row of rows) {
-      if (row.node_id === opts?.excludeNodeId || excludedRigs.has(row.rig_id)) continue;
-      const attached = probe(row.tmux_session);
-      const base = { nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaRunner: true as const };
-      if (attached === "unknown") holders.push({ ...base, unreadable: "its runner.lock exists but cannot be read" }); // fail closed: it may drive any agent
-      else if (attached && attached.agent === binding.agent && attached.baseUrl === binding.baseUrl) holders.push(base);
-    }
-    return holders;
-  }
-
-  /** Seats whose launch holds a claim on this agent and that no stored row names yet. A claim whose launch succeeded
-   *  is dropped as soon as the database names its seat (token holder) or its lease ran out. */
-  private findPdaReservationHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
-    const claimed = this.pdaReservations.claimants(binding);
-    if (claimed.length === 0) return [];
-    const tokenHolderIds = new Set(this.findPdaResumeTokenHolders(binding).map((holder) => holder.nodeId));
-    const excludedRigs = new Set(opts?.excludeRigIds ?? []);
-    const holders: PdaBindingHolder[] = [];
-    for (const claim of claimed) {
-      if (claim.launched && tokenHolderIds.has(claim.nodeId)) { this.pdaReservations.settle(binding, claim.nodeId); continue; }
-      if (claim.nodeId === opts?.excludeNodeId) continue;
-      const row = this.db.prepare(
-        "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ? AND r.archived_at IS NULL",
-      ).get(claim.nodeId) as { node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId } | undefined;
-      if (!row || excludedRigs.has(row.rig_id)) continue;
-      holders.push({ nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaLaunch: true, launchPhase: claim.phase });
-    }
-    return holders;
-  }
-
-  /** Every seat, in a rig that is not archived, whose current pda resume token names this agent at this base URL.
-   *  The token of a seat is that of its most recent session that has one (the row a restore resumes from). A token that
-   *  does not parse, or a token of another resume type, names no pda agent and holds nothing. */
-  findPdaResumeTokenHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
-    const rows = this.db.prepare(
-      "SELECT s.node_id AS node_id, s.resume_token AS resume_token, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id " +
-      "FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id " +
-      "WHERE s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' AND r.archived_at IS NULL " +
-      "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(PDA_RESUME_TYPE) as Array<{ node_id: NodeId; resume_token: string; rig_id: RigId; rig_name: string; logical_id: LogicalId }>;
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
-    const holders: PdaBindingHolder[] = [];
-    const excludedRigs = new Set(opts?.excludeRigIds ?? []);
-    for (const row of latest.values()) {
-      if (row.node_id === opts?.excludeNodeId || excludedRigs.has(row.rig_id)) continue;
-      const named = parsePdaResumeToken(row.resume_token.trim());
-      if (named && named.agent === binding.agent && named.baseUrl === binding.baseUrl) {
-        holders.push({ nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaResumeToken: true });
-      }
-    }
-    return holders;
-  }
-
-  /** Every seat, in any rig that is not archived, that drives this pda agent at this base URL (the pda agent is the
-   *  pair: the same name on another port is another pda), PLUS every seat whose saved binding is damaged (it may drive
-   *  any agent; see PdaBindingHolder.unreadable). `excludeRigIds` are rigs about to be archived by the same operation;
-   *  `excludeNodeId` is the seat being re-checked. The comparison is made on the parsed binding, never on the stored
-   *  text. */
-  findPdaBindingHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
-    if (!this.hasNodeColumn("pda_binding")) return [];
-    const rows = this.db.prepare(
-      "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, n.pda_binding AS pda_binding " +
-      "FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.pda_binding IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all() as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
-    const excludedRigs = new Set(opts?.excludeRigIds ?? []);
-    return rows
-      .filter((row) => row.node_id !== opts?.excludeNodeId && !excludedRigs.has(row.rig_id))
-      .flatMap((row): PdaBindingHolder[] => {
-        const base = { nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id };
-        const saved = readSavedPdaBinding(row.pda_binding);
-        if (saved.value === undefined) return [{ ...base, unreadable: saved.unreadable ?? "pda_binding is not readable" }];
-        return saved.value.agent === binding.agent && saved.value.baseUrl === binding.baseUrl ? [base] : [];
-      });
-  }
-
-  /** Would bringing this (archived) rig back create a second holder? Every readable binding of the rig's own seats is
-   *  checked against the other live rigs (the rig itself is excluded). A damaged binding of the rig's OWN seat names no
-   *  agent and so cannot be checked here; a damaged binding in ANOTHER live rig counts against every binding. */
-  findPdaBindingConflictsForRig(rigId: RigId): PdaBindingConflict[] {
-    if (!this.hasNodeColumn("pda_binding")) return [];
-    const own = this.db.prepare("SELECT logical_id, pda_binding FROM nodes WHERE rig_id = ? AND pda_binding IS NOT NULL ORDER BY id")
-      .all(rigId) as Array<{ logical_id: LogicalId; pda_binding: string }>;
-    const conflicts: PdaBindingConflict[] = [];
-    for (const row of own) {
-      const binding = readSavedPdaBinding(row.pda_binding).value;
-      if (binding === undefined) continue;
-      for (const holder of this.findPdaDrivers(binding, { excludeRigIds: [rigId] })) {
-        conflicts.push({ binding, seat: row.logical_id, holder });
-      }
-    }
-    // OF-109: a restore of an own seat launches with its RESUME TOKEN's agent, which an operator may have set to another
-    // agent than the saved binding. Bringing the rig back must check that agent too, or the first restore finds it taken.
-    const checked = new Set(own.flatMap((row) => { const b = readSavedPdaBinding(row.pda_binding).value; return b ? [`${row.logical_id}\u0000${b.baseUrl}\u0000${b.agent}`] : []; }));
-    for (const seat of this.findPdaResumeTokenBindingsForRig(rigId)) {
-      if (checked.has(`${seat.logicalId}\u0000${seat.binding.baseUrl}\u0000${seat.binding.agent}`)) continue; // same agent as its binding: already checked
-      for (const holder of this.findPdaDrivers(seat.binding, { excludeRigIds: [rigId] })) {
-        conflicts.push({ binding: seat.binding, seat: seat.logicalId, holder });
-      }
-    }
-    return conflicts;
-  }
-
-  /** The agent each seat of this rig would resume onto: its current resume token (that of its most recent session that has
-   *  one, as findPdaResumeTokenHolders reads it), when that token names a pda agent. The rig may be archived. */
-  private findPdaResumeTokenBindingsForRig(rigId: RigId): Array<{ logicalId: LogicalId; binding: PdaBinding }> {
-    const rows = this.db.prepare(
-      "SELECT s.node_id AS node_id, s.resume_token AS resume_token, n.logical_id AS logical_id " +
-      "FROM sessions s JOIN nodes n ON n.id = s.node_id " +
-      "WHERE n.rig_id = ? AND s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' " +
-      "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(rigId, PDA_RESUME_TYPE) as Array<{ node_id: NodeId; resume_token: string; logical_id: LogicalId }>;
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
-    const out: Array<{ logicalId: LogicalId; binding: PdaBinding }> = [];
-    for (const row of latest.values()) {
-      const named = parsePdaResumeToken(row.resume_token.trim());
-      if (named) out.push({ logicalId: row.logical_id, binding: named });
-    }
-    return out;
-  }
-
-  /** `unarchiveRig`, unless that would leave one pda agent driven by two seats. Synchronous, so the check and the
-   *  write are one step. The plain `unarchiveRig` stays the bare primitive. */
-  unarchiveRigUnlessPdaConflict(rigId: RigId): { ok: true; changed: boolean } | { ok: false; conflicts: PdaBindingConflict[] } {
-    const conflicts = this.findPdaBindingConflictsForRig(rigId);
-    if (conflicts.length > 0) return { ok: false, conflicts };
-    return { ok: true, changed: this.unarchiveRig(rigId) };
   }
 
   /** S5 (OPR.0.5.4.7) — the first supported nodes.model write (the inventory was insert-only;
@@ -1288,7 +996,6 @@ export class RigRepository {
   private rowToNode(row: NodeRow): Node {
     const packageRefs = readSavedPackageRefs(row.package_refs);
     const sessionSource = readSavedSessionSource(row.session_source_json);
-    const pdaBinding = readSavedPdaBinding(row.pda_binding);
     return {
       id: row.id,
       rigId: row.rig_id,
@@ -1303,9 +1010,6 @@ export class RigRepository {
       ...(row.code_mode === 1 ? { codeMode: true } : {}),
       // Present only when set, so nodes (and their snapshots) on the daemon's own Claude home are unchanged.
       ...(row.claude_config_dir ? { claudeConfigDir: row.claude_config_dir } : {}),
-      // Present only for a pda seat, so every other node (and the snapshots serialized from them) is unchanged.
-      ...(pdaBinding.value ? { pda: pdaBinding.value } : {}),
-      ...(pdaBinding.unreadable ? { pdaBindingUnreadable: pdaBinding.unreadable } : {}),
       effortChoice: row.effort_choice ?? null,
       codexConfigProfile: row.codex_config_profile ?? null,
       permissionPolicy: row.permission_policy ?? null,
@@ -1399,7 +1103,6 @@ interface NodeRow {
   ask_in_modal?: number | null;
   code_mode?: number | null;
   claude_config_dir?: string | null;
-  pda_binding?: string | null;
   effort_choice?: string | null;
   codex_config_profile?: string | null;
   permission_policy?: string | null;

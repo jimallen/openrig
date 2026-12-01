@@ -20,7 +20,6 @@ import { validPiProviderCharge } from "../src/domain/pi-usage-ledger.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
-import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 import { setContextValue } from "./helpers/context.js";
 
 const TOKEN = "hook-token";
@@ -129,7 +128,7 @@ function pipeline(opts: {
   };
   const restart = () => { observations = 0; lookup = newLookup(); core = start(); }; // a new runner process: nothing remembered in memory
   const runTimers = async () => { for (const fn of timers.splice(0)) fn(); await settleAll(); };
-  const seat = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), new SqlitePdaUsage(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
+  const seat = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
   const charge = () => seat().providerCharge as PiProviderChargeView;
   const rows = () => d.prepare("SELECT entry_id, generation_id, status, total_cost_usd, reason, credential_source FROM pi_usage_charges ORDER BY entry_id").all();
   return { d, post, lookups, timers, notices, refresh, restart, runTimers, seat, charge, rows };

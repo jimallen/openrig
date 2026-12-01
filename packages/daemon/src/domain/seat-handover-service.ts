@@ -339,7 +339,7 @@ export class SeatHandoverService {
     /** workspaces-o9o.93: the relaunch checks the operator overrides by name (lease, children). */
     despite?: readonly string[];
   }): Promise<SeatHandoverResult> {
-    // pda L2a (design D4 site 4, census row 15): every handover source puts a new conversation in the seat (fresh,
+    // Every handover source puts a new conversation in the seat (fresh,
     // fork, rebuild, a discovered session). A runtime with no fresh start has none to give: refuse before anything,
     // the dry-run plan included, so the plan never promises what the handover refuses.
     const unsupported = this.refuseRuntimeWithoutSuccessor(input.seatRef);

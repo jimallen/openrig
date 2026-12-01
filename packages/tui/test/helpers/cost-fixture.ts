@@ -10,7 +10,6 @@ import { migrate } from "../../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../../daemon/src/db/all-migrations.js";
 import { SqliteUsageSamples } from "../../../daemon/src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../../../daemon/src/adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../../../daemon/src/adapters/sqlite-pda-usage.js";
 import { telemetryRoutes } from "../../../daemon/src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../../../daemon/src/domain/node-id.js";
 
@@ -64,6 +63,6 @@ export function seededDb(): Database.Database {
 /** The daemon's real telemetry routes over this store, at a fixed time. */
 export function costApp(db: () => Database.Database): Hono {
   const app = new Hono();
-  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db()), usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), pdaUsage: () => new SqlitePdaUsage(db()), nowIso: () => NOW }));
+  app.route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db()), usageSamples: () => new SqliteUsageSamples(db()), piUsage: () => new SqlitePiUsage(db()), nowIso: () => NOW }));
   return app;
 }

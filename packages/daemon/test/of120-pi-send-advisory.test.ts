@@ -6,8 +6,8 @@
 // Deployed chain: startup.ts passes runnerSendReadinessFromAdapters(map) to SessionTransport; the seat's pi-runner
 // posts Notification/<attention> to /api/activity/hook, which AgentActivityStore.recordHookEvent stores; the send path
 // (SessionTransport.send) reads the store's latest hook. These rows record the hook through the real store.
-// pda is not touched: the advisory is limited to the pi and omp runtimes, and pda-held-send-gate.test.ts (unchanged)
-// pins the pda gate.
+// fixture is not touched: the advisory is limited to the pi and omp runtimes, and fixture-held-send-gate.test.ts (unchanged)
+// pins the fixture gate.
 import { senderAlias } from "./helpers/sender-alias.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -165,11 +165,11 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     expect(r.warning).toBeUndefined();
   });
 
-  it("only the pi and omp runtimes are worded: a runner-answered pda seat with the same hook gets no attention advisory", async () => {
-    db.prepare("UPDATE nodes SET runtime = 'pda'").run();
-    const pdaIdle = { runtime: "pda", sendReadiness: async () => ({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: iso(NOW), evidence: null, runtime: "pda" }) } as unknown as RuntimeAdapter;
-    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pda", hookEvent: "Notification", subtype: "permission_prompt", occurredAt: iso(NOW - 1000) }).ok).toBe(true);
-    const { transport, sendText } = setup({ extra: { pda: pdaIdle } });
+  it("only the pi and omp runtimes are worded: a runner-answered fixture seat with the same hook gets no attention advisory", async () => {
+    db.prepare("UPDATE nodes SET runtime = 'fixture'").run();
+    const fixtureIdle = { runtime: "fixture", sendReadiness: async () => ({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: iso(NOW), evidence: null, runtime: "fixture" }) } as unknown as RuntimeAdapter;
+    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "fixture", hookEvent: "Notification", subtype: "permission_prompt", occurredAt: iso(NOW - 1000) }).ok).toBe(true);
+    const { transport, sendText } = setup({ extra: { fixture: fixtureIdle } });
     const r = await transport.send(SEAT, "hello");
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalledTimes(1);

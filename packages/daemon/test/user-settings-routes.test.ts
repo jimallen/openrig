@@ -118,7 +118,6 @@ describe("config routes (User Settings v0)", () => {
     // + 1 output.whoami_peers (slice 15 P5 whoami peer bound; default 8).
     // + 1 usage.pi_cost_facts (slice 02 Pi cost from persisted entries; default off).
     // + 1 usage.pi_openrouter_charge (slice 02 K4 OpenRouter charge beside the Pi estimate; default off).
-    // + 1 usage.pda_cost_facts (pda L0, review D2; default off).
     // + 1 transport.native_claude (native comms step 3; default on since S2).
     // + 1 recovery.post_restart_prompt (OF-182; default on).
     // + 1 transport.message_pump (Seat Messaging S3; default on).
@@ -129,7 +128,7 @@ describe("config routes (User Settings v0)", () => {
     // + 1 identity.seat_credential.enforce (workspaces-8en0; default label-only).
     // + 1 seat_tasks.command (workspaces-gy8r; default "" = the queue alone represents a seat).
     // + 1 seat_tasks.prompt_minutes (workspaces-gy8r PR-C; default 0 = no unrepresented-seat prompt).
-    expect(Object.keys(body.settings).length).toBe(90);
+    expect(Object.keys(body.settings).length).toBe(89);
     expect(body.settings["seat_tasks.prompt_minutes"]).toMatchObject({ value: 0, source: "default" });
     expect(body.settings["seat_tasks.command"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["identity.seat_credential.enforce"]).toMatchObject({ value: "", source: "default" });

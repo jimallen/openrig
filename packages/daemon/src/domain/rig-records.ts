@@ -10,12 +10,11 @@ import type { RigId } from "./rig-id.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { PersistedEvent } from "./types.js";
 
-export type PdaConflicts = Extract<ReturnType<RigRepository["unarchiveRigUnlessPdaConflict"]>, { ok: false }>["conflicts"];
 
 /** The committed change and its event; `event` is null when the commit changed nothing. */
 export interface Committed { changed: boolean; event: PersistedEvent | null }
 
-export type UnarchiveCommitted = { ok: true; changed: boolean; event: PersistedEvent | null } | { ok: false; conflicts: PdaConflicts };
+export type UnarchiveCommitted = { ok: true; changed: boolean; event: PersistedEvent | null };
 
 /** Who changed a rig's recorded spec source, and on whose authority: the audit the event carries. */
 export interface SpecSourceAudit {
@@ -43,7 +42,7 @@ export interface EdgeCommitted { edgeId: string; event: PersistedEvent }
 export interface RigRecords {
   /** Archive the rig record; the `rig.archived` event is stored only if the record changed. */
   archiveRig(rigId: RigId): Committed;
-  /** Unarchive it unless a pda agent would end up driven by two seats (the repository owns that rule, checked in the same commit). */
+  /** Unarchive the rig and record the event in the same commit. */
   unarchiveRig(rigId: RigId): UnarchiveCommitted;
   /** Delete the rig record: the `rig.deleted` event is stored FIRST, then the record goes, in one commit (the event is the proof of the delete, kept in that order). */
   deleteRig(rigId: RigId): PersistedEvent;

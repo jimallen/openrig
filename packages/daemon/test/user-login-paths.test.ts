@@ -18,7 +18,6 @@ const at: UserLoginLocations = {
   userHome: "/u",
   codexHomes: ["/u/.codex"],
   claudeHomes: ["/u/.claude", "/seats/impl"],
-  pdaTokenFiles: ["/u/.pi-durable/token"],
   piOperatorLoginDir: "/op/pi-agent",
 };
 
@@ -36,12 +35,12 @@ describe("workspaces-oqgv: userLoginPaths", () => {
     });
   });
 
-  it("lists every Codex home, Claude home and PDA token file it is given, each Codex home's saved logins folder included", () => {
-    const paths = userLoginPaths({ ...at, codexHomes: ["/elsewhere/codex", "/u/.codex"], claudeHomes: ["/elsewhere/claude", "/u/.claude"], pdaTokenFiles: ["/pda/t", "/u/.pi-durable/token"] });
+  it("lists every Codex and Claude home it is given, each Codex home's saved logins folder included", () => {
+    const paths = userLoginPaths({ ...at, codexHomes: ["/elsewhere/codex", "/u/.codex"], claudeHomes: ["/elsewhere/claude", "/u/.claude"] });
     expect(paths.files).toEqual(expect.arrayContaining([
       "/elsewhere/codex/auth.json", "/elsewhere/codex/config.toml", "/u/.codex/auth.json", "/u/.codex/config.toml",
       "/elsewhere/claude/.credentials.json", "/elsewhere/claude/.claude.json", "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/u/.claude.json",
-      "/pda/t", "/u/.pi-durable/token",
+      "/u/.pi-durable/token",
     ]));
     expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles", "/elsewhere/codex/sessions", "/u/.codex/sessions", "/elsewhere/claude/projects", "/u/.claude/projects"]);
   });
@@ -83,7 +82,6 @@ describe("workspaces-oqgv: userLoginPaths", () => {
     ["codexHomes", { codexHomes: ["/u/.codex", ".codex"] }],
     ["claudeHomes", { claudeHomes: ["/u/.claude", "rel"] }],
     ["claudeHomes", { claudeHomes: [""] }],
-    ["pdaTokenFiles", { pdaTokenFiles: ["token"] }],
     ["piOperatorLoginDir", { piOperatorLoginDir: "agent" }],
   ] as const)("a relative or empty %s throws, naming the location", (location, change) => {
     let thrown: unknown;

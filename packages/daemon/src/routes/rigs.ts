@@ -12,7 +12,7 @@ import { setOff } from "../domain/active-occupant.js";
 import { existsSync } from "node:fs";
 import { Hono } from "hono";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
-import { describePdaHolder, type RigRepository } from "../domain/rig-repository.js";
+import { type RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { EventBus } from "../domain/event-bus.js";
@@ -241,7 +241,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
         ...(startup.present ? { startup: startup.value } : {}),
         // mcp_servers: carried RAW so the expansion service refuses it by name instead of dropping it.
         ...(mcpServers.present ? { mcpServers: mcpServers.value } : {}),
-        // pda: PRESENCE-preserving RAW carry; the canonical validator owns the block shape and the runtime pairing.
+        // Keep a retired block visible to validation so it is rejected instead of silently discarded.
         ...(pda.present ? { pda: pda.value } : {}),
         // Presence-governed, never truthiness: null/false/primitive raw values
         // must survive to canonical validation, not vanish at a truthy check.
@@ -604,13 +604,6 @@ rigsRoutes.post("/:id/unarchive", (c) => {
   const outcome = unarchiveRigRecord({ ...ports, transitions: ports.transitions }, rigId);
   switch (outcome.kind) {
     case "not_found": return c.json({ error: "rig not found" }, 404);
-    case "pda_conflict": {
-      const first = outcome.conflicts[0]!;
-      return c.json({
-        error: `Cannot unarchive rig "${outcome.rigName}": ${describePdaHolder(first.binding, first.holder)}`,
-        conflicts: outcome.conflicts.map((x) => ({ seat: x.seat, agent: x.binding.agent, baseUrl: x.binding.baseUrl, heldBySeat: x.holder.logicalId, heldByRig: x.holder.rigName, unreadable: x.holder.unreadable })),
-      }, 409);
-    }
     case "unarchived": return c.json({ ok: true, rigId, unarchived: outcome.changed });
   }
 });

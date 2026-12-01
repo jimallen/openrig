@@ -32,7 +32,7 @@ const HOSTILE = [
 
 describe.each([
   ["pi defaults", undefined],
-  ["pda options", { label: "pda-runner", interruptInsidePaste: "content", onInterrupt: () => undefined } satisfies RunnerInputOptions],
+  ["fixture options", { label: "fixture-runner", interruptInsidePaste: "content", onInterrupt: () => undefined } satisfies RunnerInputOptions],
 ])("line editor echo of a message (%s)", (_name, options) => {
   it.each(HOSTILE)("a pasted message %j echoes no ESC of its own: the redraw has exactly the ESC count of the same text with '~' for ESC", (text) => {
     const hostile = terminal(options);

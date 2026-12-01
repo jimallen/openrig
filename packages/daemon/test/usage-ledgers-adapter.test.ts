@@ -7,9 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { SqlitePdaUsage } from "../src/adapters/sqlite-pda-usage.js";
 import type { PiUsageFact } from "../src/domain/pi-usage-facts.js";
-import { pdaFact } from "./helpers/pda-usage-route.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
@@ -41,21 +39,5 @@ describe("SqlitePiUsage answers the ledger's read questions (workspaces-pocg.9 U
     const pi = new SqlitePiUsage(migrated());
     pi.record(piInput([piFact("late", 9), piFact("early", 1), piFact("mid", 5)]), at(20));
     expect(pi.sessionEntries("p@r", "s1").map((e) => e.entryTimestamp)).toEqual([at(1), at(5), at(9)]);
-  });
-});
-
-describe("SqlitePdaUsage answers the ledger's read questions (workspaces-pocg.9 U6b)", () => {
-  it("conversationEntries lists a conversation's entries by entry time, then arrival, whatever order they were recorded in", () => {
-    const pda = new SqlitePdaUsage(migrated());
-    pda.record({ seatSession: "d@r", nodeId: null, generation: null, agent: "research",
-      facts: [pdaFact("e9", { entryTimestamp: at(9) }), pdaFact("e1", { entryTimestamp: at(1) }), pdaFact("e5", { entryTimestamp: at(5) })] }, at(20));
-    expect(pda.conversationEntries("d@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(1), at(5), at(9)]);
-  });
-  it("conversationEntries lists only the named seat's entries of a conversation another seat also stored entries of", () => {
-    const pda = new SqlitePdaUsage(migrated());
-    pda.record({ seatSession: "d@r", nodeId: null, generation: null, agent: "research", facts: [pdaFact("e1", { entryTimestamp: at(1) })] }, at(20));
-    pda.record({ seatSession: "x@r", nodeId: null, generation: null, agent: "research", facts: [pdaFact("e2", { entryTimestamp: at(2) })] }, at(21));
-    expect(pda.conversationEntries("d@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(1)]);
-    expect(pda.conversationEntries("x@r", "conv-1").map((e) => e.entryTimestamp)).toEqual([at(2)]);
   });
 });

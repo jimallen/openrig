@@ -201,7 +201,7 @@ export interface AppDeps {
   bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
   telemetryHistory?: () => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
-  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage; pdaUsage: () => import("./domain/pda-usage-ledger.js").PdaUsage };
+  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The seat handover service's persistence ports, composed over the daemon's store (workspaces-pocg.9.25a). */
@@ -509,7 +509,6 @@ export interface AppDeps {
    *  telemetry routes build theirs), so the routes read no raw database handle. Built at the composition root over the rig repository's connection. */
   seatLookup: import("./domain/seat-lookup.js").SeatLookup;
   piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage;
-  pdaUsage: () => import("./domain/pda-usage-ledger.js").PdaUsage;
   serviceOrchestrator?: import("./domain/service-orchestrator.js").ServiceOrchestrator;
   composeAdapter?: import("./adapters/compose-services-adapter.js").ComposeServicesAdapter;
   uiDistDir?: string | null;
@@ -845,7 +844,6 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("activityHookToken" as never, deps.activityHookToken);
     c.set("seatLookup" as never, deps.seatLookup);
     c.set("piUsage" as never, deps.piUsage);
-    c.set("pdaUsage" as never, deps.pdaUsage);
     c.set("serviceOrchestrator" as never, deps.serviceOrchestrator);
     c.set("composeAdapter" as never, deps.composeAdapter);
     c.set("kernelBootTracker" as never, deps.kernelBootTracker);
@@ -1080,7 +1078,6 @@ export function createApp(deps: CreateAppDeps): Hono {
     history: () => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(); },
     usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },
     piUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.piUsage(); },
-    pdaUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.pdaUsage(); },
     queueTransitions: () => deps.queueRepo?.transitionTelemetry,
     source: { hostId: getSelfHostId(), bootEpoch: deps.daemonBootEpoch ?? null } }));
   // OPR.0.4.4.19 FR-9 — scope approve: frontmatter stamp + audit row.

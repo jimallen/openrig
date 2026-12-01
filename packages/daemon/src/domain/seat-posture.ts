@@ -13,7 +13,7 @@ import { AGENT_ACTIVITY_FRESHNESS_MS, latestHookState, QUESTION_DIALOG_TOOL, typ
 //                      this is never reported as busy. The line states the facts (last hook, how long ago) instead.
 //   idle / needs_input as the store's own helpers read them (a stale Stop still means idle; a stale unanswered prompt still waits).
 //   unknown            everything else: no hook, generation-mismatched or unresolvable evidence, an unmapped event.
-// workspaces-o9o.4 — the running tool. Claude (an async PreToolUse relay beside its PostToolUse one) and the Pi and pda runners (a
+// workspaces-o9o.4 — the running tool. Claude (an async PreToolUse relay beside its PostToolUse one) and the Pi runner (a
 // PostToolUse at each top-level tool end) record both ends of a tool call, each with its call id (Claude's tool_use_id, measured on
 // 2.1.325: one per call, the same on its start and end). The store's open-call read (openToolCalls) is the set of this turn's calls
 // that started and have not ended; the posture names the oldest, and "+N more". A call counts as running (toolConfirmed) only while its

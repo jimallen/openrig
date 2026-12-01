@@ -774,12 +774,6 @@
   "when": "!fs.existsSync(\"/.dockerenv\")"
  },
  {
-  "file": "packages/daemon/test/pda-seat-e2e.test.ts",
-  "kind": "runIf",
-  "task": "pda seat end to end: real daemon, real hc (private core), real runner, fake pda",
-  "when": "findHc() !== null"
- },
- {
   "file": "packages/daemon/test/pi-operator-login.test.ts",
   "kind": "runIf",
   "task": "review N2: the state-root check is on the platform's canonical path > the seat's own agent dir spelled with different letter case (case-insensitive disk) is refused: no looping link, the stub is kept",

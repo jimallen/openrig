@@ -71,9 +71,3 @@ export interface PiSeatResume {
     resolvedPosture?: ResumePosture,
   ): Promise<ResumeResult>;
 }
-
-/** The pda runner's resume. It never starts a fresh session: a missing agent needs a person. */
-export interface PdaSeatResume {
-  canResume(resumeType: string | null, resumeToken: string | null): boolean;
-  resume(nodeId: string, tmuxSessionName: SessionName, resumeType: string | null, resumeToken: string | null, cwd: string): Promise<ResumeResult>;
-}

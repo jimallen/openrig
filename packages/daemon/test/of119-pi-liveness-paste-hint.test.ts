@@ -3,8 +3,7 @@
 // Deployed chain: startup.ts passes runnerSendReadinessFromAdapters(map) (piAdapter, ompAdapter) to SessionTransport,
 // whose send path asks PiRuntimeAdapter.sendReadiness; the seat's pi-runner main() builds RunnerCore, starts
 // startAliveTick(core), writes the sidecar through writeSidecarAtomic, and builds its pane editor with
-// wirePiRunnerInput (createRunnerInput, "content" mode). The pda runner shares createRunnerInput (the hint reaches its
-// pane too); pda send gating is untouched.
+// wirePiRunnerInput (createRunnerInput, "content" mode).
 // Production consequence (a): a runner whose event loop hangs keeps the last answer in its sidecar forever. Frozen at
 // busy:false it reads idle, so a send is reported delivered into a pane that never reads it. (b): a paste whose end
 // marker never arrives swallows Ctrl-C and Enter with nothing on screen saying why.
@@ -347,27 +346,14 @@ describe("OF-119 pane editor: an unclosed paste says what holds Ctrl-C and Enter
     } finally { t.rl.close(); }
   });
 
-  it("the Pi/OMP hint says Ctrl-C also aborts the current turn; the pda editor (own interrupt) says it only clears the line", () => {
+  it("the Pi/OMP hint says Ctrl-C also aborts the current turn", () => {
     const pi = editor("pi");
     try {
       pi.input.write(START + "torn");
       vi.advanceTimersByTime(10_000);
       expect(pi.hints()[0]).toContain("clears the line and aborts the current turn");
     } finally { pi.rl.close(); }
-    const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false, setRawMode: vi.fn() });
-    const out = new PassThrough();
-    const output = Object.assign(out, { isTTY: true, columns: 80 });
-    let text = "";
-    out.on("data", (b) => { text += b.toString(); });
-    const rl = createRunnerInput(input as unknown as NodeJS.ReadStream, output as unknown as NodeJS.WriteStream, () => undefined,
-      { label: "pda-runner", interruptInsidePaste: "content", onInterrupt: () => undefined });
-    try {
-      input.write(START + "torn");
-      vi.advanceTimersByTime(10_000);
-      expect(text).toContain("[pda-runner] paste still open");
-      expect(text).toContain("clears the line.");
-      expect(text).not.toContain("abort");
-    } finally { rl.close(); }
+
   });
 
   it("the hint's way out works: typing Esc then [201~ closes the paste, and the next Ctrl-C clears and aborts", () => {

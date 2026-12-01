@@ -123,7 +123,7 @@ export const PI_SIDECAR_TICK_MS = 60_000;
 export const PI_SIDECAR_CHECK_MS = 5_000;
 export const PI_SIDECAR_ALIVE_WINDOW_MS = 180_000;
 
-/** The ONE alive rule for the Pi/OMP sidecar (as pdaSidecarAlive is for pda). A sidecar WITHOUT `aliveAt` was written by
+/** The ONE alive rule for the Pi/OMP sidecar. A sidecar WITHOUT `aliveAt` was written by
  *  a runner older than OF-119, which is still running after a daemon release until its seat is relaunched: it is believed
  *  as before, from `busy` (refusing it would bring the OF-88 question-frame refusal back for every live seat). One WITH
  *  `aliveAt` is believed only while that is a time within the window on either side of now: older means the runner died

@@ -9,8 +9,7 @@ import {
   resolvePermissionPolicyRefValue,
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
-import { describePdaHolder, type RigRepository } from "./rig-repository.js";
-import type { PdaBinding } from "./runner-vocabulary.js";
+import { type RigRepository } from "./rig-repository.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
@@ -545,14 +544,6 @@ class GenerationChanged extends Error {
 }
 
 /** The operator-facing reason an agent ref did not resolve (a validation failure lists every error). */
-/** First-start retry: does the member the operator re-supplies name the pda agent the retained seat is bound to?
- *  The binding is the seat's identity on the pda server, so another agent, another base URL, none where the seat has
- *  one, or one where it has none is a different seat; and a damaged saved binding proves nothing either way. */
-export function retainedPdaBindingAgrees(memberPda: PdaBinding | undefined, node: Pick<Node, "pda" | "pdaBindingUnreadable">): boolean {
-  if (node.pdaBindingUnreadable !== undefined) return false;
-  return memberPda?.agent === node.pda?.agent && memberPda?.baseUrl === node.pda?.baseUrl;
-}
-
 function agentRefFailureMessage(result: Extract<ReturnType<typeof resolveAgentRef>, { ok: false }>): string {
   return result.code === "validation_failed"
     ? (result as { errors: string[] }).errors.join("; ")
@@ -595,17 +586,6 @@ export class PodRigInstantiator {
     if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
     this.db = deps.db;
     this.deps = deps;
-  }
-
-  /** Daemon-wide uniqueness of a pda binding (pda-runtime-design-9l, "The seat spec"): one pda agent is driven by one
-   *  seat, in whatever rig. Archived rigs hold no live seat and do not count; `excludeRigIds` are the same-name rigs
-   *  that `rig up` is about to archive. Returns the refusal text, or null when the agent is free. The text names the
-   *  holding seat and rig, never a token. A seat counts when its saved binding names the agent, when its resume token
-   *  does (OF-95), or while a launch of it holds a claim (OF-96). */
-  private pdaBindingConflict(binding: PdaBinding | undefined, opts?: { excludeRigIds?: readonly string[] }): string | null {
-    if (!binding) return null;
-    const holder = this.deps.rigRepo.findPdaDrivers(binding, opts)[0];
-    return holder ? describePdaHolder(binding, holder) : null;
   }
 
   /** One configured catalog root for preflight, materialization, and launch. */
@@ -1434,7 +1414,7 @@ export class PodRigInstantiator {
     const initialRefusal = eligible();
     if (initialRefusal) return refuse(initialRefusal);
 
-    const retainedFields = new Set(["id", "label", "agent_ref", "profile", "runtime", "model", "effort", "remote_control", "ask_in_modal", "code_mode", "claude_config_dir", "cwd", "role", "codex_config_profile", "permission_policy", "restore_policy", "pda", "env_passthrough", "model_overrides", "pi"]);
+    const retainedFields = new Set(["id", "label", "agent_ref", "profile", "runtime", "model", "effort", "remote_control", "ask_in_modal", "code_mode", "claude_config_dir", "cwd", "role", "codex_config_profile", "permission_policy", "restore_policy", "env_passthrough", "model_overrides", "pi"]);
     if (Object.keys(memberFragment).some(key => !retainedFields.has(key))) return refuse("Retry accepts only retained member fields; topology and startup overrides require a separate change.");
     const rawSpec = { version: "0.2", name: rig.rig.name, pods: [{ id: podRow.namespace, label: podRow.label, members: [memberFragment], edges: [] }], edges: [] };
     const validation = PodRigSpecSchema.validate(rawSpec);
@@ -1465,7 +1445,6 @@ export class PodRigInstantiator {
       || (member.codeMode === true) !== (node.codeMode === true)
       // The seat's Claude home must agree too: a retry that changed it would move the seat to another login.
       || !retainedClaudeConfigDirAgrees(member.claudeConfigDir, node.claudeConfigDir, this.deps.host.environment())
-      || !retainedPdaBindingAgrees(member.pda, node)
       || JSON.stringify(member.envPassthrough ?? []) !== JSON.stringify(this.deps.rigRepo.getNodeEnvPassthrough(node.id))
       || JSON.stringify(member.modelOverrides ?? null) !== JSON.stringify(this.deps.rigRepo.getNodeModelOverrides(node.id) ?? null)
       || (member.piLinkOperatorModels === true) !== this.deps.rigRepo.getNodeLinkOperatorModels(node.id)) return refuse("Member source disagrees with the retained seat identity or policy.");
@@ -1547,17 +1526,6 @@ export class PodRigInstantiator {
     }, rigSpec.name);
     if (!nameGuard.ok) return nameGuard;
 
-    // 1c. pda: one pda agent is driven by one seat, across every rig of this daemon. Before preflight/create/launch, so
-    // a refusal spends nothing. The same-name rigs this import will archive are not holders (they are archived in the
-    // creating transaction below, under the same tmuxProbe condition). In-spec duplicates are the schema's.
-    const replacedRigIds = this.deps.tmuxAdapter?.probeSession ? this.deps.rigRepo.findUnarchivedRigsByName(rigSpec.name).map((rig) => rig.id) : [];
-    for (const pod of rigSpec.pods) {
-      for (const member of pod.members) {
-        const conflict = this.pdaBindingConflict(member.pda, { excludeRigIds: replacedRigIds });
-        if (conflict) return { ok: false, code: "validation_failed", errors: [`${pod.id}.${member.id}: ${conflict}`] };
-      }
-    }
-
     // 2. Preflight
     const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
     if (!preflight.ready) {
@@ -1606,19 +1574,9 @@ export class PodRigInstantiator {
       }
       archivedGenerations = stopped.rigIds;
     }
-    // Rolling a failed replacement back brings the prior generation out of the archive. If another rig took one of its
-    // pda agents meanwhile, bringing it back would make two holders: it stays archived instead, and the returned note
-    // (appended to the failure message) says so and why. Check and write are one synchronous step.
     const restoreArchived = (): string => {
-      const notes: string[] = [];
-      for (const id of archivedGenerations) {
-        const restored = this.deps.rigRepo.unarchiveRigUnlessPdaConflict(id);
-        if (!restored.ok) {
-          const first = restored.conflicts[0]!;
-          notes.push(`The earlier generation ${id} was left archived: ${describePdaHolder(first.binding, first.holder)}`);
-        }
-      }
-      return notes.length > 0 ? ` ${notes.join(" ")}` : "";
+      for (const id of archivedGenerations) this.deps.rigRepo.unarchiveRig(id);
+      return "";
     };
 
     let rigId: RigId;
@@ -1791,11 +1749,6 @@ export class PodRigInstantiator {
 
         // Create node
         const createUnit = this.db.transaction(() => {
-          // pda: the up-front check (step 1c) ran before awaits (preflight, stop confirmation, the prelaunch hook, other
-          // members' launches) during which another rig can take the agent. Re-check HERE, in the same synchronous
-          // step as the insert, and fail this member into the existing per-member failure path.
-          const pdaConflict = this.pdaBindingConflict(member.pda);
-          if (pdaConflict) throw new Error(pdaConflict);
           const node = this.deps.rigRepo.addNode(rigId, qualifiedId, {
             // OPR.0.4.6.FAC1 (VM-caught): the pod-aware bootstrap
             // instantiate-from-YAML path (`rig up <spec>`) creates agent
@@ -1814,7 +1767,6 @@ export class PodRigInstantiator {
             askInModal: member.askInModal,
             codeMode: member.codeMode,
             ...(claudeHome.value ? { claudeConfigDir: claudeHome.value } : {}),
-            pda: member.pda,
             envPassthrough: member.envPassthrough,
             modelOverrides: member.modelOverrides,
             piLinkOperatorModels: member.piLinkOperatorModels,
@@ -2190,10 +2142,6 @@ export class PodRigInstantiator {
     taskRef?: TaskRef;
   }) {
     const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
-    // pda: the daemon-wide uniqueness check, here because every materialize/expand/add_member seat passes through this
-    // one door, and a seat created earlier in the same transaction is already visible to the next member's check.
-    const pdaConflict = this.pdaBindingConflict(input.member.pda);
-    if (pdaConflict) throw { code: "materialize_conflict", message: `${input.qualifiedId}: ${pdaConflict}` };
     const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir, this.deps.host.environment());
     if (!claudeHome.ok) throw { code: "materialize_conflict", message: `${input.qualifiedId}: claude_config_dir ${claudeHome.reason}` };
     const node = this.deps.rigRepo.addNode(input.rigId, input.qualifiedId, {
@@ -2206,7 +2154,6 @@ export class PodRigInstantiator {
       codeMode: input.member.codeMode,
       ...(input.taskRef !== undefined ? { taskRef: input.taskRef } : {}),
       ...(claudeHome.value ? { claudeConfigDir: claudeHome.value } : {}),
-      pda: input.member.pda,
       envPassthrough: input.member.envPassthrough,
       modelOverrides: input.member.modelOverrides,
       piLinkOperatorModels: input.member.piLinkOperatorModels,
@@ -2478,7 +2425,6 @@ export class PodRigInstantiator {
       ...(input.member.remoteControl ? { remoteControl: true } : {}),
       ...(input.member.askInModal ? { askInModal: true } : {}),
       ...(input.member.codeMode ? { codeMode: true } : {}),
-      ...(input.member.pda ? { pda: input.member.pda } : {}),
       codexConfigProfile: input.member.codexConfigProfile,
       // OPR.0.4.8.3 Seam B: resolved launch posture (member > rig > persisted > FLOOR)
       // binds per-seat explicitly; adapters thread it into the yolo-mode helpers.

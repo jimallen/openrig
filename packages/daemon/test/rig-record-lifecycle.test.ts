@@ -106,12 +106,6 @@ describe("unarchiving a rig record", () => {
   it("an unknown rig is not_found", () => {
     expect(unarchiveRigRecord(fakes({ rig: null }).ports, mintRigId("r1"))).toEqual({ kind: "not_found" });
   });
-  it("a pda conflict is reported with the rig's name and the conflicts, and nothing is notified", () => {
-    const conflicts = [{ seat: "dev.one" }] as Extract<ReturnType<RigRecordTransitions["unarchive"]>, { ok: false }>["conflicts"];
-    const f = fakes({ unarchive: { ok: false, conflicts } });
-    expect(unarchiveRigRecord(f.ports, mintRigId("r1"))).toEqual({ kind: "pda_conflict", rigName: "my-rig", conflicts });
-    expect(f.order).toEqual(["commit:unarchive"]);
-  });
   it("notifies only when the commit changed something", () => {
     const f = fakes();
     expect(unarchiveRigRecord(f.ports, mintRigId("r1"))).toEqual({ kind: "unarchived", changed: true });

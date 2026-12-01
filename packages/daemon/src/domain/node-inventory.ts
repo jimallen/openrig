@@ -31,7 +31,7 @@ import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
-import { isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
+import { isRuntime, isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
 
 // -- Helpers --
 
@@ -541,6 +541,7 @@ function buildInventoryEntry(
     attachmentType: (row.bindingAttachmentType as NodeInventoryEntry["attachmentType"]) ?? null,
     nodeKind: deriveNodeKind(row.runtime),
     runtime: row.runtime,
+    ...(row.runtime !== null && !isRuntime(row.runtime) ? { runtimeSupport: "unsupported" as const } : {}),
     sessionStatus,
     storedSessionStatus: row.sessionStatus,
     intentionallyStopped: row.intentionallyStopped

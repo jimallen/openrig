@@ -384,7 +384,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       return { ready: false, reason: `${this.runtime}-runner exited (code ${state.exited.code ?? "unknown"})`, code: "runner_exited" };
     }
     if (state?.ready) {
-      // OF-129: the same alive window as sendReadiness (and pda's checkReady). A ready sidecar whose alive tick stopped was
+      // OF-129: the same alive window as sendReadiness. A ready sidecar whose alive tick stopped was
       // left by a runner that hung or was killed without an `exited` record; the pane can show another process, and the
       // READY line is still in scrollback, so neither makes the seat ready. A sidecar with no `aliveAt` is an older runner
       // and is believed as before (piSidecarAlive).
