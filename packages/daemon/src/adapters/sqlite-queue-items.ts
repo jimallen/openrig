@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,27 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  executionMissionRows(likes: readonly string[]): ExecutionMissionRow[] {
+    const where = likes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, tags, body, summary, claimed_at,
+              last_heartbeat, blocked_on, ts_created, ts_updated FROM queue_items WHERE (${where})`)
+      .all(...likes.flatMap(like => [like, like])) as Array<{ qitem_id: string; source_session: string; destination_session: string;
+        state: string; tags: string | null; body: string | null; summary: string | null; claimed_at: string | null;
+        last_heartbeat: string | null; blocked_on: string | null; ts_created: string; ts_updated: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, tags: row.tags, body: row.body, summary: row.summary, claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
+      lastHeartbeat: row.last_heartbeat == null ? null : storedTimeOf(row.last_heartbeat), blockedOn: row.blocked_on,
+      tsCreated: storedTimeOf(row.ts_created), tsUpdated: storedTimeOf(row.ts_updated) }));
+  }
+
+  executionMissionCandidateIds(likes: readonly string[]): QitemId[] {
+    const where = likes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE (${where})
+    ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
+      .all(...likes.flatMap(like => [like, like])) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
   }
 
   lifecyclePacketOf(qitemId: QitemId): LifecyclePacketFacts | null {

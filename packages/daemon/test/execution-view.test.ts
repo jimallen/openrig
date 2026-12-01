@@ -330,6 +330,36 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(ladder.map(slice => slice.slice_id)).toEqual(["OPR.9.9.31", "OPR.9.9.32", "OPR.9.9.33"]);
   });
 
+  it("uses injected mission rows to derive the lanes", async () => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, "executionMissionRows").mockReturnValue([]);
+    const view = await buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
+      queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
+      workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION });
+    expect(view.q1_lanes).toEqual([]);
+  });
+
+  it("uses injected candidate ID order to determine the built rung", async () => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, "executionMissionCandidateIds").mockReturnValue([]);
+    const view = await buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
+      queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
+      workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION });
+    const alpha = (view.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
+    expect((alpha.built as Record<string, unknown>).candidate_sha).toBe("INDETERMINATE");
+  });
+
+  it.each(["executionMissionRows", "executionMissionCandidateIds"] as const)("propagates %s failures", async (method) => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, method).mockImplementation(() => { throw new Error("mission query unavailable"); });
+    await expect(buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
+      queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions,
+      workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot, repository: createNodeWorkspaceRepository() }, { mission: MISSION })).rejects.toThrow("mission query unavailable");
+  });
+
   it("uses injected active mission facts for the default mission", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
     fs.mkdirSync(path.join(missionsRoot, "release-11.0", "slices"), { recursive: true });

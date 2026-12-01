@@ -113,7 +113,27 @@ export interface LifecycleBlockerFacts { qitemId: QitemId; destinationSession: u
 export interface ExecutionWaveMapFact { qitemId: QitemId; body: string | null; tags: string | null }
 export interface ExecutionActiveMissionFact { tags: string | null; body: string | null }
 
+/** Queue facts for the execution view's mission binding; stored times retain their original text. */
+export interface ExecutionMissionRow {
+  qitemId: QitemId;
+  sourceSession: string;
+  destinationSession: string;
+  state: string;
+  tags: string | null;
+  body: string | null;
+  summary: string | null;
+  claimedAt: StoredTime | null;
+  lastHeartbeat: StoredTime | null;
+  blockedOn: string | null;
+  tsCreated: StoredTime;
+  tsUpdated: StoredTime;
+}
+
 export interface QueueItems {
+  /** Mission-bound queue rows in store order, using the supplied LIKE patterns for tags and body. */
+  executionMissionRows(likes: readonly string[]): ExecutionMissionRow[];
+  /** Mission-bound candidate identities, newest created instant first and ID descending for ties. */
+  executionMissionCandidateIds(likes: readonly string[]): QitemId[];
   /** A lifecycle frontier packet's saved facts, or null when absent. */
   lifecyclePacketOf(qitemId: QitemId): LifecyclePacketFacts | null;
   /** The lifecycle blocker projection, or null when absent. */

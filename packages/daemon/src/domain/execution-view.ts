@@ -60,7 +60,7 @@ export interface ExecutionViewDeps {
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   db: Database.Database;
-  queueItems: Pick<QueueItems, "lifecyclePacketOf" | "lifecycleBlockerOf" | "executionWaveMaps" | "executionActiveMissionRows" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "executionMissionRows" | "executionMissionCandidateIds" | "lifecyclePacketOf" | "lifecycleBlockerOf" | "executionWaveMaps" | "executionActiveMissionRows" | "sharesConnectionWith">;
   watchdogJobs: Pick<WatchdogJobs, "scheduleOf" | "sharesConnectionWith">;
   /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
   queueWakes: QueueWakes;
@@ -698,7 +698,6 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const missionLikes = mission === INDETERMINATE
     ? ["%"]
     : missionReferences(missionsRoot, mission).map((reference) => `%${reference}%`);
-  const missionWhere = missionLikes.map(() => "(tags LIKE ? OR body LIKE ?)").join(" OR ");
   // One rule for the transition history, asked through the QueueTransitions port: a store without the log answers empty (an ordinary empty); a log that
   // exists but cannot be read throws, is named in the queue_db source cell, and the rows are still served without it. The motion count is read for every
   // candidate row that was ever claimed (the mission's rows, not limited), and the reads stop at the first failure.
@@ -707,15 +706,12 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     if (transitionsUnreadable !== null) return empty;
     try { return read(); } catch { transitionsUnreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
   };
-  const candidateRows = (deps.db
-    .prepare(
-      `SELECT qitem_id, source_session, destination_session, state, tags, body, summary, claimed_at,
-              last_heartbeat, blocked_on, ts_created, ts_updated
-         FROM queue_items
-        WHERE (${missionWhere})`,
-    )
-    .all(...missionLikes.flatMap((like) => [like, like])) as QueueRowLite[])
-    .map((row) => ({ ...row, post_claim_motion: row.claimed_at ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitem_id, row.claimed_at!)) : 0 }));
+  const candidateRows: QueueRowLite[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => ({
+    qitem_id: row.qitemId, source_session: row.sourceSession, destination_session: row.destinationSession, state: row.state,
+    tags: row.tags, body: row.body, summary: row.summary, claimed_at: row.claimedAt?.text ?? null,
+    last_heartbeat: row.lastHeartbeat?.text ?? null, blocked_on: row.blockedOn, ts_created: row.tsCreated.text, ts_updated: row.tsUpdated.text,
+    post_claim_motion: row.claimedAt?.text ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, row.claimedAt!.text)) : 0,
+  }));
   const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at);
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
@@ -863,9 +859,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- Q4 ladder (also feeds Q2's deps-folded) ----
   const rigsRoot = deps.rigsRoot();
   const commitCache = new Map<string, string | null>();
-  const orderedCandidateIds = deps.db.prepare(`SELECT qitem_id FROM queue_items WHERE (${missionWhere})
-    ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
-    .all(...missionLikes.flatMap((like) => [like, like])) as Array<{ qitem_id: QitemId }>;
+  const orderedCandidateIds = deps.queueItems.executionMissionCandidateIds(missionLikes);
   const ladderOf = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const fm = facts.frontmatter;
     const locked: Rung = typeof fm["approved-spec-at"] === "string"
@@ -873,7 +867,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       : { value: false, basis: "no approved-spec-at in frontmatter" };
     // built: latest candidate:<sha> tag on a row bound to this slice.
     const candidatesById = new Map(rows.filter((r) => sliceOfRow(r) === facts.id || sliceOfRow(r) === facts.dir).map((r) => [r.qitem_id, r]));
-    const candRows = orderedCandidateIds.flatMap(({ qitem_id }) => { const row = candidatesById.get(qitem_id); return row ? [row] : []; });
+    const candRows = orderedCandidateIds.flatMap((qitemId) => { const row = candidatesById.get(qitemId); return row ? [row] : []; });
     let candidateSha: string | null = null;
     let candidateRow: string | null = null;
     for (const r of candRows) {
