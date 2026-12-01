@@ -661,7 +661,7 @@ describe("the hops", () => {
             ? { ...guard, heldByAnotherLifecycle: () => held }
             : { ...guard, outsideLifecycle: async (_seat, fn, onHeld) => held ? onHeld() : fn(() => true) };
           const h = () => new ClaudeSeatHop({ rows: store, guard: lifecycleGuard, client, input, now: () => now, spoolRoute: false,
-            eligibility: async () => ({ ok: false, reason: "socket_missing" }), writeToSeat: async () => "none" });
+            eligibility: () => Promise.resolve({ ok: false as const, reason: "socket_missing" }), writeToSeat: () => Promise.resolve("none" as const) });
           await expect(h().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           now += 4 * 60_000;
           held = true;
@@ -678,7 +678,7 @@ describe("the hops", () => {
           eligible = true;
           const lifecycleGuard: HopGuard = { ...guard, outsideLifecycle: async (_seat, fn) => fn(() => false) };
           const h = new ClaudeSeatHop({ rows: store, guard: lifecycleGuard, client, input, now: () => now,
-            eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }), writeToSeat: async () => { throw new Error("must not write"); } });
+            eligibility: () => Promise.resolve({ ok: true as const, nodeId: mintNodeId("n"), endpoint }), writeToSeat: () => Promise.reject(new Error("must not write")) });
           await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "busy" });
           expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
           now = T0 + LONG_INLINE_AFTER_MS + 1000;
@@ -704,8 +704,9 @@ describe("the hops", () => {
             vi.spyOn(store, "markInlineParts").mockImplementation((id, parts) => { commit(id, parts); throw new Error("interrupted after cut"); });
             await expect(hop().attempt({ ...message, body: BIG })).rejects.toThrow("interrupted after cut");
             db.close(); db = createDb(path); store = new MessageStore(db);
-            const row = db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID);
-            expect(row).toEqual({ t: null, parts: expect.any(Number) });
+            const row = db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID) as { t: number | null; parts: number | null };
+            expect(row.t).toBeNull();
+            expect(row.parts).toBeGreaterThan(1);
             expect(store.partsOf(ID)).toBeGreaterThan(1);
             await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
           } finally {
