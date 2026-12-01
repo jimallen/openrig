@@ -11,6 +11,16 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  wakeItemStateOf(id: QitemId): string | undefined {
+    return (this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(id) as { state: string } | undefined)?.state;
+  }
+
+  pumpedWakeCandidateIds(result: string): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE last_nudge_result = ? AND state IN ('pending', 'in-progress', 'blocked')`)
+      .all(result) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[] {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => "?").join(",");

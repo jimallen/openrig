@@ -968,7 +968,7 @@ export class QueueRepository {
     obligations.register(WAKE_INTENT_PREFIX, ({ id, auditPointer }) => this.whyWakeNotWanted(id, auditPointer));
     // A plain nudge can carry a parked owner's decision, so a claim does not end it; only the item's close does.
     obligations.register(PLAIN_NUDGE_PREFIX, ({ auditPointer }) => {
-      const state = auditPointer ? this.stateOf(mintQitemId(auditPointer)) : undefined;
+      const state = auditPointer ? this.items.wakeItemStateOf(mintQitemId(auditPointer)) : undefined;
       return state !== undefined && isBlockerLive(state) ? null : `queue item ${auditPointer ?? "(none)"} is closed`;
     });
   }
@@ -1189,13 +1189,10 @@ export class QueueRepository {
     }
   }
 
-  private stateOf(qitemId: QitemId): string | undefined {
-    return (this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(qitemId) as { state: string } | undefined)?.state;
-  }
 
   /** Why a wake row no longer stands for anything, or null while its item waits on it. Reads only. */
   private whyWakeNotWanted(wakeId: string, auditPointer: string | null): string | null {
-    const state = auditPointer ? this.stateOf(mintQitemId(auditPointer)) : undefined;
+    const state = auditPointer ? this.items.wakeItemStateOf(mintQitemId(auditPointer)) : undefined;
     if (state !== "pending") return `queue item ${auditPointer ?? "(none)"} is ${state ?? "gone"}`;
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
     if (!wakeId.startsWith(resumePrefix)) return null;
@@ -1228,9 +1225,8 @@ export class QueueRepository {
   /** What a tick reads first: `last_nudge_result` catches up with the rows, since the stuck sweep and a retiring escalation read that column. */
   settlePumpedWakes(): void {
     if (!this.messageHandOff) return;
-    const items = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE last_nudge_result = ? AND state IN ('pending', 'in-progress', 'blocked')`)
-      .all(PUMP_NUDGE_RESULT) as Array<{ qitem_id: QitemId }>;
-    for (const { qitem_id: qitemId } of items) {
+    const items = this.items.pumpedWakeCandidateIds(PUMP_NUDGE_RESULT);
+    for (const qitemId of items) {
       const wake = this.pumpedWake(qitemId);
       if (wake && wake.kind !== "open") this.recordNudgeAttempt(qitemId, wake.nudgeResult);
     }

@@ -173,6 +173,10 @@ export interface HistoricalStuckExceptionQuery { occurrence: string; instance: s
 export interface HistoricalStuckException { qitemId: QitemId; destinationSession: string }
 
 export interface QueueItems {
+  /** Persisted state of a wake's item, or undefined when absent. */
+  wakeItemStateOf(id: QitemId): string | undefined;
+  /** Active items bearing this retained pump result, in database order. */
+  pumpedWakeCandidateIds(result: string): QitemId[];
   /** Keepalive frontier facts in SQLite query order, omitting missing IDs. */
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
   /** First historical stuck exception for the occurrence, excluding the current recovery. */

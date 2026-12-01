@@ -2,7 +2,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 // Delivery S4d: the wake ladder's retry half moves to the pump. On a seat the pump serves a wake's row is the record: the ladder reads it and
 // never sends, its cap ends nothing but the notice, and the item stays the obligation, so a closed item ends its wake at the next attempt.
 // Real database, real queue, real SessionTransport and real pump; the gate and the hop are stubs, and the send adapters record any write.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -129,6 +129,24 @@ describe("a wake on a seat the pump serves", () => {
     db.prepare("UPDATE queue_items SET last_nudge_attempt = ? WHERE qitem_id = ?").run(past, qitemId);
   };
   const noticeAgeMinutes = (CAP * INTERVAL_S) / 60;
+
+  it("uses injected item state for both obligation families and candidates for settlement", () => {
+    const state = vi.spyOn(repo["items"], "wakeItemStateOf").mockReturnValue("done");
+    expect(repo["whyWakeNotWanted"]("wake-intent-any", "q1")).toContain("is done");
+    const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, own => new OutboxHandler(own));
+    const message = { id: messageId("guard-nudge-1"), seat: SEAT, messageClass: "nudge" as const, attempts: 0, occupantGeneration: null, auditPointer: "q1", redeliveryOf: null };
+    expect(obligations.whyNoLongerWanted(message)).toContain("is closed");
+    state.mockReturnValue("pending"); expect(obligations.whyNoLongerWanted(message)).toBeNull();
+    state.mockImplementation(() => { throw new Error("state read failed"); });
+    expect(() => repo["whyWakeNotWanted"]("wake-intent-any", "q1")).toThrow("state read failed");
+    expect(() => obligations.whyNoLongerWanted(message)).toThrow("state read failed");
+    const candidates = vi.spyOn(repo["items"], "pumpedWakeCandidateIds").mockReturnValue([mintQitemId("q2")]);
+    vi.spyOn(repo, "pumpedWake").mockReturnValue({ kind: "received", nudgeResult: "verified" });
+    const record = vi.spyOn(repo, "recordNudgeAttempt").mockImplementation(() => undefined);
+    repo.settlePumpedWakes(); expect(candidates).toHaveBeenCalledWith("retained:pump"); expect(record).toHaveBeenCalledWith("q2", "verified");
+    candidates.mockImplementation(() => { throw new Error("candidate read failed"); });
+    expect(() => repo.settlePumpedWakes()).toThrow("candidate read failed");
+  });
 
   it("the drain hands it over: the row is the pump's, the item says so, and nothing is written past the pump", async () => {
     const { qitemId, wakeId } = await baton();
