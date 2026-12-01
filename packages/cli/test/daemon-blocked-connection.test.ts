@@ -59,7 +59,7 @@ function render(e: unknown, json = false) {
 }
 
 function lifecycleDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn() as unknown as LifecycleDeps["spawn"],
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

@@ -231,7 +231,7 @@ export interface LifecycleDeps {
   /** Only for the child just spawned under the start lock and its reported listeners. */
   fetchOwnedStartup?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
   /** Unauthenticated reachability for a non-loopback listener, after loopback proved the child's identity. */
-  fetchListenerHealth?: (url: string) => Promise<{ ok: boolean }>;
+  fetchListenerHealth: (url: string) => Promise<{ ok: boolean }>;
   /** Exclusive bind check used only after a no-state health probe times out. */
   isPortOccupied?: (host: string, port: number) => Promise<boolean>;
   kill: (pid: number, signal: string) => boolean;
@@ -874,7 +874,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
               if (hasLoopback && !isLoopbackAddress(new URL(url).hostname)) {
                 // The loopback probe proves the child; the other listener only needs to answer without a credential.
                 assertChild();
-                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth ?? deps.fetch }, url, HEALTHZ_PROBE_TIMEOUT_MS)]);
+                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth }, url, HEALTHZ_PROBE_TIMEOUT_MS)]);
                 assertChild();
                 return response.ok ? "healthy" : "unhealthy";
               }

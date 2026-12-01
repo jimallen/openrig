@@ -74,7 +74,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     const port = (server.address() as AddressInfo).port;
     daemonUrl = `http://127.0.0.1:${port}`;
     deps = {
-      lifecycleDeps: {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(),
         readFile: (p) => p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "test.sqlite", startedAt: "2026-10-13T00:00:00Z" }) : null,
         writeFile: vi.fn(), removeFile: vi.fn(), exists: (p) => p === STATE_FILE,

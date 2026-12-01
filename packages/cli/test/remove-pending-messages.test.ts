@@ -55,7 +55,7 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
 
   function deps(): StatusDeps {
     return {
-      lifecycleDeps: {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
         fetch: vi.fn(async () => ({ ok: true })),
         kill: vi.fn(() => true),

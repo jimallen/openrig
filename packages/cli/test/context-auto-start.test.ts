@@ -54,7 +54,7 @@ describe("context add local auto-start", () => {
       mkdirSync(join(root, "state"), { recursive: true });
       writeFileSync(statePath, state);
     }
-    const lifecycleDeps: LifecycleDeps = {
+    const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
       spawn: vi.fn(() => {
         started = true;

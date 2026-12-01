@@ -18,7 +18,7 @@ async function render(data: Record<string, unknown>, status: number, json = fals
   const log = vi.spyOn(console, "log").mockImplementation((...s) => { out.push(s.join(" ")); });
   const error = vi.spyOn(console, "error").mockImplementation((...s) => { err.push(s.join(" ")); });
   const forbidden = () => { throw new Error("unexpected lifecycle operation"); };
-  const lifecycleDeps = {
+  const lifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: forbidden, kill: forbidden, writeFile: forbidden, removeFile: forbidden,
     mkdirp: forbidden, openForAppend: forbidden,
     fetch: async () => ({ ok: true }), isProcessAlive: () => true,

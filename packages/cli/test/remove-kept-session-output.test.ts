@@ -45,7 +45,7 @@ describe("#174 remove/shrink human output names a kept session", () => {
 
   function deps(): StatusDeps {
     return {
-      lifecycleDeps: {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
         fetch: vi.fn(async () => ({ ok: true })),
         kill: vi.fn(() => true),

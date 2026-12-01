@@ -67,7 +67,7 @@ function project(rel: string, seats = ["build-impl", "exec-cos"]): { folder: str
 }
 
 function deps(): StatusDeps {
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("rig down never starts a daemon"); },
     fetch: async () => ({ ok: true }),
     kill: () => true,

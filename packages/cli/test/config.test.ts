@@ -194,7 +194,7 @@ describe("getDaemonStatus host preservation", () => {
     const savedUrl = process.env["OPENRIG_URL"];
     process.env["OPENRIG_URL"] = "http://10.0.0.5:8080";
     try {
-      const mockDeps = {
+      const mockDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
         fetch: vi.fn(async () => ({ ok: true })),
         kill: vi.fn(() => true),
@@ -230,7 +230,7 @@ describe("getDaemonUrl", () => {
 
 // CLI command tests
 function mockLifecycleDeps() {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

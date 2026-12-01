@@ -21,7 +21,7 @@ const SECRET_VALUE = (name: string): string => `w31-fake-${name.toLowerCase()}`;
 
 function lifecycle(port: number): StatusDeps {
   const state: DaemonState = { pid: 123, port, db: "t.sqlite", startedAt: "2026-04-01T00:00:00Z" };
-  const base: LifecycleDeps = {
+  const base: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("the lifecycle never spawns here"); },
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

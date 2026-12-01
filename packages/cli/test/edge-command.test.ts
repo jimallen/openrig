@@ -37,7 +37,7 @@ describe("rig edge", () => {
 
   function deps(): StatusDeps {
     return {
-      lifecycleDeps: {
+      lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" } satisfies DaemonState) : null),
         writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),

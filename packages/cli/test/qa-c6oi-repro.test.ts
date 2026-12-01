@@ -36,7 +36,7 @@ it("workspaces-c6oi: requirements plans a rigbundle and judges its minimum CLI v
       const data: unknown = await response.json();
       return { status: response.status, data };
     });
-    const deps: StatusDeps = { lifecycleDeps: { spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(), readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 1, port: 7433, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" }) : null, writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) }, clientFactory: () => ({ post } as unknown as DaemonClient) };
+    const deps: StatusDeps = { lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(), readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 1, port: 7433, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" }) : null, writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) }, clientFactory: () => ({ post } as unknown as DaemonClient) };
     const output: string[] = []; vi.spyOn(console, "log").mockImplementation((...args) => output.push(args.join(" ")));
     process.exitCode = undefined;
     const program = new Command().exitOverride(); program.addCommand(requirementsCommand(deps));

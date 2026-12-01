@@ -37,7 +37,7 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
   const words = shellWords(command);
   if (words[0] !== "rig" || words[1] !== "seat") throw new Error(`advised command is not a rig seat command: ${command}`);
   const argv = words.map((w) => (w === "<why>" ? reasonForWhy : w));
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

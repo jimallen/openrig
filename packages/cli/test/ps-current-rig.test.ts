@@ -8,7 +8,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

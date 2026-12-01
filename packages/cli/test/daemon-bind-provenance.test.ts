@@ -171,6 +171,7 @@ function gateDeps(tailBehavior: (attempt: number) => "ok" | "throw-timeout" | "t
       return { ok: true, json: async () => bindBody } as never;
     }) as never,
     kill,
+    fetchListenerHealth: (url) => deps.fetch(url),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
     removeFile: vi.fn(),

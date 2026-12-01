@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
 import { createServer } from "node:net";
-import { realDeps } from "../src/commands/daemon.js";
+import { daemonCommand, realDeps } from "../src/commands/daemon.js";
 import { acquireDaemonStartLock } from "../src/daemon-start-lock.js";
 import { createLaunchdStartRoute } from "../src/launchd-daemon-route.js";
 import { EventEmitter } from "node:events";
@@ -63,7 +63,7 @@ function startupHealth() {
 
 function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   const child = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => child as unknown as ChildProcess),
     fetch: vi.fn(async () => ({ ok: true })),
@@ -418,6 +418,15 @@ describe("Daemon Lifecycle", () => {
       expect(await realDeps().fetchListenerHealth!("http://100.64.1.2:8000/healthz")).toEqual({ ok: true });
       expect(fetch).toHaveBeenCalledOnce();
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("explains which listener proves the child identity in daemon start help", () => {
+    const start = daemonCommand().commands.find((command) => command.name() === "start");
+    expect(start).toBeDefined();
+    let output = "";
+    start!.configureOutput({ writeOut: (chunk) => { output += chunk; } });
+    start!.outputHelp();
+    expect(output).toContain("verifies the spawned child PID over loopback when available");
   });
 
   // Test 4: start already running -> error

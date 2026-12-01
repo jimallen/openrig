@@ -70,7 +70,7 @@ describe("config.json is read under the rule, through a link if it is one (o9o.1
 });
 
 describe("the lifecycle reads daemon.json through its rule seam (o9o.160)", () => {
-  const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({
+  const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({ fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("not spawned in this test"); },
     fetch: async () => ({ ok: false }),
     kill: () => true,
@@ -209,7 +209,7 @@ describe("the sibling-home hint reads daemon.json through the rule seam (o9o.160
     throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNREFUSED" } });
   };
   const sibling = "/fake/home/.openrig-build-vm-x/daemon.json";
-  const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({
+  const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({ fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("not spawned in this test"); },
     fetch: refused,
     kill: () => true,

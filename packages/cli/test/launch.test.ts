@@ -24,7 +24,7 @@ function mockClient(responses: Record<string, { status: number; data: unknown }>
 function makeDeps(clientResponses: Record<string, { status: number; data: unknown }>) {
   const client = mockClient(clientResponses);
   return {
-    lifecycleDeps: {
+    lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(),
       fetch: vi.fn(async () => ({ ok: true })),
       kill: vi.fn(() => true),

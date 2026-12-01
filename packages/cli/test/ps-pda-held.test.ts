@@ -13,7 +13,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 import type { StatusDeps } from "../src/commands/status.js";
 
 function lifecycleDeps(): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

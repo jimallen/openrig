@@ -14,7 +14,7 @@ function lifecycleDeps(): LifecycleDeps {
     db: "test.sqlite",
     startedAt: "2026-08-31T00:00:00Z",
   };
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

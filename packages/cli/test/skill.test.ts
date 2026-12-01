@@ -8,7 +8,7 @@ function makeDeps(auditResponse: { status: number; data: unknown }) {
     post: vi.fn(async () => ({ status: 200, data: {} })),
   };
   return {
-    lifecycleDeps: {
+    lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(),
       fetch: vi.fn(async () => ({ ok: true })),
       kill: vi.fn(() => true),

@@ -92,7 +92,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
     app.route("/api/sessions", sessionAdminRoutes);
-    const lifecycleDeps: LifecycleDeps = {
+    const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(),
       readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 19731, db: "/fixture/test.sqlite", startedAt }) : null,
       writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: () => 3, isProcessAlive: () => true,

@@ -16,7 +16,7 @@ beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "7433"); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 function baseDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn() as unknown as LifecycleDeps["spawn"],
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

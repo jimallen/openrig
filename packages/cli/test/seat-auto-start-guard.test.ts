@@ -50,7 +50,7 @@ afterEach(() => {
 
 function stoppedDeps() {
   // `spawn` is what a start calls: it records the call and throws, so no row ever reaches a daemon or a poll.
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn((): ChildProcess => { throw new Error("spawn reached"); }),
     fetch: vi.fn(async () => { throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" }); }),

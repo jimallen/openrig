@@ -11,7 +11,7 @@ const port = Number(process.env["SEND_DRIVER_PORT"]);
 if (!Number.isInteger(port) || port <= 0) throw new Error("SEND_DRIVER_PORT is required");
 
 const deps: SendDeps = {
-  lifecycleDeps: {
+  lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("driver must not spawn a daemon"); },
     fetch: async () => ({ ok: true }),
     kill: () => true,

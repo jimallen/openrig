@@ -11,7 +11,7 @@ import {
 // enriched /healthz body and reports process-present/UNHEALTHY honestly.
 
 function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 12345, unref: vi.fn() }) as unknown as ChildProcess),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

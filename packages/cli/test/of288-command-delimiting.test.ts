@@ -24,7 +24,7 @@ type Route = (method: "GET" | "POST", path: string, body?: unknown) => Reply | u
 
 /** A daemon client answering from `route`; anything it does not answer is a 404. */
 function deps(route: Route): StatusDeps {
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("no daemon is started here"); },
     fetch: async () => ({ ok: true }),
     kill: () => true,

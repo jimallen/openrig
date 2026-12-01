@@ -16,7 +16,7 @@ import type { StatusDeps } from "../src/commands/status.js";
  */
 
 function lifecycle(port: number): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE
       ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" } as DaemonState) : null)),

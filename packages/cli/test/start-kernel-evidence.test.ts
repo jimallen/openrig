@@ -26,7 +26,7 @@ async function run(kernelState?: string, httpStatus = 200, summaryStatus = 200, 
   await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); }); servers.push(server);
   const port = (server.address() as { port: number }).port;
   const url = `http://127.0.0.1:${port}`; allowFetchTarget(url);
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("must not spawn"); }, fetch: async (target) => fetch(target),
     kill: () => { throw new Error("must not signal"); }, exists: (file) => file === STATE_FILE,
     readFile: (file) => file === STATE_FILE ? JSON.stringify({ pid: process.pid, port, host: "127.0.0.1", db: ":memory:", startedAt: new Date().toISOString() }) : null,

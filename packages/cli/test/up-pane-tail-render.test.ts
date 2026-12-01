@@ -13,7 +13,7 @@ const TAIL = "[oh-my-zsh] Would you like to update? [Y/n] claude --permission-mo
 const ERROR = "Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored";
 
 function mockLifecycleDeps(port: number): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

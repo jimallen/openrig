@@ -14,7 +14,7 @@ import { DaemonClient } from "../src/client.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function runningDeps(): StatusDeps {
-  const lifecycleDeps: LifecycleDeps = {
+  const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
     kill: vi.fn(() => true),

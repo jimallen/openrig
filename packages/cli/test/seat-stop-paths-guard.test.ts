@@ -63,7 +63,7 @@ const runDestroy = (deps: DestroyDeps) => new Command().exitOverride().addComman
   .parseAsync(["node", "rig", "destroy", "--state", "--yes", "--confirm", DESTROY_CONFIRM_TOKEN]);
 
 function lifecycleDeps(): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => { throw new Error("spawn reached"); }),
     fetch: vi.fn(async () => { throw new Error("fetch reached"); }),
     kill: vi.fn(() => true),

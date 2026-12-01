@@ -74,7 +74,7 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
   async function status(): Promise<string> {
-    const lifecycleDeps: LifecycleDeps = {
+    const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-11-26T00:00:00Z" }) : null)),
       writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),

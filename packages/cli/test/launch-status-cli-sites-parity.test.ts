@@ -59,7 +59,7 @@ beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "0"); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 function lifecycleDeps(): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),

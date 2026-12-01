@@ -22,7 +22,7 @@ function fixture() {
   let spawned = false;
   const lock = { recordChild: vi.fn(), release: vi.fn() };
   const body = { pid: child.pid, bind: { mode: "explicit" as const, hosts: ["127.0.0.1"], tailscaleDetected: false } };
-  const deps: LifecycleDeps = {
+  const deps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: vi.fn(() => lock),
     spawn: vi.fn(() => { spawned = true; return child; }),
     fetch: vi.fn(async () => { if (!spawned) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" }); return { ok: true, json: async () => body }; }),
@@ -90,6 +90,20 @@ describe("child-bound startup", () => {
     const state = await startDaemon(opts, f.deps);
     expect(state.pid).toBe(f.child.pid);
     expect(anonymous).toHaveBeenCalledWith(`http://${remote}:${opts.port}/healthz`);
+  });
+  it("never falls back to the home-token fetch if the listener probe is absent", async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+    const remote = "100.64.1.2";
+    (f.body.bind as { mode: string }).mode = "default";
+    f.body.bind.hosts.push(remote);
+    f.body.bind.tailscaleDetected = true;
+    Reflect.deleteProperty(f.deps, "fetchListenerHealth");
+    const result = startDaemon(opts, f.deps).catch((error: Error) => error);
+    await vi.runAllTimersAsync();
+    expect(await result).toBeInstanceOf(Error);
+    expect(vi.mocked(f.deps.fetch).mock.calls.every(([url]) => !url.includes(remote))).toBe(true);
+    expect(f.files.has(STATE_FILE)).toBe(false);
   });
   it.each(["unhealthy", "connection refused"])("refuses a reported tailnet listener: %s", async (outcome) => {
     const f = fixture();

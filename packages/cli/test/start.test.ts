@@ -18,7 +18,7 @@ beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "0"); }); // 0: the real preflight
 afterEach(() => { vi.unstubAllEnvs(); });
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return {
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
     fetch: vi.fn(async () => ({ ok: true })),
