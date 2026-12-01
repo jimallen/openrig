@@ -90,8 +90,8 @@ describe("A3 Claude shell sampling", () => {
     db.prepare("UPDATE sessions SET resume_token = 'saved-token'").run();
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": command } });
     const rows = () => [
-      { pid: 10, ppid: 1, pgid: 10, tpgid: 11, executableName: "sh", command: "sh", startedAt: "start" },
-      { pid: 11, ppid: 10, pgid: 11, tpgid: 11, executableName: runtime === "codex" ? "codex" : "claude", command: runtime === "codex" ? "codex resume saved-token" : "claude --resume saved-token", startedAt: "start" },
+      { pid: 10, ppid: 1, pgid: 10, tpgid: 11, executableName: "sh", command: "sh", startedAt: "Sat Jan  1 12:00:00 2000" },
+      { pid: 11, ppid: 10, pgid: 11, tpgid: 11, executableName: runtime === "codex" ? "codex" : "claude", command: runtime === "codex" ? "codex resume saved-token" : "claude --resume saved-token", startedAt: "Sat Jan  1 12:00:00 2000" },
     ];
     const listProcesses = vi.fn(async () => rows());
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
@@ -183,8 +183,8 @@ describe("A3 Claude shell sampling", () => {
     // The registry records resume_rotated_from only for a resume into a new id; other sources leave it null.
     // The rotation names the process that qualified it: the pane's Claude (11).
     f.db.prepare("UPDATE sessions SET resume_token = 'rotated-token', resume_provenance = 'hook', resume_rotated_from = ?, resume_rotated_process = ?, resume_launch_process = ?")
-      .run(rotatedFrom, rotatedFrom ? JSON.stringify({ pid: 11, startedAt: "start" }) : null,
-        JSON.stringify({ token: "saved-token", pid: 11, startedAt: "start" }));
+      .run(rotatedFrom, rotatedFrom ? JSON.stringify({ pid: 11, startedAt: "Sat Jan  1 12:00:00 2000" }) : null,
+        JSON.stringify({ token: "saved-token", pid: 11, startedAt: "Sat Jan  1 12:00:00 2000" }));
     await f.rec.reconcileAll();
     expect(f.verdict()?.verdict).toBe(expected);
   });
@@ -192,7 +192,7 @@ describe("A3 Claude shell sampling", () => {
   it("does not accept a recorded resume once the stored token is an operator's", async () => {
     const f = fixture();
     f.db.prepare("UPDATE sessions SET resume_token = 'rotated-token', resume_provenance = 'operator', resume_rotated_from = 'saved-token', resume_rotated_process = ?, resume_launch_process = ?")
-      .run(JSON.stringify({ pid: 11, startedAt: "start" }), JSON.stringify({ token: "saved-token", pid: 11, startedAt: "start" }));
+      .run(JSON.stringify({ pid: 11, startedAt: "Sat Jan  1 12:00:00 2000" }), JSON.stringify({ token: "saved-token", pid: 11, startedAt: "Sat Jan  1 12:00:00 2000" }));
     await f.rec.reconcileAll();
     expect(f.verdict()?.verdict).toBe("mismatch");
   });

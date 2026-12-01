@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
 import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
+import { readSeatSkillDrift } from "../src/domain/seat-skill-drift.js";
 
 const sqliteDb = (): Database.Database => { const db = createDb(); migrate(db, [coreSchema, eventsSchema]); return db; };
 const RIG = mintRigId("rig-1");
@@ -197,6 +198,13 @@ describe("the question methods answer what the SQL they replaced answered (one t
       seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload: '{"second":true}', createdAt: "2026-05-04T11:00:00.000Z" });
       expect(log.latestSeatSkillsDriftObservation(N1)).toEqual({ payload: '{"second":true}', createdAt: { at: "2026-05-04T11:00:00.000Z", text: "2026-05-04T11:00:00.000Z" } });
       expect(log.latestSeatSkillsDriftObservation(N2)).toBeUndefined();
+    });
+    it(`${name}: a drift's observedAt is the text the log holds, read as a StoredTime (workspaces-pocg.15)`, () => {
+      const { log, seed } = make();
+      const payload = JSON.stringify({ extra: ["x"], missing: [], specSource: "rig.yaml", startupSource: "stored", fix: "rig seat restart" });
+      seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload, createdAt: "2026-05-04 11:00:00" });
+      expect(log.latestSeatSkillsDriftObservation(N1)?.createdAt).toEqual({ at: "2026-05-04T11:00:00.000Z", text: "2026-05-04 11:00:00" });
+      expect(readSeatSkillDrift(log, N1)?.observedAt).toBe("2026-05-04 11:00:00");
     });
     it(`${name}: the fresh launches of a rig, oldest first, with the node column and the payload as stored`, () => {
       const { log, seed } = make();

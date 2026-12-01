@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findExactNativeResumeProcess, observeClaudePaneStartedAt, observeClaudeDelivery, verifyClaudePaneProcess, verifyCodexPaneProcess, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { findExactNativeResumeProcess, observeClaudePaneStartedAt, observeClaudeDelivery, verifyClaudePaneProcess, verifyCodexPaneProcess, type NativeProcessRow, launchedProcessOf } from "../src/domain/native-process-lineage.js";
 
 import { operationalLaunchArgs } from "../src/adapters/kernel-authority.js";
 import { processStart } from "./helpers/process-start-stamp.js";
@@ -456,5 +456,15 @@ describe("Claude exact-resume finder behind a spawning launcher", () => {
     });
   it("delivery still reports a conflict when two Claude processes name different conversations without a fork", async () => {
     expect((await delivery(realRows(`claude --session-id ${other} --name dev@rig`), token)).state).toBe("conflict");
+  });
+});
+
+// workspaces-pocg.15 (ruling a): a process-table row becomes a launched process only with a start that is a ps lstart start, kept as written.
+describe("launchedProcessOf", () => {
+  it("an lstart start is a launched process, its text kept", () => {
+    expect(launchedProcessOf({ pid: 7, startedAt: "Wed Nov  4 16:48:27 2026" })).toEqual({ pid: 7, startedAt: "Wed Nov  4 16:48:27 2026" });
+  });
+  it.each([[undefined], [""], [" Wed Nov  4 16:48:27 2026"], ["2026-11-04T16:48:27.000Z"], ["garbage"]])("no launched process for a start of %j", (startedAt) => {
+    expect(launchedProcessOf({ pid: 7, startedAt })).toBeNull();
   });
 });
