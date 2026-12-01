@@ -219,6 +219,25 @@ describe("Queue destination wake attempt times", () => {
   });
 });
 
+describe("Queue wake backstop item", () => {
+  it("returns the selected item facts with lossless nullable times and propagates store failures", () => {
+    const db = database(); const items = new SqliteQueueItems(db);
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, claimed_at, handed_off_from, last_heartbeat, last_nudge_result, last_nudge_attempt) VALUES (?, ?, ?, 's@r', 'd@r', 'pending', 'body', ?, ?, ?, ?, ?)`).run("source", "bad-created", T0, "bad-claim", "parent", null, "failed:offline", "2026-01-01 01:02:03");
+    expect(items.wakeBackstopItemOf(mintQitemId("source"))).toEqual({ qitemId: "source", state: "pending", sourceSession: "s@r", destinationSession: "d@r", claimedAt: { text: "bad-claim", at: null }, handedOffFrom: "parent", lastHeartbeat: null, lastNudgeResult: "failed:offline", lastNudgeAttempt: { text: "2026-01-01 01:02:03", at: "2026-01-01T01:02:03.000Z" }, tsCreated: { text: "bad-created", at: null } });
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, claimed_at, last_heartbeat) VALUES ('empty', ?, ?, 's@r', 'd@r', 'pending', 'body', '', '')`).run(T0, T0);
+    expect(items.wakeBackstopItemOf(mintQitemId("empty"))).toMatchObject({ claimedAt: { text: "", at: null }, lastHeartbeat: { text: "", at: null }, lastNudgeAttempt: null });
+    expect(items.wakeBackstopItemOf(mintQitemId("missing"))).toBeNull();
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.wakeBackstopItemOf(mintQitemId("source"))).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
+    expect(() => items.wakeBackstopItemOf(mintQitemId("source"))).toThrow();
+  });
+  it("keeps backstop item selection behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("last_nudge_attempt AS lastNudgeAttempt, ts_created AS tsCreated FROM queue_items");
+  });
+});
+
 describe("Queue handed-off wake candidates", () => {
   it("returns pending unclaimed handed-off items in store order and propagates store errors", () => {
     const db = database(); const items = new SqliteQueueItems(db);

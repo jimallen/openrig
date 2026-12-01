@@ -1,4 +1,5 @@
 import type { QitemId } from "./qitem-id.js";
+import type { QueueState } from "./queue-states.js";
 import type { StoredTime } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and
@@ -67,7 +68,23 @@ export interface QueuePostureContext {
 
 export interface QueueRecoveryCandidate { qitemId: QitemId; state: string; updatedAt: StoredTime }
 
+/** The persisted facts the waiting backstop needs to evaluate one queue item. */
+export interface WakeBackstopItem {
+  qitemId: QitemId;
+  state: QueueState;
+  sourceSession: string;
+  destinationSession: string;
+  claimedAt: StoredTime | null;
+  handedOffFrom: string | null;
+  lastHeartbeat: StoredTime | null;
+  lastNudgeResult: string | null;
+  lastNudgeAttempt: StoredTime | null;
+  tsCreated: StoredTime;
+}
+
 export interface QueueItems {
+  /** The item's waiting backstop facts, or null when the item does not exist. */
+  wakeBackstopItemOf(qitemId: QitemId): WakeBackstopItem | null;
   /** Pending, unclaimed handed-off items eligible for wake-ladder examination, in store order. */
   pendingHandedOffWakeCandidates(): QitemId[];
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[];

@@ -9,6 +9,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import type { WakeBackstopItem } from "../src/domain/queue-items.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -68,6 +70,22 @@ describe("waiting face names the next action the existing ladder can actually ta
       ? () => queueRecoveryOwnsWake(db, transitions, sqliteQueuePorts(db).items, row)
       : () => readWakeLadderBackstop(db, transitions, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore());
     expect(read).toThrow(/no such table: queue_transitions/);
+  });
+
+  it("uses injected backstop item facts and propagates their read failure", async () => {
+    const id = await handoff();
+    const items = sqliteQueuePorts(db).items;
+    const facts: WakeBackstopItem = { qitemId: id, state: "pending", sourceSession: "owner@rig", destinationSession: "worker@rig", claimedAt: null, handedOffFrom: "source", lastHeartbeat: null, lastNudgeResult: "failed:synthetic", lastNudgeAttempt: storedTimeOf("2026-09-07T23:59:00Z"), tsCreated: storedTimeOf("2026-09-07T23:00:00Z") };
+    const read = vi.fn((): WakeBackstopItem | null => null);
+    Reflect.set(items, "wakeBackstopItemOf", read);
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toBeNull();
+    expect(read).toHaveBeenCalledWith(id);
+    read.mockReturnValue(facts);
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toMatchObject({ owner: "worker@rig", mechanism: "queue-wake-ladder:retry" });
+    read.mockReturnValue({ ...facts, claimedAt: storedTimeOf("bad-claim") });
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toBeNull();
+    read.mockImplementation(() => { throw new Error("backstop item read failed"); });
+    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("backstop item read failed");
   });
 
   it("uses the injected parked-owner failure answer for ownership and backstop", async () => {

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueSessionPair, QueueStorySnapshot, WaitingItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -24,6 +24,20 @@ export class SqliteQueueItems implements QueueItems {
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
     const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
     return row?.at == null ? null : storedTimeOf(row.at);
+  }
+
+  wakeBackstopItemOf(qitemId: QitemId): WakeBackstopItem | null {
+    const row = this.db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
+    destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
+    last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
+    last_nudge_attempt AS lastNudgeAttempt, ts_created AS tsCreated FROM queue_items WHERE qitem_id = ?`)
+      .get(qitemId) as { qitemId: string; state: WakeBackstopItem["state"]; sourceSession: string; destinationSession: string;
+        claimedAt: string | null; handedOffFrom: string | null; lastHeartbeat: string | null; lastNudgeResult: string | null;
+        lastNudgeAttempt: string | null; tsCreated: string } | undefined;
+    if (!row) return null;
+    return { ...row, qitemId: mintQitemId(row.qitemId), claimedAt: row.claimedAt === null ? null : storedTimeOf(row.claimedAt),
+      lastHeartbeat: row.lastHeartbeat === null ? null : storedTimeOf(row.lastHeartbeat),
+      lastNudgeAttempt: row.lastNudgeAttempt === null ? null : storedTimeOf(row.lastNudgeAttempt), tsCreated: storedTimeOf(row.tsCreated) };
   }
 
   pendingHandedOffWakeCandidates(): QitemId[] {
