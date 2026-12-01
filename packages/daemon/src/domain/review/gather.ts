@@ -42,6 +42,7 @@ import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems, ReviewAttentionCandidate } from "../queue-items.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
 import { instantOf, storedInstantMs } from "../time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
@@ -59,6 +60,7 @@ export interface ReviewGathererDeps {
   files: ReviewFiles;
   db: Database.Database;
   queueItems: Pick<QueueItems, "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates" | "sharesConnectionWith">;
+  queueTransitions: Pick<QueueTransitions, "reviewSettledCandidates" | "sharesConnectionWith">;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
   actionQuestions: MissionControlActionQuestions;
@@ -127,6 +129,7 @@ export class ReviewGatherer {
   private readonly files: ReviewFiles;
   private readonly db: Database.Database;
   private readonly queueItems: ReviewGathererDeps["queueItems"];
+  private readonly queueTransitions: ReviewGathererDeps["queueTransitions"];
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly gitRepoPath: string | null;
@@ -136,6 +139,8 @@ export class ReviewGatherer {
 
   constructor(deps: ReviewGathererDeps) {
     if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
+    if (!deps.queueTransitions.sharesConnectionWith(deps.db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");
+    this.queueTransitions = deps.queueTransitions;
     this.queueItems = deps.queueItems;
     this.files = deps.files;
     this.db = deps.db;
@@ -747,32 +752,19 @@ export class ReviewGatherer {
    *  band and the health line's handoff count come from the SAME query
    *  (two renders, one computation). */
   private settledToday(todayStartIso: string): { settled: SettledRow[]; handoffsToday: number } {
-    if (!this.tableExists("queue_transitions")) return { settled: [], handoffsToday: 0 };
-    const summaryJoin = this.tableExists("queue_items") && this.columnExists("queue_items", "summary")
-      ? "LEFT JOIN queue_items q ON q.qitem_id = t.qitem_id"
-      : null;
     try {
-      const rows = this.db
-        .prepare(
-          `SELECT t.qitem_id AS qitem_id, t.ts AS ts, t.actor_session AS actor_session,
-                  t.closure_target AS closure_target${summaryJoin ? ", q.summary AS summary" : ", NULL AS summary"}
-           FROM queue_transitions t
-           ${summaryJoin ?? ""}
-           WHERE t.closure_reason = 'handed_off_to' AND t.ts >= ?
-           ORDER BY t.ts DESC`,
-        )
-        .all(storedDayFloor(instantOf(new Date(todayStartIso)))) as Array<{ qitem_id: QitemId; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
+      const rows = this.queueTransitions.reviewSettledCandidates(storedDayFloor(instantOf(new Date(todayStartIso))));
       // workspaces-hxz2 S18: a handoff is today's by its Instant; SQL only narrows to the day (a superset, storedDayFloor). One the mint cannot read is not today's.
       const todayStartMs = Date.parse(todayStartIso);
       // Newest first by Instant; SQL's ORDER BY t.ts compares text, which puts an ISO time above a later SQLite-text one on the same day.
-      const todays = rows.flatMap((r) => { const at = storedInstantMs(r.ts); return at !== null && at >= todayStartMs ? [{ r, at }] : []; });
+      const todays = rows.flatMap((r) => { const at = storedInstantMs(r.at.text); return at !== null && at >= todayStartMs ? [{ r, at }] : []; });
       todays.sort((a, b) => b.at - a.at);
       const settled: SettledRow[] = todays.map(({ r }) => ({
-        fromSession: r.actor_session,
-        toSession: r.closure_target ?? "unknown",
+        fromSession: r.actorSession,
+        toSession: r.closureTarget ?? "unknown",
         summary: r.summary,
-        closedAtIso: r.ts,
-        qitemId: r.qitem_id,
+        closedAtIso: r.at.text,
+        qitemId: r.qitemId,
       }));
       return { settled, handoffsToday: settled.length };
     } catch {

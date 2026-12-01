@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
-import type { QitemId } from "../domain/qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
@@ -19,6 +19,7 @@ import {
   type QueueLadderMarker,
   type QueueTransition,
   type QueueTransitionInput,
+  type ReviewSettledCandidate,
   type QueueTransitions,
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
@@ -98,6 +99,27 @@ export class SqliteQueueTransitions implements QueueTransitions {
     const row = this.db.prepare(`SELECT MAX(t.transition_id) AS marker FROM queue_transitions t WHERE t.qitem_id = ?${where}`)
       .get(id, ...excludedPrefixes.map(prefix => `${prefix}%`)) as { marker: number | null } | undefined;
     return row?.marker ?? 0;
+  }
+
+  reviewSettledCandidates(floor: string): ReviewSettledCandidate[] {
+    const tableExists = (name: string): boolean => {
+      try { return this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined; }
+      catch { return false; }
+    };
+    if (!tableExists("queue_transitions")) return [];
+    let hasSummary = false;
+    if (tableExists("queue_items")) {
+      try { hasSummary = (this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).some(c => c.name === "summary"); }
+      catch { hasSummary = false; }
+    }
+    const summaryJoin = hasSummary ? "LEFT JOIN queue_items q ON q.qitem_id = t.qitem_id" : "";
+    const summary = hasSummary ? "q.summary AS summary" : "NULL AS summary";
+    const rows = this.db.prepare(`SELECT t.qitem_id AS qitem_id, t.ts AS ts, t.actor_session AS actor_session,
+      t.closure_target AS closure_target, ${summary} FROM queue_transitions t ${summaryJoin}
+      WHERE t.closure_reason = 'handed_off_to' AND t.ts >= ? ORDER BY t.ts DESC`)
+      .all(floor) as Array<{ qitem_id: string; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), at: storedTimeOf(r.ts), actorSession: r.actor_session,
+      closureTarget: r.closure_target, summary: r.summary }));
   }
 
   custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null> {

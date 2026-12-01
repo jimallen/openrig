@@ -303,6 +303,8 @@ const ROWS: Row[] = [
     act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(other).items })) },
   { site: "domain/mission-control/mission-control-fleet-cli-capability.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
     act: (db, other) => new MissionControlFleetCliCapability(partial<ConstructorParameters<typeof MissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
+  { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue transitions must share the same db handle",
+    act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
   { site: "domain/rig-edge-service.ts", text: "RigEdgeService: rigRecords must share the same db handle",
     act: (db, other) => new RigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
   ...(["sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({

@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // VM-006 (progress-review-done-coherence) — the Progress↔Review "done"
@@ -175,7 +176,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
   /** Review's OWN verified count on the current fixture bytes — the ceiling
    *  the Progress lift may never exceed (pm FR-2 invariant 2). */
   function reviewVerifiedCount(): number {
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     return composed!.delivered.items.filter((i) => i.verified === "verified").length;
@@ -222,7 +223,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     for (const row of lifted) expect(row.source.file).toBe("README.md");
 
     // Agreement with Review, from Review's own composition on the same bytes:
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     const verified = composed!.delivered.items.filter((i) => i.verified === "verified");
@@ -285,7 +286,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
   //     pinned across the verbatim proof-io extraction ---------------------
 
   it("V6′: gather's proof-artifact output is pinned on the frozen fixture (delegation canary)", () => {
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     const items = composed!.delivered.items;

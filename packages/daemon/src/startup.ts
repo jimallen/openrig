@@ -2627,6 +2627,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       files: nodeReviewFiles,
       db,
       queueItems: queuePorts.items,
+      queueTransitions: queuePorts.transitions,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       gitRepoPath: process.env["OPENRIG_REVIEW_GIT_REPO"] ?? null,

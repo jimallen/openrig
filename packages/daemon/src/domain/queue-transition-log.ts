@@ -236,9 +236,15 @@ export interface QueueActivityRow {
 /** A wake-ladder episode marker, preserving the stored timestamp and note. */
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
+export interface ReviewSettledCandidate {
+  qitemId: QitemId; at: StoredTime; actorSession: string; closureTarget: string | null; summary: string | null;
+}
+
 export interface QueueTransitions {
   /** Latest live marker excluding notes beginning with the supplied machinery prefixes. */
   idleGateSubstantiveMarker(id: QitemId, excludedPrefixes: readonly string[]): number;
+  /** Live handoffs at or after a stored-text floor, in stored-text descending order. */
+  reviewSettledCandidates(floor: string): ReviewSettledCandidate[];
   /** Custody verification notes from the live and archived logs, with store errors propagated. */
   custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null>;
   /** Live transition notes for stuck-sweep ladder classification, newest first. */

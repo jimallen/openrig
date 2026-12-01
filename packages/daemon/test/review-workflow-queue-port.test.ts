@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +58,7 @@ describe("review workflow Queue reads", () => {
       { qitemId: qitemId("old"), destinationSession: "first@rig", tier: null, createdAt: storedTimeOf("2026-01-01T09:00:00Z"), summary: "old" },
       { qitemId: qitemId("new"), destinationSession: "human@host", tier: null, createdAt: storedTimeOf("2026-01-01T11:00:00Z"), summary: "new" },
     ]);
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, db, queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     const rows = gatherer["gatherWorkflowExceptions"]("2026-01-01T12:00:00Z");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ frontierRefsNonOpenPacket: true, openItem: { qitemId: "new", humanRouted: true, summary: "new" } });
@@ -72,7 +73,7 @@ describe("review workflow Queue reads", () => {
 
   it("rejects a Queue port from a different connection", () => {
     const { db } = fixture(); const { items } = fixture();
-    expect(() => new ReviewGatherer({ files: nodeReviewFiles, db, queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() }))
+    expect(() => new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() }))
       .toThrow("ReviewGatherer: Queue items must share the same db handle");
   });
 

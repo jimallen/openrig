@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // workspaces-laqq: storedDayCeiling on the last four-digit day. Its next day's text, "+010000-01", sorts before every four-digit stored
@@ -106,7 +107,7 @@ describe("workspaces-laqq: callers through real SQLite", () => {
   it("review/gather.ts:832 through ReviewGatherer: in-progress slice work due in 2026 is overdue at a 9999-12-31 now", async () => {
     const slices = mkdtempSync(join(tmpdir(), "laqq-slices-"));
     try {
-      const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
+      const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
         indexer: new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
       const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "slice work", nudge: false, tags: ["slice:demo"] });
       db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = ? WHERE qitem_id = ?").run("2026-11-26T13:00:00.000Z", row.qitemId);
