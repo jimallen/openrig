@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import type Database from "better-sqlite3";
@@ -48,7 +49,7 @@ describe("WhoamiService", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -449,7 +450,7 @@ describe("WhoamiService", () => {
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
-    expect(() => svc.resolve({ sessionName: "dev-impl@shared" })).toThrow(/ambiguous/i);
+    expect(() => svc.resolve({ sessionName: "dev-impl@shared" })).toThrow("Session 'dev-impl@shared' is ambiguous — found in 2 rigs. Use --node-id instead.");
   });
 
   describe("archived rigs do not compete with a live rig for a session name", () => {
@@ -658,7 +659,7 @@ describe("WhoamiService", () => {
 
   it("AC-4: compact resolve does NOT call the contextUsageStore lookup and omits contextUsage/runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id, compact: true });
@@ -672,7 +673,7 @@ describe("WhoamiService", () => {
 
   it("AC-4 back-compat: full (no compact) performs the contextUsage lookup and builds runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id });
@@ -703,7 +704,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
       forceSessionStatus(sessionRegistry, sess.id, "running");
       const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-      const svc = new WhoamiService({ env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+      const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
       return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
     } finally {
       db.close();

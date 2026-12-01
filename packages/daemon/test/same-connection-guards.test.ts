@@ -1,3 +1,5 @@
+import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
+import { WhoamiService } from "../src/domain/whoami-service.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { readdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
@@ -285,6 +287,10 @@ const ROWS: Row[] = [
   { site: "domain/finite-telemetry.ts", text: "telemetry_queue_source_unavailable",
     act: (db, other) => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { hostId: "host-test", bootEpoch: "boot-test" }, "queue-transitions", {}, undefined, new SqliteQueueTransitionTelemetry(other)) },
 
+  { site: "domain/wake-resolve-service.ts", text: "Wake session names must share the database connection",
+    act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
+  { site: "domain/whoami-service.ts", text: "WhoamiService: sessionNames must share the same db handle",
+    act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), sessionNames: new SqliteSessionNameLookup(other) })) },
   // ---- seat inventory, launch and sessions ----
   { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },

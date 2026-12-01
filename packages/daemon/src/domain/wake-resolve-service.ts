@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { findSessionNameMatches } from "./session-name-matches.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import { resolveWakeTarget, type WakeSessionRow, type WakeResolution } from "./wake-resolver.js";
 
 export interface WakeResolveServiceDeps {
@@ -27,17 +27,18 @@ export class WakeResolveService {
 }
 
 /**
- * The seat's sessions rows, newest first, live rig before archived (findSessionNameMatches): a rig
+ * The seat's sessions rows, newest first, live rig before archived (session-name lookup): a rig
  * recreated under the same seat name must not be wake-resolved to its archived predecessor.
  */
-export function listWakeSessionsBySeat(db: Database.Database, seat: string): WakeSessionRow[] {
+export function listWakeSessionsBySeat(db: Database.Database, sessionNames: SessionNameLookup, seat: string): WakeSessionRow[] {
+  if (!sessionNames.sharesConnectionWith(db)) throw new Error("Wake session names must share the database connection");
   const pick = db.prepare(
     `SELECT s.id AS id, s.session_name AS sessionName, s.resume_token AS resumeToken,
             n.runtime AS runtime, s.created_at AS createdAt
        FROM sessions s JOIN nodes n ON s.node_id = n.id
       WHERE s.id = ?`,
   );
-  return findSessionNameMatches(db, seat)
+  return sessionNames.matches(seat)
     .map((match) => pick.get(match.id) as WakeSessionRow | undefined)
     .filter((row): row is WakeSessionRow => row !== undefined);
 }

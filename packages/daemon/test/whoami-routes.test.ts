@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { Hono } from "hono";
@@ -45,7 +46,7 @@ describe("whoami routes", () => {
 
   function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }, credentialAnswer?: SeatCredentialAnswer) {
     const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    const svc = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
     const app = new Hono<{ Variables: { whoamiService: WhoamiService; permissionDriftObserver: typeof permissionDriftObserver; seatCredentialAnswer: SeatCredentialAnswer | undefined } }>();
     app.use("*", async (c, next) => {
       c.set("whoamiService", svc);

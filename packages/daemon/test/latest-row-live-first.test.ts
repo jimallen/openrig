@@ -116,9 +116,21 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("wake listing offers the live session first and leaves the archived one out", () => {
-    const rows = listWakeSessionsBySeat(db, NAME);
+    const rows = listWakeSessionsBySeat(db, new SqliteSessionNameLookup(db), NAME);
     expect(rows.map((r) => r.id)).toEqual([live.sessionId]);
     expect(rows[0]!.resumeToken).toBe("LIVE-TOKEN");
+  });
+
+  it("wake listing reads uncommitted changes on its own connection and sees rollback", () => {
+    const names = new SqliteSessionNameLookup(db);
+    const rollback = new Error("rollback");
+    expect(listWakeSessionsBySeat(db, names, NAME).map((row) => row.id)).toEqual([live.sessionId]);
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET session_name = 'other' WHERE id = ?").run(live.sessionId);
+      expect(listWakeSessionsBySeat(db, names, NAME).map((row) => row.id)).toEqual([archived.sessionId]);
+      throw rollback;
+    })()).toThrow(rollback);
+    expect(listWakeSessionsBySeat(db, names, NAME).map((row) => row.id)).toEqual([live.sessionId]);
   });
 
   it("agent-images fork source mirrors the live seat's launch shape", () => {

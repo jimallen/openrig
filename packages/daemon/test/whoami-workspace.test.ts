@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // PL-007 Workspace Primitive v0 — whoami workspace block tests.
 //
 // Pins:
@@ -54,7 +55,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
-  whoami = new WhoamiService({ env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+  whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 
 beforeEach(() => makeFixture(true));

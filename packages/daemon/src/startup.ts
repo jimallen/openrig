@@ -1668,7 +1668,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-
@@ -2122,7 +2122,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     watchdogSeatTranscripts: new SqliteSeatReader(db, sessionRecords),
     watchdogHistoryLog: watchdogHistoryLogInstance,
     wakeResolveService: new WakeResolveService({
-      listSessionsBySeat: (seat: string) => listWakeSessionsBySeat(db, seat),
+      listSessionsBySeat: (seat: string) => listWakeSessionsBySeat(db, sessionNameLookup, seat),
     }),
     askService: (() => {
       // P19 A5 (finding graduated): inject seatActivity like the attention path

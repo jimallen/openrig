@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { TranscriptStore } from "./transcript-store.js";
-import { findSessionNameMatches } from "./session-name-matches.js";
+import { sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
 import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatIdentity } from "./seat/seat.js";
 import { logicalId } from "./logical-id.js";
@@ -159,6 +159,7 @@ interface BindingRow {
 
 interface WhoamiDeps {
   db: Database.Database;
+  sessionNames: SessionNameLookup;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   transcriptStore: TranscriptStore;
@@ -171,6 +172,7 @@ interface WhoamiDeps {
 
 export class WhoamiService {
   private db: Database.Database;
+  private readonly sessionNames: SessionNameLookup;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private transcriptStore: TranscriptStore;
@@ -179,6 +181,8 @@ export class WhoamiService {
   private env: HostEnvVars;
 
   constructor(deps: WhoamiDeps) {
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
+    this.sessionNames = deps.sessionNames;
     this.env = deps.env;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
@@ -200,22 +204,22 @@ export class WhoamiService {
       currentSessionName = this.getCurrentSessionName(nodeRow.id, nodeRow.rig_id);
     } else if (query.sessionName) {
       // Find sessions matching this name — check for ambiguity across rigs. Live rigs answer
-      // before archived ones (findSessionNameMatches).
-      const sessionRows = findSessionNameMatches(this.db, query.sessionName);
+      // before archived ones (session-name lookup).
+      const sessionRows = this.sessionNames.matches(query.sessionName);
 
       if (sessionRows.length === 0) return null;
 
       // Check distinct rigs
-      const rigIds = new Set<string>(sessionRows.map((sess) => sess.rig_id));
+      const rigIds = sessionNameRigIds(sessionRows);
 
-      if (rigIds.size > 1) {
+      if (rigIds.length > 1) {
         throw new WhoamiAmbiguousError(
-          `Session '${query.sessionName}' is ambiguous — found in ${rigIds.size} rigs. Use --node-id instead.`
+          `Session '${query.sessionName}' is ambiguous — found in ${rigIds.length} rigs. Use --node-id instead.`
         );
       }
 
       const sess = sessionRows[0]!;
-      nodeRow = this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(sess.node_id) as NodeRow | undefined;
+      nodeRow = this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(sess.nodeId) as NodeRow | undefined;
       if (!nodeRow) return null;
       resolvedBy = "session_name";
       currentSessionName = this.getCurrentSessionName(nodeRow.id, nodeRow.rig_id);
