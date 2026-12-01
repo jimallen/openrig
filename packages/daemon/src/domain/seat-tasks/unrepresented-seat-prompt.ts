@@ -24,6 +24,10 @@ export const UNREPRESENTED_SEAT_PROMPT_TAG = "unrepresented-seat";
 export function unrepresentedSeatTag(sessionName: string): string {
   return `${UNREPRESENTED_SEAT_PROMPT_TAG}:${sessionName}`;
 }
+/** Names the node a prompt is about, so a restarted daemon can tell that an unbroken spell was already prompted (PR-C review F1). */
+export function unrepresentedNodeTag(nodeId: string): string {
+  return `unrepresented-node:${nodeId}`;
+}
 
 /** The setting the sweep reads fresh each pass: prompt once a seat has been unrepresented this many minutes. 0 (the default) means off. */
 export interface UnrepresentedSeatPromptConfig {
@@ -69,6 +73,8 @@ export interface UnrepresentedSeatPorts {
   promptOpen(sessionName: string): boolean;
   /** Whether this spell's prompt was ever filed, in any state. */
   promptFiled(promptId: QitemId): boolean;
+  /** Whether a prompt about this node was ever filed, in any state: after a restart, that prompt's spell is the seat's current one. */
+  promptedOnNode(nodeId: string): boolean;
   file(prompt: UnrepresentedSeatPrompt): Promise<void>;
 }
 
@@ -83,7 +89,8 @@ export interface UnrepresentedSweepResult {
   readonly failed: ReadonlyArray<{ readonly seat: string; readonly error: string }>;
 }
 
-interface Spell { readonly nodeId: string; readonly since: number }
+/** `prompted`: a spell carried over from before a restart, whose prompt was already filed; it is never prompted again. */
+interface Spell { readonly nodeId: string; readonly since: number; readonly prompted?: true }
 
 function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOfStaff: string, sources: readonly SeatTasks[], now: Date): UnrepresentedSeatPrompt {
   const promptId = mintQitemId(`qitem-unrep-${createHash("sha256").update(JSON.stringify([seat.sessionName, seat.nodeId, since])).digest("hex").slice(0, 16)}`);
@@ -105,7 +112,7 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
       `(a bead note or its handoff file) and cleans its worktrees, then remove it: rig remove <rig-id> ${seat.logicalId} --fallback ${chiefOfStaff}.`,
       "This is the only prompt for this spell. Settle this item when the seat is represented or removed.",
     ].join("\n"),
-    tags: [UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag(seat.sessionName), `rig:${seat.rigName}`],
+    tags: [UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag(seat.sessionName), unrepresentedNodeTag(seat.nodeId), `rig:${seat.rigName}`],
   };
 }
 
@@ -114,9 +121,16 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
  * its tracker is not asked)? then its representation: represented ends its spell, unknown changes nothing, unrepresented starts one (or continues it;
  * a new node under the same name is a new spell). A spell that has lasted the threshold is filed once, unless a prompt for the seat is still open.
  * One seat's failure is reported by name and does not stop the others; a prompt that could not be filed is tried again on the next pass.
+ *
+ * Spells live in memory, so a restart would forget an unbroken spell and prompt it again (PR-C review F1). The CoS ruling (2026-12-01): after a
+ * restart, the seat's earlier prompt for the same node, in any state, is its current spell until a REPRESENTED reading ends it; UNKNOWN changes
+ * nothing. So when a seat has no spell in memory and no represented reading has reached it in this process, its node's earlier prompt (if
+ * any) makes the spell a carried one, already prompted. A spell on a different node is always new.
  */
 export class UnrepresentedSeatSweep {
   private readonly spells = new Map<string, Spell>();
+  /** Seats a represented reading has reached in this process: whatever spell came before, including one prompted before a restart, has ended. */
+  private readonly reconciled = new Set<string>();
 
   async sweep(ports: UnrepresentedSeatPorts, config: UnrepresentedSeatPromptConfig, now: Date): Promise<UnrepresentedSweepResult> {
     if (!unrepresentedPromptConfigured(config)) return { configured: false, checked: 0, filed: [], skipped: {}, failed: [] };
@@ -128,6 +142,7 @@ export class UnrepresentedSeatSweep {
     // A seat no longer listed has no spell: if it comes back it starts again.
     const listed = new Set(seats.map((s) => s.sessionName));
     for (const session of [...this.spells.keys()]) if (!listed.has(session)) this.spells.delete(session);
+    for (const session of [...this.reconciled]) if (!listed.has(session)) this.reconciled.delete(session);
     const sources = ports.sources();
     let checked = 0;
     for (const seat of seats) {
@@ -137,13 +152,20 @@ export class UnrepresentedSeatSweep {
         const cos = ports.chiefOfStaffOf(seat);
         if (cos.ok && cos.session === seat.sessionName) { skip("is_chief_of_staff"); continue; }
         const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName }, sources);
-        if (representation.state === "represented") { this.spells.delete(seat.sessionName); skip("represented"); continue; }
+        if (representation.state === "represented") {
+          this.spells.delete(seat.sessionName);
+          this.reconciled.add(seat.sessionName);
+          skip("represented");
+          continue;
+        }
         if (representation.state === "unknown") { skip("unknown"); continue; }
         let spell = this.spells.get(seat.sessionName);
         if (!spell || spell.nodeId !== seat.nodeId) {
-          spell = { nodeId: seat.nodeId, since: now.getTime() };
+          const carried = !this.reconciled.has(seat.sessionName) && ports.promptedOnNode(seat.nodeId);
+          spell = carried ? { nodeId: seat.nodeId, since: now.getTime(), prompted: true } : { nodeId: seat.nodeId, since: now.getTime() };
           this.spells.set(seat.sessionName, spell);
         }
+        if (spell.prompted) { skip("already_filed"); continue; }
         const elapsed = now.getTime() - spell.since;
         if (!(elapsed >= config.minutes * 60_000)) { skip("below_threshold"); continue; }
         if (!cos.ok) { skip("no_chief_of_staff"); continue; }

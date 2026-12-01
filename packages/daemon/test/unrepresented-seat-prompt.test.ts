@@ -6,6 +6,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { SeatTasks } from "../src/domain/seat-tasks/seat-tasks.js";
 import {
   UnrepresentedSeatSweep,
+  unrepresentedNodeTag,
   type SupervisedSeat,
   type UnrepresentedSeatPorts,
   type UnrepresentedSeatPrompt,
@@ -26,6 +27,7 @@ function fakes() {
     // Nothing is ever open, and only what this fake recorded was filed: the spell alone decides.
     promptOpen: () => false,
     promptFiled: (id) => filed.some((p) => p.promptId === id),
+    promptedOnNode: (nodeId) => filed.some((p) => p.tags.includes(unrepresentedNodeTag(nodeId))),
     file: (p) => { filed.push(p); return Promise.resolve(); },
   };
   const seat = (nodeId: string): SupervisedSeat => ({ sessionName: "build-impl@openrig", nodeId, rigName: "openrig", logicalId: mintLogicalId("build.impl"), running: true });
@@ -73,5 +75,23 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     expect(f.filed).toEqual([]);
     await sweep.sweep(f.ports, config, at(50));
     expect(f.filed.map((p) => p.since)).toEqual([at(20).toISOString()]);
+  });
+
+  it("a new sweep (a restart) carries over a spell whose node was prompted, but not one on another node", async () => {
+    const f = fakes();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    const before = new UnrepresentedSeatSweep();
+    await before.sweep(f.ports, config, at(0));
+    await before.sweep(f.ports, config, at(31));
+    expect(f.filed).toHaveLength(1);
+    const after = new UnrepresentedSeatSweep(); // the restarted process
+    for (const minute of [32, 70, 400]) await after.sweep(f.ports, config, at(minute));
+    expect(f.filed).toHaveLength(1);
+    const replaced = new UnrepresentedSeatSweep(); // another restart, and the seat now runs on a new node
+    f.setSeats([f.seat("node-b")]);
+    await replaced.sweep(f.ports, config, at(500));
+    await replaced.sweep(f.ports, config, at(531));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(500).toISOString()]);
   });
 });

@@ -20,6 +20,7 @@ import {
   UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS,
   UnrepresentedSeatSweep,
   unrepresentedPromptConfigured,
+  unrepresentedNodeTag,
   unrepresentedSeatTag,
   type SupervisedSeat,
   type UnrepresentedSeatPorts,
@@ -131,6 +132,7 @@ export class UnrepresentedSeatPromptNotifier {
       },
       promptOpen: (sessionName) => this.deps.queue.list({ tag: unrepresentedSeatTag(sessionName), state: [...ACTIVE_QUEUE_STATES], limit: 1 }).length > 0,
       promptFiled: (promptId) => this.deps.queue.getById(promptId) != null,
+      promptedOnNode: (nodeId) => this.deps.queue.list({ tag: unrepresentedNodeTag(nodeId), limit: 1 }).length > 0,
       file: async (prompt) => {
         await this.deps.queue.create({
           qitemId: prompt.promptId,

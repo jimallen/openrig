@@ -180,17 +180,46 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     expect(w.rows()[0]!.state).toBe("pending");
   });
 
-  it("after a restart, a seat whose earlier prompt was settled and is still unrepresented is prompted again after the threshold", async () => {
+  it("after a restart, an unbroken spell whose prompt was settled is not prompted again (workspaces-gy8r PR-C review F1)", async () => {
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
     w.settle(w.rows()[0]!.qitem_id);
     w.restart();
-    await w.tickAt(32);
-    await w.tickAt(61);
+    for (const minute of [32, 63, 200]) await w.tickAt(minute);
     expect(w.rows()).toHaveLength(1);
-    await w.tickAt(63);
-    expect(w.rows()).toHaveLength(2);
+    expect(w.rows()[0]!.state).toBe("done");
+  });
+
+  it("after a restart, UNKNOWN does not end the unbroken spell: still no second prompt", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.restart();
+    w.tracker.set("build-impl@openrig", "unknown");
+    await w.tickAt(32);
+    w.tracker.delete("build-impl@openrig");
+    for (const minute of [33, 70, 200]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it("after a restart, a represented reading ends the spell; a new unrepresented stretch is prompted after the threshold", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.restart();
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(40);
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(50); // a new spell starts here
+    await w.tickAt(79);
+    expect(w.rows()).toHaveLength(1);
+    await w.tickAt(81);
+    const rows = w.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("off at 0 (the default) reads nothing: no inventory, no tracker, no row", async () => {
