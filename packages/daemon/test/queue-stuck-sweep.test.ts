@@ -630,7 +630,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
             return target.create(...args);
           };
         }
-        const value: unknown = Reflect.get(target, prop, receiver);
+        const value = Reflect.get(target, prop, receiver);
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
