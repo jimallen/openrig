@@ -144,8 +144,8 @@ describe("Session routes", () => {
   });
 
   it("refuses a stored retired pda node through the launch route before creating a session", async () => {
-    const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const tmux = { ...mockTmuxAdapter(), createSession };
+    const tmux = mockTmuxAdapter();
+    const createSession = vi.spyOn(tmux, "createSession");
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("legacy-launch");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.legacy"), { runtime: "terminal" });
@@ -162,8 +162,8 @@ describe("Session routes", () => {
   });
 
   it("still launches a stored terminal node through the launch route", async () => {
-    const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const tmux = { ...mockTmuxAdapter(), createSession };
+    const tmux = mockTmuxAdapter();
+    const createSession = vi.spyOn(tmux, "createSession");
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("terminal-launch");
     rigRepo.addNode(rig.id, mintLogicalId("dev.control"), { runtime: "terminal" });
