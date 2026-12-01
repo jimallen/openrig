@@ -58,7 +58,7 @@ for (const test of replay.cases) {
     mkdirSync(resolve(destination, '..'), { recursive: true }); writeFileSync(destination, a.content);
   }
   const now = () => test.now;
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home)); const p = policy.read().policy;
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home)); const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'diagnoser@fixture', cooldownSeconds: 60 }, human: { address: 'fixture@external', conditions: ['confirmed ceremony'] } }, 'operator@fixture');
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, now, workspace);
   const source = new PassiveCeremonySource(nodeHealthEvidenceFiles, workspace, queue, policy, new SqliteCeremonyEvidence(db), now, checkpoints);

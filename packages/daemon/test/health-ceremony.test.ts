@@ -36,7 +36,7 @@ async function setup() {
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
   const all = [parent];

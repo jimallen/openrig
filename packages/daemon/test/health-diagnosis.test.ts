@@ -39,7 +39,7 @@ function setup() {
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now as Instant, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: mintRigId("rig") },

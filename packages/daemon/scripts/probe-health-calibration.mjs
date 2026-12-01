@@ -61,7 +61,7 @@ for (const test of replay.cases) {
   }
   mkdirSync(join(workspace, 'censuses')); writeFileSync(join(workspace, 'censuses', `${test.name}.json`), JSON.stringify(test.census));
   let now = test.checkpoint.observedAt;
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: 'owner@fixture', cooldownSeconds: 60 } }, 'author@fixture');
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy, () => now);

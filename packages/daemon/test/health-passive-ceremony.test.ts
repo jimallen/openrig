@@ -41,7 +41,7 @@ async function setup(count = 30) {
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
-  const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+  const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   let now = "2026-09-05T12:00:00.000Z";
   const tags = ["mission:mission", "slice:slice-1"];
   const row = await queue.create({ qitemId: mintQitemId("root"), sourceSession: "builder@rig", destinationSession: "owner@rig", body: "Build product", tags, nudge: false });

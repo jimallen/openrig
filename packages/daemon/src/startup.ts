@@ -1547,7 +1547,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     contextUsageStore,
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
   });
-  const healthPolicy = new HealthPolicyStore(OPENRIG_HOME, () => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME));
+  const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME));
   const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), nodeHealthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   // The files context's file system, built once for the posture service now and for the routes and indexers below.

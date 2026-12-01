@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { join } from "node:path";
 import type { HealthPolicyFiles } from "./health-files.js";
 
 export const HEALTH_DETECTORS = ["process.ceremony-amplification", "process.review-carousel", "process.redundant-wake-storm", "governance.stale-directive", "governance.scope-admission-drift", "context.pressure", "seat.lost", "seat.model-error-loop"] as const;
@@ -86,10 +85,7 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
   return normalized;
 }
 export class HealthPolicyStore {
-  readonly path: string;
-  constructor(home: string, private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"], private readonly files: HealthPolicyFiles) {
-    this.path = join(home, "health", "policy.json");
-  }
+  constructor(private readonly contextPressure: () => EffectiveHealthPolicy["contextPressure"], private readonly files: HealthPolicyFiles) {}
   read(): EffectiveHealthPolicy {
     const stored = this.files.read();
     const policy = stored !== undefined ? validateHealthPolicy(JSON.parse(stored)) : structuredClone(DEFAULT_HEALTH_POLICY);

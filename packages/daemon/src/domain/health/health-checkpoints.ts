@@ -37,9 +37,7 @@ function scope(value: unknown): asserts value is HealthScope {
 export class HealthCheckpointSource implements HealthObservationSource {
   readonly name = "health-checkpoints";
   readonly detectors = ["process.ceremony-amplification"];
-  private readonly dir: string;
   constructor(private readonly files: HealthCheckpointFiles, private readonly evidence: HealthEvidenceFiles, home: string, private readonly queue: QueueRepository, private readonly policy: HealthPolicyStore, private readonly now = () => new Date().toISOString(), private readonly workspace = join(home, "workspace")) {
-    this.dir = join(home, "health", "checkpoints");
   }
   private validate(value: unknown, allowDerive = false): HealthCheckpoint {
     const c = object(value, ["schema", "lineageQitemId", "scope", "startedAt", "observedAt", "transitionIds", "productOutcomes", "productCensusRef", "boundedAuthority", "authorityPaths", ...["includeHandoffs", "sdlc"].filter((key) => Object.hasOwn(value ?? {}, key))]);
@@ -89,7 +87,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     return c.includeHandoffs ? log.listForHandoffWindow(c.lineageQitemId, startedAt, observedAt, 10001)
       : log.listForQitemWindow(c.lineageQitemId, startedAt, observedAt, 10001);
   }
-  private file(lineage: string): string { return join(this.dir, `${healthHash(lineage)}.json`); }
+  private file(lineage: string): string { return `${healthHash(lineage)}.json`; }
   submit(value: unknown, actor: string) {
     const checkpoint = this.validate(structuredClone(value), true);
     text(actor);
@@ -116,7 +114,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     const names = this.files.names().filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (names.length > 200) throw new Error("health_checkpoint_source_limit");
     return names.map((name) => {
-      const bytes = this.files.read(join(this.dir, name));
+      const bytes = this.files.read(name);
       if (Buffer.byteLength(bytes) > 1048576) throw new Error("health_checkpoint_too_large");
       const stored = JSON.parse(bytes) as StoredCheckpoint;
       this.validate(stored.checkpoint);

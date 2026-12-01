@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { nodeHealthCheckpointFiles } from "../src/adapters/node-health-files.js";
 import { DEFAULT_HEALTH_POLICY, HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { HealthEvidenceFiles, HealthPolicyFiles } from "../src/domain/health/health-files.js";
 
 describe("health file ports", () => {
+  it("resolves checkpoint names inside the adapter's own home", () => {
+    const home = mkdtempSync(join(tmpdir(), "health-checkpoint-port-"));
+    try {
+      const files = nodeHealthCheckpointFiles(home);
+      files.publish("change", "checkpoint.json", "history", "current");
+      expect(files.exists("checkpoint.json")).toBe(true);
+      expect(files.read("checkpoint.json")).toBe("current");
+      expect(readFileSync(join(home, "health", "checkpoints", "history", "change.json"), "utf8")).toBe("history");
+    } finally { rmSync(home, { recursive: true, force: true }); }
+  });
   it("keeps validation and no-op policy changes in the domain, publishing the history and replacement together", () => {
     let current: string | undefined;
     const writes: Array<{ history: string; policy: string }> = [];
@@ -11,7 +25,7 @@ describe("health file ports", () => {
       read: () => current,
       publish: (_id, history, policy) => { writes.push({ history, policy }); current = policy; },
     };
-    const store = new HealthPolicyStore("/private", () => ({ warningPercent: 95, criticalPercent: 99 }), files);
+    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files);
     const before = store.read();
     expect(store.apply(DEFAULT_HEALTH_POLICY, "actor@rig")).toEqual(before);
     expect(writes).toHaveLength(0);
@@ -50,7 +64,7 @@ describe("health file ports", () => {
       read: () => undefined,
       publish: () => { throw new Error("history unavailable"); },
     };
-    const store = new HealthPolicyStore("/private", () => ({ warningPercent: 95, criticalPercent: 99 }), files);
+    const store = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), files);
     const changed = structuredClone(DEFAULT_HEALTH_POLICY);
     changed.thresholds.ceremonyTransitions += 1;
     expect(() => store.apply(changed, "actor@rig")).toThrow("history unavailable");

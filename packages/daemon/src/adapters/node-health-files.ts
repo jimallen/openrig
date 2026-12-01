@@ -35,16 +35,16 @@ export function nodeHealthPolicyFiles(home: string): HealthPolicyFiles {
 export function nodeHealthCheckpointFiles(home: string): HealthCheckpointFiles {
   const dir = join(home, "health", "checkpoints");
   return {
-    exists: existsSync,
+    exists: (name) => existsSync(join(dir, name)),
     directoryExists: () => existsSync(dir),
     names: () => readdirSync(dir),
-    read: (file) => readFileSync(file, "utf8"),
+    read: (name) => readFileSync(join(dir, name), "utf8"),
     publish: (id, file, history, current) => {
       mkdirSync(join(dir, "history"), { recursive: true });
       writeFileSync(join(dir, "history", `${id}.json`), history, { flag: "wx" });
       const temporary = join(dir, `${id}.tmp`);
       writeFileSync(temporary, current);
-      renameSync(temporary, file);
+      renameSync(temporary, join(dir, file));
     },
   };
 }

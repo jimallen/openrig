@@ -6,6 +6,7 @@ export interface HealthEvidenceFiles {
   realPath(path: string): string;
   size(path: string): number;
   read(path: string): Uint8Array;
+  /** A missing proof folder throws an error with code ENOENT; other failures propagate. */
   proofEntries(path: string): Array<{ name: string; isFile: boolean }>;
 }
 
@@ -15,7 +16,7 @@ export interface HealthPolicyFiles {
   publish(id: string, history: string, policy: string): void;
 }
 
-/** Checkpoint names, contents and their append-only history belong to health. */
+/** Checkpoint names are filenames relative to the checkpoint store, never absolute paths. */
 export interface HealthCheckpointFiles {
   exists(file: string): boolean;
   directoryExists(): boolean;

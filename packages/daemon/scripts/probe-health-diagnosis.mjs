@@ -33,7 +33,7 @@ const { healthDiagnosisRoutes } = await import("../dist/routes/health-diagnosis.
 const db = createDb(process.env.OPENRIG_DB);
 migrate(db, ALL_MIGRATIONS);
 const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
 const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles, home, queue, policy);
 const projection = new HealthProjectionService(checkpoints, () => policy.read());
 let wakes = 0;
