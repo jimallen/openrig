@@ -198,6 +198,27 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue destination wake attempt times", () => {
+  it("returns stored attempt times only for the selected destination and marker prefix", () => {
+    const db = database(); const log = new SqliteQueueTransitions(db);
+    const add = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, 's@r', ?, 'pending', 'body')`);
+    add.run("one", T0, T0, "owner@r"); add.run("other", T0, T0, "owner@other");
+    const transition = db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 's@r', ?)");
+    transition.run("one", "2026-01-01 11:00:00", "wake-attempt: 1");
+    transition.run("one", "bad-time", "WAKE-ATTEMPT: 2");
+    transition.run("one", T0, "prefix wake-attempt: unrelated");
+    transition.run("other", T0, "wake-attempt: 1");
+    expect(log.transitionTimesForDestination("owner@r", "wake-attempt:")).toEqual([{ at: "2026-01-01T11:00:00.000Z", text: "2026-01-01 11:00:00" }, { at: null, text: "bad-time" }]);
+    expect(log.transitionTimesForDestination("missing@r", "wake-attempt:")).toEqual([]);
+    db.exec("DROP TABLE queue_transitions");
+    expect(() => log.transitionTimesForDestination("owner@r", "wake-attempt:")).toThrow();
+  });
+  it("keeps destination attempt reads behind QueueTransitions", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id");
+  });
+});
+
 describe("Queue parked-owner wake candidates", () => {
   it("selects only claimed in-progress failed items with a matching origin, once each, and preserves failures", () => {
     const db = database();

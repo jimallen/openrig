@@ -237,6 +237,8 @@ export interface QueueActivityRow {
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
 export interface QueueTransitions {
+  /** Live transition times for a destination and note prefix, preserving stored text; storage errors propagate. */
+  transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[];
   /** Whether the live log records a parked-owner wake delivery failure; an unreadable or absent table throws. */
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean;
   /** All live transition notes of an item for pickup classification; absent table is empty. */

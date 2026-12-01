@@ -78,7 +78,8 @@ describe("waiting face names the next action the existing ladder can actually ta
     const hasParkedOwnerWakeFailure = vi.fn((item: ReturnType<typeof mintQitemId>) => item === id);
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
-      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after), hasParkedOwnerWakeFailure };
+      ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
+      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), hasParkedOwnerWakeFailure };
     expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
     expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(hasParkedOwnerWakeFailure).toHaveBeenCalledWith(id);
@@ -97,7 +98,8 @@ describe("waiting face names the next action the existing ladder can actually ta
     const pickupNotesOf = vi.fn((item: ReturnType<typeof mintQitemId>): Array<string | null> => item === id ? ["created", "handoff", "wake-attempt: 1", "delivery-termination: done"] : []);
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
-      hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), pickupNotesOf };
+      hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
+      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), pickupNotesOf };
     expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
     expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).not.toBeNull();
     expect(pickupNotesOf).toHaveBeenCalledWith(id);
@@ -111,7 +113,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("uses injected ladder history and propagates a failed read", async () => {
     const id = await handoff();
     const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
-    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), ladderHistoryAfter };
+    const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), ladderHistoryAfter };
     expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
     const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
@@ -160,6 +162,21 @@ describe("waiting face names the next action the existing ladder can actually ta
     await queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "New evidence: delivery can now be retried" });
     expect(view(id).nextBackstop.mechanism).toBe("queue-wake-ladder:retry");
     expect((await tick()).actions).toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
+  });
+
+  it("uses injected destination attempt times for both retry budget and backstop", async () => {
+    vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS", "40");
+    vi.stubEnv("OPENRIG_QUEUE_WAKE_RETRY_CAP", "1");
+    const id = await handoff(); advance(41);
+    const attempts = vi.fn((destination: string, prefix: string) => destination === "worker@rig" && prefix === "wake-attempt:" ? [{ at: null, text: "2026-09-08T00:00:01.000Z" }] : []);
+    Reflect.set(queue.transitionLog, "transitionTimesForDestination", attempts);
+    expect(view(id).nextBackstop.dueAt).toBe("2026-09-08T00:00:41.001Z");
+    const count = sends.length; await tick(); expect(sends).toHaveLength(count);
+    expect(attempts).toHaveBeenCalledWith("worker@rig", "wake-attempt:");
+    attempts.mockImplementation(() => { throw new Error("attempt history failed"); });
+    expect((await tick()).outcome).toBe("failed");
+    attempts.mockReturnValue([]);
+    await tick(); expect(sends).toHaveLength(count + 1);
   });
 
   it("uses configured retry cadence and the shared destination budget", async () => {

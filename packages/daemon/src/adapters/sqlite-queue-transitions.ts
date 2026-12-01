@@ -92,6 +92,12 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  transitionTimesForDestination(destination: string, notePrefix: string): StoredTime[] {
+    const rows = this.db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
+      WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${notePrefix}%`) as Array<{ ts: string }>;
+    return rows.map(r => storedTimeOf(r.ts));
+  }
+
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean {
     return this.db.prepare("SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1").get(qitemId) !== undefined;
   }

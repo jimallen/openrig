@@ -262,7 +262,7 @@ interface LadderView {
 }
 
 type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf" | "hasParkedOwnerWakeFailure">;
-type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter">;
+type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter" | "transitionTimesForDestination">;
 
 function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
   const rows = transitions.ladderHistoryAfter(qitemId, after);
@@ -521,7 +521,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
   if (retry) {
     // Same per-destination attempt budget as the executing ladder. An attempt
     // exactly on the lower bound still counts, hence the one millisecond edge.
-    const attempts = destinationAttemptsSince(db, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
+    const attempts = destinationAttemptsSince(transitions, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
     if (attempts.length >= cap) due = Math.max(due, attempts[cap - 1]! + interval * 1000 + 1);
   }
   const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
@@ -557,10 +557,9 @@ function minutesSince(ts: number | string | null | undefined, now: Date): number
 
 /** The moments (ms) of every ladder attempt at `destination` at or after `sinceMs`, read through the mint; an attempt it cannot read
  *  is not counted (workspaces-8vpk S10, S12: the budget compares Instants, never SQL text). */
-function destinationAttemptsSince(db: Database.Database, destination: string, sinceMs: number): number[] {
-  const rows = db.prepare(`SELECT t.ts FROM queue_transitions t JOIN queue_items q ON q.qitem_id = t.qitem_id
-    WHERE q.destination_session = ? AND t.transition_note LIKE ?`).all(destination, `${LADDER_ATTEMPT_PREFIX}%`) as Array<{ ts: string }>;
-  return rows.map((r) => storedInstantMs(r.ts)).filter((t): t is number => t !== null && t >= sinceMs);
+function destinationAttemptsSince(transitions: LadderHistory, destination: string, sinceMs: number): number[] {
+  const rows = transitions.transitionTimesForDestination(destination, LADDER_ATTEMPT_PREFIX);
+  return rows.map((r) => storedInstantMs(r.text)).filter((t): t is number => t !== null && t >= sinceMs);
 }
 
 /** A claim after the aggregate's creation, comparing Instants (workspaces-8vpk S11); unreadable either side is no evidence. */
@@ -755,7 +754,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
     const budgetFor = (dest: string): number => {
       if (!windowBudget.has(dest)) {
-        windowBudget.set(dest, destinationAttemptsSince(deps.db, dest, now.getTime() - intervalS * 1000).length);
+        windowBudget.set(dest, destinationAttemptsSince(deps.queueRepo.transitionLog, dest, now.getTime() - intervalS * 1000).length);
       }
       return windowBudget.get(dest)!;
     };
