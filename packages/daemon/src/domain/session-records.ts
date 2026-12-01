@@ -140,6 +140,9 @@ export interface SessionRecords {
   supersedeLiveSessions(seat: NodeId): string[];
   /** The seat is no longer attached to a terminal: its binding row is removed. */
   clearBinding(seat: NodeId): void;
+  /** The unique binding and current occupant for a capture of this seat/session, or null when none or ambiguous.
+   * Startup uses the rig database for this port; a hand-built app can supply a split sessionRecords. */
+  captureBindingOf(seat: NodeId, session: string | null): { pane: string | null; occupant: string | null } | null;
   /** The seat's binding, or null when it has none. */
   bindingOf(seat: NodeId): Binding | null;
   /** Bind the seat: a new row when it has none, else a partial update where each field left out keeps the row's value. The write is its own atomic step
@@ -283,6 +286,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },
   supersedeLiveSessions: () => { throw new SessionRecordsUnavailableError("supersedeLiveSessions"); },
   clearBinding: () => { throw new SessionRecordsUnavailableError("clearBinding"); },
+  captureBindingOf: () => { throw new SessionRecordsUnavailableError("captureBindingOf"); },
   bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
   bind: () => { throw new SessionRecordsUnavailableError("bind"); },
   sessionsOfRig: () => { throw new SessionRecordsUnavailableError("sessionsOfRig"); },

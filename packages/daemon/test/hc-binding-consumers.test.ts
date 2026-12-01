@@ -354,7 +354,7 @@ describe("shadow capture labels an observation with the seat's registered pane",
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     const tm = seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%2" });
     const capture = new ShadowCapture({ destination: "/nonexistent/shadow", maxRecords: 1, maxBytes: 1024, capacity: 4, maxQueuedBytes: 1024, maxObservationBytes: 1024 });
-    const label = inventoryCaptureOptions(db, capture).observationBinding!;
+    const label = inventoryCaptureOptions(new SqliteSessionRecords(db), capture).observationBinding!;
     // Only the two fields the labeller reads are set; the rest of an inventory entry is not its business.
     const entry = (nodeId: string, canonicalSessionName: string) => ({ nodeId, canonicalSessionName }) as NodeInventoryEntry;
 

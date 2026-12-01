@@ -14,7 +14,7 @@ import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
-import { hasTerminalAddress } from "../domain/binding-pane.js";
+import { hasTerminalAddress, registeredPaneSql } from "../domain/binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
@@ -395,6 +395,14 @@ export class SqliteSessionRecords implements SessionRecords {
     }
   }
   private static tenureMintWarned = false;
+
+  captureBindingOf(seat: NodeId, session: string | null): { pane: string | null; occupant: string | null } | null {
+    const rows = this.db.prepare(`SELECT ${registeredPaneSql(this.db, "b")} AS pane, o.generation_uuid AS occupant
+      FROM bindings b LEFT JOIN occupant_tenures o ON o.node_id=b.node_id
+      AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=b.node_id)
+      WHERE b.node_id=? AND b.tmux_session=? LIMIT 2`).all(seat, session) as { pane: string | null; occupant: string | null }[];
+    return rows.length === 1 ? rows[0]! : null;
+  }
 
   bindingOf(seat: NodeId): Binding | null {
     const row = this.db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(seat) as BindingRow | undefined;

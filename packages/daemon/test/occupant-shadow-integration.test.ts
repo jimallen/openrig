@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -63,7 +64,7 @@ describe("disabled-by-default production observer ports",()=>{
     const valid=configureShadowCapture(JSON.stringify(config));expect(valid.capture?.status().sink.reservedRecords).toBe(0);
     const f=terminal();expect((await f.transport.send("seat@rig","hello world",{verify:true})).outcome).toBe("delivered");
     expect(f.counts()).toMatchObject({captures:3,pastes:1});
-    expect(inventoryCaptureOptions(f.db,undefined)).toEqual({});
+    expect(inventoryCaptureOptions(new SqliteSessionRecords(f.db),undefined)).toEqual({});
   });
   it("transport entry snapshots node/occupant/pane before awaits and uses only existing captures",async()=>{
     const rows:Observation[]=[];
@@ -81,7 +82,7 @@ describe("disabled-by-default production observer ports",()=>{
     const f=terminal(shadow);let release!:(x:boolean)=>void;
     f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=>resolve(x?{state:"present" as const}:{state:"absent" as const});});
     const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
-    const options={tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(f.db,shadow)};
+    const options={tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(new SqliteSessionRecords(f.db),shadow)};
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);
     const pending=attachAgentActivity([entry],{...options,captureFallback:true});
     entry.canonicalSessionName=mintSessionName("successor@rig");entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();

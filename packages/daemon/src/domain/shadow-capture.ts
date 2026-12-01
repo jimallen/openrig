@@ -1,9 +1,8 @@
-import type Database from "better-sqlite3";
+import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry } from "./types.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { CaptureObserver, type Observation } from "./capture-observer.js";
-import { registeredPaneSql } from "./binding-pane.js";
 
 export interface ShadowConfig { destination: string; maxRecords: number; maxBytes: number; capacity: number; maxQueuedBytes: number; maxObservationBytes: number }
 export interface ShadowWriter { append(bytes: string): Promise<void>; close(): Promise<void> }
@@ -100,15 +99,12 @@ export function configureShadowCapture(raw: string | undefined): {capture?: Shad
 }
 
 /** Inventory has its own probe path. Resolve labels synchronously before that probe awaits. */
-export function inventoryCaptureOptions(db: Database.Database, capture?: ShadowCapture) {
+export function inventoryCaptureOptions(records: Pick<SessionRecords, "captureBindingOf">, capture?: ShadowCapture) {
   if (!capture) return {};
   return { captureObserver: capture.observer, observationBinding: (entry: NodeInventoryEntry) => {
     try {
-      const row = db.prepare(`SELECT ${registeredPaneSql(db, "b")} AS pane, o.generation_uuid AS occupant
-        FROM bindings b LEFT JOIN occupant_tenures o ON o.node_id=b.node_id
-        AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=b.node_id)
-        WHERE b.node_id=? AND b.tmux_session=? LIMIT 2`).all(entry.nodeId, entry.canonicalSessionName) as {pane: string | null; occupant: string | null}[];
-      return {nodeId: entry.nodeId, pane: row.length === 1 ? row[0]!.pane : null, occupant: row.length === 1 ? row[0]!.occupant : null};
+      const binding = records.captureBindingOf(entry.nodeId, entry.canonicalSessionName);
+      return {nodeId: entry.nodeId, pane: binding?.pane ?? null, occupant: binding?.occupant ?? null};
     } catch { return {nodeId: entry.nodeId, pane: null, occupant: null}; }
   }};
 }
