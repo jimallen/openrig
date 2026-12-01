@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -19,6 +19,19 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), destinationSession: r.destination_session, state: r.state,
       createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
       closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at) }));
+  }
+
+  historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null {
+    const row = this.db.prepare(`SELECT qitem_id, destination_session FROM queue_items
+         WHERE json_valid(tags)
+           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
+           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
+           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
+           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
+           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
+           AND NOT EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
+      .get(query.occurrence, query.instance, query.workflow, query.recovery) as { qitem_id: string; destination_session: string } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session } : null;
   }
 
   private reviewQueueTableExists(): boolean {

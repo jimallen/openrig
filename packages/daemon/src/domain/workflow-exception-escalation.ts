@@ -89,23 +89,12 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
 
     // Honor historical occurrence rows, including their closed disposition.
     // Modern rows were already resolved through the current source episode above.
-    const open = deps.db
-      .prepare(
-        `SELECT qitem_id, destination_session FROM queue_items
-         WHERE json_valid(tags)
-           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
-           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
-           AND NOT EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)` ,
-      )
-      .get(
-        `occurrence:${exception.identity.occurrenceKey}`,
-        `instance:${exception.identity.instanceId}`,
-        `workflow:${exception.identity.workflowName}`,
-        recoveryTag(exception.deadlineEvidence!.packetId),
-      ) as { qitem_id: QitemId; destination_session: string } | undefined;
+    const open = deps.queueRepo.itemReads.historicalStuckExceptionOf({
+      occurrence: `occurrence:${exception.identity.occurrenceKey}`,
+      instance: `instance:${exception.identity.instanceId}`,
+      workflow: `workflow:${exception.identity.workflowName}`,
+      recovery: recoveryTag(exception.deadlineEvidence!.packetId),
+    });
     // OF-159: a historical item for this occurrence whose saved tags are damaged is not "no item" (the lookup above parses tags and
     // cannot see it): opening another beside it would duplicate the obligation on a guess. It is named, and it is the item.
     const damagedOpen = open ? undefined : deps.queueRepo.itemReads.damagedTaggedItems({
@@ -120,7 +109,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
     if (open) {
       // Re-detection of the same unresolved episode: re-nudge the ONE
       // item (best-effort — the durable item is the guarantee).
-      return { outcome: "deduped", qitemId: open.qitem_id };
+      return { outcome: "deduped", qitemId: open.qitemId };
     }
 
     // OPR.0.4.6.FAC1 (arch Q3): each exception item is a FRESH routing

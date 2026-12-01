@@ -169,9 +169,14 @@ export interface ReviewWorkflowExceptionCandidate {
   qitemId: QitemId; destinationSession: string; tier: string | null; createdAt: StoredTime | null; summary: string | null;
 }
 
+export interface HistoricalStuckExceptionQuery { occurrence: string; instance: string; workflow: string; recovery: string }
+export interface HistoricalStuckException { qitemId: QitemId; destinationSession: string }
+
 export interface QueueItems {
   /** Keepalive frontier facts in SQLite query order, omitting missing IDs. */
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
+  /** First historical stuck exception for the occurrence, excluding the current recovery. */
+  historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null;
   /** Human-routed active candidates, optionally prefiltered by tag, in store order. */
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
   /** In-progress slice work with stored deadlines before the supplied ceiling. */

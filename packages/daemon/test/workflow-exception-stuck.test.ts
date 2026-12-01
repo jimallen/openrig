@@ -7,7 +7,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // guarantee's honest twin: one OPEN item per occurrence at all times).
 
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -115,6 +115,16 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
   afterEach(() => {
     db.close();
     rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("uses the injected historical lookup for dedupe and propagates its failure", async () => {
+    const f = await build();
+    const read = vi.spyOn(f.queueRepo.itemReads, "historicalStuckExceptionOf").mockReturnValue({ qitemId: mintQitemId("historical"), destinationSession: "old@rig" });
+    const input = { workflowName: "wf5-stuck-pipeline", workflowVersion: "1", createdBySession: "ops@rig", verdict: { state: "overdue-unclaimed" as const, evidence: { instanceId: f.inst.instance.instanceId, stepId: "produce", packetId: f.packetId, ownerSession: "producer@rig", packetState: "pending", anchor: "created_at" as const, anchorAt: "2000-01-01T00:00:00Z", overdueBySeconds: 1, ageSeconds: 1, claimedAt: null } } };
+    await expect(f.ensurer(input)).resolves.toEqual({ outcome: "deduped", qitemId: "historical" });
+    expect(read).toHaveBeenCalledOnce();
+    read.mockImplementation(() => { throw new Error("historical Queue read failed"); });
+    await expect(f.ensurer(input)).rejects.toThrow("historical Queue read failed");
   });
 
   it("the sweep creates ONE item for an overdue instance, routed per the dial with the ordinary tier and the occurrence tag", async () => {
