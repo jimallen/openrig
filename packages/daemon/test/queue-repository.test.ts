@@ -1142,6 +1142,20 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
   const col = (qitemId: string, name: string): string | null =>
     (db.prepare(`SELECT ${name} AS v FROM queue_items WHERE qitem_id = ?`).get(qitemId) as { v: string | null }).v;
 
+  it("uses injected retiring-generation claims and propagates lookup errors", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "x" });
+    genBySession.set("bob@rig", "gen-retired"); repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
+    const read = vi.spyOn(repo["items"], "claimsOfGeneration").mockReturnValue([]);
+    expect(repo.releaseClaimsByGeneration("")).toBe(0); expect(read).not.toHaveBeenCalled();
+    expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(0); expect(repo.getById(item.qitemId)!.state).toBe("in-progress");
+    read.mockImplementation(() => { throw new Error("generation read failed"); });
+    expect(() => repo.releaseClaimsByGeneration("gen-retired")).toThrow("generation read failed");
+    expect(repo.getById(item.qitemId)!.state).toBe("in-progress");
+    read.mockReturnValue([item.qitemId]); expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(1);
+    expect(repo.getById(item.qitemId)!.state).toBe("pending");
+    expect(repo.transitionLog.listForQitem(item.qitemId).some(t => (t.transitionNote ?? "").includes("claimant generation retired"))).toBe(true);
+  });
+
   it("stamps minting_generation_uuid from the SOURCE occupant at create", async () => {
     genBySession.set("alice@rig", "gen-src");
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "x" });

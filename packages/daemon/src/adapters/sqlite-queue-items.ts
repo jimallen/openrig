@@ -11,6 +11,12 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  claimsOfGeneration(generation: string): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
+      .all(generation) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
   blockedWaitersOf(id: QitemId): BlockedWaiterFact[] {
     const rows = this.db.prepare("SELECT qitem_id, destination_session FROM queue_items WHERE blocked_on = ? AND state = 'blocked'")
       .all(id) as Array<{ qitem_id: string; destination_session: string }>;

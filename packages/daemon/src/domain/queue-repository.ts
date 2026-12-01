@@ -4248,13 +4248,11 @@ export class QueueRepository {
    */
   releaseClaimsByGeneration(retiringGeneration: string): number {
     if (!this.hasClaimedGenColumn || !retiringGeneration) return 0;
-    const rows = this.db
-      .prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
-      .all(retiringGeneration) as Array<{ qitem_id: QitemId }>;
+    const rows = this.items.claimsOfGeneration(retiringGeneration);
     if (rows.length === 0) return 0;
     const ts = new Date().toISOString();
     const txn = this.db.transaction(() => {
-      for (const { qitem_id } of rows) {
+      for (const qitem_id of rows) {
         this.db
           .prepare(
             `UPDATE queue_items
