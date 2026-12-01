@@ -4,8 +4,11 @@
 // What the CoS receives is counted as queue ROWS.
 
 import { afterEach, describe, expect, it } from "vitest";
+import { Hono } from "hono";
 import type Database from "better-sqlite3";
-import { createFullTestDb } from "./helpers/test-app.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -17,7 +20,8 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { queueSeatTasks, sqliteOpenQueueRows } from "../src/adapters/queue-seat-tasks.js";
 import { taskRef, type SeatTasks, type SeatTasksReading } from "../src/domain/seat-tasks/seat-tasks.js";
 import { UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag } from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
-import { UNREPRESENTED_SEAT_NOTICE_SOURCE, UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { SPELL_ENDED_NOTE, UNREPRESENTED_SEAT_NOTICE_SOURCE, UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -36,7 +40,10 @@ interface SeatSpec { logicalId: string; running?: boolean }
 type TrackerAnswer = { tasks: string[] } | "unknown";
 
 function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = {}) {
-  const db = createFullTestDb();
+  // The canonical migration list, as the daemon runs it: the shared core fixture leaves out 067, and with it the transition log's identity
+  // provenance, which tells the daemon's own spell-end note from one written through the update route (PR-C fix review 2, F1).
+  const db = createDb();
+  migrate(db, ALL_MIGRATIONS);
   open.push(db);
   const rigs = new RigRepository(db);
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -72,6 +79,8 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   const config = { minutes: opts.minutes ?? 30 };
   const logs: string[] = [];
   const filing = { fail: false };
+  /** When set, the note-only write that records a spell's end throws (the queue write failed). */
+  const marking = { fail: false };
   let clock = T0;
   const notifier = () => new UnrepresentedSeatPromptNotifier({
     db,
@@ -80,7 +89,10 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
       getById: (id) => queue.getById(id),
       list: (o) => queue.list(o),
       listTransitions: (id) => queue.listTransitions(id),
-      update: (input) => queue.update(input),
+      update: (input) => {
+        if (marking.fail) throw new Error("queue note refused (fixture)");
+        return queue.update(input);
+      },
     },
     // THE production read (startup.ts hands the same function the real seat inventory).
     inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(db, inventoryOver(db)); },
@@ -97,7 +109,16 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   const restart = () => { current = notifier(); };
   const settle = (qitemId: string) => queue.update({ qitemId: mintQitemId(qitemId), actorSession: "exec-cos@openrig", state: "done", closureReason: "no-follow-on" });
   const nodeExists = (logicalId: string) => db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodes.get(logicalId)!) !== undefined;
-  return { db, queue, tracker, asked, config, logs, filing, rows, tickAt, restart, settle, nodeExists };
+  /** The queue's own HTTP update route, as `rig queue update --note` reaches it. */
+  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  app.use("*", async (c, next) => { c.set("queueRepo", queue); await next(); });
+  app.route("/api/queue", queueRoutes());
+  const noteThroughRoute = (qitemId: string, note: string, who: { header?: string; bodyActor?: string }) => app.request(`/api/queue/${qitemId}/update`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(who.header ? { "X-OpenRig-Session": who.header } : {}) },
+    body: JSON.stringify({ transitionNote: note, ...(who.bodyActor ? { actorSession: who.bodyActor } : {}) }),
+  });
+  return { db, queue, tracker, asked, config, logs, filing, marking, rows, tickAt, restart, settle, nodeExists, noteThroughRoute };
 }
 
 describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () => {
@@ -262,6 +283,72 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const rows = w.rows();
     expect(rows).toHaveLength(2);
     expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(60)}`);
+  });
+
+  it("the marker text written through the update route, by a person or another seat under any actor, ends nothing (PR-C fix review 2, F1)", async () => {
+    // verify-qa's QA_FAKE_END: prompt, settle, a note-only update carrying the marker text, restart, the seat unrepresented throughout.
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    const prompt = w.rows()[0]!.qitem_id;
+    w.settle(prompt);
+    const writes = [
+      await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { header: "human@local" }),
+      await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { header: "build-qa@openrig" }),
+      await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { header: UNREPRESENTED_SEAT_NOTICE_SOURCE }),
+      await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { bodyActor: UNREPRESENTED_SEAT_NOTICE_SOURCE }),
+    ];
+    // A bare body claim with no header and no held bearer is refused (400) and writes nothing; with a bearer it would record claimed:v1.
+    expect(writes.map((res) => res.status)).toEqual([200, 200, 200, 400]);
+    const marked = w.queue.listTransitions(mintQitemId(prompt)).filter((t) => t.transitionNote === SPELL_ENDED_NOTE);
+    expect(marked.map((t) => [t.actorSession, t.identityProvenance])).toEqual([
+      ["human@local", "transport:v1"],
+      ["build-qa@openrig", "transport:v1"],
+      [UNREPRESENTED_SEAT_NOTICE_SOURCE, "transport:v1"],
+    ]);
+    w.restart();
+    for (const minute of [40, 71, 100, 200]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it("the marker text with no identity provenance from any actor but the daemon ends nothing (the actor term of the F1 check)", async () => {
+    // A cross-host handoff close and a workflow result note record the caller's own actor and no provenance; this in-process note stands in for them.
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    const prompt = w.rows()[0]!.qitem_id;
+    w.settle(prompt);
+    w.queue.update({ qitemId: mintQitemId(prompt), actorSession: "build-qa@openrig", transitionNote: SPELL_ENDED_NOTE });
+    const marked = w.queue.listTransitions(mintQitemId(prompt)).filter((t) => t.transitionNote === SPELL_ENDED_NOTE);
+    expect(marked.map((t) => [t.actorSession, t.identityProvenance])).toEqual([["build-qa@openrig", null]]);
+    w.restart();
+    for (const minute of [40, 71, 100, 200]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it("an end whose note write fails is held and written on the next pass: the new unrepresented stretch is prompted (PR-C fix review 2, F2)", async () => {
+    // verify-qa's QA_FAILED_END_FLIP: prompt, settle, restart, REPRESENTED at 40 while the note write fails; the write recovers, unrepresented at 50 and 81.
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    const prompt = w.rows()[0]!.qitem_id;
+    w.settle(prompt);
+    w.restart();
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    w.marking.fail = true;
+    await w.tickAt(40);
+    expect(w.logs.some((l) => l.includes("queue note refused (fixture)"))).toBe(true);
+    w.marking.fail = false;
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(50);
+    const ends = w.queue.listTransitions(mintQitemId(prompt)).filter((t) => t.transitionNote === SPELL_ENDED_NOTE);
+    expect(ends.map((t) => [t.actorSession, t.identityProvenance])).toEqual([[UNREPRESENTED_SEAT_NOTICE_SOURCE, null]]);
+    await w.tickAt(79);
+    expect(w.rows()).toHaveLength(1);
+    await w.tickAt(81);
+    const rows = w.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("off at 0 (the default) reads nothing: no inventory, no tracker, no row", async () => {

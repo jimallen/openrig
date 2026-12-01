@@ -8,6 +8,9 @@
 //   (2) while a prompt for the seat is still open, no second one is filed;
 //   (2a) a spell outlives a daemon restart: the latest prompt about the node is the node's current spell until a REPRESENTED reading ends it, and
 //        that end is recorded on the prompt's own queue row, so a further restart does not revive it (PR-C fix review);
+//   (2b) a represented reading's end is never lost while the daemon runs: it is held in memory until its record is written, retried first on
+//        every pass, and while it is owed no new prompt is filed for the seat (PR-C fix review 2, F2). A crash before the record lands loses it:
+//        the restarted daemon reads the node's latest prompt as the current spell (the accepted residual, CoS 2026-12-01);
 //   (3) UNKNOWN is no evidence (seat-tasks.ts): it neither starts nor ends a spell, and never prompts;
 //   (4) the rig's Chief of Staff is never prompted about itself (n7rq: it holds the rig's standing coordination task).
 // Pure: no database, no clock, no queue. The representation is read through PR-A's representationOf over the SeatTasks sources it is handed.
@@ -83,7 +86,8 @@ export interface UnrepresentedSeatPorts {
 }
 
 export type UnrepresentedSkipReason =
-  | "not_running" | "is_chief_of_staff" | "represented" | "unknown" | "below_threshold" | "no_chief_of_staff" | "prompt_open" | "already_filed";
+  | "not_running" | "is_chief_of_staff" | "represented" | "unknown" | "below_threshold" | "no_chief_of_staff" | "prompt_open" | "already_filed"
+  | "end_unrecorded";
 
 export interface UnrepresentedSweepResult {
   readonly configured: boolean;
@@ -131,13 +135,36 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
  * restart, the seat's latest prompt for the same node, in any state, is its current spell until a REPRESENTED reading ends it; UNKNOWN changes
  * nothing; and that end is recorded on the prompt's own queue row, so it survives any later restart. So when a seat has no spell in memory and no
  * represented reading has reached it in this process, its node's latest prompt, unless its end is recorded, makes the spell a carried one, already
- * prompted. A spell on a different node is always new. A represented reading records the end before it forgets the spell, so a failed record is
- * tried again on the next pass.
+ * prompted. A spell on a different node is always new.
+ *
+ * A represented reading takes effect in memory at once (the spell is forgotten and the seat reconciled), and the end it owes is held per seat
+ * until its record is written (PR-C fix review 2, F2: writing first and forgetting after lost the end when the write failed, so a later
+ * unrepresented reading revived the old spell). Each pass retries a seat's owed ends before anything else about it. While one is still owed, a
+ * new spell's clock runs but nothing is filed for the seat, because the record targets the node's latest prompt and a new prompt would become it.
  */
 export class UnrepresentedSeatSweep {
   private readonly spells = new Map<string, Spell>();
   /** Seats a represented reading has reached in this process: whatever spell came before, including one prompted before a restart, has ended. */
   private readonly reconciled = new Set<string>();
+  /** Per seat, the nodes whose spell a represented reading ended and whose end is not yet recorded. */
+  private readonly owedEnds = new Map<string, Set<string>>();
+
+  /** Write every end this seat owes. One that fails stays owed and the error is thrown after the others are tried. */
+  private recordOwedEnds(ports: UnrepresentedSeatPorts, session: string): void {
+    const owed = this.owedEnds.get(session);
+    if (!owed) return;
+    let failure: unknown = null;
+    for (const nodeId of [...owed]) {
+      try {
+        ports.recordSpellEnded(nodeId);
+        owed.delete(nodeId);
+      } catch (err) {
+        failure ??= err;
+      }
+    }
+    if (owed.size === 0) this.owedEnds.delete(session);
+    if (failure !== null) throw failure;
+  }
 
   async sweep(ports: UnrepresentedSeatPorts, config: UnrepresentedSeatPromptConfig, now: Date): Promise<UnrepresentedSweepResult> {
     if (!unrepresentedPromptConfigured(config)) return { configured: false, checked: 0, filed: [], skipped: {}, failed: [] };
@@ -154,21 +181,31 @@ export class UnrepresentedSeatSweep {
     let checked = 0;
     for (const seat of seats) {
       checked += 1;
+      let endOwed = false;
       try {
+        // An end a represented reading owes is written before anything else is judged about the seat; a failure is reported, and stays owed.
+        try {
+          this.recordOwedEnds(ports, seat.sessionName);
+        } catch (err) {
+          endOwed = true;
+          failed.push({ seat: seat.sessionName, error: err instanceof Error ? err.message : String(err) });
+        }
         if (!seat.running) { skip("not_running"); continue; }
         const cos = ports.chiefOfStaffOf(seat);
         if (cos.ok && cos.session === seat.sessionName) { skip("is_chief_of_staff"); continue; }
         const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName }, sources);
         if (representation.state === "represented") {
           // The first represented reading in this process may end a spell prompted before a restart; a later one ends a spell this process prompted.
+          // The reading takes effect in memory first; its end is owed until written, so a failed write cannot revive the spell.
           const ending = this.spells.get(seat.sessionName);
-          const nodes = new Set<string>();
-          if (!this.reconciled.has(seat.sessionName)) nodes.add(seat.nodeId);
-          if (ending && (ending.prompted || ending.filed)) nodes.add(ending.nodeId);
-          for (const nodeId of nodes) ports.recordSpellEnded(nodeId);
+          const owed = this.owedEnds.get(seat.sessionName) ?? new Set<string>();
+          if (!this.reconciled.has(seat.sessionName)) owed.add(seat.nodeId);
+          if (ending && (ending.prompted || ending.filed)) owed.add(ending.nodeId);
+          if (owed.size > 0) this.owedEnds.set(seat.sessionName, owed);
           this.spells.delete(seat.sessionName);
           this.reconciled.add(seat.sessionName);
           skip("represented");
+          if (!endOwed) this.recordOwedEnds(ports, seat.sessionName);
           continue;
         }
         if (representation.state === "unknown") { skip("unknown"); continue; }
@@ -183,6 +220,7 @@ export class UnrepresentedSeatSweep {
         if (!(elapsed >= config.minutes * 60_000)) { skip("below_threshold"); continue; }
         if (!cos.ok) { skip("no_chief_of_staff"); continue; }
         if (ports.promptOpen(seat.sessionName)) { skip("prompt_open"); continue; }
+        if (this.owedEnds.has(seat.sessionName)) { skip("end_unrecorded"); continue; }
         const prompt = promptFor(seat, new Date(spell.since).toISOString(), Math.floor(elapsed / 60_000), cos.session, sources, now);
         if (ports.promptFiled(prompt.promptId)) { this.spells.set(seat.sessionName, { ...spell, filed: true }); skip("already_filed"); continue; }
         await ports.file(prompt);

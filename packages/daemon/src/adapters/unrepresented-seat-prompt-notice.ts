@@ -10,7 +10,11 @@
 //     never filed twice (getById, any state);
 //   - a spell outlives a restart through its node's latest prompt (tag `unrepresented-node:<node>`, any state); a represented reading that ends it
 //     appends one note-only transition to that prompt's row (SPELL_ENDED_NOTE, the row's state unchanged), and a prompt carrying it is no current
-//     spell. No schema change: the transition log already holds notes on any row, settled ones included;
+//     spell. No schema change: the transition log already holds notes on any row, settled ones included. Only the daemon's own write counts (PR-C
+//     fix review 2, F1): the text, the actor daemon@kernel AND no identity provenance. The queue's update route always records a provenance
+//     (transport, claimed, relay or origin-unknown), so `rig queue update --note`, by a person or a seat under any actor, never makes that form. The
+//     residual: forging the daemon@kernel identity on a path that records no provenance (a cross-host handoff close, a workflow result note) could
+//     still write it; each also closes the row, and it is out of the ruling's scope (a note written by a person or a seat);
 //   - a failed filing is tried again on the next pass and logged once until a pass runs clean; one pass at a time; a pass never throws;
 //   - OpenRig removes nothing.
 import { rigChiefOfStaff, type TopologyDb } from "../domain/rig-chief-of-staff.js";
@@ -42,7 +46,7 @@ export interface UnrepresentedSeatNoticeDeps {
     create(input: QueueCreateInput): Promise<unknown>;
     getById(qitemId: QitemId): unknown;
     list(opts: QueueListOptions & { compact?: false }): ReadonlyArray<{ readonly qitemId: QitemId }>;
-    listTransitions(qitemId: QitemId): ReadonlyArray<{ readonly transitionNote: string | null }>;
+    listTransitions(qitemId: QitemId): ReadonlyArray<{ readonly transitionNote: string | null; readonly actorSession: string; readonly identityProvenance: string | null }>;
     update(input: QueueUpdateInput): unknown;
   };
   /** Every seat of every live rig (inventoryOfLiveRigs). */
@@ -112,8 +116,11 @@ export class UnrepresentedSeatPromptNotifier {
     return this.deps.queue.list({ tag: unrepresentedNodeTag(nodeId), limit: 1 })[0]?.qitemId ?? null;
   }
 
+  /** Whether the daemon itself recorded this prompt's end: the marker text, written in-process by daemon@kernel, so with no identity provenance. A
+   *  note with the same text from the update route (a person or a seat, under whatever actor) carries a provenance and ends nothing. */
   private spellEndRecorded(qitemId: QitemId): boolean {
-    return this.deps.queue.listTransitions(qitemId).some((t) => t.transitionNote === SPELL_ENDED_NOTE);
+    return this.deps.queue.listTransitions(qitemId).some((t) =>
+      t.transitionNote === SPELL_ENDED_NOTE && t.actorSession === UNREPRESENTED_SEAT_NOTICE_SOURCE && t.identityProvenance === null);
   }
 
   private ports(inventory: readonly NodeInventoryEntry[]): UnrepresentedSeatPorts {

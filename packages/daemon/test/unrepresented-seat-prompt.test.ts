@@ -21,6 +21,8 @@ function fakes() {
   let seats: SupervisedSeat[] = [];
   const filed: UnrepresentedSeatPrompt[] = [];
   const ended = new Set<string>();
+  /** When set, recording an end throws (the queue write failed); `attempts` counts every call. */
+  const marking = { fail: false, attempts: 0 };
   const ports: UnrepresentedSeatPorts = {
     listSeats: () => seats,
     sources: () => [noTasks],
@@ -33,13 +35,15 @@ function fakes() {
       return latest !== undefined && !ended.has(latest.promptId);
     },
     recordSpellEnded: (nodeId) => {
+      marking.attempts += 1;
+      if (marking.fail) throw new Error("queue write refused (fixture)");
       const latest = filed.filter((p) => p.tags.includes(unrepresentedNodeTag(nodeId))).at(-1);
       if (latest) ended.add(latest.promptId);
     },
     file: (p) => { filed.push(p); return Promise.resolve(); },
   };
   const seat = (nodeId: string): SupervisedSeat => ({ sessionName: "build-impl@openrig", nodeId, rigName: "openrig", logicalId: mintLogicalId("build.impl"), running: true });
-  return { ports, filed, setSeats: (s: SupervisedSeat[]) => { seats = s; }, seat };
+  return { ports, filed, ended, marking, setSeats: (s: SupervisedSeat[]) => { seats = s; }, seat };
 }
 
 describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
@@ -119,6 +123,52 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     for (const minute of [50, 79]) await third.sweep(f.ports, config, at(minute));
     expect(f.filed).toHaveLength(1);
     await third.sweep(f.ports, config, at(81));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
+  });
+
+  it("an end whose record fails is held and written first on the next pass, so the new spell is prompted (PR-C fix review 2, F2)", async () => {
+    const f = fakes();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    const first = new UnrepresentedSeatSweep();
+    await first.sweep(f.ports, config, at(0));
+    await first.sweep(f.ports, config, at(31));
+    const second = new UnrepresentedSeatSweep(); // restart; the represented reading's record fails
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    f.marking.fail = true;
+    const at40 = await second.sweep({ ...f.ports, sources: () => [oneTask] }, config, at(40));
+    expect(at40.failed).toEqual([{ seat: "build-impl@openrig", error: "queue write refused (fixture)" }]);
+    expect(f.ended.size).toBe(0);
+    f.marking.fail = false;
+    await second.sweep(f.ports, config, at(50)); // the held end is written before the reading is judged
+    expect([...f.ended]).toEqual([f.filed[0]!.promptId]);
+    await second.sweep(f.ports, config, at(79));
+    expect(f.filed).toHaveLength(1);
+    await second.sweep(f.ports, config, at(81));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
+  });
+
+  it("while an end is owed nothing is filed for the seat; the spell's clock runs, and it is prompted once the end is written", async () => {
+    const f = fakes();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    const first = new UnrepresentedSeatSweep();
+    await first.sweep(f.ports, config, at(0));
+    await first.sweep(f.ports, config, at(31));
+    const second = new UnrepresentedSeatSweep();
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    f.marking.fail = true;
+    await second.sweep({ ...f.ports, sources: () => [oneTask] }, config, at(40));
+    await second.sweep(f.ports, config, at(50));
+    const at81 = await second.sweep(f.ports, config, at(81));
+    expect(f.filed).toHaveLength(1);
+    expect(at81.skipped).toEqual({ end_unrecorded: 1 });
+    expect(at81.failed).toHaveLength(1);
+    const attemptsBefore = f.marking.attempts;
+    f.marking.fail = false;
+    await second.sweep(f.ports, config, at(85));
+    expect(f.marking.attempts).toBe(attemptsBefore + 1);
+    expect([...f.ended]).toEqual([f.filed[0]!.promptId]); // the end landed on the old prompt, not the new one
     expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
   });
 });
