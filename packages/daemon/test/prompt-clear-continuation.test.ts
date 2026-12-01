@@ -165,6 +165,48 @@ describe("original wake continuation after prompt clearing", () => {
       : [60, 120, 180].map(second => ({ via: "ladder", qitemId, second })));
   });
 
+  it("uses injected prompt candidates and preserves the caught prompt-pass failure", async () => {
+    const f = await fixture("pending-failed");
+    const read = vi.fn(() => []);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { promptRefusalCandidates: read }));
+    f.observe("unknown", 20); await f.tick(20);
+    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+    expect(read).toHaveBeenCalled();
+    read.mockImplementation(() => { throw new Error("candidate read failed"); });
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("candidate read failed"))).toBe(true);
+  });
+
+  it("uses injected closed-episode facts and preserves the caught prompt-pass failure", async () => {
+    const f = await fixture("pending-failed");
+    const read = vi.fn(() => true);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { hasClosedPromptDisposition: read }));
+    f.observe("unknown", 20); await f.tick(20);
+    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+    expect(read).toHaveBeenCalled();
+    read.mockImplementation(() => { throw new Error("closed episode read failed"); });
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("closed episode read failed"))).toBe(true);
+  });
+
+  it("uses injected open prompt aggregate IDs and preserves the caught prompt-pass failure", async () => {
+    const f = await fixture("pending-failed");
+    const read = vi.fn(() => []);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openPromptAggregateIds: read }));
+    f.observe("clear", 20); await f.tick(20);
+    expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+    expect(read).toHaveBeenCalledWith("wake-prompt-refusal");
+    read.mockImplementation(() => { throw new Error("prompt aggregate read failed"); });
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("prompt aggregate read failed"))).toBe(true);
+  });
+
   it("uses the injected retired-prompt answer across ownership, waiting and execution", async () => {
     const f = await fixture("pending-failed");
     const retired = vi.fn(() => false);

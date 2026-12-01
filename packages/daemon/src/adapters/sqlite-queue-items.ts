@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, OpenWakeEscalation, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -24,6 +24,31 @@ export class SqliteQueueItems implements QueueItems {
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
     const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
     return row?.at == null ? null : storedTimeOf(row.at);
+  }
+
+  promptRefusalCandidates(refusedPrefix: string, alertTag: string): PromptRefusalCandidate[] {
+    const rows = this.db.prepare(`SELECT DISTINCT q.qitem_id, q.destination_session FROM queue_items q
+    JOIN queue_transitions t ON t.qitem_id = q.qitem_id
+    WHERE t.transition_note LIKE ? AND (q.state IN ('pending','in-progress','blocked') OR EXISTS (
+      SELECT 1 FROM queue_items a WHERE a.state IN ('pending','in-progress','blocked')
+      AND json_valid(a.tags) AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = ?)
+      AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = 'recovery-for:' || q.qitem_id)))`)
+      .all(`${refusedPrefix}%`, alertTag) as Array<{ qitem_id: string; destination_session: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session }));
+  }
+
+  hasClosedPromptDisposition(alertTag: string, episodeTag: string): boolean {
+    return Boolean(this.db.prepare(`SELECT 1 FROM queue_items WHERE state NOT IN ('pending','in-progress','blocked')
+        AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?) LIMIT 1`)
+      .get(alertTag, episodeTag));
+  }
+
+  openPromptAggregateIds(alertTag: string): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked')
+    AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
+      .all(alertTag) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
   }
 
   usageLimitBlockerId(blockerTag: string, poolTag: string, producer: string, bodyLead: string): QitemId | null {

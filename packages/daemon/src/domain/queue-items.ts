@@ -93,7 +93,16 @@ export interface OpenWakeEscalation {
   createdAt: StoredTime;
 }
 
+/** Queue identity and destination for a persisted prompt refusal candidate. */
+export interface PromptRefusalCandidate { qitemId: QitemId; destinationSession: string }
+
 export interface QueueItems {
+  /** Distinct refused work with open obligations or an open prompt recovery, in store order. */
+  promptRefusalCandidates(refusedPrefix: string, alertTag: string): PromptRefusalCandidate[];
+  /** Whether a terminal prompt disposition carries both exact tags. */
+  hasClosedPromptDisposition(alertTag: string, episodeTag: string): boolean;
+  /** Open items carrying the prompt aggregate tag, in store order. */
+  openPromptAggregateIds(alertTag: string): QitemId[];
   /** Find the existing active provider usage blocker by its tags or producer/body evidence. */
   usageLimitBlockerId(blockerTag: string, poolTag: string, producer: string, bodyLead: string): QitemId | null;
   /** Active wake escalations in the store's order, including raw tags. */

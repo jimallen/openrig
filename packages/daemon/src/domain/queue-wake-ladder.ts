@@ -1029,26 +1029,17 @@ async function advancePromptRefusals(
       return null;
     }
   };
-  const candidates = deps.db.prepare(`SELECT DISTINCT q.qitem_id, q.destination_session FROM queue_items q
-    JOIN queue_transitions t ON t.qitem_id = q.qitem_id
-    WHERE t.transition_note LIKE ? AND (q.state IN ('pending','in-progress','blocked') OR EXISTS (
-      SELECT 1 FROM queue_items a WHERE a.state IN ('pending','in-progress','blocked')
-      AND json_valid(a.tags) AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = ?)
-      AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = 'recovery-for:' || q.qitem_id)))`)
-    .all(`${REFUSED_PREFIX}%`, PROMPT_ALERT_TAG) as Array<{ qitem_id: QitemId; destination_session: string }>;
-  for (const { qitem_id, destination_session } of candidates) {
-    const primary = readCandidate(qitem_id, destination_session);
+  const candidates = deps.queueRepo.itemReads.promptRefusalCandidates(REFUSED_PREFIX, PROMPT_ALERT_TAG);
+  for (const { qitemId, destinationSession } of candidates) {
+    const primary = readCandidate(qitemId, destinationSession);
     if (!primary) continue;
     // The shared no-route change is prospective, never a revival of old ladders.
-    if (readLadder(deps.queueRepo.transitionLog, qitem_id).exhausted) continue;
-    for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitem_id).map((t) => ({ ...t, ts: t.tsText })))) {
+    if (readLadder(deps.queueRepo.transitionLog, qitemId).exhausted) continue;
+    for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitemId).map((t) => ({ ...t, ts: t.tsText })))) {
       if (!episode.key.startsWith(`${primary.destinationSession}|`)) continue;
       // A closed disposition for this exact episode is final, even while the
       // original work remains open. Only a new refusal key can start again.
-      if (deps.db.prepare(`SELECT 1 FROM queue_items WHERE state NOT IN ('pending','in-progress','blocked')
-        AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?) LIMIT 1`)
-        .get(PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`)) continue;
+      if (deps.queueRepo.itemReads.hasClosedPromptDisposition(PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`)) continue;
       // OF-159: the same, for a closed disposition whose saved tags are damaged (the lookup above parses tags, so it cannot see
       // it). It is not "no disposition": reading it as absent would open the alert again for an episode already closed. Named, final.
       const damagedClosed = findDamagedTagRows(deps.db, { tags: [PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`] })
@@ -1073,17 +1064,15 @@ async function advancePromptRefusals(
   const promptState = (dest: string) => {
     try { return deps.readPromptState?.(dest, groups.get(dest)?.refusedAt ?? now.toISOString()) ?? "unknown"; } catch { return "unknown"; }
   };
-  const aggregates = deps.db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked')
-    AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-    .all(PROMPT_ALERT_TAG) as Array<{ qitem_id: QitemId }>;
+  const aggregates = deps.queueRepo.itemReads.openPromptAggregateIds(PROMPT_ALERT_TAG);
   // OF-159: an open prompt aggregate whose saved tags are damaged is not in the list above (it parses tags). It is named every
   // tick, not silently skipped; a destination's ladder leaves it alone through ensureEscalationRow, which finds it by tag text.
   for (const damaged of findDamagedTagRows(deps.db, { tags: [PROMPT_ALERT_TAG], states: ["pending", "in-progress", "blocked"] })) {
     (deps.log ?? console.error)(`[wake-ladder] ${damaged.qitemId} skipped: its saved tags are not readable JSON (repair or remove the row)`);
   }
-  for (const { qitem_id } of aggregates) {
+  for (const qitemId of aggregates) {
     // OF-140: a damaged prompt aggregate is named and skipped; it neither ends the whole prompt pass nor reads as retired.
-    const aggregate = readOrName(deps, qitem_id);
+    const aggregate = readOrName(deps, qitemId);
     if (!aggregate || aggregate === UNREADABLE || !Array.isArray(aggregate.tags)) continue;
     const destinationTag = aggregate.tags.find(t => typeof t === "string" && t.startsWith("prompt-destination:"));
     const dest = destinationTag?.slice("prompt-destination:".length);
@@ -1094,7 +1083,7 @@ async function advancePromptRefusals(
     const tags = aggregate.tags;
     const sameEpisode = group?.keys.some(key => tags.includes(key));
     if (!sameEpisode || promptState(dest) === "clear") {
-      await deps.queueRepo.update({ qitemId: qitem_id, actorSession: aggregate.sourceSession, state: "done",
+      await deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, state: "done",
         closureReason: "no-follow-on", transitionNote: PROMPT_RETIRED_NOTE });
     }
   }
