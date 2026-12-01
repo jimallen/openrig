@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,50 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  private reviewQueueTableExists(): boolean {
+    try { return this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get("queue_items") !== undefined; }
+    catch { return false; }
+  }
+
+  private reviewQueueColumnExists(column: string): boolean {
+    try {
+      const columns = this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>;
+      return columns.some(c => c.name === column);
+    } catch { return false; }
+  }
+
+  private reviewAttentionFacts(rows: Array<{ qitem_id: string; ts_created: string | null; ts_updated: string | null; destination_session: string;
+    state: string; priority: string | null; tier: string | null; tags: string | null; summary: string | null; blocked_on: string | null;
+    closure_required_at: string | null; evidence_ref?: string | null }>): ReviewAttentionCandidate[] {
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created),
+      updatedAt: r.ts_updated == null ? null : storedTimeOf(r.ts_updated), destinationSession: r.destination_session, state: r.state,
+      priority: r.priority, tier: r.tier, tags: r.tags, summary: r.summary, blockedOn: r.blocked_on,
+      closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at), evidenceRef: r.evidence_ref ?? null }));
+  }
+
+  reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[] {
+    if (!this.reviewQueueTableExists()) return [];
+    const evidence = this.reviewQueueColumnExists("evidence_ref") ? ", evidence_ref" : "";
+    const summary = this.reviewQueueColumnExists("summary") ? "summary" : "NULL AS summary";
+    const states = ["pending", "in-progress", "claimed", "blocked", "handed-off"];
+    const tagged = tag === null ? "" : "AND tags LIKE ?";
+    const stmt = this.db.prepare(`SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summary},
+      blocked_on, closure_required_at${evidence} FROM queue_items
+      WHERE state IN (${states.map(() => "?").join(",")}) ${tagged}
+        AND (tier = 'human-gate' OR destination_session LIKE 'human%' OR (state = 'blocked' AND blocked_on LIKE 'human%'))`);
+    const args = tag === null ? states : [...states, `%${tag}%`];
+    return this.reviewAttentionFacts(stmt.all(...args) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0]);
+  }
+
+  reviewOverdueCandidates(ceiling: string): ReviewAttentionCandidate[] {
+    if (!this.reviewQueueTableExists()) return [];
+    const summary = this.reviewQueueColumnExists("summary") ? "summary" : "NULL AS summary";
+    const rows = this.db.prepare(`SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summary},
+      blocked_on, closure_required_at FROM queue_items WHERE state = 'in-progress' AND closure_required_at IS NOT NULL
+      AND closure_required_at < ? AND tags LIKE '%"slice:%'`).all(ceiling) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0];
+    return this.reviewAttentionFacts(rows);
   }
 
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {

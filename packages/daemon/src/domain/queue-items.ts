@@ -147,6 +147,13 @@ export interface SliceFallbackMembershipRow { qitemId: QitemId; body: string; ta
 
 export interface SliceMemberCreatedTime { qitemId: QitemId; createdAt: StoredTime | null }
 
+export interface ReviewAttentionCandidate {
+  qitemId: QitemId; createdAt: StoredTime | null; updatedAt: StoredTime | null;
+  destinationSession: string; state: string; priority: string | null; tier: string | null;
+  tags: string | null; summary: string | null; blockedOn: string | null;
+  closureRequiredAt: StoredTime | null; evidenceRef: string | null;
+}
+
 export interface ReviewFrontierPacket {
   qitemId: QitemId; state: string; destinationSession: string; createdAt: StoredTime | null;
   claimedAt: StoredTime | null; closureRequiredAt: StoredTime | null;
@@ -156,6 +163,10 @@ export interface ReviewWorkflowExceptionCandidate {
 }
 
 export interface QueueItems {
+  /** Human-routed active candidates, optionally prefiltered by tag, in store order. */
+  reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
+  /** In-progress slice work with stored deadlines before the supplied ceiling. */
+  reviewOverdueCandidates(ceiling: string): ReviewAttentionCandidate[];
   /** Recorded frontier packet, including terminal states, or null if absent. */
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
   /** Open exception candidates in physical row order for one workflow instance. */

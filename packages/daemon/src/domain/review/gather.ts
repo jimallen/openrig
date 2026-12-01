@@ -41,7 +41,7 @@ import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
-import type { QueueItems } from "../queue-items.js";
+import type { QueueItems, ReviewAttentionCandidate } from "../queue-items.js";
 import { instantOf, storedInstantMs } from "../time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
@@ -58,7 +58,7 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
 export interface ReviewGathererDeps {
   files: ReviewFiles;
   db: Database.Database;
-  queueItems: Pick<QueueItems, "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates" | "sharesConnectionWith">;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
   actionQuestions: MissionControlActionQuestions;
@@ -86,6 +86,12 @@ interface QitemRow {
   blocked_on: string | null;
   closure_required_at: string | null;
   ts_updated: string;
+}
+
+function reviewAttentionRow(f: ReviewAttentionCandidate): QitemRow & { evidence_ref: string | null } {
+  return { qitem_id: f.qitemId, ts_created: (f.createdAt?.text ?? null) as string, ts_updated: (f.updatedAt?.text ?? null) as string,
+    destination_session: f.destinationSession, state: f.state, priority: f.priority, tier: f.tier, tags: f.tags, summary: f.summary,
+    blocked_on: f.blockedOn, closure_required_at: f.closureRequiredAt?.text ?? null, evidence_ref: f.evidenceRef };
 }
 
 const ACTIVE_STATES = ["pending", "in-progress", "claimed", "blocked", "handed-off"];
@@ -486,7 +492,6 @@ export class ReviewGatherer {
   }
 
   private attentionForTag(tag: string, excludeTagPrefix?: string): AttentionInput[] {
-    if (!this.tableExists("queue_items")) return [];
     // Canonical membership: parse the queried tag once; the SQL LIKE is an
     // unquoted PREFILTER (now catches comma-legacy rows), and parseScopeTags
     // is the authoritative row-level confirm (rejects the prefilter's
@@ -500,20 +505,7 @@ export class ReviewGatherer {
       : tagIsMission
         ? tag.slice("mission:".length)
         : null;
-    const hasEvidenceRef = this.columnExists("queue_items", "evidence_ref");
-    const summaryCol = this.columnExists("queue_items", "summary") ? "summary" : "NULL AS summary";
-    const rows = this.db
-      .prepare(
-        `SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summaryCol},
-                blocked_on, closure_required_at${hasEvidenceRef ? ", evidence_ref" : ""}
-         FROM queue_items
-         WHERE state IN (${ACTIVE_STATES.map(() => "?").join(",")})
-           AND tags LIKE ?
-           AND (tier = 'human-gate'
-                OR destination_session LIKE 'human%'
-                OR (state = 'blocked' AND blocked_on LIKE 'human%'))`,
-      )
-      .all(...ACTIVE_STATES, `%${tag}%`) as Array<QitemRow & { evidence_ref?: string | null }>;
+    const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionRow);
     return rows
       .filter((r) => {
         // Row-level canonical confirm (authoritative over the prefilter).
@@ -729,20 +721,7 @@ export class ReviewGatherer {
 
   /** Rig-scope NEEDS YOU: ALL human-routed active items (no tag filter). */
   private attentionAll(): AttentionInput[] {
-    if (!this.tableExists("queue_items")) return [];
-    const hasEvidenceRef = this.columnExists("queue_items", "evidence_ref");
-    const summaryCol = this.columnExists("queue_items", "summary") ? "summary" : "NULL AS summary";
-    const rows = this.db
-      .prepare(
-        `SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summaryCol},
-                blocked_on, closure_required_at${hasEvidenceRef ? ", evidence_ref" : ""}
-         FROM queue_items
-         WHERE state IN (${ACTIVE_STATES.map(() => "?").join(",")})
-           AND (tier = 'human-gate'
-                OR destination_session LIKE 'human%'
-                OR (state = 'blocked' AND blocked_on LIKE 'human%'))`,
-      )
-      .all(...ACTIVE_STATES) as Array<QitemRow & { evidence_ref?: string | null }>;
+    const rows = this.queueItems.reviewAttentionCandidates(null).map(reviewAttentionRow);
     return rows.map((r) => {
       // OPR.0.4.6.WF4 Q6 — stamp the ● workflow pointer from the item's own
       // tags; OMITTED for non-workflow rows (byte-identity-by-omission).
@@ -804,20 +783,8 @@ export class ReviewGatherer {
   /** FR-3/FR-4: in-progress slice work past closure_required_at, rig-wide.
    *  Feeds both the derived NEEDS YOU exception and the health count. */
   private overdueWork(nowIso: string): AttentionInput[] {
-    if (!this.tableExists("queue_items")) return [];
     try {
-      const summaryCol = this.columnExists("queue_items", "summary") ? "summary" : "NULL AS summary";
-      const rows = this.db
-        .prepare(
-          `SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summaryCol},
-                  blocked_on, closure_required_at
-           FROM queue_items
-           WHERE state = 'in-progress'
-             AND closure_required_at IS NOT NULL
-             AND closure_required_at < ?
-             AND tags LIKE '%"slice:%'`,
-        )
-        .all(storedDayCeiling(instantOf(new Date(nowIso)))) as QitemRow[];
+      const rows = this.queueItems.reviewOverdueCandidates(storedDayCeiling(instantOf(new Date(nowIso)))).map(reviewAttentionRow);
       // workspaces-hxz2 S17: overdue is decided on the deadline's Instant; SQL only narrows to deadlines before tomorrow (storedDayCeiling). A deadline
       // the mint cannot read is never overdue (the 8vpk meaning).
       const nowMs = Date.parse(nowIso);
