@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles, nodeClaudeUsageFiles } from "../src/adapters/node-provider-files.js";
 // Slice-04 (OPR.0.5.0.4) C3 — PRODUCTION-ALTITUDE pin for the Claude provider_usage discovery
 // (PM Option A, per-SEAT). This SUPERSEDES the helper-only false-green (provider-service-impl.test.ts
 // "surfaces ... from the collectClaudeSignals dep" + provider-claude-usage-reader.test.ts hand-fed
@@ -52,7 +53,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
     seedClaudeSeat(db);
     // collectClaudeSignals (the cache lane) is intentionally NOT provided — cache absent. Discovery
     // must still emit the seat-keyed unknown from node-inventory. Real getReadModel, C1 surface unchanged.
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env: emptyCodexHomeEnv(), now: () => ASOF });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env: emptyCodexHomeEnv(), now: () => ASOF });
     const model = await svc.getReadModel();
 
     const claude = model.signals.filter((s) => s.provider === "claude");
@@ -68,7 +69,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
 
   it("no claude-code seats (empty inventory) → no Claude signals (never a fabricated row)", async () => {
     const db = createFullTestDb();
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF });
     const model = await svc.getReadModel();
     expect(model.signals.filter((s) => s.provider === "claude")).toEqual([]);
   });
@@ -97,12 +98,12 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
 
       const db = createFullTestDb();
       seedClaudeSeat(db, seatSession);
-      const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
+      const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
         db, inventory: inventoryOver(db),
         listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,
-        collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(usageDir, () => ASOF),
+        collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, usageDir, () => ASOF),
       });
       const model = await svc.getReadModel();
       const claude = model.signals.filter((signal) => signal.provider === "claude");
@@ -139,12 +140,12 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
 
       const db = createFullTestDb();
       seedClaudeSeat(db, seatSession, "exited");
-      const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
+      const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
         db, inventory: inventoryOver(db),
         listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,
-        collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(usageDir, () => ASOF),
+        collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, usageDir, () => ASOF),
       });
       const model = await svc.getReadModel();
 

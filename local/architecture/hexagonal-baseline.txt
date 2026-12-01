@@ -82,9 +82,6 @@ src/domain/project-lifecycle-compiler.ts node:fs value upstream
 src/domain/project-rig.ts node:fs value fork
 src/domain/projection-manifest-store.ts better-sqlite3 type upstream
 src/domain/proof/judgments.ts node:fs value upstream
-src/domain/provider/claude-auth-status-reader.ts node:fs value upstream
-src/domain/provider/claude-usage-reader.ts node:fs value upstream
-src/domain/provider/codex-auth-reader.ts node:fs value upstream
 src/domain/provider/provider-service-impl.ts better-sqlite3 type upstream
 src/domain/ps-projection.ts better-sqlite3 type upstream
 src/domain/queue-owner.ts better-sqlite3 type upstream

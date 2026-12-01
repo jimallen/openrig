@@ -4,6 +4,7 @@
 // is precheck-gated and NEVER fabricates success — the switch-execution + BR-1 action-record path
 // is the D seam; until it lands, switch returns an honest failed_safely with an operational reason.
 
+import type { CodexAuthFiles } from "./provider-files.js";
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
 import type { HostEnvironment } from "../host-environment.js";
 import type Database from "better-sqlite3";
@@ -32,6 +33,7 @@ import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 
 export interface ProviderServiceImplDeps {
+  codexAuthFiles: CodexAuthFiles;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the seats of every rig with their derived state. */
   inventory: SeatInventory;
@@ -68,7 +70,7 @@ export class ProviderServiceImpl implements ProviderService {
     const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
     let auth: CodexAuthMetadata | undefined;
     let seats: ProviderSeat[] | undefined;
-    const readAuth = () => auth ??= readCodexAuthMetadata(env, this.deps.host.homeDir(), codexHome);
+    const readAuth = () => auth ??= readCodexAuthMetadata(this.deps.codexAuthFiles, env, this.deps.host.homeDir(), codexHome);
     const listSeats = () => seats ??= this.listSeats();
     const collectReactiveSignals = (): ProviderSignal[] => {
       if (!this.deps.agentActivityStore) return [];

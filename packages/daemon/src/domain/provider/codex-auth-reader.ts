@@ -6,7 +6,7 @@
 // token-class material (BR-6: no secret ever surfaces).
 
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
-import fs from "node:fs";
+import type { CodexAuthFiles } from "./provider-files.js";
 import path from "node:path";
 import { CODEX_SAVED_LOGINS_FOLDER } from "../credential-file.js";
 
@@ -50,10 +50,10 @@ function resolveCodexHome(env: NodeJS.ProcessEnv, homeDir: string, sharedCodexHo
 
 // Profile NAMES only — the *.json file contents (token-class) are never opened. Mirrors readSeats: a missing
 // folder means none saved; any other error is unreadable (the code only), with `profiles` still [].
-function listProfiles(profileDir: string): { profiles: string[]; profilesRead: NonNullable<CodexAuthMetadata["profilesRead"]> } {
+function listProfiles(files: CodexAuthFiles, profileDir: string): { profiles: string[]; profilesRead: NonNullable<CodexAuthMetadata["profilesRead"]> } {
   try {
-    const profiles = fs
-      .readdirSync(profileDir)
+    const profiles = files
+      .listProfileNames(profileDir)
       .filter((n) => n.endsWith(".json"))
       .map((n) => n.slice(0, -".json".length))
       .sort();
@@ -66,10 +66,10 @@ function listProfiles(profileDir: string): { profiles: string[]; profilesRead: N
   }
 }
 
-function readSeats(registryPath: string): { seats: CodexSeatRow[]; registry: CodexSeatRegistryRead } {
+function readSeats(files: CodexAuthFiles, registryPath: string): { seats: CodexSeatRow[]; registry: CodexSeatRegistryRead } {
   let raw: string;
   try {
-    raw = fs.readFileSync(registryPath, "utf8");
+    raw = files.readSeatRegistry(registryPath);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     return code === "ENOENT"
@@ -95,10 +95,10 @@ function readSeats(registryPath: string): { seats: CodexSeatRow[]; registry: Cod
 
 /** Read codex-auth metadata (profile names + seat registry), never token-class content.
  * Invalid home selection is refused; absent home/files yield empty arrays. */
-export function readCodexAuthMetadata(env: NodeJS.ProcessEnv, homeDir: string = env.HOME ?? "", sharedCodexHome?: string): CodexAuthMetadata {
+export function readCodexAuthMetadata(files: CodexAuthFiles, env: NodeJS.ProcessEnv, homeDir: string = env.HOME ?? "", sharedCodexHome?: string): CodexAuthMetadata {
   const { profileDir, registryPath } = resolveCodexHome(env, homeDir, sharedCodexHome);
-  const { seats, registry } = readSeats(registryPath);
-  const { profiles, profilesRead } = listProfiles(profileDir);
+  const { seats, registry } = readSeats(files, registryPath);
+  const { profiles, profilesRead } = listProfiles(files, profileDir);
   return {
     profiles,
     seats,

@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Slice 01 (OPR.0.7.0.1) — each seat's CONFIGURED account in the provider read model, kept apart from observed
 // allowances: registry, default login and unknown; a stale registry; a configuration-vs-observed difference; an
 // unresolved allowance row kept and never linked; and, with provider.usage_windows off, today's model unchanged.
@@ -243,7 +244,7 @@ describe("seatAccounts through the provider service", () => {
       now: () => ASOF,
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const base = { host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
+    const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });
     const mainSvc = new ProviderServiceImpl(base);
     return { fake, svc, mainSvc, home };
@@ -312,7 +313,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const windows = new CodexUsageWindows({ now: () => clock, read: async () => { throw new Error("a read never starts the Codex reader"); } });
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
       env: { CODEX_HOME: codexHome, HOME: home, ...opts.env } as NodeJS.ProcessEnv,
       usageWindows: { enabled: () => true, windows, claude } });
     const bySeat = async () => new Map((await svc.getReadModel()).seatAccounts!.map((row) => [row.seatSession, row]));

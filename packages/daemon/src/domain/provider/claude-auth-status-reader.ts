@@ -11,7 +11,7 @@
 // TMUX, TMUX_PANE or any OpenRig seat variable. It starts a Claude CLI process, not a session; what that
 // process may write in the config dir is open for the native run. The reader never opens a credentials file.
 
-import fs from "node:fs";
+import type { ClaudeExecutableFiles } from "./provider-files.js";
 import path from "node:path";
 import type { UsageReadOutcome } from "./usage-windows.js";
 import { programOfNative } from "../runtime.js";
@@ -52,16 +52,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const stringOrNull = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 
 /** The `claude` executable on the reader's own PATH, as an absolute path, or null. */
-export function resolveClaudeExecutable(env: NodeJS.ProcessEnv): string | null {
+export function resolveClaudeExecutable(env: NodeJS.ProcessEnv, files: ClaudeExecutableFiles): string | null {
   for (const dir of (env.PATH ?? "").split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, programOfNative("claude-code"));
-    try {
-      fs.accessSync(candidate, fs.constants.X_OK);
-      if (fs.statSync(candidate).isFile()) return path.resolve(candidate);
-    } catch {
-      continue;
-    }
+    if (files.isExecutableFile(candidate)) return path.resolve(candidate);
   }
   return null;
 }
@@ -82,14 +77,14 @@ export function claudeAuthReaderEnv(options: ClaudeAuthReaderOptions, base: Host
   return env;
 }
 
-export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment">, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
+export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<HostEnvironment, "environment">, files: ClaudeExecutableFiles, options: ClaudeAuthReaderOptions = {}): ClaudeAuthReader {
   const timeoutMs = options.timeoutMs ?? CLAUDE_AUTH_STATUS_TIMEOUT_MS;
   const graceMs = options.graceMs ?? GRACE_MS;
   const now = options.now ?? (() => new Date().toISOString());
   return async () => {
     const env = claudeAuthReaderEnv(options, host.environment());
     const fail = (reason: ClaudeAuthFailureReason, detail: string) => ({ ok: false as const, at: now(), reason, detail });
-    const claude = resolveClaudeExecutable(env);
+    const claude = resolveClaudeExecutable(env, files);
     if (claude === null) return fail("binary_not_found", "no claude executable on the daemon's PATH");
     const r = await run({ file: claude, env, cwd: options.home, timeoutMs, graceMs });
     if (r.error?.code === "ENOENT") return fail("binary_not_found", "no claude executable on the daemon's PATH");

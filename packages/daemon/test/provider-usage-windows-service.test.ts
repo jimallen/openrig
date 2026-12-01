@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles, nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.js";
 // Slice 01 (OPR.0.7.0.1) — usage windows through the provider service and routes: off by default
 // with today's read model and route bodies unchanged; reads never start a native probe; only the
 // refresh route reads natively.
@@ -31,7 +32,7 @@ function setup(opts: { enabled: boolean | (() => boolean); withWindows?: boolean
   });
   const enabled = typeof opts.enabled === "function" ? opts.enabled : () => opts.enabled as boolean;
   const baseDb = createFullTestDb();
-  const base = { host: fixedHostEnvironment(), db: baseDb, inventory: inventoryOver(baseDb), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
+  const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db: baseDb, inventory: inventoryOver(baseDb), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
   const svc = new ProviderServiceImpl({ ...base, ...(opts.withWindows === false ? {} : { usageWindows: { enabled, windows } }) });
   const mainSvc = new ProviderServiceImpl(base); // today's wiring: no usage windows at all
   const app = (s: ProviderServiceImpl) => {
@@ -153,14 +154,14 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     }
     const claude = new ClaudeUsageWindows({
       now: () => ASOF,
-      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
+      readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: `${fakeClaude.binDir}${path.delimiter}${process.env.PATH}`, home, claudeConfigDir: fakeClaude.configDir, now: () => ASOF }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
     const codex = new CodexUsageWindows({
       now: () => ASOF,
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
       usageWindows: { enabled: () => enabled, windows: codex, claude } });
     return { ...base, svc, fakeClaude };
   }

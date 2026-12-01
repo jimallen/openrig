@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS, RED-first. "A handoff whose wake fails
@@ -928,7 +929,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const windows = new CodexUsageWindows({
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db),
       listRigs: () => [],
       env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv,

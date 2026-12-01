@@ -19,6 +19,17 @@ import {
 const scan = scanDomain();
 const baseline = parseBaseline(readFileSync(BASELINE_PATH, "utf8"));
 
+describe("egy6.1 S5b: provider filesystem boundary", () => {
+  it("keeps provider identity and usage readers free of filesystem imports", () => {
+    const affected = new Set([
+      "src/domain/provider/claude-auth-status-reader.ts",
+      "src/domain/provider/claude-usage-reader.ts",
+      "src/domain/provider/codex-auth-reader.ts",
+    ]);
+    expect(scan.violations.filter((v) => affected.has(v.file) && v.target === "node:fs").map(violationKey)).toEqual([]);
+  });
+});
+
 describe("egy6.1 S4a: Slack file I/O boundary", () => {
   it("keeps config and attachment orchestration free of filesystem imports", () => {
     const affected = new Set([

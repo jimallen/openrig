@@ -1,3 +1,4 @@
+import { nodeClaudeUsageFiles } from "../src/adapters/node-provider-files.js";
 // Slice-04 (OPR.0.5.0.4) C3 — Claude statusline provider_usage cache lane pins.
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
@@ -103,19 +104,19 @@ describe("0.5.8 provider-usage compatibility bridge", () => {
     fs.writeFileSync(path.join(legacy, "both@rig.json"), cache("both@rig", 33));
     fs.writeFileSync(path.join(canonical, "both@rig.json"), cache("both@rig", 77));
 
-    const signals = collectClaudeSignalsFromProviderUsageDirectory(canonical, () => ASOF, legacy);
+    const signals = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
     expect(signals.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBe(22);
     expect(signals.find((signal) => signal.seatSession === "both@rig")?.usedPercent).toBe(77);
 
     fs.writeFileSync(path.join(canonical, "legacy@rig.json"), "not json");
-    const malformedCanonical = collectClaudeSignalsFromProviderUsageDirectory(canonical, () => ASOF, legacy);
+    const malformedCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
     expect(malformedCanonical.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBeUndefined();
     expect(malformedCanonical.find((signal) => signal.seatSession === "legacy@rig")?.unknownReason)
       .toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
 
     fs.rmSync(path.join(canonical, "legacy@rig.json"));
     fs.mkdirSync(path.join(canonical, "legacy@rig.json"));
-    const wrongTypeCanonical = collectClaudeSignalsFromProviderUsageDirectory(canonical, () => ASOF, legacy);
+    const wrongTypeCanonical = collectClaudeSignalsFromProviderUsageDirectory(nodeClaudeUsageFiles, canonical, () => ASOF, legacy);
     expect(wrongTypeCanonical.find((signal) => signal.seatSession === "legacy@rig")?.usedPercent).toBeUndefined();
     expect(wrongTypeCanonical.find((signal) => signal.seatSession === "legacy@rig")?.unknownReason)
       .toBe(CLAUDE_UNKNOWN_REASON.empty_reading);

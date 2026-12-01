@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Run in CI's clean HOME, without provider credentials. Every executable below is a fixture.
 import { afterEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -203,7 +204,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
     const protectedPaths = daemon.deps.protectedPaths;
     if (!("current" in protectedPaths)) throw new Error("expected a live protected-path source");
     expect(protectedPaths.current().files).toContain(path.join(shared, "auth.json"));
-    expect(readCodexAuthMetadata({ HOME: f.home, CODEX_HOME_DEFAULT: other }).profiles).toEqual(["shared"]);
+    expect(readCodexAuthMetadata(nodeCodexAuthFiles, { HOME: f.home, CODEX_HOME_DEFAULT: other }).profiles).toEqual(["shared"]);
     const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES });
     expect(fs.realpathSync(path.join(seat.path, "auth.json"))).toBe(fs.realpathSync(path.join(shared, "auth.json")));
     vi.stubEnv("CODEX_HOME", other);

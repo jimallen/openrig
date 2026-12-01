@@ -1,3 +1,4 @@
+import { nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.js";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
@@ -72,7 +73,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
     let seen: ClaudeAuthStatusRequest | null = null;
     const run: RunClaudeAuthStatus = (request) => { seen = request; return Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false }); };
     const host = fixedHostEnvironment({ environment: { PATH: bin, ILU0B_PROBE: "from-host" } });
-    const answer = await claudeAuthStatusReader(run, host, { now: () => "t" })();
+    const answer = await claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { now: () => "t" })();
     expect(answer.ok).toBe(true);
     const request = seen as ClaudeAuthStatusRequest | null;
     expect(request?.file).toBe(nodePath.join(bin, "claude"));
@@ -82,7 +83,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
   it("a host whose PATH holds no claude executable answers binary_not_found, whatever the process PATH holds", async () => {
     vi.stubEnv("PATH", binWithClaude());
     const run: RunClaudeAuthStatus = () => Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false });
-    const answer = await claudeAuthStatusReader(run, fixedHostEnvironment({ environment: { PATH: "/nowhere-ilu0b" } }), { now: () => "t" })();
+    const answer = await claudeAuthStatusReader(run, fixedHostEnvironment({ environment: { PATH: "/nowhere-ilu0b" } }), nodeClaudeExecutableFiles, { now: () => "t" })();
     expect(answer.ok ? "ok" : answer.reason).toBe("binary_not_found");
   });
 
@@ -92,7 +93,7 @@ describe("the Claude auth status reader's child environment is the host's", () =
     const run: RunClaudeAuthStatus = () => Promise.resolve({ code: 0, stdout: loggedIn, timedOut: false });
     // A new object at each answer, so a reader that kept the first one would show.
     const host = { ...fixedHostEnvironment(), environment: () => ({ PATH: path }) };
-    const read = claudeAuthStatusReader(run, host, { now: () => "t" });
+    const read = claudeAuthStatusReader(run, host, nodeClaudeExecutableFiles, { now: () => "t" });
     expect((await read()).ok).toBe(false);
     path = bin;
     expect((await read()).ok).toBe(true);

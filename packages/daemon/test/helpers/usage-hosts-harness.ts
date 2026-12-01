@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles } from "../../src/adapters/node-provider-files.js";
 // Slice 01 — loopback hosts for usage across hosts. Each host is the daemon's real provider routes and config route
 // over a real ProviderServiceImpl with real Codex and Claude usage windows, served over HTTP on 127.0.0.1 (ephemeral
 // port). Only the native readers are scripted: they count their reads and never start a process, so no codex or
@@ -171,7 +172,7 @@ export class UsageHost {
     const now = () => this.now();
     const codexHome = path.join(this.home, "codex");
     fs.mkdirSync(codexHome, { recursive: true });
-    return new ProviderServiceImpl({ host: fixedHostEnvironment(),
+    return new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()),
       listRigs: () => [],
       env: { HOME: this.home, CODEX_HOME: codexHome } as NodeJS.ProcessEnv,

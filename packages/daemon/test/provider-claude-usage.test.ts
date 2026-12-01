@@ -1,3 +1,4 @@
+import { nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.js";
 // Slice 01 (OPR.0.7.0.1) — Claude usage windows: the seats' status-line samples joined with the identity
 // `claude auth status` reports on a refresh; the identity reader against a fake `claude`; and LOW-4 (rows a later
 // read superseded age to stale).
@@ -192,7 +193,7 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
 describe("claudeAuthStatusReader against a fake claude", () => {
   const home = () => mkTemp(path.join(os.tmpdir(), "claude-reader-home-"));
   const reader = (fake: ReturnType<typeof makeFakeClaude>, extra: { timeoutMs?: number; launchPath?: string; graceMs?: number } = {}) =>
-    claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${process.env.PATH}`, home: home(), claudeConfigDir: fake.configDir,
+    claudeAuthStatusReader(nodeRunClaudeAuthStatus, fixedHostEnvironment({ environment: process.env }), nodeClaudeExecutableFiles, { launchPath: extra.launchPath ?? `${fake.binDir}${path.delimiter}${process.env.PATH}`, home: home(), claudeConfigDir: fake.configDir,
       timeoutMs: extra.timeoutMs ?? 5_000, graceMs: extra.graceMs ?? 500 });
 
   it("reads identity from auth status only, by absolute path, without TMUX, TMUX_PANE or seat variables", async () => {

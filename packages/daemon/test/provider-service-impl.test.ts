@@ -1,3 +1,4 @@
+import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Slice-04 (OPR.0.5.0.4) C1 — production ProviderService wiring pins (getReadModel over injected
 // deps; precheck fail-closed on unknown auth per BR-3; switch never fabricates success).
 import { describe, it, expect } from "vitest";
@@ -23,7 +24,7 @@ function emptyCodexHomeEnv(): NodeJS.ProcessEnv {
 }
 
 function makeSvc() {
-  return new ProviderServiceImpl({ host: fixedHostEnvironment(),
+  return new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
     db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()),
     listRigs: () => [], // no rigs → no seats; getReadModel never touches getNodeInventory
     env: emptyCodexHomeEnv(),
@@ -59,7 +60,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
 
   it("getReadModel surfaces Claude statusline signals from the collectClaudeSignals dep (C3 wiring)", async () => {
     const sig = { provider: "claude" as const, accountRef: "sub", sourceClass: "unknown" as const, authority: "unknown" as const, asOf: ASOF, unknownReason: "claude_no_statusline_cache_yet", automationUse: "do_not_automate" as const };
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
     const model = await svc.getReadModel();
     expect(model.signals).toEqual([sig]);
   });
@@ -77,7 +78,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
       forceSessionStatus(registry, registry.registerSession(node.id, mintSessionName(`${id.replace(".", "-")}@ez`)).id, "running");
     }
     const reads: string[] = [];
-    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
       usageWindows: { enabled: () => true,
         windows: new CodexUsageWindows({ read: async () => ({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }) }),

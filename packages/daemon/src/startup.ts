@@ -1,3 +1,4 @@
+import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { resolveSharedCodexHome } from "./domain/shared-codex-home.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
@@ -1982,12 +1983,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // C3: the Claude statusline provider_usage cache lane. Cache files are seat-keyed and the
     // reader normalizes valid subscription windows. Live-seat fallback is owned by provider-collect.
     providerService: new ProviderServiceImpl({
+      codexAuthFiles: nodeCodexAuthFiles,
       db, inventory: seatInventory,
       host: hostEnvironment,
       env: process.env,
       sharedCodexHome: codexHome,
       listRigs: () => rigRepo.listRigs(),
       collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(
+        nodeClaudeUsageFiles,
         providerUsageDirectory(OPENRIG_HOME),
         undefined,
         legacyProviderUsageDirectory(OPENRIG_HOME),
@@ -2001,12 +2004,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         enabled: () => openSettingsStore().resolveOne("provider.usage_windows").value === true,
         windows: new CodexUsageWindows({ read: codexUsageReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
         claude: new ClaudeUsageWindows({
-          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
+          readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
           listSamples: () => usageSamples.latestWindowSamples(),
         }),
       },
       // A seat on its own Claude config home has its own login: the same bounded read, with that home selected.
-      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
+      readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })(),
     }),
     restoreOrchestrator,
     resumeMetadataRefresher, // OPR.0.4.3.20 FR-4 — manual snapshot refresh-before-serialize
@@ -3327,6 +3330,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     omp: ompAdapter,
   }, usageSamples, () => providerWindowSamplesFromSignals(
     collectClaudeSignalsFromProviderUsageDirectory(
+      nodeClaudeUsageFiles,
       providerUsageDirectory(OPENRIG_HOME),
       undefined,
       legacyProviderUsageDirectory(OPENRIG_HOME),

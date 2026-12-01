@@ -8,7 +8,7 @@
 // SCOPE: this atom is the cache producer/reader + collectSignals wiring ONLY. It does not touch the
 // C4 reactive tap, C2 Codex app-server, activity-accurate precheck, D switch execution, or BR-1.
 
-import fs from "node:fs";
+import type { ClaudeUsageFiles } from "./provider-files.js";
 import nodePath from "node:path";
 import { claudeStatuslineSignals, type ClaudeStatuslineReading } from "./provider-signals.js";
 import type { ProviderSignal } from "./provider-types.js";
@@ -104,6 +104,7 @@ export function collectClaudeStatuslineSignals(deps: ClaudeUsageReaderDeps): Pro
 
 /** Read the seat-keyed cache directory using the same path consumed by daemon startup. */
 export function collectClaudeSignalsFromProviderUsageDirectory(
+  files: ClaudeUsageFiles,
   directory: string,
   now: () => string = () => new Date().toISOString(),
   legacyDirectory?: string,
@@ -112,10 +113,10 @@ export function collectClaudeSignalsFromProviderUsageDirectory(
   for (const candidateDirectory of [directory, legacyDirectory]) {
     if (!candidateDirectory) continue;
     try {
-      for (const file of fs.readdirSync(candidateDirectory)) {
+      for (const file of files.list(candidateDirectory)) {
         if (!file.endsWith(".json")) continue;
         try {
-          const parsed = JSON.parse(fs.readFileSync(nodePath.join(candidateDirectory, file), "utf-8")) as { seatSession?: unknown };
+          const parsed = JSON.parse(files.read(nodePath.join(candidateDirectory, file))) as { seatSession?: unknown };
           if (typeof parsed.seatSession === "string") {
             seats.set(parsed.seatSession, { seatSession: parsed.seatSession });
           }
@@ -126,7 +127,7 @@ export function collectClaudeSignalsFromProviderUsageDirectory(
 
   const readFrom = (candidateDirectory: string, seatSession: string): string | null => {
     try {
-      return fs.readFileSync(nodePath.join(candidateDirectory, telemetrySidecarFilename(seatSession)), "utf-8");
+      return files.read(nodePath.join(candidateDirectory, telemetrySidecarFilename(seatSession)));
     } catch (error) {
       return (error as NodeJS.ErrnoException).code === "ENOENT" ? null : "";
     }
