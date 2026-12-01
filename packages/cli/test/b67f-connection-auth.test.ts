@@ -5,7 +5,7 @@ import { DaemonClient } from "../src/client.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("does not send the home token when the connected peer is not proven to have our uid", async () => {
+it("loopback accepts the optional home token without a uid check", async () => {
   let authorization: string | undefined;
   const server = http.createServer((request, response) => {
     authorization = request.headers.authorization;
@@ -22,13 +22,13 @@ it("does not send the home token when the connected peer is not proven to have o
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
     await client.get("/healthz");
-    expect(authorization).toBeUndefined();
+    expect(authorization).toBe("Bearer synthetic-b67f-token");
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
-it("checks the exact connected socket before the server receives data, then sends to our uid", async () => {
+it("loopback client sends without inspecting the connected socket", async () => {
   let dataSeen = false;
   let authorization: string | undefined;
   const writes = vi.spyOn(Socket.prototype, "write");
@@ -54,9 +54,7 @@ it("checks the exact connected socket before the server receives data, then send
       } },
     });
     await client.get("/healthz");
-    expect(observed).toHaveLength(1);
-    expect(observed[0]?.peer.port).toBe(address.port);
-    expect(observed[0]?.local.port).not.toBe(address.port);
+    expect(observed).toHaveLength(0);
     expect(authorization).toBe("Bearer synthetic-b67f-token");
     expect(writes.mock.contexts.some((stream) => stream instanceof Socket && stream.remotePort === address.port)).toBe(true);
   } finally {
@@ -116,7 +114,7 @@ it("reads lsof established endpoints and refuses malformed observations", async 
   expect(() => lsofEstablished("p10\nu1000\nu2000\n")).toThrow();
 });
 
-it("sends to a real same-user peer on supported platforms after the server tuple matches", async () => {
+it("sends to a real loopback peer with the optional home token", async () => {
   let authorization: string | undefined;
   const server = http.createServer((request, response) => {
     authorization = request.headers.authorization;
@@ -130,7 +128,7 @@ it("sends to a real same-user peer on supported platforms after the server tuple
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
     await client.get("/healthz");
-    expect(authorization).toBe(process.platform === "linux" || process.platform === "darwin" ? "Bearer synthetic-b67f-token" : undefined);
+    expect(authorization).toBe("Bearer synthetic-b67f-token");
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -150,7 +148,7 @@ it("fails closed on missing, foreign, duplicate, malformed and failed macOS obse
   expect(connectionOwnership({ ...fixture, platform: "unsupported" }).ownedByCurrentUser(tuple)).toBe(false);
 });
 
-it("does not write a request after cancellation during ownership inspection", async () => {
+it("does not write an already-cancelled loopback request", async () => {
   let requests = 0;
   const server = http.createServer((_request, response) => { requests++; response.end("{}"); });
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
@@ -163,6 +161,7 @@ it("does not write a request after cancellation during ownership inspection", as
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: () => { controller.abort(); return true; } },
     });
+    controller.abort();
     await expect(client.get("/healthz", { signal: controller.signal })).rejects.toThrow();
     expect(requests).toBe(0);
   } finally {
@@ -170,7 +169,7 @@ it("does not write a request after cancellation during ownership inspection", as
   }
 });
 
-it("doctor sends its home credential only when the connected peer is proven", async () => {
+it("doctor reaches loopback without inspecting ownership", async () => {
   const { fetchProtectedDoctorHostRows } = await import("../src/commands/doctor.js");
   const seen: Array<string | undefined> = [];
   const server = http.createServer((request, response) => {
@@ -185,15 +184,15 @@ it("doctor sends its home credential only when the connected peer is proven", as
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
     const base = `http://127.0.0.1:${address.port}`;
     const input = { seatShell: false, runtimes: null };
-    await expect(fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => false })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+    await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => false });
     await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => true });
-    expect(seen).toEqual(["Bearer synthetic-b67f-token"]);
+    expect(seen).toEqual(["Bearer synthetic-b67f-token", "Bearer synthetic-b67f-token"]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
-it("follows same-origin redirects only after checking each new connection", async () => {
+it("follows same-origin loopback redirects without ownership checks", async () => {
   const { verifiedHomeFetch } = await import("../src/verified-home-fetch.js");
   const seen: Array<{ path: string | undefined; auth: string | undefined }> = [];
   const server = http.createServer((request, response) => {
@@ -209,8 +208,8 @@ it("follows same-origin redirects only after checking each new connection", asyn
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
     const response = await guarded(`http://127.0.0.1:${address.port}/first`, { headers: { authorization: "Bearer synthetic-b67f" } });
     expect(await response.text()).toBe("ok");
-    expect(checks).toBe(2);
-    expect(seen).toEqual([{ path: "/first", auth: "Bearer synthetic-b67f" }, { path: "/second", auth: undefined }]);
+    expect(checks).toBe(0);
+    expect(seen).toEqual([{ path: "/first", auth: "Bearer synthetic-b67f" }, { path: "/second", auth: "Bearer synthetic-b67f" }]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -283,7 +282,7 @@ it("checks credentials carried by a Request object", async () => {
     const input = new Request(`http://127.0.0.1:${address.port}/`, { headers: { authorization: "Bearer synthetic-b67f" } });
     const response = await verifiedHomeFetch(fetch, { ownedByCurrentUser: () => false })(input);
     expect(await response.text()).toBe("ok");
-    expect(received).toBeUndefined();
+    expect(received).toBe("Bearer synthetic-b67f");
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

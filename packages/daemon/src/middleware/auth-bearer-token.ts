@@ -67,12 +67,12 @@ const UNAUTHORIZED_COPY: Record<BearerCredential, { prefix: string; why: string;
   },
   read: {
     prefix: "Read refused",
-    why: "Reads carried by a listener need a token held by this daemon, including on loopback.",
+    why: "Reads from beyond loopback need a token held by this daemon.",
     todo: "Resend with `Authorization: Bearer <token>` using this daemon's terminal or operator token. On its own host the terminal token is in <OPENRIG_HOME>/terminal-token; another host can use a bearer_file in hosts.yaml.",
   },
   write: {
     prefix: "Write refused",
-    why: "Every write to this daemon needs a token it holds, from loopback as from the tailnet: its terminal token, or its operator token when one is configured. Reads also require a held token.",
+    why: "Writes and reads from beyond loopback need a token this daemon holds: its terminal token, or its operator token when configured.",
     todo: "Resend the request with `Authorization: Bearer <token>`, using this daemon's terminal token: OPENRIG_TERMINAL_BEARER_TOKEN when it was started with one, otherwise the contents of <OPENRIG_HOME>/terminal-token on the daemon's host. From another host, point the hosts.yaml entry for this daemon at a copy of that file with `bearer_file: <path>`. The rig CLI and the TUI on the daemon's own host send it already.",
   },
   terminal: {
@@ -120,7 +120,7 @@ export interface AuthBearerTokenOpts {
  * is mounted on. Returns 401 with a three-part error body for missing
  * or mismatched tokens.
  *
- * When `expectedToken` is null, the middleware passes a loopback or
+ * Loopback passes without a token. When `expectedToken` is null, it passes an
  * in-process request and refuses one from beyond loopback (fail closed,
  * workspaces-annq review F1).
  */
@@ -129,6 +129,7 @@ export function authBearerTokenMiddleware(
 ): MiddlewareHandler {
   const { expectedToken, credential } = opts;
   return async (c, next) => {
+    if (requestPeer(c) === "loopback") { await next(); return; }
     if (expectedToken === null) {
       // No operator token configured: pass only a request that no non-loopback listener carried (workspaces-annq review F1: a default
       // daemon joins the tailnet, so a null token is no longer proof of a loopback-only daemon). Beyond loopback, refuse (fail closed).
@@ -205,13 +206,8 @@ export function presentedBearer(header: string | undefined, held: readonly strin
   return matched ? "matches" : "mismatch";
 }
 
-/**
- * workspaces-annq review F1: the global write gate on /api/*. A write carried by any listener (loopback since workspaces-lxf5, and the
- * tailnet, at startup or once the late listener opens) needs a bearer matching a token this daemon holds (the terminal token, or the
- * operator token when one is configured); with no token held it is refused. In-process requests, the pairing bootstrap and a
- * loopback hook-checked write (its handler checks the hook token) pass (domain/remote-write-policy.ts). Route guards still apply after
- * it: an operator route still needs the operator token itself.
- */
+/** Loopback and in-process requests pass the shared listener gate. Remote requests retain the held-bearer policy;
+ * pairing and hook-specific handling remain in the domain rule and route handlers. */
 export function remoteWriteGateMiddleware(opts: { tokens: ReadonlyArray<string | null | undefined> }): MiddlewareHandler {
   const held = opts.tokens.map((t) => t?.trim() ?? "").filter((t) => t.length > 0);
   return async (c, next) => {
@@ -261,8 +257,8 @@ export function isLoopbackBind(host: string | undefined | null): boolean {
  * only; hostname callers must first resolve via {@link resolveToIpOrNull}.
  *
  * Rationale: tailscale's WireGuard mesh + ACLs decide who can reach a tailnet bind, so the startup check below lets a tailnet bind
- * start without an operator token. It is not the write boundary: every write, from loopback or beyond, still needs a token the daemon holds
- * (remoteWriteGateMiddleware, workspaces-annq review F1). The CGNAT IPv4 range and ULA IPv6 prefix are reserved by tailscale and
+ * start without an operator token. Non-loopback writes still need a token the daemon holds
+ * (remoteWriteGateMiddleware); loopback requests do not. The CGNAT IPv4 range and ULA IPv6 prefix are reserved by tailscale and
  * documented; collisions on real-world networks are essentially zero.
  *
  * Boundary semantics for HG-3: CGNAT is 100.64.0.0/10 → first octet

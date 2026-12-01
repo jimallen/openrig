@@ -125,6 +125,15 @@ describe("OF-102 rig spec-source route", () => {
     expect((await bare.request(`/api/rigs/${rigId}/spec-source`)).status).toBe(200);
   });
 
+  it("records trusted-root authorization for a tokenless loopback spec-source change", async () => {
+    const real = write("rel-a/rigs/team/rig.yaml", GOOD);
+    const response = await app.request(`/api/rigs/${rigId}/spec-source`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: real, operator: "jim@ops" }),
+    }, { incoming: { socket: { remoteAddress: "127.0.0.1" } }, outgoing: {} });
+    expect(response.status).toBe(200);
+    expect(events()).toMatchObject([{ to: real, authorizedBy: "trusted_spec_root" }]);
+  });
+
   it("records the path as typed: a link spelling stays a link, with who changed it, from what and to what", async () => {
     const real = write("rel-a/rigs/team/rig.yaml", GOOD);
     fs.mkdirSync(path.join(trusted, "library"));

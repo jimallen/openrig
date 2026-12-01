@@ -2,10 +2,7 @@
 // its screen, its transcripts). Pure: the caller passes what it knows (the addresses it binds, the tokens in its environment, and a way to
 // read or make the instance's token file).
 //
-// workspaces-o9o.78 (Jim, 2026-11-17: "Token when non-loopback") required the token beyond loopback; workspaces-annq (Jim,
-// 2026-11-26: "Always hold the token") extended it to a default bind. workspaces-lxf5 (option C, 2026-11-28): every daemon holds the
-// terminal token, an explicit loopback bind included, because the write gate now asks loopback writes for it too
-// (domain/remote-write-policy.ts): another OS user on the same host reaches the loopback port like any local process.
+// Every daemon retains its terminal token for non-loopback access. Loopback requests no longer need it (workspaces-98yn).
 
 /** The instance's terminal token file, under OPENRIG_HOME. The same host's rig CLI already sends its contents (cli client.ts). */
 export const TERMINAL_TOKEN_FILE = "terminal-token";

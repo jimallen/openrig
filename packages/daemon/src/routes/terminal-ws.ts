@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Hono, MiddlewareHandler } from "hono";
 import { HcAttach, type HcAttachOpener } from "../adapters/hc-attach.js";
 import type { HcCapture } from "../adapters/hc-capture.js";
 import type { HcClient } from "../adapters/hc-client.js";
@@ -6,7 +6,7 @@ import { HcInput } from "../adapters/hc-input.js";
 import { HcViewer, type SizeSource } from "../adapters/hc-viewer.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
-import { constantTimeEqual } from "../middleware/auth-bearer-token.js";
+import { constantTimeEqual, requestPeer } from "../middleware/auth-bearer-token.js";
 import {
   TerminalBrokerRegistry,
   type BrokerTmux,
@@ -63,8 +63,9 @@ export function terminalSizeFrame(cols: number, rows: number): string {
 }
 
 /** Terminal bearer authentication; server.ts applies the shared browser boundary before this route. */
-export function terminalAuthMiddleware(opts: { bearerToken: string | null }) {
-  return async (c: { req: { header(name: string): string | undefined; query(name: string): string | undefined }; json(data: unknown, status: number): unknown }, next: () => Promise<void>) => {
+export function terminalAuthMiddleware(opts: { bearerToken: string | null }): MiddlewareHandler {
+  return async (c, next) => {
+    if (requestPeer(c) === "loopback") { await next(); return; }
     const token = opts.bearerToken;
     if (!token) { await next(); return; }
     const header = c.req.header("Authorization") ?? c.req.header("authorization");

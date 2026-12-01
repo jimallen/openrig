@@ -19,8 +19,8 @@ it("explains when peer ownership cannot be proved before a write", async () => {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
-      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+    const client = new DaemonClient(`http://localhost.:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port },
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
     const error: unknown = await client.post("/send", {}).catch((failure: unknown) => failure);
@@ -46,7 +46,7 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     const guarded = verifiedHomeFetch(fetch, { ownedByCurrentUser: () => ++checks === 1 });
-    const error: unknown = await guarded(`http://127.0.0.1:${address.port}/start`, {
+    const error: unknown = await guarded(`http://localhost.:${address.port}/start`, {
       method: "POST", headers: { authorization: "Bearer synthetic-lwx3-token" }, body: "{}",
     }).catch((failure: unknown) => failure);
     expect(error).toMatchObject({ code: "ERR_CREDENTIAL_REDIRECT_UNKNOWN" });
@@ -56,8 +56,8 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     expect(requests).toBe(1);
     checks = 0;
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
-      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+    const client = new DaemonClient(`http://localhost.:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port },
       connectionOwnership: { ownedByCurrentUser: () => ++checks === 1 },
     });
     const clientError: unknown = await client.post("/start", {}).catch((failure: unknown) => failure);
@@ -81,8 +81,8 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-lwx3-token");
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
-      homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
+    const client = new DaemonClient(`http://localhost.:${address.port}`, {
+      homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port },
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
     const program = new Command().option("--json").action(async () => { await client.post("/send", {}); });
@@ -100,7 +100,7 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
       expect(JSON.stringify({ out, err })).not.toContain(fragment);
       expect(message).not.toContain(fragment);
     }
-    expect(message).toContain(`http://127.0.0.1:${address.port}`);
+    expect(message).toContain(`http://localhost.:${address.port}`);
     expect(message).toMatch(/could not verify.*daemon.*this user/i);
     expect(message).toContain("token and request were not sent");
     expect(message).toContain("Check the daemon's ownership");

@@ -75,7 +75,7 @@ export async function submitStartupProof(
   deps: StartupProofDeps = {},
 ): Promise<StartupProofSubmitResult> {
   const env = deps.env ?? process.env;
-  const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection);
+  const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection, { trustLoopback: true });
   const endpoint = resolveStartupProofEndpoint(deps);
   if (!endpoint) {
     throw new Error("OpenRig startup proof endpoint is unavailable");

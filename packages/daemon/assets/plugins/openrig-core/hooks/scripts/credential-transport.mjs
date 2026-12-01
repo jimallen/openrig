@@ -181,16 +181,16 @@ function responseWithheldReason(response) {
   return withheldResponses.get(response);
 }
 function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership) {
-  return credentialFetch(fallback, ownership);
+  return credentialFetch(fallback, ownership, void 0, true);
 }
-function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality) {
-  return credentialFetch(fallback, ownership, locality);
+function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality, trustLoopback = false) {
+  return credentialFetch(fallback, ownership, locality, trustLoopback);
 }
-function safeCredentialFetch(transport = globalThis.fetch, protection) {
+function safeCredentialFetch(transport = globalThis.fetch, protection, options) {
   if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
     return protection.protectFetch(transport, protection.ownership);
   }
-  if (transport === globalThis.fetch) return verifiedLocalFetch(transport);
+  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback);
   return (input, init = {}) => {
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
     if (headers.has("authorization") || headers.has(SEAT_CREDENTIAL_HEADER)) return Promise.reject(unverifiedConnection());
@@ -210,7 +210,7 @@ var PeerUidUnverifiedError = class extends Error {
 function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable") {
   return new PeerUidUnverifiedError(origin, false, reason);
 }
-function credentialFetch(fallback, ownership, locality) {
+function credentialFetch(fallback, ownership, locality, trustLoopback = false) {
   return async (input, init = {}) => {
     let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
@@ -225,7 +225,7 @@ function credentialFetch(fallback, ownership, locality) {
     for (let redirects = 0; ; redirects++) {
       let response;
       try {
-        response = await connectedFetch(url, options, new Headers(headers), ownership, locality);
+        response = await connectedFetch(url, options, new Headers(headers), ownership, locality, trustLoopback);
       } catch (error) {
         if (redirects > 0 && error?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
           throw Object.assign(
@@ -259,7 +259,7 @@ function credentialFetch(fallback, ownership, locality) {
     }
   };
 }
-function connectedFetch(url, init, headers, ownership, locality) {
+function connectedFetch(url, init, headers, ownership, locality, trustLoopback = false) {
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? void 0;
     const abortError = () => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
@@ -286,7 +286,8 @@ function connectedFetch(url, init, headers, ownership, locality) {
       if (localAddress && localPort && remoteAddress && remotePort) {
         try {
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
-          if (locality && !locality.isLocal(connection)) verified = true;
+          if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) verified = true;
+          else if (locality && !locality.isLocal(connection)) verified = true;
           else {
             verified = ownership.ownedByCurrentUser(connection);
             if (!verified) {

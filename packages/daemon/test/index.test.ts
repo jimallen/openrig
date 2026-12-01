@@ -514,14 +514,14 @@ describe("daemon startServer", () => {
 
     // workspaces-lxf5 (option C): this row ended "the loopback listener is unchanged" (a tokenless loopback write passed). Every write
     // now presents the token from loopback too, so both listeners refuse it without the token and pass it with.
-    it("the tailnet listener bound at startup refuses it; the token passes; the loopback listener refuses it too", async () => {
+    it("the tailnet listener requires a token while loopback passes without it", async () => {
       tailnetIp.value = "100.64.7.8";
       const { startServer } = await import("../src/index.js");
       await startServer(7441);
       expect(serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname)).toEqual(["127.0.0.1", "100.64.7.8"]);
       expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9")).status).toBe(401);
       expect((await writeFrom(listenerFetch("100.64.7.8"), "100.64.0.9", TOKEN)).status).not.toBe(401);
-      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1")).status).toBe(401);
+      expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1")).status).not.toBe(401);
       expect((await writeFrom(listenerFetch("127.0.0.1"), "127.0.0.1", TOKEN)).status).not.toBe(401);
     });
 

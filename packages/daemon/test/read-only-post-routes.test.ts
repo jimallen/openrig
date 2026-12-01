@@ -40,7 +40,7 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
   });
 
   for (const [route, kind] of Object.entries(ROWS)) {
-    it(`${route} (${kind}): listener reads require the held token`, async () => {
+    it(`${route} (${kind}): remote reads require the held token; loopback reaches the handler`, async () => {
       const a = app();
       const remote = await post(a, route, TAILNET_PEER);
       {
@@ -53,8 +53,7 @@ describe("the read-only POST routes through the tailnet write gate (createApp)",
       expect(remote.status).not.toBe(404);
       const local = await post(a, route, "127.0.0.1");
       {
-        expect(local.status).toBe(401);
-        expect(await local.json()).toMatchObject({ error: "unauthorized", what_failed: "missing Authorization header" });
+        expect(local.status).not.toBe(401);
         const authorised = await post(a, route, "127.0.0.1", TERMINAL);
         expect(authorised.status).not.toBe(401);
         expect(authorised.status).not.toBe(404);

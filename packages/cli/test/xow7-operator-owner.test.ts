@@ -14,7 +14,7 @@ it("only sends an operator bearer to a connection owned by the current user", as
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let own = false;
-    const url = `http://127.0.0.1:${address.port}`;
+    const url = `http://localhost.:${address.port}`;
     const client = new DaemonClient(url, { connectionOwnership: { ownedByCurrentUser: () => own } });
     const options = { headers: { Authorization: "Bearer synthetic-operator-token" } };
     await expect(client.get("/operator-probe", options)).rejects.toThrow();
@@ -43,7 +43,7 @@ it("reports a write as unknown when a later redirect fails the ownership check",
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     let checks = 0;
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
+    const client = new DaemonClient(`http://localhost.:${address.port}`, {
       connectionOwnership: { ownedByCurrentUser: () => ++checks === 1 },
     });
     await expect(client.post("/first", {}, { headers: { Authorization: "Bearer synthetic-operator-token" } }))
@@ -57,14 +57,14 @@ it("reports a write as unknown when a later redirect fails the ownership check",
 
 it("refuses caller bearer on an opaque injected fetch", async () => {
   const opaque = vi.fn<typeof fetch>();
-  const client = new DaemonClient("http://127.0.0.1:1", { fetchImpl: opaque });
+  const client = new DaemonClient("http://203.0.113.1:1", { fetchImpl: opaque });
   await expect(client.get("/operator-probe", { headers: { Authorization: "Bearer synthetic-operator-token" } })).rejects.toThrow();
   expect(opaque).not.toHaveBeenCalled();
 });
 
 it("refuses a caller-supplied seat credential on an opaque injected fetch", async () => {
   const opaque = vi.fn<typeof fetch>();
-  const client = new DaemonClient("http://127.0.0.1:1", { fetchImpl: opaque });
+  const client = new DaemonClient("http://203.0.113.1:1", { fetchImpl: opaque });
   await expect(client.get("/operator-probe", { headers: { "X-OpenRig-Seat-Credential": `orseat1_${"A".repeat(43)}` } })).rejects.toThrow();
   expect(opaque).not.toHaveBeenCalled();
 });
@@ -78,7 +78,7 @@ it("refuses an unverified seat-origin POST before its body reaches the peer", as
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { connectionOwnership: { ownedByCurrentUser: () => false } });
+    const client = new DaemonClient(`http://localhost.:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: { ownedByCurrentUser: () => false } });
     await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(requests).toBe(0);
   } finally {
@@ -92,7 +92,7 @@ it("does not send a seat-origin POST through an opaque transport", async () => {
   vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", `orseat1_${"A".repeat(43)}`);
   try {
     const opaque = vi.fn<typeof fetch>();
-    const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: opaque });
+    const client = new DaemonClient("http://203.0.113.1:7433", { fetchImpl: opaque, homeAddresses: { tailnetAddress: null, recordedHost: "203.0.113.1", port: 7433 } });
     await expect(client.post("/seat-probe", { private: "synthetic-body" })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
     expect(opaque).not.toHaveBeenCalled();
   } finally { vi.unstubAllEnvs(); }

@@ -4,13 +4,8 @@
 // bearer it presented matches one of them. The adapter translates HTTP verbs and paths using daemon-owned route lists:
 // read-only POSTs and the one pairing poll each have a named domain module. The access decision stays here.
 //
-// workspaces-uxth (Jim, 2026-11-28): listener reads and writes require a token held by this daemon. This replaces the earlier open-read rule.
-// workspaces-annq review F2: a POST that only reads is a read here (domain/read-only-post-routes.ts), except one that can return a
-// credential, which is gated like a write.
-// workspaces-lxf5 (option C, 2026-11-28; it reverses annq's loopback exemption): a loopback peer is NOT trusted. Another OS user on the
-// same host reaches 127.0.0.1:<port> like any local process, so a loopback write or credential read needs a held token's bearer exactly
-// as a remote one does. Only an in-process call (no listener carried it) passes. The activity routes that check the local hook token in
-// their handler (domain/hook-checked-post-routes.ts) pass from loopback to that check; beyond loopback they are writes like any other.
+// workspaces-98yn: loopback peers pass the daemon token gate; a handler may still require its own activity hook token or seat
+// credential. Every non-loopback listener keeps the existing bearer policy, and an unreadable peer is remote (fail closed).
 
 /** Where the request came from, as the transport reports it. */
 export type RequestPeer =
@@ -26,10 +21,10 @@ export type PresentedBearer = "absent" | "matches" | "mismatch";
 
 /** What the request does, as the adapter classified it. */
 export type RequestAction =
-  /** It reads only and requires a held token on a listener. */
+  /** It reads only and requires a held token beyond loopback. */
   | "read"
   /** It reads only, but what it returns is a credential (domain/read-only-post-routes.ts CREDENTIAL_READ_POST_ROUTES): from every peer,
-   *  loopback included, it needs a token, as a write does (workspaces-annq review F2; workspaces-lxf5). */
+   *  a non-loopback peer needs a token, as a write does. */
   | "credential-read"
   /** It changes state. */
   | "write"
@@ -54,11 +49,10 @@ export type WriteVerdict =
   | { allow: true }
   | { allow: false; reason: "no_token_held" | "missing_bearer" | "bearer_mismatch" };
 
-/** In-process requests, the pairing bootstrap and loopback hook-checked writes pass. All other listener requests require a held token. */
+/** In-process and loopback requests and the pairing bootstrap pass; remote requests require a held token. */
 export function writeVerdict(request: WriteRequest): WriteVerdict {
   if (request.action === "pairing-poll" || request.action === "pairing-request") return { allow: true };
-  if (request.peer === "in-process") return { allow: true };
-  if (request.action === "hook-checked-write" && request.peer === "loopback") return { allow: true };
+  if (request.peer === "in-process" || request.peer === "loopback") return { allow: true };
   if (request.heldTokens === 0) return { allow: false, reason: "no_token_held" };
   if (request.bearer === "absent") return { allow: false, reason: "missing_bearer" };
   if (request.bearer === "mismatch") return { allow: false, reason: "bearer_mismatch" };

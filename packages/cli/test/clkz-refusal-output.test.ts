@@ -16,7 +16,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-secret");
     const ownership = { ownedByCurrentUser: () => false, inspect: () => ({ ok: false as const, reason: "inspection-timeout" as const }) };
-    const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: null, port: null }, connectionOwnership: ownership });
+    const client = new DaemonClient(`http://localhost.:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: ownership });
     const program = new Command().option("--json").action(async () => { await client.post("/write", {}); });
     const out: string[] = [], err: string[] = [];
     const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], { out: (s) => out.push(s), err: (s) => err.push(s), exit: () => {} });
@@ -29,7 +29,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 });
 
-it("preserves the inspection reason through the doctor probe", async () => {
+it("doctor probe reaches loopback without inspecting ownership", async () => {
   const server = http.createServer((_request, response) => response.end("{}"));
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
@@ -37,6 +37,7 @@ it("preserves the inspection reason through the doctor probe", async () => {
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-secret");
     const ownership = { ownedByCurrentUser: () => false, inspect: () => ({ ok: false as const, reason: "inspection-stderr" as const }) };
-    await expect(fetchProtectedDoctorHostRows(`http://127.0.0.1:${address.port}`, { seatShell: false, runtimes: null }, ownership)).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-stderr" });
+    const result = await fetchProtectedDoctorHostRows(`http://127.0.0.1:${address.port}`, { seatShell: false, runtimes: null }, ownership);
+    expect(result?.status).toBe(200);
   } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
 });

@@ -122,6 +122,24 @@ describe("workspaces-kzjz D2: a missing identity is the person at the shell only
   const open = (f: ReturnType<typeof app>, id: string) => { f.store.accept({ id: messageId(id), seat: "worker@test", sender: "lead@test", body: `body ${id}` }, targetNodeAtAdmission(testOutboxPorts(f.db).seatDirectory, "worker@test")); return id; };
   const state = (f: ReturnType<typeof app>, id: string) => (f.db.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string }).s;
 
+  it("a tokenless loopback shell can cancel one message", async () => {
+    const f = app({ token: TOKEN }); open(f, "local-one");
+    expect((await f.send("POST", "/api/transport/cancel-message/worker%40test/local-one", {}, { reason: "r" }, "127.0.0.1")).status).toBe(200);
+    expect(state(f, "local-one")).toBe("undeliverable");
+    f.db.close();
+  });
+  it("a tokenless loopback shell can cancel redeliveries", async () => {
+    const f = app({ token: TOKEN });
+    expect((await f.send("POST", "/api/transport/cancel-redeliveries/worker%40test", {}, { reason: "r" }, "127.0.0.1")).status).toBe(200);
+    f.db.close();
+  });
+  it("a tokenless loopback shell can read a queued body", async () => {
+    const f = app({ token: TOKEN }); open(f, "local-body");
+    const res = await f.send("GET", "/api/seat/queued/worker%40test?id=local-body", {}, undefined, "127.0.0.1");
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { body?: string }).body).toBe("body local-body");
+    f.db.close();
+  });
   it("cancel-message: no identity on a daemon that holds no token is refused, and the message stays open", async () => {
     const f = app(); open(f, "m1");
     expect((await f.send("POST", "/api/transport/cancel-message/worker%40test/m1", {}, { reason: "r" })).status).toBe(403);

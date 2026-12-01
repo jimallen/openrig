@@ -65,7 +65,7 @@ describe("direct endpoint attribution", () => {
     expect(requests.filter(r=>r.url.endsWith("/healthz"))).toHaveLength(1);
     expect(requests.at(-1)?.headers["X-OpenRig-Session"]).toBe("rig-admin@ops@vm-origin");
   });
-  it("authenticates the locality health probe only for an owned home endpoint", async () => {
+  it("does not send a token on the loopback locality health probe", async () => {
     seed("vm-origin");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-origin-token");
     const requests: Array<{ url: string; authorization: string | null }> = [];
@@ -76,7 +76,7 @@ describe("direct endpoint attribution", () => {
     };
     const options = { fetchImpl, connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
     await new DaemonClient("http://127.0.0.1:12345", options).post("/write", {});
-    expect(requests[0]?.authorization).toBe("Bearer fixture-origin-token");
+    expect(requests[0]?.authorization).toBeNull();
     requests.length = 0;
     await new DaemonClient("http://foreign.example:12345", options).post("/write", {});
     expect(requests.every((request) => request.authorization === null)).toBe(true);

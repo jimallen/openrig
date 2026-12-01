@@ -14,7 +14,7 @@
 //     rig-mode writes do. With none configured the trusted-root rule alone gates the write.
 import nodePath from "node:path";
 import { Hono } from "hono";
-import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
+import { authBearerTokenMiddleware, presentedBearer } from "../middleware/auth-bearer-token.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { RigRecords } from "../domain/rig-records.js";
@@ -78,7 +78,8 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
       path: typeof body["path"] === "string" ? body["path"] : "",
       operator,
       operatorIdentity: transport ? "transport:v1" : "claimed:v1",
-      authorizedBy: opts?.bearerToken ? "operator_bearer" : "trusted_spec_root",
+      authorizedBy: opts?.bearerToken && presentedBearer(c.req.header("authorization"), [opts.bearerToken]) === "matches"
+        ? "operator_bearer" : "trusted_spec_root",
     });
     return c.json(result, result.ok ? 200 : statusOf(result.code));
   });

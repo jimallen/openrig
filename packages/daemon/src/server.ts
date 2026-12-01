@@ -895,7 +895,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // requests carrying a remote envelope with a structured MH-3-boundary
   // error, never forwarding them. Absent/local host param falls through to
   // the existing handlers untouched (the FR-2 zero-regression negative).
-  // workspaces-uxth: reads and writes from listeners require a held token, except the pairing bootstrap and loopback hook writes.
+  // workspaces-98yn: loopback passes; non-loopback listener reads and writes retain the held-token gate and pairing exception.
   // The startup binds and late tailnet listener share this gate, before read-through and every route.
   app.use("/api/*", remoteWriteGateMiddleware({ tokens: [deps.terminalBearerToken, deps.missionControlBearerToken] }));
   app.use("/api/*", hostReadThrough(nodeCredentialFileReader, contextRemoteDaemonClient));

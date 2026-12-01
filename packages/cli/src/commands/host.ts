@@ -103,7 +103,7 @@ function defaultDoctorDeps(): DoctorDeps {
   return {
     run: (host, argv) => runCrossHostCommand(host, argv),
     httpGet: async (url, headers) => {
-      const res = await safeCredentialFetch()(url, { headers, signal: AbortSignal.timeout(10_000) });
+      const res = await safeCredentialFetch(fetch, undefined, { trustLoopback: true })(url, { headers, signal: AbortSignal.timeout(10_000) });
       return { status: res.status, body: await res.text() };
     },
     httpPost: async (url, body) => {

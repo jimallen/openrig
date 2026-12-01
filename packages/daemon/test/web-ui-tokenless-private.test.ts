@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { expect, it, vi } from "vitest";
 
-it("serves a tokenless UI page without disclosing the token or opening API reads", async () => {
+it("serves a tokenless UI page without disclosing the token and permits loopback API reads", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-ui-tokenless-"));
   const instance = join(home, "instance");
   mkdirSync(instance);
@@ -28,7 +28,7 @@ it("serves a tokenless UI page without disclosing the token or opening API reads
       const html = await page.text();
       expect(page.status).toBe(200);
       expect(html).toContain("<html");
-      expect((await fetch(`${url}/api/rigs`)).status).toBe(401);
+      expect((await fetch(`${url}/api/rigs`)).status).toBe(200);
       expect(html).not.toContain(token);
       for (const value of page.headers.values()) expect(value).not.toContain(token);
     } finally {
@@ -43,6 +43,6 @@ it("serves a tokenless UI page without disclosing the token or opening API reads
 
 it("documents that read-only POSTs still require a token", () => {
   const source = readFileSync(new URL("../src/domain/read-only-post-routes.ts", import.meta.url), "utf8");
-  expect(source).toContain("all API reads require a token");
-  expect(source).toContain("like GETs, they still require a token");
+  expect(source).toContain("API reads require a token beyond loopback");
+  expect(source).toContain("like GETs, they require a token beyond loopback");
 });

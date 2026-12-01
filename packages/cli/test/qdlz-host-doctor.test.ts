@@ -8,7 +8,7 @@ import { localConnectionOwnership } from "@openrig/daemon/credential-transport";
 import { hostCommand } from "../src/commands/host.js";
 import { addHostEntry } from "../src/host-registry.js";
 
-it("host doctor withholds the configured bearer from an unowned local daemon", async () => {
+it("host doctor reaches a loopback daemon without inspecting its owner", async () => {
   const home = mkdtempSync(join(tmpdir(), "qdlz-host-"));
   const requests: Array<string | undefined> = [];
   const server = http.createServer((req, res) => { requests.push(req.headers.authorization); res.end("{}"); });
@@ -24,11 +24,12 @@ it("host doctor withholds the configured bearer from an unowned local daemon", a
   try {
     expect(addHostEntry({ id: "peer", transport: "http", url: `http://127.0.0.1:${address.port}`, bearer_env: "QDLZ_TOKEN" }).ok).toBe(true);
     await run();
-    expect(requests).toEqual([]);
-    expect(ownership).toHaveBeenCalled();
+    expect(requests).toEqual(["Bearer synthetic-token", "Bearer synthetic-token"]);
+    expect(ownership).not.toHaveBeenCalled();
     ownership.mockReturnValue(true);
     await run();
-    expect(requests).toEqual(["Bearer synthetic-token", "Bearer synthetic-token"]);
+    expect(requests).toEqual(["Bearer synthetic-token", "Bearer synthetic-token", "Bearer synthetic-token", "Bearer synthetic-token"]);
+    expect(ownership).not.toHaveBeenCalled();
   } finally {
     process.exitCode = priorExit;
     output.mockRestore(); ownership.mockRestore(); vi.unstubAllEnvs();

@@ -42,7 +42,7 @@ describe("workspaces-glpc: the TUI's client sends the home token only to an addr
   });
 });
 
-it("checks the established TUI connection before sending the home token", async () => {
+it("uses a loopback TUI connection without inspecting ownership", async () => {
   const { createServer } = await import("node:http");
   const { verifiedHomeFetch } = await import("../../cli/src/verified-home-fetch.js");
   const seen: Array<string | undefined> = [];
@@ -57,21 +57,31 @@ it("checks the established TUI connection before sending the home token", async 
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     let own = false;
+    const inspect = vi.fn(() => own);
     const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, (base) => homeTerminalHeaderSource(base, HOME), undefined,
-      (transport) => verifiedHomeFetch(transport, { ownedByCurrentUser: () => own }));
-    await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED" });
+      (transport) => verifiedHomeFetch(transport, { ownedByCurrentUser: inspect }));
+    await client.openTerminal("rig:acme");
     own = true;
     await client.openTerminal("rig:acme");
-    expect(seen).toEqual([`Bearer ${TOKEN}`]);
+    expect(seen).toEqual([`Bearer ${TOKEN}`, `Bearer ${TOKEN}`]);
+    expect(inspect).not.toHaveBeenCalled();
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
 
-it("refuses the write if the protected transport is unavailable", async () => {
+it("uses an injected loopback transport without a socket protector", async () => {
   const r = recording();
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
   const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
+  expect((await client.openTerminal("rig:acme")).ok).toBe(true);
+  expect(r.seen.map((row) => row.auth)).toEqual([`Bearer ${TOKEN}`]);
+});
+
+it("refuses the write if the protected transport is unavailable", async () => {
+  const r = recording();
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+  const client = homeTokenDaemonClient("http://100.64.7.8:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
   await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
   expect(r.seen).toEqual([]);
 });
@@ -82,7 +92,7 @@ it("names a missing home token on a rejected TUI write", async () => {
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", undefined);
     const transport: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json" } }));
-    const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), transport, (fake) => fake);
+    const client = homeTokenDaemonClient("http://100.64.7.8:7433", (base) => homeTerminalHeaderSource(base, HOME), transport, (fake) => fake);
     const expected = `token-file-missing: ${path.join(home, "terminal-token")} (source: OPENRIG_HOME)`;
     await expect(client.openTerminal("rig:acme")).rejects.toThrow(expected);
     await expect(client.startupRequest("/fixture", {})).rejects.toThrow(expected);

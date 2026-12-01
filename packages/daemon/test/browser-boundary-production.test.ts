@@ -175,23 +175,23 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
   }
   const own = (port: number) => [`Host: 127.0.0.1:${port}`, `Origin: http://127.0.0.1:${port}`];
 
-  it("with a terminal token: refused 401 without it or with a wrong one, and opens (101) with it", async () => {
+  it("loopback upgrades with no, wrong, or valid terminal token", async () => {
     const none = await upgrade(tokened, "/api/terminal/seat-1", own(tokened));
     const wrong = await upgrade(tokened, `/api/terminal/seat-1?token=${"tok-" + "d".repeat(24)}`, own(tokened));
     const right = await upgrade(tokened, `/api/terminal/seat-1?token=${TOKEN}`, own(tokened));
     console.log("O9O125-TOKEN", JSON.stringify({ none, wrong, right }));
-    expect(none.status).toContain("401");
-    expect(none.effects).toBe(0);
-    expect(wrong.status).toContain("401");
-    expect(wrong.effects).toBe(0);
+    expect(none.status).toContain("101");
+    expect(none.effects).toBeGreaterThan(0);
+    expect(wrong.status).toContain("101");
+    expect(wrong.effects).toBeGreaterThan(0);
     expect(right.status).toContain("101");
     expect(right.effects).toBeGreaterThan(0);
   });
 
-  it("without any held token, a listener upgrade is refused", async () => {
+  it("without a held token, a loopback listener upgrade succeeds", async () => {
     const r = await upgrade(tokenless, "/api/terminal/seat-1", own(tokenless));
-    expect(r.status).toContain("401");
-    expect(r.effects).toBe(0);
+    expect(r.status).toContain("101");
+    expect(r.effects).toBeGreaterThan(0);
   });
 
   it("the boundary answers first: an unknown Origin or Host is refused 403 even with the token, and nothing opens", async () => {

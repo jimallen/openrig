@@ -190,18 +190,14 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   http-only (no ssh path exists for them); on an ssh host they fail with a
   structured error naming the transport requirement
   (`remote-host-ops.ts:47`), never a fallback.
-- **Terminal-bearer posture (workspaces-o9o.78; workspaces-lxf5, Jim, 2026-11-28: every daemon holds a token, and every loopback
-  write presents it).** Every daemon holds its terminal token, on every bind, an explicit loopback bind (`OPENRIG_BIND_HOST=127.0.0.1`)
-  included: another OS user on the same host reaches `127.0.0.1:<port>` like any local process, so a loopback peer is not trusted.
-  - **Writes.** Every request but GET and HEAD needs a bearer for a token the daemon holds, from loopback as from the tailnet
-    (`middleware/auth-bearer-token.ts`, `domain/remote-write-policy.ts` writeVerdict). The exceptions: an in-process call (no listener
-    carried it), the open-read POSTs, the pairing request, and the activity routes the same host's hooks and runners post to
-    (`domain/hook-checked-post-routes.ts`), which check the activity hook token in their handler and stay open to that check only from
-    loopback. A credential read, `POST /api/wake-resolve`, needs the bearer from loopback too.
-  - **Terminal-class routes** (attach, type into a seat, read its screen: `/api/transport/*`, `/api/messages/*`, `/api/compaction/*`,
-    the terminal WebSocket, the `/api/sessions/:s/*` seat operations, terminal open, host readiness, `/api/transcripts/*` and `/api/ask`)
-    require the terminal token from every peer, a GET included, since the daemon always holds one. Other GET reads from loopback stay
-    open (follow-up workspaces-uxth).
+- **Terminal-bearer posture (workspaces-98yn, Jim 2026-12-01).** Loopback requests need no daemon bearer; Tailscale is the
+  host boundary. Requests from beyond loopback retain the existing token rules. Each daemon still holds its terminal token for remote
+  access, including when it binds only loopback.
+  - **Writes and reads.** Loopback requests reach their route without a daemon bearer. Beyond loopback, the shared listener gate requires
+    a held bearer for reads and writes except the pairing bootstrap; route-specific checks still apply. Activity hook handlers continue
+    to check their own hook token.
+  - **Terminal-class routes** (transport, messages, compaction, terminal WebSocket, session operations, terminal open, host readiness,
+    transcripts and ask) need no terminal bearer from loopback. Beyond loopback they retain their terminal-token requirement.
   - The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set, else `<OPENRIG_HOME>/terminal-token`, which the daemon makes at start when
     absent (64 hex characters, mode 0600; `adapters/terminal-token-file.ts`; the choice is `domain/terminal-token-policy.ts`
     decideTerminalToken). Every listener's address is still checked when it comes up (`index.ts`, listenerTokenProblem). A default bind
@@ -217,15 +213,14 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
     volume a distinct file differing from a protected path only in case or normalisation (a real `~/.CLAUDE.json` beside
     `~/.claude.json`) is refused too. Not covered: Unicode case folds `toLowerCase` does not make (the dotless i, `ß` against `SS`),
     which matter only in a non-ASCII ancestor folder, since the protected names are ASCII.
-  - **The web UI's writes answer 401 for now** (follow-up workspaces-nrr0): its page carries the token only for the terminal routes.
   - **Never the operator token** (review F3, CoS decision (c)). `OPENRIG_AUTH_BEARER_TOKEN` gates the operator (mission-control) routes and
     never stands in for the terminal token, on any bind: a public or LAN bind takes the token file like the tailnet does. The CLI, the
     TUI and `rig mcp serve` read exactly those two sources, so they agree with the daemon by construction; and the file other hosts are
     told to copy never authorises an operator route.
   - **One loopback rule** (review F1). `isLoopbackAddress` (127.0.0.0/8, `::1`, an IPv4-mapped loopback, `localhost`) decides every bind
     check: the bind invariant (`isLoopbackBind` delegates to it), the terminal-token policy and the web UI's peer check.
-  - **Same host.** The rig CLI and the TUI already send the token (`cli/src/client.ts` terminalAuthHeaders: the variable, else that
-    file), and so does `rig mcp serve`; both send it to loopback on every request, so `rig` and the TUI need nothing under lxf5.
+  - **Same host.** Loopback calls do not require a terminal bearer or listener-ownership inspection. The CLI and TUI can use the
+    daemon without reading its terminal token; seat credentials remain separate when their route enforces them.
   - **Another host (provisioning, required before a release with this change).** Copy the daemon host's
     `<OPENRIG_HOME>/terminal-token` to the calling host (owner-only, e.g. `~/.openrig/peers/<host-id>.token`, mode 0600) and point
     that host's `hosts.yaml` entry at the copy: `bearer_file: ~/.openrig/peers/<host-id>.token`. Cross-host `rig send --host`, `rig

@@ -96,12 +96,12 @@ describe("terminal WebSocket route (production path)", () => {
     expect(result.statusCode, `expected non-404, got ${result.statusCode}: ${result.body}`).not.toBe(404);
   });
 
-  it("missing token returns 401", async () => {
+  it("loopback without a token reaches the upgrade", async () => {
     const result = await rawUpgrade(
       "/api/terminal/test-session",
       { Origin: `http://127.0.0.1:${PORT}` },
     );
-    expect(result.statusCode).toBe(401);
+    expect(result.statusCode).not.toBe(401);
   });
 
   it("bad Origin returns 403", async () => {
@@ -112,12 +112,12 @@ describe("terminal WebSocket route (production path)", () => {
     expect(result.statusCode).toBe(403);
   });
 
-  it("wrong token returns 401", async () => {
+  it("loopback with a wrong token reaches the upgrade", async () => {
     const result = await rawUpgrade(
       `/api/terminal/test-session?token=wrong`,
       { Origin: `http://127.0.0.1:${PORT}` },
     );
-    expect(result.statusCode).toBe(401);
+    expect(result.statusCode).not.toBe(401);
   });
 });
 

@@ -17,21 +17,22 @@ describe("writeVerdict (the pure rule)", () => {
     expect(writeVerdict({ ...base, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
     expect(writeVerdict({ ...base, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
   });
-  it("workspaces-lxf5 (option C): a loopback write is judged as a remote one; a loopback peer is not trusted", () => {
+  it("loopback writes pass without a token", () => {
     const loop = { ...base, peer: "loopback" as const };
     expect(writeVerdict(loop)).toEqual({ allow: true });
-    expect(writeVerdict({ ...loop, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
-    expect(writeVerdict({ ...loop, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
-    expect(writeVerdict({ ...loop, heldTokens: 0, bearer: "absent" })).toEqual({ allow: false, reason: "no_token_held" });
+    expect(writeVerdict({ ...loop, bearer: "absent" })).toEqual({ allow: true });
+    expect(writeVerdict({ ...loop, bearer: "mismatch" })).toEqual({ allow: true });
+    expect(writeVerdict({ ...loop, heldTokens: 0, bearer: "absent" })).toEqual({ allow: true });
   });
-  it("a credential read is gated like a write from loopback and beyond; in-process passes (workspaces-annq F2, workspaces-lxf5 F1)", () => {
+  it("a credential read requires a bearer remotely; loopback and in-process pass", () => {
     const read = { ...base, action: "credential-read" as const };
-    for (const peer of ["remote", "loopback"] as const) {
+    for (const peer of ["remote"] as const) {
       expect(writeVerdict({ ...read, peer })).toEqual({ allow: true });
       expect(writeVerdict({ ...read, peer, bearer: "absent" })).toEqual({ allow: false, reason: "missing_bearer" });
       expect(writeVerdict({ ...read, peer, bearer: "mismatch" })).toEqual({ allow: false, reason: "bearer_mismatch" });
       expect(writeVerdict({ ...read, peer, heldTokens: 0 })).toEqual({ allow: false, reason: "no_token_held" });
     }
+    expect(writeVerdict({ ...read, peer: "loopback", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
     expect(writeVerdict({ ...read, peer: "in-process", bearer: "absent", heldTokens: 0 })).toEqual({ allow: true });
   });
   it("a hook-checked write passes from loopback and in-process to its handler's own hook-token check; beyond loopback it is a write", () => {

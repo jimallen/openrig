@@ -3,13 +3,12 @@
 // A POST is a read ONLY if its handler, followed to the end, writes no durable state of any kind (rows, events, files, logs that
 // matter); when in doubt it is a write (workspaces-o9o.169, CoS ruling 2026-11-18; the per-route call closure is on that bead). Every
 // POST not listed here is a write. Two readers use this list, and neither keeps its own copy:
-// - the gate (middleware/auth-bearer-token.ts requestAction): all API reads require a token, including these POSTs and GETs,
-//   from loopback too (domain/remote-write-policy.ts, workspaces-uxth);
+// - the gate (middleware/auth-bearer-token.ts requestAction): API reads require a token beyond loopback, including these POSTs and GETs (domain/remote-write-policy.ts, workspaces-uxth);
 // - the CLI (cli/src/client.ts, through the daemon's `read-only-post-routes` surface): a POST listed here that loses its response
 //   did not write, so its outcome is not "unknown".
 // Paths are the full request path, matched exactly (the caller strips the query string and folds a trailing slash).
 
-/** POST routes that only read and return nothing secret; like GETs, they still require a token. */
+/** POST routes that only read and return nothing secret; like GETs, they require a token beyond loopback. */
 export const OPEN_READ_POST_ROUTES = [
   "/api/agents/validate", // a pure YAML validator
   "/api/rigs/import/validate", // parse and schema validation

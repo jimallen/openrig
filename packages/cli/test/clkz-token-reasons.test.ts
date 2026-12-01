@@ -26,7 +26,7 @@ it("names an unsafe token file as unreadable and sends no write", async () => {
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ""); vi.stubEnv("OPENRIG_HOME", dir);
   symlinkSync("missing", join(dir, "terminal-token"));
   const transport = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
-  const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: transport, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+  const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl: transport, homeAddresses: { tailnetAddress: "100.64.7.8", recordedHost: null, port: 7433 } });
   await expect(client.post("/write", {})).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "token-file-unreadable", source: "OPENRIG_HOME" });
   expect(transport).not.toHaveBeenCalled();
 });
@@ -36,7 +36,7 @@ it("does not call an empty file missing or send a write", async () => {
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ""); vi.stubEnv("OPENRIG_HOME", dir);
   writeFileSync(join(dir, "terminal-token"), "", { mode: 0o600 });
   const transport = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
-  const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: transport, homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
+  const client = new DaemonClient("http://100.64.7.8:7433", { fetchImpl: transport, homeAddresses: { tailnetAddress: "100.64.7.8", recordedHost: null, port: 7433 } });
   await expect(client.post("/write", {})).rejects.toMatchObject({ reason: "token-file-empty", source: "OPENRIG_HOME" });
   expect(transport).not.toHaveBeenCalled();
 });

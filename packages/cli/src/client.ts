@@ -7,7 +7,7 @@ import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
-import { homeTokenMaySendTo, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
+import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
 import { decideHomeToken, requiresCredentialProtection, safeCredentialFetch, type HomeTokenLookup, type TokenSource } from "@openrig/daemon/credential-transport";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
@@ -257,8 +257,12 @@ export function homeDaemonAddresses(): HomeDaemonAddresses {
  */
 export function homeTerminalHeaderDecision(targetUrl: string, method?: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): { headers: Record<string, string>; missing?: { source: TokenSource; tokenPath: string } } {
   if (!homeTokenMaySendTo(targetUrl, addresses)) return { headers: {} };
+  const local = isLoopbackAddress(new URL(targetUrl).hostname);
   const decision = decideHomeToken(resolveTerminalToken(), method !== undefined && method !== "GET" && method !== "HEAD");
-  if (decision.kind === "refuse") throw new PeerUidUnverifiedError(new URL(targetUrl).origin, false, decision.reason, decision.source);
+  if (decision.kind === "refuse") {
+    if (local) return { headers: {} };
+    throw new PeerUidUnverifiedError(new URL(targetUrl).origin, false, decision.reason, decision.source);
+  }
   return decision.kind === "send" ? { headers: { Authorization: `Bearer ${decision.token}` } } : { headers: {}, ...(decision.missing ? { missing: decision.missing } : {}) };
 }
 
@@ -337,7 +341,8 @@ export class DaemonClient {
       try {
         const target = await Promise.race([
           (async () => {
-            const protectedTransport = this.mayCarryHomeToken() && (this.fetchImpl === globalThis.fetch || this.injectedOwnership);
+            const protectedTransport = !isLoopbackAddress(new URL(this.baseUrl).hostname)
+              && this.mayCarryHomeToken() && (this.fetchImpl === globalThis.fetch || this.injectedOwnership);
             const transport = protectedTransport
               ? this.protectFetch && this.injectedOwnership ? this.protectFetch(this.fetchImpl, this.connectionOwnership) : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
               : this.fetchImpl;
@@ -445,12 +450,13 @@ export class DaemonClient {
     let homeTokenAdded = false;
     let missingToken: { source: TokenSource; tokenPath: string } | undefined;
     const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
+    const loopbackTarget = isLoopbackAddress(new URL(this.baseUrl).hostname);
     if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
       // workspaces-clkz (CoS ruling 2026-11-29T19:04Z): the rule is the domain's decideHomeToken.
       const decision = decideHomeToken(resolveTerminalToken(), writes);
-      if (decision.kind === "refuse") throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, decision.reason, decision.source);
+      if (decision.kind === "refuse" && !loopbackTarget) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, decision.reason, decision.source);
       if (decision.kind === "anonymous") missingToken = decision.missing;
-      else {
+      else if (decision.kind === "send") {
         init = { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${decision.token}` } };
         homeTokenAdded = true;
       }
@@ -472,7 +478,9 @@ export class DaemonClient {
       let transport = this.fetchImpl;
       // Both caller bearer and seat credentials require a verified local connection.
       if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
-        if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
+        if (loopbackTarget && this.fetchImpl === globalThis.fetch) {
+          transport = verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+        } else if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
             ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
             : homeTokenAdded || seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)

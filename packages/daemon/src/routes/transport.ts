@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { actingSenderSession, presentsHeldBearer, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
+import { actingSenderSession, localPeerOrHeldBearer, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -227,7 +227,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const acting = actingSenderSession(c, "transport.cancel-message");
-    if (!acting && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
+    if (!acting && !localPeerOrHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const id = messageId(c.req.param("id"));
     if (outbox.getById(id)?.destinationSession !== c.req.param("seat")) return c.json({ error: `No message ${id} for ${c.req.param("seat")}` }, 404);
     // Whose close this is. A plain shell has no seat identity: that is the person at the keyboard, the one this verb exists for, and it is
@@ -261,7 +261,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const acting = actingSenderSession(c, "transport.cancel-redeliveries");
-    if (!acting && !presentsHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
+    if (!acting && !localPeerOrHeldBearer(c)) return c.json({ error: NO_IDENTITY_REFUSAL }, 403);
     const seat = c.req.param("seat");
     const actor = acting ?? UNATTRIBUTED_OPERATOR;
     if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {

@@ -209,6 +209,11 @@ export function presentsHeldBearer(c: Context): boolean {
   return presentedBearer(c.req.header("Authorization") ?? c.req.header("authorization"), held) === "matches";
 }
 
+/** Loopback is trusted for local operations; remote callers must prove a held bearer. */
+export function localPeerOrHeldBearer(c: Context): boolean {
+  return requestPeer(c) === "loopback" || presentsHeldBearer(c);
+}
+
 /**
  * workspaces-kzjz D1: the actor of a route that decides by the actor (it claims, updates or hands on another seat's work, absorbs or
  * denies an inbox entry, approves a scope, records a judgment, holds a classifier lease). The transport header decides, as in
@@ -227,7 +232,7 @@ export function requireActingIdentity(c: Context, opts: { verb: string; route: S
     }
     return { ok: true, session, provenance: !namedSenderSession(c) ? "seat-credential:v1" : transportProvenance(c) };
   }
-  if (claim && presentsHeldBearer(c)) return { ok: true, session: claim, provenance: "claimed:v1" };
+  if (claim && localPeerOrHeldBearer(c)) return { ok: true, session: claim, provenance: "claimed:v1" };
   return {
     ok: false,
     response: c.json({

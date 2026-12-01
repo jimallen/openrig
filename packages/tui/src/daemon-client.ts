@@ -1,4 +1,5 @@
-import { PeerUidUnverifiedError, requiresCredentialProtection } from "@openrig/daemon/credential-transport";
+import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
+import { PeerUidUnverifiedError, requiresCredentialProtection, verifiedHomeFetch } from "@openrig/daemon/credential-transport";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
@@ -501,7 +502,10 @@ export function homeTokenDaemonClient(
   };
   const safeTransport: typeof fetch = async (input, init) => {
     const missing = source.takeMissing?.();
-    const response = await protectedTransport(input, init);
+    const target = typeof input === "string" || input instanceof URL ? input : input.url;
+    const local = isLoopbackAddress(new URL(target).hostname);
+    const localTransport = protect ? protectedTransport : transport === globalThis.fetch ? verifiedHomeFetch(transport) : transport;
+    const response = local ? await localTransport(input, init) : await protectedTransport(input, init);
     if (!missing || response.status !== 401 || !requiresCredentialProtection(init?.method, true)) return response;
     const body: unknown = await response.clone().json().catch(() => null);
     const fields = typeof body === "object" && body !== null && !Array.isArray(body) ? body : { error: body };

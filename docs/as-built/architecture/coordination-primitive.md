@@ -148,10 +148,8 @@ row (`:168`–`244`, `:519`–`554`).
 
 The acting seat is the `X-OpenRig-Session` header, which the CLI copies from
 `OPENRIG_SESSION_NAME`. Nothing ties it to the seat, so it is cooperative
-attribution, not authentication. The threat line Jim accepted (2026-11-28):
-**a request that omits or misstates its identity gets no privilege**. Hostile
-code running as the daemon's own OS user is out of scope until there is an OS
-boundary per seat. That code can read the token files (`<OPENRIG_HOME>/terminal-token`
+attribution, not authentication. Jim's 2026-12-01 loopback ruling trusts same-machine requests without the daemon bearer; an
+independently configured seat-credential enforcement policy still applies. Hostile code on the same host is outside that boundary. That code can read the token files (`<OPENRIG_HOME>/terminal-token`
 and the others, mode 0600), read other processes' environments, write
 `openrig.sqlite` directly, and type into any seat through the hc sockets.
 
@@ -159,7 +157,7 @@ and the others, mode 0600), read other processes' environments, write
   handoff-and-complete; inbox absorb and deny; scope approval; proof judgment;
   the classifier lease, attempt and projection routes. They resolve the actor
   through `requireActingIdentity` (`routes/require-sender-identity.ts`): the
-  header, or else an actor named in the body only when the request also
+  header, or else an actor named in the body from loopback or when a remote request
   presents a bearer this daemon holds: the terminal token from any peer, the
   operator token only from a loopback or in-process peer (an approved pairing
   hands the operator token to the paired host, so beyond loopback it names a
@@ -172,22 +170,12 @@ and the others, mode 0600), read other processes' environments, write
   body actor without a header is still recorded as `claimed:v1`.
 - **The person at the shell.** `cancel-message`, `cancel-redeliveries` and the
   queued-body read (`GET /api/seat/queued/:seat?id=`) treat a request with no
-  seat identity as the person at the shell only when it presents a held bearer.
-  With no token held (an explicit loopback bind), such a request is refused
-  before anything is read, and body claims on acting routes are refused too.
-  This also applies to the person at the shell until `workspaces-lxf5` supplies
-  a token for that daemon.
-- **Residual, out of scope by the threat line:** any process that reads the
-  terminal token (every process of the daemon's user can) passes as the person
-  at the shell, and may name any actor on an acting route. The bearer proves
-  "a process of this user", never which seat.
-- **Not yet covered:** a paired host holds the operator token; it can no longer
-  name a local seat in the body, but it can still send any header over the tailnet; that header path is outside kzjz. The per-seat launch credential that would
-  close that and the stale-identity case is `workspaces-8en0`. Another OS user
-  on the same host reaching the loopback listener is `workspaces-lxf5`.
-- **Web UI:** its scope approval posts a body `actorSession` without a bearer
-  (`packages/ui/src/components/review/review-actions.ts`), so under this rule it
-  returns `actor_required`. That is left as is (CoS, 2026-11-28: Jim uses the TUI).
+  seat identity as the person at the shell from loopback, or when it presents a held bearer from beyond loopback.
+- **Residual, out of scope by the threat line:** a process on the same host can reach the loopback listener and act as the person at
+  the shell or name an actor unless a separately configured seat-credential rule applies. A held bearer does not identify a seat.
+- **Remote peers:** an operator token issued to a paired host does not authorize a body-named local seat. Seat-credential enforcement,
+  when configured, still applies to loopback as well as remote acting requests.
+- **Web UI:** a loopback scope approval can use its body `actorSession` without a daemon bearer; remote requests retain their checks.
 
 ## 3. The hot-potato closure contract (where queue closure is enforced)
 

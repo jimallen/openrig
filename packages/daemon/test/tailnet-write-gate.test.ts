@@ -38,11 +38,11 @@ describe("the tailnet write gate (createApp)", () => {
 
   // workspaces-lxf5 (option C) reversed annq's loopback exemption: the same write from loopback needs the token too
   // (loopback-write-gate.test.ts holds the loopback rows).
-  it("control: the same write from loopback passes with the terminal token and is refused without it", async () => {
+  it("control: the same write from loopback reaches the route with or without a token", async () => {
     const a = app({ terminalBearerToken: TERMINAL, missionControlBearerToken: null });
     for (const address of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
       expect((await write(a, "/api/queue/create", address, TERMINAL)).status).not.toBe(401);
-      expect((await write(a, "/api/queue/create", address)).status).toBe(401);
+      expect((await write(a, "/api/queue/create", address)).status).not.toBe(401);
     }
   });
 
@@ -51,12 +51,12 @@ describe("the tailnet write gate (createApp)", () => {
     expect((await write(a, "/api/queue/create", undefined)).status).toBe(401);
   });
 
-  it("a daemon holding no token refuses every write, from the tailnet and from loopback, whatever it presents", async () => {
+  it("a daemon holding no token refuses remote writes but lets loopback reach the route", async () => {
     const a = app({ terminalBearerToken: null, missionControlBearerToken: null });
     const refused = await write(a, "/api/queue/create", TAILNET_PEER, TERMINAL);
     expect(refused.status).toBe(401);
     expect(await refused.json()).toMatchObject({ what_failed: "this daemon holds no token, so writes are refused" });
-    expect((await write(a, "/api/queue/create", "127.0.0.1")).status).toBe(401);
+    expect((await write(a, "/api/queue/create", "127.0.0.1")).status).not.toBe(401);
   });
 
   it("reads require a bearer from the tailnet", async () => {

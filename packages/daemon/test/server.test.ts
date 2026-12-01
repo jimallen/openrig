@@ -127,7 +127,7 @@ describe("the terminal token never authorises an operator (mission-control) rout
   const OPERATOR = "op-" + "d".repeat(16);
   const TERMINAL = "tok-" + "e".repeat(16);
   const post = (app: ReturnType<typeof createAppWithUiDist>, token: string) =>
-    app.request("/api/mission-control/action", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+    app.request("/api/mission-control/action", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" }, { incoming: { socket: { remoteAddress: "100.64.0.9" } } });
 
   it("a mission-control write with the terminal token is refused; with the operator token it passes the gate", async () => {
     const db = createFullTestDb(); const dir = createTempUiDist();

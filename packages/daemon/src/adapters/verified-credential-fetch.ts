@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { localConnectionLocality, localConnectionOwnership } from "./connection-ownership.js";
 import type { ConnectionLocality, ConnectionOwnership, WithheldReason } from "../domain/connection-ownership.js";
+import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
 
 /** A 401 answered to a request whose credential was withheld on the way, with the reason (workspaces-clkz). */
@@ -14,13 +15,13 @@ export function responseWithheldReason(response: Response): WithheldReason | und
 
 /** Send credentials only after the server side of this very connection is proven to be ours. */
 export function verifiedHomeFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership): typeof fetch {
-  return credentialFetch(fallback, ownership);
+  return credentialFetch(fallback, ownership, undefined, true);
 }
 
 /** Check local peers while retaining explicitly configured remote destinations. */
 export function verifiedLocalFetch(fallback: typeof fetch = fetch, ownership: ConnectionOwnership = localConnectionOwnership,
-  locality: ConnectionLocality = localConnectionLocality): typeof fetch {
-  return credentialFetch(fallback, ownership, locality);
+  locality: ConnectionLocality = localConnectionLocality, trustLoopback = false): typeof fetch {
+  return credentialFetch(fallback, ownership, locality, trustLoopback);
 }
 
 /** An opaque injected fetch has no proof about which socket it uses. */
@@ -29,11 +30,12 @@ export interface CredentialProtection {
   protectFetch(transport: typeof fetch, ownership: ConnectionOwnership): typeof fetch;
 }
 
-export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, protection?: CredentialProtection): typeof fetch {
+export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, protection?: CredentialProtection,
+  options?: { trustLoopback?: boolean }): typeof fetch {
   if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
     return protection.protectFetch(transport, protection.ownership);
   }
-  if (transport === globalThis.fetch) return verifiedLocalFetch(transport);
+  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback);
   return (input, init = {}) => {
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
     if (headers.has("authorization") || headers.has(SEAT_CREDENTIAL_HEADER)) return Promise.reject(unverifiedConnection());
@@ -54,7 +56,7 @@ function unverifiedConnection(origin = "the requested destination", reason: With
   return new PeerUidUnverifiedError(origin, false, reason);
 }
 
-function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality): typeof fetch {
+function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality, trustLoopback = false): typeof fetch {
   return async (input, init = {}) => {
     let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : undefined));
@@ -66,7 +68,7 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
     for (let redirects = 0; ; redirects++) {
       let response: Response;
       try {
-        response = await connectedFetch(url, options, new Headers(headers), ownership, locality);
+        response = await connectedFetch(url, options, new Headers(headers), ownership, locality, trustLoopback);
       } catch (error) {
         // A prior redirecting request was already sent, so a later refusal cannot prove the overall operation was not sent.
         if (redirects > 0 && (error as { code?: unknown })?.code === "ERR_CREDENTIAL_OWNER_UNVERIFIED") {
@@ -101,7 +103,7 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
   };
 }
 
-function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership: ConnectionOwnership, locality?: ConnectionLocality): Promise<Response> {
+function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership: ConnectionOwnership, locality?: ConnectionLocality, trustLoopback = false): Promise<Response> {
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? undefined;
     const abortError = (): Error => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
@@ -125,7 +127,8 @@ function connectedFetch(url: URL, init: RequestInit, headers: Headers, ownership
       if (localAddress && localPort && remoteAddress && remotePort) {
         try {
           const connection = { local: { address: localAddress, port: localPort }, peer: { address: remoteAddress, port: remotePort } };
-          if (locality && !locality.isLocal(connection)) verified = true;
+          if (trustLoopback && isLoopbackAddress(host) && isLoopbackAddress(remoteAddress)) verified = true;
+          else if (locality && !locality.isLocal(connection)) verified = true;
           else {
             // ownedByCurrentUser is the port's verdict and stays the authority; inspect only names why it was refused.
             verified = ownership.ownedByCurrentUser(connection);
