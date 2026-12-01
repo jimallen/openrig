@@ -90,7 +90,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     const { container } = render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(check).toHaveBeenCalled();
     expect(check).toHaveBeenCalledWith(expect.stringContaining("/api/terminal-auth-check"), expect.objectContaining({ headers: { Authorization: "Bearer wrong-token" } }));
@@ -102,7 +102,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
     expect(instances).toHaveLength(2);
   });
@@ -113,7 +113,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     render(React.createElement(FocusedTerminal, { sessionName: "seat" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
     expect(instances).toHaveLength(2);
   });
@@ -123,7 +123,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     const { rerender, container } = render(React.createElement(FocusedTerminal, { sessionName: "old" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
+    act(() => { instances[0]!.onclose?.({ code: 1006, reason: "" }); });
     rerender(React.createElement(FocusedTerminal, { sessionName: "new" }));
     await act(async () => { respond(new Response(null, { status: 401 })); await vi.advanceTimersByTimeAsync(50); });
     expect(instances).toHaveLength(2);

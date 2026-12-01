@@ -94,7 +94,7 @@ export function registerTerminalWs(
 
   // Browsers hide an HTTP 401 on a WebSocket upgrade as close 1006. This check uses the same listener and terminal guards as the upgrade,
   // and returns only their accept/refuse result; it never opens or attaches a terminal.
-  (app as any).get("/api/terminal-auth-check", terminalAuthMiddleware({ ...opts, quietRefusal: true }), (c: any) => c.body(null, 204));
+  app.get("/api/terminal-auth-check", terminalAuthMiddleware({ ...opts, quietRefusal: true }), (c) => c.body(null, 204));
 
   // One daemon-owned broker registry shared across every WebSocket connection,
   // created lazily from the first connection's tmux adapter (a daemon
