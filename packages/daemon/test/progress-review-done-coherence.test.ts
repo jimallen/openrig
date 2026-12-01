@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // VM-006 (progress-review-done-coherence) — the Progress↔Review "done"
 // union: buildAcceptance derives done = checkboxTicked OR qaVerified for
 // proof-contract rows, via Review's OWN exported trio + the ONE proof-io
@@ -135,7 +136,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // The frozen fixture is copied per test so vectors can derive from it
     // without ever mutating the committed bytes.
     cpSync(FIXTURE_DIR, join(slicesRoot, SLICE), { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
     projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 

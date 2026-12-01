@@ -141,7 +141,17 @@ export interface PickupQueueViewItem { qitemId: QitemId; sourceSession: string; 
   claimedAt: StoredTime; lastHeartbeat: StoredTime | null; updatedAt: StoredTime }
 export interface PodLoadView { pod: string; activeCount: number }
 
+export interface SliceMembershipShape { tablePresent: boolean; tagsPresent: boolean }
+export interface SliceTaggedMembershipRow { qitemId: QitemId; tags: string | null }
+export interface SliceFallbackMembershipRow { qitemId: QitemId; body: string; tags: string | null | undefined }
+
 export interface QueueItems {
+  /** The current Queue table shape needed by the slice membership scan. */
+  sliceMembershipShape(): SliceMembershipShape;
+  /** Stream slice-tag candidates in creation-instant and ID descending order. */
+  sliceTaggedMembership(): Iterable<SliceTaggedMembershipRow>;
+  /** Stream fallback body facts, including tags only when the schema provides them. */
+  sliceFallbackMembership(tagsPresent: boolean): Iterable<SliceFallbackMembershipRow>;
   /** Claimed active or blocked Queue rows, oldest claim first. */
   pickupQueueItemsForView(opts: QueueViewOptions): PickupQueueViewItem[];
   /** Active Queue item counts grouped by destination seat. */

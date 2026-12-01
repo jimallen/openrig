@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,25 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  sliceMembershipShape(): SliceMembershipShape {
+    const columns = this.db.prepare(`PRAGMA table_info(queue_items)`).all() as Array<{ name: string }>;
+    return { tablePresent: columns.length > 0, tagsPresent: columns.some(column => column.name === "tags") };
+  }
+
+  *sliceTaggedMembership(): Iterable<SliceTaggedMembershipRow> {
+    const stmt = this.db.prepare(`SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%slice:%' ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`);
+    for (const row of stmt.iterate() as Iterable<{ qitem_id: string; tags: string | null }>) {
+      yield { qitemId: mintQitemId(row.qitem_id), tags: row.tags };
+    }
+  }
+
+  *sliceFallbackMembership(tagsPresent: boolean): Iterable<SliceFallbackMembershipRow> {
+    const scan = tagsPresent ? this.db.prepare(`SELECT qitem_id, body, tags FROM queue_items`) : this.db.prepare(`SELECT qitem_id, body FROM queue_items`);
+    for (const row of scan.iterate() as Iterable<{ qitem_id: string; body: string; tags?: string | null }>) {
+      yield { qitemId: mintQitemId(row.qitem_id), body: row.body, tags: row.tags };
+    }
   }
 
   private viewFilter(opts: QueueViewOptions): { clause: string; params: Array<string | number> } {

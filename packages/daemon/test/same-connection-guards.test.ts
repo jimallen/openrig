@@ -62,6 +62,7 @@ import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
+import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
@@ -233,6 +234,9 @@ const ROWS: Row[] = [
 
   { site: "domain/view-projector.ts", text: "ViewProjector: Queue items must use the same database connection as db",
     act: (db, other) => new ViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
+
+  { site: "domain/slices/slice-indexer.ts", text: "SliceIndexer: Queue items must use the same database connection as db",
+    act: (db, other) => new SliceIndexer({ db, queueItems: on(other).items, slicesRoot: "", dogfoodEvidenceRoot: null }) },
 
   // ---- queue and outbox ports ----
   ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry"] as const).map((member): Row => ({

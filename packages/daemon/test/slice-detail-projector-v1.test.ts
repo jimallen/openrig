@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // Slice Story View v1 — end-to-end projector test.
 //
 // Drives SliceDetailProjector against a temp slice fixture + a wired
@@ -107,7 +108,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     cleanupRoot = mkdtempSync(join(tmpdir(), "slice-projector-v1-"));
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
     cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     // Seed the spec into the cache via a real workspace path.
     specPath = join(cleanupRoot, "test-loop.yaml");
@@ -507,7 +508,7 @@ describe("release-0.4.7 intent-stage — buildAcceptance edits (T4) + byte-ident
     cleanupRoot = mkdtempSync(join(tmpdir(), "slice-projector-accept-"));
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
     projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 
@@ -645,7 +646,7 @@ describe("qitem-render-driver B — projector acceptance rows share the composer
     cleanupRoot = mkdtempSync(join(tmpdir(), "slice-projector-continuation-"));
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
     projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 

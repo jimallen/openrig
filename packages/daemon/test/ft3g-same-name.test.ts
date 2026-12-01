@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ describe("same-named slices in different missions", () => {
         writeFileSync(join(dir, "SPEC.md"), `---\nid: ${mission}\nstatus: active\n---\n# ${mission}\n`);
       }
       for (const mission of ["release-a", "release-b"]) {
-        const index = new SliceIndexer({ db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
+        const index = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
         expect(index.list().map(entry => ({ name: entry.name, missionId: entry.missionId }))).toEqual([{ name: "01-shared", missionId: mission }]);
         expect(index.get("01-shared")).toMatchObject({ name: "01-shared", missionId: mission, slicePath: join(root, mission, "slices", "01-shared") });
       }

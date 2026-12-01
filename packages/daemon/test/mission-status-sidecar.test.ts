@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // VM-005 (release-0.4.7) — daemon leg, structured per the B3 differential
 // ruling (plan v1.3 §D-bis; ARCH-RULING-b3, sha 632ff319…):
 //
@@ -66,7 +67,7 @@ function writeMission(name: string, readme: string | null, slices: Record<string
 }
 
 function makeIndexer(): SliceIndexer {
-  return new SliceIndexer({
+  return new SliceIndexer({ queueItems: new SqliteQueueItems(db),
     slicesRoot: missionsRoot(),
     dogfoodEvidenceRoot: null,
     db,

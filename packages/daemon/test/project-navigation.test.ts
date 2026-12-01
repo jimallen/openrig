@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import type { SliceIndexes } from "../src/domain/slices/slice-indexes.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +47,7 @@ beforeEach(() => {
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
   const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
   projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
-  indexer = new SliceIndexer({ db, indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
+  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
   const detail = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
@@ -65,7 +66,7 @@ async function get(url: string) { const response = await app.request(url); retur
 describe("catalog project identity across work reads", () => {
   it("uses the supplied project slice index and preserves project and mission scope", async () => {
     const forProject = vi.fn(({ slicesRoot, projectId, missionId }: { slicesRoot: string; projectId: string; missionId: string }) =>
-      new SliceIndexer({ db, slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
+      new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
     Object.assign(indexer, { indexes: { forProject } });
     const detail = await get("/api/slices/01-story?mission=release-x&project=a");
     expect(detail.status).toBe(200);

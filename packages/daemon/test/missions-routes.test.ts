@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // V0.3.1 slice 12 walk-item 1 — mission scope data layer.
 //
 // GET /api/missions/:missionId returns aggregated mission metadata:
@@ -89,7 +90,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "missions-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
   app = buildApp(indexer);
 });
 
@@ -136,7 +137,7 @@ describe("GET /api/missions/:missionId", () => {
   });
 
   it("returns 503 when the indexer is not ready (slices root not configured)", async () => {
-    const emptyIndexer = new SliceIndexer({
+    const emptyIndexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db),
       slicesRoot: "",
       dogfoodEvidenceRoot: null,
       db,

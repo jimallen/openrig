@@ -1,3 +1,4 @@
+import type { QueueItems } from "../queue-items.js";
 import type { SliceIndex, SliceIndexes } from "./slice-indexes.js";
 import { belongsToProject } from "../workspace/project-catalog.js";
 import { compareStoredInstants } from "../time-values.js";
@@ -126,6 +127,7 @@ export interface SliceIndexerOpts {
   dogfoodEvidenceRoot: string | null;
   /** SQLite handle for read-only joins to queue_items + transitions + actions. */
   db: Database.Database;
+  queueItems: Pick<QueueItems, "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership" | "sharesConnectionWith">;
   /** Cache TTL in milliseconds. Default 60_000 (60s) — re-walks on next request after expiry. */
   cacheTtlMs?: number;
 }
@@ -274,6 +276,7 @@ export class SliceIndexer implements SliceIndex {
   readonly additionalSliceRoots: string[];
   readonly dogfoodEvidenceRoot: string | null;
   private readonly db: Database.Database;
+  private readonly queueItems: SliceIndexerOpts["queueItems"];
   private readonly cacheTtlMs: number;
   private listingCache: CachedListing | null = null;
   private detailCache: Map<string, CachedSlice> = new Map();
@@ -289,6 +292,8 @@ export class SliceIndexer implements SliceIndex {
   } | null = null;
 
   constructor(opts: SliceIndexerOpts) {
+    if (!opts.queueItems.sharesConnectionWith(opts.db)) throw new Error("SliceIndexer: Queue items must use the same database connection as db");
+    this.queueItems = opts.queueItems;
     this.indexes = opts.indexes;
     this.projectId = opts.projectId;
     this.missionId = opts.missionId;
@@ -847,13 +852,13 @@ export class SliceIndexer implements SliceIndex {
     // failing scan used to be recorded as "tags column missing", silently
     // degrading membership under a false structural label. PRAGMA answers
     // the structural question; every EXECUTION failure below then propagates.
-    const columns = this.db.prepare(`PRAGMA table_info(queue_items)`).all() as Array<{ name: string }>;
+    const shape = this.queueItems.sliceMembershipShape();
     // Zero columns is the ONE structural degradation: the table does not
     // exist (a harness without the migration). Membership is structurally
     // empty — but the index is still PUBLISHED with its location metadata so
     // get/list keep today's semantics and no rebuild loop occurs.
-    const tableAbsent = columns.length === 0;
-    const tagsColumnPresent = columns.some((c) => c.name === "tags");
+    const tableAbsent = !shape.tablePresent;
+    const tagsColumnPresent = shape.tagsPresent;
 
     // GLOBAL facts first — locations and knownSlices are cheap (a directory
     // walk, no file reads) and must cover EVERY location regardless of scope:
@@ -867,17 +872,14 @@ export class SliceIndexer implements SliceIndex {
     // real fault, not a shape fact, and must not be laundered into a
     // "tags column missing" degrade nor allow a later fallback scan.
     if (!tableAbsent && tagsColumnPresent) {
-      const stmt = this.db.prepare(
-        `SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%slice:%' ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`,
-      );
-      for (const r of stmt.iterate() as Iterable<{ qitem_id: QitemId; tags: string | null }>) {
+      for (const r of this.queueItems.sliceTaggedMembership()) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
         const scope = parseScopeTags(r.tags);
         if (this.missionId && !inMissionView(scope, this.missionId)) continue;
         for (const tagged of scope.slices) {
           const bucket = typedBySlice.get(tagged);
-          if (!bucket) typedBySlice.set(tagged, [r.qitem_id]);
-          else if (bucket.length < 500) bucket.push(r.qitem_id);
+          if (!bucket) typedBySlice.set(tagged, [r.qitemId]);
+          else if (bucket.length < 500) bucket.push(r.qitemId);
         }
       }
     }
@@ -941,10 +943,7 @@ export class SliceIndexer implements SliceIndex {
       // propagates and NOTHING is published.
       const localBuckets = new Map<string, string[]>();
       for (const term of termList) localBuckets.set(term, []);
-      const scan = tagsColumnPresent
-        ? this.db.prepare(`SELECT qitem_id, body, tags FROM queue_items`)
-        : this.db.prepare(`SELECT qitem_id, body FROM queue_items`);
-      for (const r of scan.iterate() as Iterable<{ qitem_id: QitemId; body: string; tags?: string | null }>) {
+      for (const r of this.queueItems.sliceFallbackMembership(tagsColumnPresent)) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
         if (this.missionId && !inMissionView(parseScopeTags(r.tags), this.missionId)) continue;
         const hayBody = asciiFold(sqliteVisiblePrefix(r.body));
@@ -953,7 +952,7 @@ export class SliceIndexer implements SliceIndex {
         for (const m of matchers) {
           if (m.re.test(hayBody) || (hayTags !== null && m.re.test(hayTags))) {
             const bucket = localBuckets.get(m.term)!;
-            if (bucket.length < 500) bucket.push(r.qitem_id);
+            if (bucket.length < 500) bucket.push(r.qitemId);
           }
         }
       }

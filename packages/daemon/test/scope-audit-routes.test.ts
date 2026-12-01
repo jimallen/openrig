@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import * as fs from "node:fs";
@@ -65,7 +66,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "scope-audit-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
   app = buildApp(indexer);
 });
 
@@ -444,7 +445,7 @@ describe("GET /api/scope/audit", () => {
   it("proof-packet-backed proven slice without root proof returns missing_proof", async () => {
     const dogfoodRoot = path.join(cleanupRoot, "dogfood-evidence");
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
     app = buildApp(indexer);
 
     const missionDir = path.join(missionsRoot, "proof-packet-mission");

@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,10 +27,10 @@ for (const typed of [true, false]) {
           .run(`qitem-${mission ?? "untagged"}`, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "a@test", "b@test", JSON.stringify(tags), typed ? "work" : "work on 01-shared");
       }
       for (const mission of ["release-a", "release-b"]) {
-        const index = new SliceIndexer({ db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
+        const index = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
         expect(index.get("01-shared")?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
       }
-      const unscoped = new SliceIndexer({ db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
+      const unscoped = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
       expect(unscoped.get("01-shared")?.qitemIds.sort()).toEqual(["qitem-both", "qitem-release-a", "qitem-release-b", "qitem-untagged"]);
       expect(unscoped.list().filter((slice) => slice.name === "01-shared")).toHaveLength(1);
     } finally {

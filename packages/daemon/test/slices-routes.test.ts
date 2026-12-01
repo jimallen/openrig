@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // Slice Story View v0 — slices route end-to-end tests.
 //
 // Drives the routes against a hand-mounted Hono app with the indexer +
@@ -93,7 +94,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     dogfoodRoot = path.join(base, "dogfood-evidence");
     fs.mkdirSync(slicesRoot, { recursive: true });
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
+    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
     projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
@@ -105,7 +106,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
 
   describe("GET /api/slices (list)", () => {
     it("returns 503 with config-hint when slicesRoot is not configured", async () => {
-      const emptyIndexer = new SliceIndexer({ slicesRoot: "", dogfoodEvidenceRoot: null, db });
+      const emptyIndexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null, db });
       const emptyProjector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: emptyIndexer });
       const emptyApp = buildApp({ indexer: emptyIndexer, projector: emptyProjector });
       const res = await emptyApp.request("/api/slices");
@@ -499,7 +500,7 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
        VALUES ('q-mission-tag', '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'routine', ?, 'no slice mention')`,
     ).run(JSON.stringify(["mission:release-x"]));
     insertQitem(db, { qitemId: "q-mission-body", body: "advance the release-x mission" });
-    const indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });

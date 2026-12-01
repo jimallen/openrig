@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // Canonical scope-membership matcher (VM-003 + VM-004) — the AGREEMENT test
 // (the class-killer). One seeded queue_items fixture; the four historically
 // divergent matchers (matchQitems -> qitemIds, agentsForSlices -> the band,
@@ -93,7 +94,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   }
 
   function makeIndexerAndGatherer() {
-    const indexer = new SliceIndexer({ slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     return { indexer, gatherer };
   }
@@ -194,7 +195,7 @@ describe("scope-membership byte-identity carve (clean corpus, zero regression)",
 
   it("a clean single-member slice band matches the pinned pre-change literal", () => {
     insertQitem(db, { id: "qc", dest: "alice@rig", tags: ["mission:relx", "slice:target"] });
-    const indexer = new SliceIndexer({ slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const band = gatherer.composeAgents("slice:target");
     // Pinned expectation (pre-change behavior for a well-formed corpus).
@@ -219,7 +220,7 @@ describe("scope-membership byte-identity carve (clean corpus, zero regression)",
   });
 
   it("an empty clean band keeps the confident provenance string byte-identical (C4 no-change)", () => {
-    const indexer = new SliceIndexer({ slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const band = gatherer.composeAgents("slice:target");
     expect(band?.rows).toEqual([]);
@@ -250,7 +251,7 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
   });
 
   function harness() {
-    const indexer = new SliceIndexer({ slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     return { indexer, gatherer };
   }

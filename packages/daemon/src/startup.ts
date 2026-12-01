@@ -2599,6 +2599,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { SliceIndexer } = await import("./domain/slices/slice-indexer.js");
     const { SliceDetailProjector } = await import("./domain/slices/slice-detail-projector.js");
     const sliceIndexer = new SliceIndexer({
+      queueItems: queuePorts.items,
       indexes: new SqliteSliceIndexes(db),
       slicesRoot,
       additionalSliceRoots,

@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // Repairs to the SPEC.md compatibility change that is now in main.
 //
 // All three came from ONE mistake: putting SPEC.md at the FRONT of a list without asking what the
@@ -47,7 +48,7 @@ function slice(name: string, files: Record<string, string>): void {
   for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), c);
 }
 
-const indexer = () => new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
+const indexer = () => new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
 
 describe("repair 1 — the selected node file is not overwritten by the shadowed one", () => {
   it("takes the SPEC.md value when a stale README.md declares the same field", () => {

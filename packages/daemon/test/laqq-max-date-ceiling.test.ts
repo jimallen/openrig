@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // workspaces-laqq: storedDayCeiling on the last four-digit day. Its next day's text, "+010000-01", sorts before every four-digit stored
 // time ("+" is 0x2B, below every digit), so a window or cutoff ending 9999-12-31 selected nothing at all. storedDayCeiling now clamps to
 // LAST_STORED_DAY_CEILING, which sorts after every stored text on that day. RED first by verify-qa3 (6 failed / 5 passed at 38be078c8,
@@ -106,7 +107,7 @@ describe("workspaces-laqq: callers through real SQLite", () => {
     const slices = mkdtempSync(join(tmpdir(), "laqq-slices-"));
     try {
       const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
-        indexer: new SliceIndexer({ slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
+        indexer: new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
       const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "slice work", nudge: false, tags: ["slice:demo"] });
       db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = ? WHERE qitem_id = ?").run("2026-11-26T13:00:00.000Z", row.qitemId);
       expect(health("9999-12-30T12:00:00.000Z")).toContain("· 1 overdue");

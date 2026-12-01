@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // Slice 18 §3.5 — POST /api/missions/:missionId/complete tests.
 //
 // The endpoint writes `status: complete` to the mission's README.md
@@ -75,7 +76,7 @@ beforeEach(() => {
   // migrated: an empty database exercises the structurally-absent
   // queue_items degradation, which is the state this endpoint expects.
   db = createDb(":memory:");
-  indexer = new SliceIndexer({ slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
 });
 
 afterEach(() => {

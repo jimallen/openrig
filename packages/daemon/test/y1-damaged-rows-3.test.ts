@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // y1 "damaged-row safety III" (OF-143, OF-147, and the daemon parts of OF-146). The rule since OF-117: a listing marks the
 // damaged row, a decision read refuses it by name, a sweep names and skips it, and an unreadable row is NEVER read as absent
@@ -515,7 +516,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("review/gather.ts: the rig review's workflow band", () => {
     const NOW = "2026-07-11T12:00:00.000Z";
     const band = () => {
-      const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+      const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
       return new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
     };
 
@@ -596,7 +597,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       writeFileSync(join(dir, "alpha", "README.md"), "---\nstatus: active\nqitems:\n  - q-9\n---\n# alpha");
       db.prepare("INSERT OR IGNORE INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body) VALUES ('q-9', '2026-05-04T00:00:00.000Z', '2026-05-04T00:00:00.000Z', 'src@r', 'dst@r', 'in-progress', 'routine', 'alpha work')").run();
       instance("inst-9", '{not json "q-9"');
-      const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+      const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
 
       const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
 
