@@ -207,6 +207,9 @@ export class WorkflowRuntime {
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
+    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: Queue items must share the runtime database connection");
+    }
     this.now = deps.now ?? (() => new Date());
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
     if (deps.watchdogJobsRepo && !deps.watchdogJobsRepo.sharesConnectionWith(deps.db)) {

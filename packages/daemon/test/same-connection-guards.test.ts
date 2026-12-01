@@ -42,7 +42,7 @@ import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-kee
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
@@ -67,6 +67,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { WorkflowProjector } from "../src/domain/workflow-projector.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { createApp } from "../src/server.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -148,6 +149,12 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
+    act: (db, other) => new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
+  { site: "domain/workflow-exception-escalation.ts", text: "Stuck exception: Queue items must share the exception database connection",
+    act: (db, other) => makeEnsureStuckExceptionItem(partial<Parameters<typeof makeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
+  { site: "domain/queue-wake-ladder.ts", text: "Wake ladder: Queue items must share the ladder database connection",
+    act: async (db, other) => { const result = await runWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => {} }); if (result.outcome === "failed") throw new Error(result.error); } },
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",

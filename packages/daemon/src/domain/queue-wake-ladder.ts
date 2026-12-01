@@ -628,6 +628,9 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
   const log = deps.log ?? ((line: string) => console.error(line));
   const status = deps.status;
   try {
+    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
+      throw new Error("Wake ladder: Queue items must share the ladder database connection");
+    }
     const now = deps.now ?? new Date();
     // First: an escalation whose wake has since arrived retires below, on the item's own result.
     deps.queueRepo.settlePumpedWakes();

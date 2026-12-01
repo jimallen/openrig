@@ -72,6 +72,9 @@ export interface StuckExceptionDeps {
 }
 
 export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureStuckExceptionItem {
+  if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
+    throw new Error("Stuck exception: Queue items must share the exception database connection");
+  }
   const log = deps.log ?? (() => {});
   return async (input: EnsureStuckExceptionInput): Promise<EnsureStuckExceptionResult> => {
     const exception = classifyDeadlineVerdict(input.workflowName, input.verdict);
