@@ -221,8 +221,8 @@ describe("qitem-markdown-bare-marker-loop — parser terminates on a bare list m
     const outcome = await new Promise<{ code: number | null; signal: string | null; out: string; err: string }>((resolve) => {
       const child = spawn(runner, [childScript], {
         cwd: path.resolve(import.meta.dirname, ".."),
-        // Low heap so a runaway parser dies fast instead of eating the box.
-        env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256" },
+        // Low heap so a runaway parser dies fast; keep tsx's shared cache scan out of this isolated renderer.
+        env: { ...process.env, NODE_OPTIONS: "--max-old-space-size=256", TSX_DISABLE_CACHE: "1" },
         stdio: ["ignore", "pipe", "pipe"],
       });
       children.push(child);
