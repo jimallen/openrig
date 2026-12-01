@@ -1,4 +1,5 @@
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
+import { isRetiredRuntime } from "./runtime.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type Database from "better-sqlite3";
@@ -183,6 +184,10 @@ export class NodeLauncher {
     const node = rig.nodes.find((n) => n.logicalId === logicalId);
     if (!node) {
       return { ok: false, code: "node_not_found", message: `Node ${logicalId} not found in rig` };
+    }
+
+    if (isRetiredRuntime(node.runtime)) {
+      return { ok: false, code: "unsupported_runtime", message: `Unsupported runtime '${node.runtime}' for ${logicalId}.` };
     }
 
     const guard = this.tmuxAdapter.deliveryGuard;

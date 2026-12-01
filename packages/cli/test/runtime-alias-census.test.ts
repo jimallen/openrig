@@ -9,8 +9,8 @@ import { describe, expect, it } from "vitest";
 import ts from "typescript";
 
 const REPO = resolve(import.meta.dirname, "../../..");
-/** Every spelling the daemon's runtime module uses, for a runtime ("claude-code", "pi", ...) or for its vendor ("claude", "codex"). */
-const SPELLINGS: ReadonlySet<string> = new Set(["claude-code", "codex", "claude", "pi", "omp", "stub", "terminal"]);
+/** Runtime and vendor spellings, including retired PDA so mixed sets cannot evade the census. */
+const SPELLINGS: ReadonlySet<string> = new Set(["claude-code", "codex", "claude", "pi", "omp", "pda", "stub", "terminal"]);
 
 interface Hit { file: string; line: number; form: "union" | "array"; text: string }
 
@@ -52,6 +52,7 @@ describe("census: the CLI re-types no runtime or vendor set (workspaces-pocg.12)
     const found = (src: string) => runtimeSetsIn("x.ts", src).map((h) => `${h.form}:${h.text}`);
     expect(found('type A = "claude" | "codex";')).toEqual(['union:"claude" | "codex"']);
     expect(found('type B = "claude-code" | "codex" | "pi";')).toEqual(['union:"claude-code" | "codex" | "pi"']);
+    expect(found('type Retired = "pi" | "pda"; const retired = ["pi", "pda"];')).toEqual(['union:"pi" | "pda"', 'array:["pi", "pda"]']);
     expect(found('const C = ["claude", "codex"] as const;')).toEqual(['array:["claude", "codex"]']);
     expect(found("const D = ['codex', 'claude-code'];")).toEqual(["array:['codex', 'claude-code']"]);
     expect(found("function f(r: \"claude\" | \"codex\") {}")).toEqual(['union:"claude" | "codex"']);

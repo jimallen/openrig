@@ -143,6 +143,32 @@ describe("Session routes", () => {
     expect(body.binding.tmuxSession).toBe(body.sessionName);
   });
 
+  it("refuses a stored retired pda node through the launch route before creating a session", async () => {
+    const tmux = mockTmuxAdapter();
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
+    const rig = rigRepo.createRig("legacy-launch");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.legacy"), { runtime: "terminal" });
+    db.prepare("UPDATE nodes SET runtime = ?, pda_binding = ? WHERE id = ?").run("pda", '{"agent":"legacy"}', node.id);
+
+    const res = await app.request(`/api/rigs/${rig.id}/nodes/dev.legacy/launch`, { method: "POST" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, code: "unsupported_runtime", message: expect.stringMatching(/unsupported.*pda/i) });
+    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(0);
+    expect(db.prepare("SELECT pda_binding FROM nodes WHERE id = ?").get(node.id)).toEqual({ pda_binding: '{"agent":"legacy"}' });
+  });
+
+  it("still launches a stored terminal node through the launch route", async () => {
+    const tmux = mockTmuxAdapter();
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
+    const rig = rigRepo.createRig("terminal-launch");
+    rigRepo.addNode(rig.id, mintLogicalId("dev.control"), { runtime: "terminal" });
+    const res = await app.request(`/api/rigs/${rig.id}/nodes/dev.control/launch`, { method: "POST" });
+    expect(res.status).toBe(201);
+    expect(tmux.createSession).toHaveBeenCalledOnce();
+    expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(1);
+  });
+
   it("POST .../launch already-bound -> 409", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
