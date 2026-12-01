@@ -2311,6 +2311,20 @@ describe("SessionTransport", () => {
       }
     });
 
+    it("refuses an archived-only seat when the recreated live rig never had it", async () => {
+      seatIn("eztrack", true);
+      const live = rigRepo.createRig("eztrack");
+      rigRepo.addNode(live.id, mintLogicalId("dev.other"), { role: "worker", runtime: "claude-code" });
+
+      const result = await createTransport().resolveSessions({ session: NAME });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.code).toBe("not_found");
+        expect(result.error).toContain("only an archived rig of that name had it");
+      }
+    });
+
     it("keeps resolving the archived seat when it is the only match", async () => {
       seatIn("eztrack-old", true);
 

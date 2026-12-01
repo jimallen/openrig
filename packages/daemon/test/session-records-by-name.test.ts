@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -34,6 +35,30 @@ function world() {
 }
 
 describe("sessionByName", () => {
+  it("the unavailable records port remains spreadable and its name lookup refuses reads", () => {
+    const unavailable = { ...UNAVAILABLE_SESSION_RECORDS };
+    expect(() => unavailable.sessionNameLookup.latest("nobody@rig")).toThrow("SessionRecords is not wired");
+  });
+
+  it("carries one lookup on its own connection", () => {
+    const w = world();
+    expect(w.records.sessionNameLookup).toBe(w.records.sessionNameLookup);
+    expect(w.records.sessionNameLookup.sharesConnectionWith(w.db)).toBe(true);
+    const other = world();
+    expect(w.records.sessionNameLookup.sharesConnectionWith(other.db)).toBe(false);
+  });
+
+  it("reuses the carried lookup for all three existing name reads", () => {
+    const w = world();
+    const latest = vi.spyOn(w.records.sessionNameLookup, "latest");
+    try {
+      w.records.sessionByName("shared");
+      w.records.currentGenerationOfSessionName("shared");
+      w.records.findResumeContextByName("shared");
+      expect(latest.mock.calls).toEqual([["shared"], ["shared"], ["shared"]]);
+    } finally { latest.mockRestore(); }
+  });
+
   it("a live rig answers before an archived one, even when the archived row's id is larger; the newest live row wins", () => {
     const w = world();
     expect(w.records.sessionByName("shared")).toEqual({ id: "l2", node_id: w.liveSeat, session_name: "shared", rig_id: w.live });

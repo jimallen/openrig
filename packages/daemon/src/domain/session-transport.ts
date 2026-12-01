@@ -31,7 +31,7 @@ import { queuedListCommand } from "./seat-messaging/queued-messages.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "./session-name-matches.js";
+import { renderSessionNameAmbiguity, sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
 import type { SessionRecords } from "./session-records.js";
 import { claudeResumeRotation } from "./session-registry.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
@@ -41,7 +41,6 @@ import { probePresence } from "./session-liveness.js";
 import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./hc-delivery-token.js";
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
-import { findLatestSessionNameMatch, isNodeInArchivedRig } from "./latest-session-name-match.js";
 import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import type { EventBus } from "./event-bus.js";
 import type { BindingAttachmentType } from "./types.js";
@@ -1341,6 +1340,7 @@ interface AbsenceProbeTarget { session_id: string; node_id: NodeId; rig_id: RigI
 export class SessionTransport {
   readonly db: Database.Database;
   private readonly outboxPorts: OutboxPorts;
+  private readonly sessionNames: SessionNameLookup;
   private readonly seatWriter: SeatWriter;
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
@@ -1368,6 +1368,9 @@ export class SessionTransport {
   servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return outbox.sharesConnectionWith(this.db); }
 
   constructor(deps: SessionTransportDeps) {
+    const sessionNames = deps.sessionRecords.sessionNameLookup;
+    if (!sessionNames.sharesConnectionWith(deps.db)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
+    this.sessionNames = sessionNames;
     assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
     this.outboxPorts = deps.outboxPorts;
     this.seatHistory = deps.seatHistory;
@@ -1397,7 +1400,7 @@ export class SessionTransport {
   /** Freeze the registration and binding before asking tmux about this name. */
   private absenceProbeTarget(sessionName: string): AbsenceProbeTarget | undefined {
     // Only the seat that answers the name (live rig before archived) may be probed.
-    const answering = findLatestSessionNameMatch(this.db, sessionName);
+    const answering = this.sessionNames.latest(sessionName);
     if (!answering) return undefined;
     return this.db
       .prepare(`
@@ -1411,7 +1414,7 @@ export class SessionTransport {
           AND n.id = ?
         LIMIT 1
       `)
-      .get(sessionName, answering.node_id) as AbsenceProbeTarget | undefined;
+      .get(sessionName, answering.nodeId) as AbsenceProbeTarget | undefined;
   }
 
   /** Positive tmux absence only; a delayed reply cannot describe a replacement. */
@@ -1436,8 +1439,8 @@ export class SessionTransport {
     rotation: ClaudeResumeRotation | null;
   } {
     // P2 reads the binding columns it already joins plus the same current-occupant subselect the
-    // delivery guard uses; the live-first row is chosen by findLatestSessionNameMatch.
-    const latest = findLatestSessionNameMatch(this.db, sessionName);
+    // delivery guard uses; the shared session-name lookup chooses the live-first row.
+    const latest = this.sessionNames.latest(sessionName);
     const row = latest ? this.db.prepare(`
       SELECT
         n.runtime AS runtime,
@@ -1505,8 +1508,8 @@ export class SessionTransport {
   }
 
   private resolveBySessionName(sessionName: string): ResolveResult {
-    // Live rigs answer before archived ones (findSessionNameMatches).
-    const sessionRows = findSessionNameMatches(this.db, sessionName);
+    // Live rigs answer before archived ones (session-name lookup).
+    const sessionRows = this.sessionNames.matches(sessionName);
 
     if (sessionRows.length === 0) {
       return {
@@ -1519,7 +1522,7 @@ export class SessionTransport {
     // OF-209 (Jim, "Refuse at send"): the name is only an ARCHIVED rig's seat. If a live rig carries the seat's rig name and never had this seat itself
     // (its own history; other rigs of the same name prove nothing), the seat does not exist there and nothing will ever answer: refuse, queue nothing.
     // A seat the live rig had and lost (`rig remove`) is not refused: it may get a successor.
-    if (isNodeInArchivedRig(this.db, sessionRows[0]!.node_id)) {
+    if (this.sessionNames.isNodeArchived(sessionRows[0]!.nodeId)) {
       const history = this.seatHistory;
       if (!history) return { ok: false, code: "unavailable", error: "SessionTransport: seatHistory unavailable. Nothing was queued." };
       const liveRigs = history.liveRigsNamedBy(sessionName);
@@ -1529,11 +1532,11 @@ export class SessionTransport {
     }
 
     // Ambiguity is counted over distinct rig IDS: two live rigs may share a rig NAME.
-    if (distinctRigIds(sessionRows).length > 1) {
+    if (sessionNameRigIds(sessionRows).length > 1) {
       return {
         ok: false,
         code: "ambiguous",
-        error: describeAmbiguousSessionName(this.db, sessionName, sessionRows),
+        error: renderSessionNameAmbiguity(sessionName, sessionRows, this.sessionNames.rigFacts(sessionRows)),
       };
     }
 
@@ -1541,7 +1544,7 @@ export class SessionTransport {
     const answer = sessionRows[0]!;
     const nodeRow = this.db
       .prepare("SELECT rig_id, logical_id FROM nodes WHERE id = ?")
-      .get(answer.node_id) as NodeRow | undefined;
+      .get(answer.nodeId) as NodeRow | undefined;
     const rig = nodeRow ? this.rigRepo.getRig(nodeRow.rig_id) : null;
     if (!nodeRow || !rig) {
       return {

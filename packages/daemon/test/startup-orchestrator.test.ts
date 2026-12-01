@@ -168,6 +168,14 @@ describe("StartupOrchestrator", () => {
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
+  it("its real transport carries the records lookup on the start connection", () => {
+    const orch = createOrchestrator();
+    const records = Reflect.get(orch, "sessionRecords") as SqliteSessionRecords;
+    const transport = Reflect.get(orch, "sessionTransport") as object;
+    expect(Reflect.get(transport, "sessionNames")).toBe(records.sessionNameLookup);
+    expect(records.sessionNameLookup.sharesConnectionWith(db)).toBe(true);
+  });
+
   function makeInput(seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
       rigId: mintRigId(seed.rigId),

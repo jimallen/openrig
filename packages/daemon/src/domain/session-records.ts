@@ -129,6 +129,8 @@ export interface SessionRecords {
   claimedLiveNamesExcept(seat: NodeId, except: string): SessionName[];
   /** Resolve the name using the shared session-name rule and return its seat facts. */
   fallbackSession(name: string): FallbackSession | null;
+  /** Session-name resolution collaborator carried on this records port; it uses the same connection. */
+  readonly sessionNameLookup: import("./session-name-lookup.js").SessionNameLookup;
   /** The OTHER managed seat that currently owns `sessionName`, if any: a seat whose binding names it, or a seat with a live (not superseded, detached or
    *  exited) session row under it. A name can be shared across rigs, so the name alone never proves which seat a session belongs to. */
   ownerOtherThan(sessionName: string, seat: NodeId, opts?: OwnerLookup): SessionOwner | null;
@@ -281,6 +283,17 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   hasOtherLiveSessionNamed: () => { throw new SessionRecordsUnavailableError("hasOtherLiveSessionNamed"); },
   claimedLiveNamesExcept: () => { throw new SessionRecordsUnavailableError("claimedLiveNamesExcept"); },
   fallbackSession: () => { throw new SessionRecordsUnavailableError("fallbackSession"); },
+  sessionNameLookup: {
+    sharesConnectionWith: () => true,
+    matches: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.matches"); },
+    latest: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.latest"); },
+    bindingNode: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.bindingNode"); },
+    running: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.running"); },
+    runningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.runningSeat"); },
+    composedSeats: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.composedSeats"); },
+    isNodeArchived: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.isNodeArchived"); },
+    rigFacts: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.rigFacts"); },
+  },
   ownerOtherThan: () => { throw new SessionRecordsUnavailableError("ownerOtherThan"); },
   markDetached: () => { throw new SessionRecordsUnavailableError("markDetached"); },
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },

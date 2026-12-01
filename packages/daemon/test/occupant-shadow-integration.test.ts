@@ -28,7 +28,7 @@ function terminal(capture?:ShadowCapture) {
   const tmux={hasSession:async()=>true,probeSession:async()=>{probes++;return {state:"present"};},
     capturePaneContent:async(_session:string,lines:number)=>{captures++;hook();return lines===20?"idle\n❯ ":++verify%2?"before\n❯ ":"before\nhello world\n❯ ";},
     get sendMessage() { return senderAlias(this, "sendText"); }, sendText:async()=>{pastes++;return {ok:true};},get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys:async()=>{enters++;return {ok:true};},getPaneCommand:async()=>null} as unknown as TmuxAdapter;
-  const transport=new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,rigRepo:{},sessionRegistry:{},tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
+  const transport=new SessionTransport({ outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),db,rigRepo:{},sessionRegistry:{}, sessionRecords: { sessionNameLookup: { sharesConnectionWith: (handle: unknown) => handle === db, latest: (sessionName: string) => ({ id: "session", nodeId: "node", sessionName, rigId: "" }) } },tmuxAdapter:tmux,captureObserver:capture?.observer,sleep:async()=>{}} as unknown as ConstructorParameters<typeof SessionTransport>[0]);
   return {db,tmux,transport,mutate:()=>{pane="%99";occupant="new";},setHook:(fn:()=>void)=>{hook=fn;},counts:()=>({probes,captures,pastes,enters})};
 }
 describe("disabled-by-default production observer ports",()=>{

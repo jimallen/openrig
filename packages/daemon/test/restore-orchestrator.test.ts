@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -4920,6 +4921,7 @@ describe("RestoreOrchestrator", () => {
     });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     const warnings = ["Existing projection warning", "Startup submission unverified in agent-a@test-rig: capture unavailable."];
+    const lookupGuard = vi.spyOn(SqliteSessionNameLookup.prototype, "sharesConnectionWith");
     const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({ ok: true, startupStatus: "ready", continuityOutcome: "fresh", warnings });
     const adapter = { runtime: "claude-code" } as import("../src/domain/runtime-adapter.js").RuntimeAdapter;
     try {
@@ -4928,12 +4930,13 @@ describe("RestoreOrchestrator", () => {
       const result = mode === "full" ? await orch.restore(snapshot.id, options)
         : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("agent-a")], { adapters: options.adapters, snapshotId: snapshot.id });
       expect(start).toHaveBeenCalled();
+      expect(lookupGuard).toHaveBeenCalledWith(db);
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
       const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as Array<{ payload: string }>;
       expect(rows).toHaveLength(1);
       expect(JSON.parse(rows[0]!.payload).result.warnings).toEqual(expect.arrayContaining(warnings));
       expect(result.ok).toBe(true);
-    } finally { start.mockRestore(); }
+    } finally { start.mockRestore(); lookupGuard.mockRestore(); }
   });
 
   it("D1/D4: missing optional startup file is a warning, not a blocker", async () => {

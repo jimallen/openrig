@@ -291,6 +291,8 @@ const ROWS: Row[] = [
     act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
   { site: "domain/whoami-service.ts", text: "WhoamiService: sessionNames must share the same db handle",
     act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), sessionNames: new SqliteSessionNameLookup(other) })) },
+  { site: "domain/session-transport.ts", text: "SessionTransport: sessionNameLookup must share the same db handle",
+    act: (db, other) => new SessionTransport(partial<ConstructorParameters<typeof SessionTransport>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   // ---- seat inventory, launch and sessions ----
   { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },

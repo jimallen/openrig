@@ -158,7 +158,10 @@ function callerFrame(stack: string | undefined): string {
 export class SqliteSessionRecords implements SessionRecords {
   /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
    *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
-  constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {}
+  readonly sessionNameLookup: import("../domain/session-name-lookup.js").SessionNameLookup;
+  constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {
+    this.sessionNameLookup = new SqliteSessionNameLookup(db);
+  }
 
   claimedSessions(ref: string): { exact: boolean; matches: ClaimedSession[] } {
     const select = `SELECT s.id AS sessionId, s.session_name AS sessionName, n.id AS nodeId, n.rig_id AS rigId, n.logical_id AS logicalId, b.tmux_session AS tmuxSession
@@ -634,7 +637,7 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   sessionByName(sessionName: string): SessionNameMatch | null {
-    const row = new SqliteSessionNameLookup(this.db).latest(sessionName);
+    const row = this.sessionNameLookup.latest(sessionName);
     return row ? { id: row.id, node_id: row.nodeId, session_name: row.sessionName, rig_id: row.rigId } : null;
   }
 
@@ -721,7 +724,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
   currentGenerationOfSessionName(sessionName: string): string | null {
     try {
-      const row = new SqliteSessionNameLookup(this.db).latest(sessionName);
+      const row = this.sessionNameLookup.latest(sessionName);
       if (!row) return null;
       return this.currentTenureOf(row.nodeId)?.generationUuid ?? null;
     } catch {
@@ -812,7 +815,7 @@ export class SqliteSessionRecords implements SessionRecords {
     runtime: string | null;
     currentProvenance: string | null;
   } | null {
-    const latest = new SqliteSessionNameLookup(this.db).latest(sessionName);
+    const latest = this.sessionNameLookup.latest(sessionName);
     const row = latest ? this.db.prepare(
       `SELECT s.id as session_id, s.node_id, n.rig_id, n.runtime, s.resume_provenance
        FROM sessions s

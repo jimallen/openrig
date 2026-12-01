@@ -180,12 +180,27 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("session-transport session meta (runtime, node) comes from the live seat", () => {
-    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; getSessionMeta(n: string): { runtime: string | null; nodeId: string | null; resumeToken: string | null } };
+    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; getSessionMeta(n: string): { runtime: string | null; nodeId: string | null; resumeToken: string | null } };
     svc.db = db;
+    svc.sessionNames = new SqliteSessionNameLookup(db);
     const meta = svc.getSessionMeta(NAME);
     expect(meta.nodeId).toBe(live.nodeId);
     expect(meta.runtime).toBe("codex");
     expect(meta.resumeToken).toBe("LIVE-TOKEN");
+  });
+
+  it("transport metadata follows uncommitted name changes on the records connection and rollback", () => {
+    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; getSessionMeta(n: string): { nodeId: string | null } };
+    svc.db = db;
+    svc.sessionNames = new SqliteSessionNameLookup(db);
+    const rollback = new Error("rollback");
+    expect(svc.getSessionMeta(NAME).nodeId).toBe(live.nodeId);
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET session_name = 'other' WHERE id = ?").run(live.sessionId);
+      expect(svc.getSessionMeta(NAME).nodeId).toBe(archived.nodeId);
+      throw rollback;
+    })()).toThrow(rollback);
+    expect(svc.getSessionMeta(NAME).nodeId).toBe(live.nodeId);
   });
 
   it("operating-posture infers the working folder from the live seat", () => {
@@ -314,8 +329,9 @@ describe("running-seat lookups by session name with the archived rig created FIR
   it("session-transport absence probe targets the live running seat, not the archived one", () => {
     const { db, liveNodeId, archivedNodeId } = seed();
     expect(liveNodeId).not.toBe(archivedNodeId);
-    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; absenceProbeTarget(n: string): { node_id: string; tmux_pane: string | null } | undefined };
+    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; absenceProbeTarget(n: string): { node_id: string; tmux_pane: string | null } | undefined };
     svc.db = db;
+    svc.sessionNames = new SqliteSessionNameLookup(db);
     const target = svc.absenceProbeTarget(BOUND);
     expect(target?.node_id).toBe(liveNodeId);
     expect(target?.tmux_pane).toBe("%1");
