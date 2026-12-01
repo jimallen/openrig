@@ -11,6 +11,18 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  parkedOwnerWakeFailureCandidates(): QitemId[] {
+    const rows = this.db.prepare(`SELECT q.qitem_id FROM queue_items q
+      WHERE q.state = 'in-progress' AND q.claimed_at IS NOT NULL
+        AND q.last_nudge_result LIKE 'failed:%'
+        AND EXISTS (
+          SELECT 1 FROM queue_transitions t
+           WHERE t.qitem_id = q.qitem_id
+             AND t.transition_note LIKE 'parked-owner wake delivery failed:%'
+        )`).all() as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
   postureContextOf(qitemId: QitemId): QueuePostureContext | null {
     const row = this.db.prepare("SELECT tags, destination_session FROM queue_items WHERE qitem_id = ?").get(qitemId) as { tags: string | null; destination_session: string } | undefined;
     return row ? { tags: row.tags, destinationSession: row.destination_session } : null;

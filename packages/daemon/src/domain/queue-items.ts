@@ -66,6 +66,8 @@ export interface QueuePostureContext {
 }
 
 export interface QueueItems {
+  /** Claimed in-progress items with failed parked-owner wake delivery, in store order. */
+  parkedOwnerWakeFailureCandidates(): QitemId[];
   /** Context facts for an item, or null when it does not exist. */
   postureContextOf(qitemId: QitemId): QueuePostureContext | null;
   /** Creation snapshots for the selected item IDs; missing IDs are omitted. */

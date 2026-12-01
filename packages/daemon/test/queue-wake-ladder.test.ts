@@ -279,6 +279,19 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(calls.some((c) => c.target === "worker@r")).toBe(false);
   });
 
+  it("uses injected parked-owner candidates and fails the tick if their read fails", async () => {
+    const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
+    repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
+    setNudgeResult(row.qitemId, "failed:tmux", 10);
+    const candidates = vi.fn(() => [row.qitemId]);
+    Reflect.set(repo, "itemReads", { parkedOwnerWakeFailureCandidates: candidates });
+    const result = await tick();
+    expect(candidates).toHaveBeenCalled();
+    expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@r" });
+    candidates.mockImplementation(() => { throw new Error("candidate read failed"); });
+    expect(await tick()).toMatchObject({ outcome: "failed", error: "candidate read failed" });
+  });
+
   it("does not escalate if a selected unconfirmed baton is claimed before its row is read", async () => {
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "delivered-ack-pending", 45);

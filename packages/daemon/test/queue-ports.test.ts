@@ -198,6 +198,34 @@ describe("Queue activity table changes after construction", () => {
   });
 });
 
+describe("Queue parked-owner wake candidates", () => {
+  it("selects only claimed in-progress failed items with a matching origin, once each, and preserves failures", () => {
+    const db = database();
+    const items = new SqliteQueueItems(db);
+    const add = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, claimed_at, last_nudge_result) VALUES (?, ?, ?, 's@r', 'd@r', ?, 'body', ?, ?)`);
+    for (const [id, state, claim, result] of [
+      ["eligible", "in-progress", T0, "failed:tmux"], ["case", "in-progress", T0, "FAILED:tmux"],
+      ["no-claim", "in-progress", null, "failed:tmux"], ["pending", "pending", T0, "failed:tmux"],
+      ["retained", "in-progress", T0, "retained:typing"], ["no-origin", "in-progress", T0, "failed:tmux"],
+    ]) add.run(id, T0, T0, state, claim, result);
+    const transition = db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'in-progress', 's@r', ?)");
+    for (const id of ["eligible", "eligible", "no-claim", "pending", "retained"]) transition.run(id, T0, "parked-owner wake delivery failed: refused");
+    transition.run("case", T0, "PARKED-OWNER WAKE DELIVERY FAILED: refused");
+    transition.run("no-origin", T0, "prefix parked-owner wake delivery failed: unrelated");
+    expect(items.parkedOwnerWakeFailureCandidates()).toEqual([mintQitemId("eligible"), mintQitemId("case")]);
+    db.exec("DROP TABLE queue_transitions");
+    expect(() => items.parkedOwnerWakeFailureCandidates()).toThrow();
+    db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
+    expect(() => items.parkedOwnerWakeFailureCandidates()).toThrow();
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.parkedOwnerWakeFailureCandidates()).toThrow();
+  });
+  it("keeps scheduler candidate selection behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT q.qitem_id FROM queue_items q\n          WHERE q.state = 'in-progress'");
+  });
+});
+
 describe("Queue parked-owner wake failure", () => {
   it("matches the wake-failure prefix for the exact item and distinguishes absent from damaged history", () => {
     const db = database();
