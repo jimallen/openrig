@@ -30,6 +30,8 @@ import type { OperatingPostureService } from "../domain/rig-mode/operating-postu
 import {
   OPERATOR_CONTEXT_SCOPES,
   SCOPE_SPECIFICITY,
+  effectiveOperatorContextModeView,
+  operatorContextModeBindingView,
   type OperatorContextScope,
 } from "../domain/rig-mode/rig-mode-types.js";
 import {
@@ -131,7 +133,7 @@ export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
   router.get("/bindings", (c) => {
     const store = getStore(c);
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
-    return c.json({ bindings: store.listBindings() });
+    return c.json({ bindings: store.listBindings().map(operatorContextModeBindingView) });
   });
 
   // -- read: resolveEffective ------------------------------------------
@@ -166,7 +168,7 @@ export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
         hint: "No binding matches this read context. Per convention §Q6 callers MUST treat this as unknown_posture (do not default to desk).",
       });
     }
-    return c.json({ effective: resolved, posture: "known", operatingPosture });
+    return c.json({ effective: effectiveOperatorContextModeView(resolved), posture: "known", operatingPosture });
   });
 
   // -- read: one binding (qualifier path-optional via /:scope or /:scope/:qualifier)
@@ -184,7 +186,7 @@ export function rigModeRoutes(opts?: RigModeRoutesOpts): Hono {
       }
     }
     if (!binding) return c.json({ error: "not_found" }, 404);
-    return c.json({ binding });
+    return c.json({ binding: operatorContextModeBindingView(binding) });
   });
 
   // -- write: upsert (operator-only) -----------------------------------

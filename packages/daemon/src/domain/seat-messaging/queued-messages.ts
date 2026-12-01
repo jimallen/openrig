@@ -1,24 +1,26 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
 import { endpointLost } from "./endpoint-lost.js";
 import { mayAccessSeatMessages } from "./redelivery-cancel.js";
+import type { StoredTime } from "../time-values.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
 // listed those rows: `rig seat held-messages` lists only what the typing guard retains. An operator deciding whether to relaunch a seat
 // could not see what was waiting for it. This is the one reading of a seat's open rows (the ones the pump still owes a delivery), in the
 // order the pump takes them. It decides nothing and changes nothing.
 
-/** One open row as the store holds it. `recordedAt` is the row's dispatch time, as the store stamped it. */
+/** One open row as the store holds it. `recordedAt` is the row's dispatch time, as the store stamped it. Both times are StoredTime, minted by
+ *  the adapter's row mapping (workspaces-pocg.15); the listing serves their stored text. */
 export interface QueuedRow {
   farBindingMode?: "far_unbound";
   id: string;
   sender: string;
-  recordedAt: string;
+  recordedAt: StoredTime;
   state: "accepted" | "attempting";
   attempts: number;
   lane: number;
   pauseReason: string | null;
   lastRefusal: string | null;
-  nextAttemptAt: string | null;
+  nextAttemptAt: StoredTime | null;
   /** Set when the row was first sent to an earlier occupant of the seat: it goes to this one as a re-delivery. */
   previousOccupant: string | null;
   /** The id of the message this row re-delivers, from the persisted provenance column; null for any other row. */
@@ -41,7 +43,10 @@ export interface QueuedMessageReader {
 /** How long a preview may be, in characters, after redaction. */
 export const QUEUED_PREVIEW_CHARS = 120;
 
-export interface QueuedMessage extends Omit<QueuedRow, "body"> {
+/** A listed row: its times are the text the store holds, byte for byte, in their own positions (workspaces-pocg.15). */
+export interface QueuedMessage extends Omit<QueuedRow, "body" | "recordedAt" | "nextAttemptAt"> {
+  recordedAt: string;
+  nextAttemptAt: string | null;
   /** Set on a relaunch's re-delivery row (workspaces-o9o.7), from the persisted provenance, never the id: the id of the message the previous occupant took. */
   redeliveryOf: string | null;
   /** The body, redacted by the transcript policy and then cut: redaction sees the whole body, so a cut can never split a secret past it.
@@ -75,7 +80,7 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
     seat, knownSeat: reader.knownSeat(seat), total, redaction: "transcript",
     items: rows.map(({ body, ...row }) => {
       const shown = row.redeliveryOf === null ? body : reader.bodyOf(row.redeliveryOf) ?? body;
-      return { ...row, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8"), endpointLost: endpointLost(row.lastRefusal) };
+      return { ...row, recordedAt: row.recordedAt.text, nextAttemptAt: row.nextAttemptAt?.text ?? null, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8"), endpointLost: endpointLost(row.lastRefusal) };
     }),
   };
 }

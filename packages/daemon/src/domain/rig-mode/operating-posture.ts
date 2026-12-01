@@ -229,7 +229,7 @@ export class OperatingPostureService {
       const b = resolved.binding;
       if (!validateModeName(b.mode).ok || !validateRecord(b.record).ok) throw new Error("stored mode binding is invalid");
       return { posture: b.mode as "human-led" | "delegated", source: "binding", context,
-        binding: { id: b.id, scope: resolved.resolvedScope, setAt: b.setAt, evidence: b.record.evidence_citation },
+        binding: { id: b.id, scope: resolved.resolvedScope, setAt: b.setAt.text, evidence: b.record.evidence_citation },
         reason: "Explicit operating posture at the most specific applicable scope.", grantsAuthority: false };
     } catch (error) { return unknown(String(error), context); }
   }

@@ -315,7 +315,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
         if (!usage) continue;
         const currentEvidence = adaptContextUsageEvidence(node.id, usage, 0);
         const liveSession = liveByNode.get(node.id)!;
-        const tenureStartedAt = this.deps.sessionRecords.currentTenureOf(node.id)?.bootAt ?? startedAt;
+        const tenureStartedAt = this.deps.sessionRecords.currentTenureOf(node.id)?.bootAt.text ?? startedAt;
         const evidence = usage.availability === "known"
           && usage.usedPercentage !== null
           && usage.sampledAt !== null

@@ -179,6 +179,11 @@ describe("SeatQuestionHealthSource", () => {
     ask("q1", "s@r", "waiting", T0);
     expect(reasonOf(source(T0 + 5 * 60_000).coverage()[0]!)).toBe(`s@r has asked you a question for 5m; it takes its (Recommended) answer at ${iso(T0 + 15 * 60_000)} if nobody answers.`);
   });
+  it("names the due time as the text the store holds (workspaces-pocg.15)", () => {
+    ask("q1", "s@r", "waiting", T0);
+    db.prepare("UPDATE seat_questions SET due_at = ? WHERE id = 'q1'").run("2026-05-04 01:15:00");
+    expect(reasonOf(source(T0 + 5 * 60_000).coverage()[0]!)).toBe("s@r has asked you a question for 5m; it takes its (Recommended) answer at 2026-05-04 01:15:00 if nobody answers.");
+  });
   it("says nothing of a question asked a moment ago, or of one already settled", () => {
     ask("q1", "s@r", "waiting", T0);
     ask("q2", "t@r", "waiting", T0 - 3_600_000);

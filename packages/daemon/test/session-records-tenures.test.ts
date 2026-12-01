@@ -168,7 +168,7 @@ describe("generationRegisteredOn", () => {
     const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
-    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: new Date(`${first.bootAt.replace(" ", "T")}Z`).toISOString(), text: first.bootAt });
+    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: new Date(`${first.bootAt.text.replace(" ", "T")}Z`).toISOString(), text: first.bootAt.text });
     expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.generationRegisteredOn(w.a, "g-2")).toBe(true);
     expect(w.records.generationRegisteredOn(w.a, "g-1")).toBe(true);
@@ -210,7 +210,7 @@ describe("currentGenerationOfSessionName", () => {
     const first = w.records.mintTenure(w.a, "initial", { reservedGeneration: "g-1" });
     w.records.mintTenure(w.a, "handover", { reservedGeneration: "g-2" });
     w.records.mintTenure(w.b, "initial", { reservedGeneration: "g-b" });
-    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: new Date(`${first.bootAt.replace(" ", "T")}Z`).toISOString(), text: first.bootAt });
+    expect(w.records.tenureBootOf(w.a, "g-1")).toEqual({ at: new Date(`${first.bootAt.text.replace(" ", "T")}Z`).toISOString(), text: first.bootAt.text });
     expect(w.records.tenureBootOf(w.b, "g-1")).toBeNull();
     expect(w.records.currentGenerationOfSessionName("seat-a")).toBe("g-2");
   });
@@ -306,20 +306,20 @@ describe("duplicate native ids and the whole returned tenure (review F1, F2)", (
     for (const [t, uuid] of [[minted, "g-1"], [mintedReg, "r-g-1"]] as const) {
       const row = stored(w, uuid);
       expect(t.id).toBe(row.id);
-      expect(t.bootAt).toBe(row.boot_at);
+      expect(t.bootAt.text).toBe(row.boot_at);
     }
     const again = w.records.mintTenure(w.a, "handover", { nativeSessionIdAtBoot: "n-1", reservedGeneration: "g-x" });
     const againReg = w.registry.mintOccupantTenure(w.b, "handover", "n-1", "r-g-x", false);
     expect(again.id).toBe(stored(w, "g-1").id);
-    expect(again.bootAt).toBe(stored(w, "g-1").boot_at);
+    expect(again.bootAt.text).toBe(stored(w, "g-1").boot_at);
     expect(againReg.id).toBe(stored(w, "r-g-1").id);
-    expect(againReg.bootAt).toBe(stored(w, "r-g-1").boot_at);
+    expect(againReg.bootAt.text).toBe(stored(w, "r-g-1").boot_at);
     const cur = w.records.currentTenureOf(w.a)!;
     const curReg = w.registry.currentOccupantTenure(w.b)!;
     expect(cur.id).toBe(stored(w, "g-1").id);
-    expect(cur.bootAt).toBe(stored(w, "g-1").boot_at);
+    expect(cur.bootAt.text).toBe(stored(w, "g-1").boot_at);
     expect(curReg.id).toBe(stored(w, "r-g-1").id);
-    expect(curReg.bootAt).toBe(stored(w, "r-g-1").boot_at);
+    expect(curReg.bootAt.text).toBe(stored(w, "r-g-1").boot_at);
     expect(minted.id).not.toBe(mintedReg.id);
   });
 });

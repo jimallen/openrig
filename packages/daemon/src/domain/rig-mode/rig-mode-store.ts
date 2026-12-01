@@ -30,6 +30,7 @@ import {
   type EffectiveOperatorContextMode,
   type OperatorContextMode,
   type OperatorContextModeBinding,
+  type NewOperatorContextModeBinding,
   type OperatorContextModeRecord,
   type OperatorContextReadContext,
   type OperatorContextScope,
@@ -45,7 +46,7 @@ export function bindingId(scope: OperatorContextScope, qualifier: string | null)
 
 export interface SetBindingResult {
   ok: true;
-  binding: OperatorContextModeBinding;
+  binding: NewOperatorContextModeBinding;
 }
 
 export interface SetBindingError {

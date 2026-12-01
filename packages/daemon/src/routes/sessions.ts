@@ -709,7 +709,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
     if (!occupant || !binding || !boundPane || binding.tmuxSession !== sessionName
       || identity?.verdict !== "verified" || identity.sessionName !== sessionName
       || identity.registeredPane !== boundPane
-      || !(Date.parse(identity.observedAt.text) >= parseSqliteUtcMs(occupant.bootAt))) {
+      || !(Date.parse(identity.observedAt.text) >= parseSqliteUtcMs(occupant.bootAt.text))) {
       return c.json({ error: "record_identity_unverified", message: `No verified current occupant/pane binding for '${sessionName}'.` }, 409);
     }
     try {

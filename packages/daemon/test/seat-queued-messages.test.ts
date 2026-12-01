@@ -165,6 +165,16 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.db.close();
   });
 
+  it("serves each row's dispatch and next-attempt times as the text the store holds, in their own positions (workspaces-pocg.15)", async () => {
+    const f = fixture(); seed(f);
+    f.db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, next_attempt_at = ? WHERE outbox_id = 'c1'").run("2026-05-04 01:00:00", "2026-05-04 01:05:00");
+    const res = await f.get("/api/seat/queued/worker%40test");
+    const c1 = (res.body["items"] as Array<Record<string, unknown>>).find((i) => i["id"] === "c1")!;
+    expect([c1["recordedAt"], c1["nextAttemptAt"]]).toEqual(["2026-05-04 01:00:00", "2026-05-04 01:05:00"]);
+    expect(Object.keys(c1)).toEqual(["id", "sender", "recordedAt", "state", "attempts", "lane", "pauseReason", "lastRefusal", "nextAttemptAt", "previousOccupant", "redeliveryOf", "preview", "bodyBytes", "endpointLost"]);
+    f.db.close();
+  });
+
   it("says per row whether its socket refusal means a lost endpoint, so the CLI need not know the rule (workspaces-7w59 d)", async () => {
     const f = fixture(); seed(f);
     f.store.recordRefusal(messageId("c1"), "claude_not_in_seat_pane");

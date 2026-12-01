@@ -2,7 +2,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import { Hono } from "hono";
 import { RigNotFoundError } from "../domain/errors.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
-import { UnreadableSnapshotError, type SnapshotRepository } from "../domain/snapshot-repository.js";
+import { UnreadableSnapshotError, snapshotListingEntryView, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
@@ -99,7 +99,7 @@ restoreRoutes.get("/status/:attemptId", (c) => {
 snapshotsRoutes.get("/", (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
   const { snapshotRepo } = getDeps(c);
-  return c.json(snapshotRepo.listSnapshots(rigId));
+  return c.json(snapshotRepo.listSnapshots(rigId).map(snapshotListingEntryView));
 });
 
 // GET /api/rigs/:rigId/snapshots/:id

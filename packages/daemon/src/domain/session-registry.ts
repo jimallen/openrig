@@ -3,7 +3,7 @@ import { processStartStampOrNull, sameProcessIdentity } from "./process-start-cl
 import type { Session, Binding, BindingFields } from "./types.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionRecords } from "./session-records.js";
-import type { Instant } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { SessionStatus } from "./session-status.js";
 
@@ -50,7 +50,8 @@ export interface OccupantTenure {
   generationUuid: string;
   kind: OccupantKind;
   nativeSessionIdAtBoot: string | null;
-  bootAt: string;
+  /** workspaces-pocg.15: the stored boot time, minted by the adapter's row mapping; every reader takes its `text`, as the base read the string. */
+  bootAt: StoredTime;
   /** The conversation this tenure belongs to: its own generation unless the launch resumed its predecessor's (see `mintOccupantTenure`). */
   conversationUuid: string;
 }

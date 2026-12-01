@@ -68,7 +68,7 @@ class FakeBindingStore implements RigModeBindingStore {
   upserts = 0;
   upsert(b: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: string }): void {
     this.upserts += 1;
-    this.rows.set(b.id, { id: b.id, mode: b.mode, record: b.record, qualifier: b.qualifier, setAt: b.setAt, setBy: "operator" });
+    this.rows.set(b.id, { id: b.id, mode: b.mode, record: b.record, qualifier: b.qualifier, setAt: storedTimeOf(b.setAt), setBy: "operator" });
   }
   get(id: string): OperatorContextModeBinding | null { return this.rows.get(id) ?? null; }
   list(): OperatorContextModeBinding[] { return [...this.rows.values()].sort((a, b) => a.id.localeCompare(b.id)); }
@@ -153,7 +153,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
     expect(res.ok).toBe(true);
     expect(bindingId("rig", "rig-1")).toBe("rig:rig-1");
     expect(bindingId("global_host", null)).toBe("global_host:host");
-    expect(bindings.get("rig:rig-1")).toMatchObject({ mode: "focus", setAt: "2026-05-04T01:00:00.000Z", setBy: "operator", qualifier: "rig-1" });
+    expect(bindings.get("rig:rig-1")).toMatchObject({ mode: "focus", setAt: storedTimeOf("2026-05-04T01:00:00.000Z"), setBy: "operator", qualifier: "rig-1" });
   });
   it("resolves the most specific scope, the host as the last resort, and null when nothing is bound (never a default posture)", () => {
     const bindings = new FakeBindingStore();
@@ -169,7 +169,7 @@ describe("the rig-mode store over a fake binding store (validation, resolution)"
   });
   it("a stored binding that fails validation while resolving by mode is refused, not read", () => {
     const bindings = new FakeBindingStore();
-    bindings.rows.set("rig:rig-1", { id: "rig:rig-1", mode: "focus", record: JSON.parse(JSON.stringify({ ...record("rig"), evidence_citation: null })) as OperatorContextModeRecord, qualifier: "rig-1", setAt: "t", setBy: "operator" });
+    bindings.rows.set("rig:rig-1", { id: "rig:rig-1", mode: "focus", record: JSON.parse(JSON.stringify({ ...record("rig"), evidence_citation: null })) as OperatorContextModeRecord, qualifier: "rig-1", setAt: storedTimeOf("t"), setBy: "operator" });
     expect(() => new RigModeStore(bindings, { now }).resolveEffective({ rigId: "rig-1" }, ["focus"])).toThrow("stored mode binding is invalid");
   });
 });

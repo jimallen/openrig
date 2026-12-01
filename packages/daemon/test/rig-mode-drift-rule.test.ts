@@ -83,8 +83,8 @@ describe("HG-8 — store reads NEVER mutate bindings (no silent switch path)", (
     const r2 = store.resolveEffective({ qitemId: "q-1" });
     const r3 = store.resolveEffective({ qitemId: "q-1" });
     expect(r1).not.toBeNull();
-    expect(r2!.binding.setAt).toBe(r1!.binding.setAt);
-    expect(r3!.binding.setAt).toBe(r1!.binding.setAt);
+    expect(r2!.binding.setAt.text).toBe(r1!.binding.setAt.text);
+    expect(r3!.binding.setAt.text).toBe(r1!.binding.setAt.text);
     expect(r1!.binding.mode).toBe("debug");
     expect(r2!.binding.mode).toBe("debug");
   });
@@ -93,7 +93,7 @@ describe("HG-8 — store reads NEVER mutate bindings (no silent switch path)", (
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     const first = store.getBinding("rig", "rig-a");
     const second = store.getBinding("rig", "rig-a");
-    expect(first!.setAt).toBe(second!.setAt);
+    expect(first!.setAt.text).toBe(second!.setAt.text);
     expect(first!.record).toEqual(second!.record);
   });
 

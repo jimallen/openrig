@@ -15,7 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { instantOf, type Instant } from "./time-values.js";
+import { instantOf, type Instant, type StoredTime } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
@@ -108,13 +108,14 @@ export interface SeatQuestionRow {
   generation: string | null;
   state: SeatQuestionState;
   toolInput: unknown;
-  askedAt: string;
-  dueAt: string | null;
-  settledAt: string | null;
+  /** workspaces-pocg.15: the row's times are StoredTime, minted by the adapter's row mapping; events, notes and notices carry their stored text. */
+  askedAt: StoredTime;
+  dueAt: StoredTime | null;
+  settledAt: StoredTime | null;
   /** When the auto-answer's event and note were written; null until then, so a reconnect after a crash writes them. */
-  loggedAt: string | null;
+  loggedAt: StoredTime | null;
   /** When the note to the human was filed; null until then, so a later ask files it. */
-  notedAt: string | null;
+  notedAt: StoredTime | null;
   answers: Record<string, string> | null;
   note: string | null;
 }
@@ -268,7 +269,7 @@ export class SeatQuestionService {
         return { action: "answer", updatedInput: { ...(row.toolInput as Record<string, unknown>), answers: row.answers ?? {} } };
       }
       if (row.state !== "waiting") return { action: "none", why: `the question is ${row.state}` };
-      const due = row.dueAt ? Date.parse(row.dueAt) : Number.NaN;
+      const due = row.dueAt ? Date.parse(row.dueAt.text) : Number.NaN;
       if (Number.isFinite(due) && now().getTime() >= due) return this.take(row, seat);
       if (now().getTime() >= until) return { action: "wait" };
       const untilDue = Number.isFinite(due) ? due - now().getTime() : 1000;
@@ -283,7 +284,7 @@ export class SeatQuestionService {
     if (autoAnswerWaitMs(store.rigWaitMinutes(row.rigId)) === 0) {
       const reason = "the rig turned auto-answer off while this question waited";
       if (store.settle(row.id, ["waiting"], "held", atIso, reason)) {
-        this.deps.emit({ type: "seat.question_held", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt, reason });
+        this.deps.emit({ type: "seat.question_held", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, reason });
       }
       return { action: "none", why: reason };
     }
@@ -322,9 +323,9 @@ export class SeatQuestionService {
 
   private async write(row: SeatQuestionRow): Promise<void> {
     const chosen = Object.entries(row.answers ?? {}).map(([question, picked]) => ({ question, chosen: picked }));
-    const takenAt = row.settledAt ?? this.deps.now().toISOString();
-    const waitedMs = Math.max(0, Date.parse(takenAt) - Date.parse(row.askedAt));
-    const waitConfiguredMs = row.dueAt ? Date.parse(row.dueAt) - Date.parse(row.askedAt) : waitedMs;
+    const takenAt = row.settledAt?.text ?? this.deps.now().toISOString();
+    const waitedMs = Math.max(0, Date.parse(takenAt) - Date.parse(row.askedAt.text));
+    const waitConfiguredMs = row.dueAt ? Date.parse(row.dueAt.text) - Date.parse(row.askedAt.text) : waitedMs;
     // The note to the human first, then the event, then (in the caller) the answer. The note is filed once (noted_at); a note that cannot be filed throws,
     // so no `seat.question_auto_answered` event is written and no answer is sent for an answer nobody was told of: the hook asks again after the error and
     // the next ask files the note (the queue item is one item by its id). The event is the durable record that the answer was sent, written once (logged_at).
@@ -338,7 +339,7 @@ export class SeatQuestionService {
       this.deps.store.markNoted(row.id, this.deps.now().toISOString());
     }
     if (row.loggedAt === null) {
-      this.deps.emit({ type: "seat.question_auto_answered", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt, takenAt, waitedMs, waitConfiguredMs, questions: chosen });
+      this.deps.emit({ type: "seat.question_auto_answered", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, takenAt, waitedMs, waitConfiguredMs, questions: chosen });
       this.deps.store.markLogged(row.id, this.deps.now().toISOString());
     }
   }

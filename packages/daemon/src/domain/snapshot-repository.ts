@@ -4,6 +4,7 @@ import type { StartupAction } from "./startup-block.js";
 import type { NodeId } from "./node-id.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import type { RigId } from "./rig-id.js";
+import type { StoredTime } from "./time-values.js";
 
 /** OF-51: one row of a snapshot listing whose saved data cannot be read: named, flagged, never hidden and never a 500. */
 export interface UnreadableSnapshot {
@@ -11,10 +12,18 @@ export interface UnreadableSnapshot {
   rigId: RigId;
   kind: string;
   status: string;
-  createdAt: string;
+  /** workspaces-pocg.15: the stored text, minted by the adapter's row mapping; the listing serves the text. */
+  createdAt: StoredTime;
   data: null;
   /** Why the row cannot be read. */
   unreadable: string;
+}
+
+/** A listing entry as it is served (workspaces-pocg.15): an unreadable row's time is the text the store holds, in the field's own position. */
+export type SnapshotListingEntryView = Snapshot | (Omit<UnreadableSnapshot, "createdAt"> & { createdAt: string });
+
+export function snapshotListingEntryView(entry: Snapshot | UnreadableSnapshot): SnapshotListingEntryView {
+  return isUnreadableSnapshot(entry) ? { ...entry, createdAt: entry.createdAt.text } : entry;
 }
 
 export function isUnreadableSnapshot(snapshot: Snapshot | UnreadableSnapshot): snapshot is UnreadableSnapshot {

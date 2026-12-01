@@ -8,6 +8,7 @@ import ts from "typescript";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
 import { InMemoryLaunchLedger, LaunchGenerations, applyHeldLaunchIdentity, reserveLaunchGeneration, type LaunchIdSource } from "../src/domain/launch-ledger.js";
 import type { HookResumeIdentity, OccupantTenure } from "../src/domain/session-registry.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import type { NodeId } from "../src/domain/node-id.js";
 
 const A = "seat-a" as NodeId;
@@ -90,7 +91,7 @@ describe("reserveLaunchGeneration", () => {
 });
 
 describe("applyHeldLaunchIdentity", () => {
-  const TENURE: OccupantTenure = { id: "t1", nodeId: A, generationOrdinal: 1, generationUuid: "g1", kind: "initial", nativeSessionIdAtBoot: null, bootAt: "2020-01-01 00:00:00", conversationUuid: "g1" };
+  const TENURE: OccupantTenure = { id: "t1", nodeId: A, generationOrdinal: 1, generationUuid: "g1", kind: "initial", nativeSessionIdAtBoot: null, bootAt: storedTimeOf("2020-01-01 00:00:00"), conversationUuid: "g1" };
   const records = (writes: string[]): SessionRecords => ({
     ...UNAVAILABLE_SESSION_RECORDS,
     resumeIdentityFacts: () => ({ tenure: { readable: true, currentGeneration: TENURE.generationUuid, generationRegistered: true }, forkClaimsHeldToken: false, tokenHeldByAnotherRow: false, armedLaunch: null }),

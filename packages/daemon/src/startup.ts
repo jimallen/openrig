@@ -1511,7 +1511,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codexHome: configuredCodexHome,
     // GHOST-STAGE (c-id): reject context readings from before the live occupant booted (prior
     // generation) so a frozen pre-handover sample can't drive the threshold. null = UNKNOWN (inert).
-    resolveOccupantBootAt: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt ?? null,
+    resolveOccupantBootAt: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.bootAt.text ?? null,
   });
   // workspaces-pocg.9 U6a: the usage series port, one adapter for the detectors, the provider windows, the context monitor and (in server.ts) the telemetry reads.
   const usageSamples = new SqliteUsageSamples(db);
@@ -3194,7 +3194,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             const selection = await resolveIdentityVerifiedClaudeRecord({
               sessionName: seat.sessionName,
               generation: seat.generation,
-              occupantBootAt: tenure?.bootAt ?? null,
+              occupantBootAt: tenure?.bootAt.text ?? null,
               binding: binding ? { tmuxSession: binding.tmuxSession, tmuxPane: registeredPaneOf(binding) } : null,
               identity: seatIdentityStore.getForNode(seat.nodeId),
               sidecar: sidecar.ok ? sidecar.data : null,

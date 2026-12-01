@@ -86,6 +86,7 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
     expect(listed.map((s) => s.unreadable)).toEqual([undefined, "its saved data is not JSON", undefined]);
     // The flagged row keeps the fields the CLI and the UI list by; its data is null, not a guess.
     expect(listed[1]).toMatchObject({ id: damaged.id, rigId: rig.id, kind: "auto-pre-down", createdAt: "2026-01-01 00:00:02", data: null });
+    expect(Object.keys(listed[1]!), "the served time keeps its position (workspaces-pocg.15)").toEqual(["id", "rigId", "kind", "status", "createdAt", "data", "unreadable"]);
     expect(typeof listed[1]!.status).toBe("string");
   });
 

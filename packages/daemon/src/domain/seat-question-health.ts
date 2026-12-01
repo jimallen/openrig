@@ -25,14 +25,14 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
     const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: now.toISOString(), status: "notice", partial: false, reason });
     const rows: HealthSourceCoverage[] = [];
     for (const q of this.store.openUnanswered()) {
-      const ageMs = now.getTime() - Date.parse(q.askedAt);
+      const ageMs = now.getTime() - Date.parse(q.askedAt.text);
       if (!(ageMs > HELD_NOTICE_AFTER_MS)) continue;
       const behind = this.held(q.sessionName, now);
       const waiting = behind ? ` ${behind.line.replace(" held,", " message(s) wait behind it,")}.` : "";
       if (q.state === "held") {
         rows.push(notice(`${q.sessionName} has asked you a question for ${formatHeldAge(ageMs)} that cannot take a recommended answer (${q.note ?? "no reason recorded"}). Only you can answer it.${waiting}`));
       } else {
-        rows.push(notice(`${q.sessionName} has asked you a question for ${formatHeldAge(ageMs)}; it takes its (Recommended) answer at ${q.dueAt ?? "the end of the wait"} if nobody answers.${waiting}`));
+        rows.push(notice(`${q.sessionName} has asked you a question for ${formatHeldAge(ageMs)}; it takes its (Recommended) answer at ${q.dueAt?.text ?? "the end of the wait"} if nobody answers.${waiting}`));
       }
     }
     // Three different things, said apart: an answer the seat reported landed (took), one sent that the seat has not reported (sent), and one the daemon

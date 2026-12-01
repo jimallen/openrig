@@ -45,7 +45,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     updateResumeToken(sessions, session.id, "claude_id", reserveId, "scrape");
     sessions.updateBinding(node.id, { tmuxSession: canonicalSession, tmuxPane: "%156" });
     const generation = sessions.currentOccupantTenure(node.id)!;
-    const observedAt = new Date(parseSqliteUtcMs(generation.bootAt) + 60_000).toISOString();
+    const observedAt = new Date(parseSqliteUtcMs(generation.bootAt.text) + 60_000).toISOString();
     identities.upsert({
       nodeId: node.id,
       verdict: "verified",
@@ -82,7 +82,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const selected = await resolveIdentityVerifiedClaudeRecord({
       sessionName: mintSessionName(canonicalSession),
       generation: generation.generationUuid,
-      occupantBootAt: generation.bootAt,
+      occupantBootAt: generation.bootAt.text,
       binding: { tmuxSession: mintSessionName(canonicalSession), tmuxPane: "%156" },
       identity: identities.getForNode(node.id),
       sidecar: {

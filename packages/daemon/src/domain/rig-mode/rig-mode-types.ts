@@ -24,6 +24,8 @@
  * warning at `conventions/operator-context-mode-system/README.md`
  * §"L0–L3 Collision Warning" is load-bearing.
  */
+import type { Instant, StoredTime } from "../time-values.js";
+
 export type OperatorContextMode = "sleep" | "desk" | "mobile" | "away" | "focus" | "debug" | "human-led" | "delegated";
 
 export const OPERATOR_CONTEXT_MODES = [
@@ -194,8 +196,8 @@ export interface OperatorContextModeBinding {
   record: OperatorContextModeRecord;
   /** Qualifier value (rigId, workstreamId, qitemId) — null when scope is global_host. */
   qualifier: string | null;
-  /** ISO timestamp of last set. Used by drift-rule consumers. */
-  setAt: string;
+  /** When it was last set, as the store holds it (workspaces-pocg.15: StoredTime, minted by the adapter's row mapping). Used by drift-rule consumers. */
+  setAt: StoredTime;
   /** Who set it. Operator-only by contract — see update authority. */
   setBy: "operator";
 }
@@ -210,10 +212,25 @@ export interface OperatorContextModeBinding {
  * re-confirm to a real mode explicitly. The resolver does NOT default
  * to `desk` and never invents a binding.
  */
+/** A binding the store just set: its time is the store's clock, minted once (workspaces-pocg.15). */
+export type NewOperatorContextModeBinding = Omit<OperatorContextModeBinding, "setAt"> & { setAt: Instant };
+
+/** A stored binding as it is served: its time is the text the store holds, byte for byte, in the field's own position (workspaces-pocg.15). */
+export type OperatorContextModeBindingView = Omit<OperatorContextModeBinding, "setAt"> & { setAt: string };
+
+export function operatorContextModeBindingView(binding: OperatorContextModeBinding): OperatorContextModeBindingView {
+  return { ...binding, setAt: binding.setAt.text };
+}
+
 export interface EffectiveOperatorContextMode {
   binding: OperatorContextModeBinding;
   /** Why this binding won (which scope; for debug + UI surfacing). */
   resolvedScope: OperatorContextScope;
+}
+
+/** The effective mode as it is served (workspaces-pocg.15): its binding's time is the stored text. */
+export function effectiveOperatorContextModeView(effective: EffectiveOperatorContextMode): Omit<EffectiveOperatorContextMode, "binding"> & { binding: OperatorContextModeBindingView } {
+  return { ...effective, binding: operatorContextModeBindingView(effective.binding) };
 }
 
 /**

@@ -49,7 +49,7 @@ function rowToTenure(row: OccupantTenureRow): OccupantTenure {
     generationUuid: row.generation_uuid,
     kind: row.kind as OccupantKind,
     nativeSessionIdAtBoot: row.native_session_id_at_boot,
-    bootAt: row.boot_at,
+    bootAt: storedTimeOf(row.boot_at),
     conversationUuid: row.conversation_uuid ?? row.generation_uuid,
   };
 }

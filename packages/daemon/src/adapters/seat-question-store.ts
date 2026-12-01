@@ -3,6 +3,7 @@ import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQ
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
@@ -11,11 +12,14 @@ interface Row {
   asked_at: string; due_at: string | null; settled_at: string | null; logged_at: string | null; noted_at: string | null; answers: string | null; note: string | null;
 }
 
+const storedOrNull = (text: string | null) => text === null ? null : storedTimeOf(text);
+
 function toRow(r: Row): SeatQuestionRow {
   const parse = (text: string | null): unknown => { try { return text === null ? null : JSON.parse(text); } catch { return null; } };
   return {
     id: r.id, rigId: r.rig_id, nodeId: r.node_id, sessionName: r.session_name, generation: r.generation, state: r.state as SeatQuestionState,
-    toolInput: parse(r.tool_input), askedAt: r.asked_at, dueAt: r.due_at, settledAt: r.settled_at, loggedAt: r.logged_at, notedAt: r.noted_at,
+    toolInput: parse(r.tool_input), askedAt: storedTimeOf(r.asked_at), dueAt: storedOrNull(r.due_at), settledAt: storedOrNull(r.settled_at),
+    loggedAt: storedOrNull(r.logged_at), notedAt: storedOrNull(r.noted_at),
     answers: parse(r.answers) as Record<string, string> | null, note: r.note,
   };
 }

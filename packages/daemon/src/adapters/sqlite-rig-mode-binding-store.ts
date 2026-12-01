@@ -4,7 +4,7 @@
 
 import type Database from "better-sqlite3";
 import type { RigModeBindingStore } from "../domain/rig-mode/rig-mode-store.js";
-import type { Instant } from "../domain/time-values.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import type {
   OperatorContextMode,
   OperatorContextModeBinding,
@@ -34,7 +34,7 @@ function rowToBinding(row: BindingRow): OperatorContextModeBinding {
     mode: row.mode,
     record: record as OperatorContextModeRecord,
     qualifier: row.qualifier,
-    setAt: row.set_at,
+    setAt: storedTimeOf(row.set_at),
     setBy: "operator",
   };
 }

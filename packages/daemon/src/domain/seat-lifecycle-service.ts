@@ -1656,7 +1656,7 @@ export class SeatLifecycleService {
     }
 
     // workspaces-o9o.7: the old session is gone, so nothing more can reach it or be recorded by it, and the new one has not started.
-    const seatHandover = stoppedOccupant || input.handOverSince !== undefined ? this.retiringOccupantHandover(node.cwd, retiringTenure?.bootAt ?? null, seatSettings.settings) : { file: null };
+    const seatHandover = stoppedOccupant || input.handOverSince !== undefined ? this.retiringOccupantHandover(node.cwd, retiringTenure?.bootAt.text ?? null, seatSettings.settings) : { file: null };
     const handoverFile = seatHandover.file;
     const handOver = stoppedOccupant || input.handOverSince !== undefined
       ? this.handOverFromRetiringOccupant(canonicalSessionName, input.handOverSince, launchBeganAt, retiringGeneration, handoverFile,
