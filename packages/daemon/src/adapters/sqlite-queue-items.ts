@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, OpenWakeEscalation, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -24,6 +24,39 @@ export class SqliteQueueItems implements QueueItems {
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
     const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
     return row?.at == null ? null : storedTimeOf(row.at);
+  }
+
+  usageLimitBlockerId(blockerTag: string, poolTag: string, producer: string, bodyLead: string): QitemId | null {
+    const row = this.db.prepare(
+      `SELECT qitem_id FROM queue_items
+      WHERE state IN ('pending', 'in-progress', 'blocked')
+        AND (CASE WHEN json_valid(queue_items.tags)
+              THEN EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)
+               AND EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)
+              ELSE instr(queue_items.tags, '"' || ? || '"') > 0 AND instr(queue_items.tags, '"' || ? || '"') > 0 END
+              OR (queue_items.source_session = ? AND substr(queue_items.body, 1, length(?)) = ?))
+      LIMIT 1`,
+    ).get(blockerTag, poolTag, blockerTag, poolTag, producer, bodyLead, bodyLead) as { qitem_id: string } | undefined;
+    return row ? mintQitemId(row.qitem_id) : null;
+  }
+
+  openWakeEscalationAggregates(tag: string): OpenWakeEscalation[] {
+    const rows = this.db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?")
+      .all(`%"${tag}"%`) as Array<{ qitem_id: string; source_session: string; tags: string | null; ts_created: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, tags: row.tags, createdAt: storedTimeOf(row.ts_created) }));
+  }
+
+  openWakeEscalationCount(tag: string): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items
+            WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?`)
+      .get(`%"${tag}"%`) as { n: number }).n;
+  }
+
+  openWakeEscalationId(dedupTag: string): QitemId | null {
+    const row = this.db.prepare(`SELECT qitem_id FROM queue_items
+        WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? LIMIT 1`)
+      .get(`%"${dedupTag}"%`) as { qitem_id: string } | undefined;
+    return row ? mintQitemId(row.qitem_id) : null;
   }
 
   isRetiredPromptRecovery(qitemId: QitemId, promptTag: string, retirementNote: string): boolean {

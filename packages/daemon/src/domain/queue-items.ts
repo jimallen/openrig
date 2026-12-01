@@ -85,7 +85,23 @@ export interface WakeBackstopItem {
   tsCreated: StoredTime;
 }
 
+/** Queue facts for an active wake escalation. */
+export interface OpenWakeEscalation {
+  qitemId: QitemId;
+  sourceSession: string;
+  tags: string | null;
+  createdAt: StoredTime;
+}
+
 export interface QueueItems {
+  /** Find the existing active provider usage blocker by its tags or producer/body evidence. */
+  usageLimitBlockerId(blockerTag: string, poolTag: string, producer: string, bodyLead: string): QitemId | null;
+  /** Active wake escalations in the store's order, including raw tags. */
+  openWakeEscalationAggregates(tag: string): OpenWakeEscalation[];
+  /** Count active wake escalations using the store's tag match. */
+  openWakeEscalationCount(tag: string): number;
+  /** The first active escalation with the given dedup tag, or null. */
+  openWakeEscalationId(dedupTag: string): QitemId | null;
   /** Whether a recovery carries the prompt tag and its producer recorded the exact retirement note. */
   isRetiredPromptRecovery(qitemId: QitemId, promptTag: string, retirementNote: string): boolean;
   /** Recovery disposition facts for an item, or null if it is absent. */

@@ -589,23 +589,8 @@ async function ensureUsageLimitBlocker(
 ): Promise<QueueItem> {
   const poolTag = usageLimitPoolTag(pool.poolKey);
   const bodyLead = usageLimitBlockerBodyLead(pool.poolKey);
-  const existing = deps.db.prepare(
-    `SELECT qitem_id FROM queue_items
-      WHERE state IN ('pending', 'in-progress', 'blocked')
-        AND (CASE WHEN json_valid(queue_items.tags)
-              THEN EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)
-               AND EXISTS (SELECT 1 FROM json_each(queue_items.tags) WHERE value = ?)
-              -- OF-140: a blocker whose tags are damaged is still THERE. Matched as quoted text (instr: exact, no wildcards) so
-              -- getById refuses it by name and the pool waits, instead of opening a second blocker beside it.
-              ELSE instr(queue_items.tags, '"' || ? || '"') > 0 AND instr(queue_items.tags, '"' || ? || '"') > 0 END
-              -- OF-147: tags overwritten so that NO pool identity survives (e.g. '{not json', or a readable '[]') are matched by
-              -- what the ladder itself wrote beside the tags: the source session and the body's exact leading words (the pool
-              -- key plus the '; ' that ends it, so claude:local never matches claude:local2).
-              OR (queue_items.source_session = ? AND substr(queue_items.body, 1, length(?)) = ?))
-      LIMIT 1`,
-  ).get(USAGE_LIMIT_BLOCKER_TAG, poolTag, USAGE_LIMIT_BLOCKER_TAG, poolTag, LADDER_ACTOR, bodyLead, bodyLead) as { qitem_id: QitemId } | undefined;
-
-  let blocker = existing ? deps.queueRepo.getById(existing.qitem_id) : null;
+  const existing = deps.queueRepo.itemReads.usageLimitBlockerId(USAGE_LIMIT_BLOCKER_TAG, poolTag, LADDER_ACTOR, bodyLead);
+  let blocker = existing ? deps.queueRepo.getById(existing) : null;
   if (blocker) {
     const wake = deps.queueRepo.getParkWakeStatus(blocker.qitemId);
     if (wake?.kind === "timer" && wake.live) return blocker;
@@ -649,7 +634,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     deps.queueRepo.settlePumpedWakes();
     // Retire only aggregates whose explicitly tagged underlying members all
     // resolved. Legacy untagged history is not interpreted from its body.
-    const aggregates = deps.db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?").all(`%"${WAKE_ESCALATION_TAG}"%`) as Array<{ qitem_id: QitemId; source_session: string; tags: string; ts_created: string }>;
+    const aggregates = deps.queueRepo.itemReads.openWakeEscalationAggregates(WAKE_ESCALATION_TAG);
     // OF-117: a row the tick cannot read is named and skipped, so one damaged row never stops wake delivery for every seat.
     const readRow = (qitemId: QitemId): QueueItem | null => {
       try {
@@ -663,15 +648,15 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     for (const aggregate of aggregates) {
       const aggregateTags = readStoredJsonStrings(aggregate.tags);
       if (aggregateTags === null) {
-        log(`[wake-ladder] ${aggregate.qitem_id} skipped: its saved tags is not a readable list (repair or remove the row)`);
+        log(`[wake-ladder] ${aggregate.qitemId} skipped: its saved tags is not a readable list (repair or remove the row)`);
         continue;
       }
       if (aggregateTags.includes(PROMPT_ALERT_TAG)) continue;
       const ids = aggregateTags.filter(t => t.startsWith("recovery-for:")).map(t => mintQitemId(t.slice("recovery-for:".length)));
       if (ids.length && ids.every(id => {
         const row = readRow(id);
-        return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.ts_created));
-      })) await deps.queueRepo.update({ qitemId: aggregate.qitem_id, actorSession: aggregate.source_session, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
+        return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.createdAt.text));
+      })) await deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
     }
     const intervalS = deps.retryIntervalSeconds ?? resolveWakeRetryIntervalSeconds(deps.settings ?? DEFAULT_SETTINGS);
     const cap = deps.retryCap ?? resolveWakeRetryCap(deps.settings ?? DEFAULT_SETTINGS);
@@ -964,14 +949,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       }
     }
 
-    const escalationsOpen = (
-      deps.db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM queue_items
-            WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?`,
-        )
-        .get(`%"${WAKE_ESCALATION_TAG}"%`) as { n: number }
-    ).n;
+    const escalationsOpen = deps.queueRepo.itemReads.openWakeEscalationCount(WAKE_ESCALATION_TAG);
     const outcome = actions.length > 0 ? "actions" : "clean";
     status?.record(outcome, { active: activeLadders, escalations: escalationsOpen, exhausted: exhaustedThisTick });
     return { outcome, actions };
@@ -1304,26 +1282,21 @@ async function refreshEscalationRowIfExists(
   members: Array<{ row: QueueItem }>,
   dedupTag = escalationDedupTag(dest),
 ): Promise<boolean> {
-  const existing = deps.db
-    .prepare(
-      `SELECT qitem_id FROM queue_items
-        WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? LIMIT 1`,
-    )
-    .get(`%"${dedupTag}"%`) as { qitem_id: QitemId } | undefined;
+  const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
   if (!existing) return true;
   // OF-140: the aggregate was found by its tag text, so it exists. If its saved columns are damaged it cannot take new
   // members: false tells the caller to leave this destination alone (named in the log) instead of failing the tick.
-  const row = readOrName(deps, existing.qitem_id);
+  const row = readOrName(deps, existing);
   if (row === UNREADABLE) return false;
   if (!row) return true;
   const tags = row.tags ?? [];
   const added = members.map(m => recoveryTag(m.row.qitemId)).filter(tag => !tags.includes(tag));
   if (!added.length) return true;
   deps.db.transaction(() => {
-    deps.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify([...tags, ...added]), existing.qitem_id);
-    deps.queueRepo.transitionLog.append({ qitemId: existing.qitem_id, state: row.state, actorSession: LADDER_ACTOR,
+    deps.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify([...tags, ...added]), existing);
+    deps.queueRepo.transitionLog.append({ qitemId: existing, state: row.state, actorSession: LADDER_ACTOR,
       transitionNote: `wake-escalation members added: ${added.join(", ")}`,
-      closureTarget: row.state === "in-progress" ? deps.queueRepo.retainedClaimBlocker(existing.qitem_id) : undefined });
+      closureTarget: row.state === "in-progress" ? deps.queueRepo.retainedClaimBlocker(existing) : undefined });
   })();
   return true;
 }
@@ -1337,17 +1310,12 @@ async function ensureEscalationRow(
   dedupTag = escalationDedupTag(dest),
   extraTags: string[] = [],
 ): Promise<{ qitemId: QitemId } | null> {
-  const existing = deps.db
-    .prepare(
-      `SELECT qitem_id FROM queue_items
-        WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? LIMIT 1`,
-    )
-    .get(`%"${dedupTag}"%`) as { qitem_id: QitemId } | undefined;
+  const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
   if (existing) {
     // OF-140: null = the existing aggregate is damaged. It is not "absent" (no second aggregate is created beside it) and
     // it is not woken or marked on a guess; the caller skips this destination until the row is repaired.
     if (!(await refreshEscalationRowIfExists(deps, dest, members, dedupTag))) return null;
-    return { qitemId: existing.qitem_id };
+    return { qitemId: existing };
   }
   const body =
     `WAKE ESCALATION (aggregated per destination)\n` +
