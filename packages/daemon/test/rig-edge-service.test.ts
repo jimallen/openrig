@@ -30,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -170,8 +171,10 @@ describe("rig edge add / list", () => {
       bind("advisor.lead", "advisor-lead@kernel");
       bind("queue.worker", "queue-worker@kernel");
       expect(defaultResolveOrchestrator(db, "queue-worker@kernel")).toBeNull();
+      expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBeNull();
       add("advisor.lead", "queue.worker", "delegates_to");
       expect(defaultResolveOrchestrator(db, "queue-worker@kernel")).toBe("advisor-lead@kernel");
+      expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");
     });
 
     it("restore order and the snapshot: the added edge is in the snapshot and makes its source launch first", async () => {

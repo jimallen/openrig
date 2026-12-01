@@ -686,9 +686,9 @@ describe("the queue ports' same-connection guard", () => {
   it("assertQueuePortsShare and the QueueRepository constructor refuse a port built over another handle, naming which", () => {
     const a = database();
     const b = database();
-    const queuePortsMixedTransitions = { items: new SqliteQueueItems(a), transitions: new SqliteQueueTransitions(b), wakes: new SqliteQueueWakes(a), seats: new SqliteSeatReader(a), watchdogJobs: sqliteQueuePorts(a).watchdogJobs };
-    const queuePortsMixedWakes = { items: new SqliteQueueItems(a), transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(b), seats: new SqliteSeatReader(a), watchdogJobs: sqliteQueuePorts(a).watchdogJobs };
-    const queuePortsMixedItems = { items: new SqliteQueueItems(b), transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(a), seats: new SqliteSeatReader(a), watchdogJobs: sqliteQueuePorts(a).watchdogJobs };
+    const queuePortsMixedTransitions = { ...sqliteQueuePorts(a), items: new SqliteQueueItems(a), transitions: new SqliteQueueTransitions(b), wakes: new SqliteQueueWakes(a), seats: new SqliteSeatReader(a) };
+    const queuePortsMixedWakes = { ...sqliteQueuePorts(a), items: new SqliteQueueItems(a), transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(b), seats: new SqliteSeatReader(a) };
+    const queuePortsMixedItems = { ...sqliteQueuePorts(a), items: new SqliteQueueItems(b), transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(a), seats: new SqliteSeatReader(a) };
     const queuePortsMixedWatchdog = { ...sqliteQueuePorts(a), watchdogJobs: sqliteQueuePorts(b).watchdogJobs };
     expect(() => assertQueuePortsShare(queuePortsMixedTransitions, a)).toThrow("queuePorts.transitions must share the repository's database connection");
     expect(() => assertQueuePortsShare(queuePortsMixedWakes, a)).toThrow("queuePorts.wakes must share the repository's database connection");
@@ -711,7 +711,7 @@ describe("the queue ports' same-connection guard", () => {
     expect(production.transitionTelemetry).toBeInstanceOf(SqliteQueueTransitionTelemetry);
     expect(production.transitionTelemetry?.sharesConnectionWith(a)).toBe(true);
     const bare = sqliteQueuePorts(a);
-    expect(new QueueRepository(a, bus, { items: bare.items, transitions: bare.transitions, wakes: bare.wakes, seats: bare.seats, watchdogJobs: bare.watchdogJobs }).transitionTelemetry).toBeUndefined();
+    expect(new QueueRepository(a, bus, { items: bare.items, transitions: bare.transitions, wakes: bare.wakes, seats: bare.seats, watchdogJobs: bare.watchdogJobs, recoveryOwner: bare.recoveryOwner }).transitionTelemetry).toBeUndefined();
     const mixed = { ...sqliteQueuePorts(a), telemetry: new SqliteQueueTransitionTelemetry(b) };
     expect(() => assertQueuePortsShare(mixed, a)).toThrow("queuePorts.telemetry must share the repository's database connection");
     expect(() => new QueueRepository(a, bus, mixed)).toThrow("queuePorts.telemetry");

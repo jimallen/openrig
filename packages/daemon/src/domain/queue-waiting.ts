@@ -39,6 +39,12 @@ export function isReturnToPending(step: TransitionStep): boolean {
 /** A wait timer's job, as far as the waiting view reads it: whether it is active, and the scheduler's own due time (nextDueAt). */
 export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "specYaml" | "registeredAt" | "intervalSeconds" | "scanIntervalSeconds" | "lastEvaluationAt" | "lastEvaluationUnreadable">;
 
+/** Routing's answer to who recovers a destination's obligation, on the Queue transaction's connection. */
+export interface WaitingRecoveryOwner {
+  sharesConnectionWith(handle: unknown): boolean;
+  resolve(destinationSession: string): string | null;
+}
+
 /**
  * workspaces-m0u9: what the waiting view reads, each from the port of the aggregate it belongs to, none through a database handle:
  * the queue item and its blocker (QueueItems), the transition history (QueueTransitions: progress is isMeaningfulStep, and

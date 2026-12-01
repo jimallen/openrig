@@ -240,7 +240,7 @@ const ROWS: Row[] = [
     act: (db, other) => new SliceIndexer({ db, queueItems: on(other).items, slicesRoot: "", dogfoodEvidenceRoot: null }) },
 
   // ---- queue and outbox ports ----
-  ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry"] as const).map((member): Row => ({
+  ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry", "recoveryOwner"] as const).map((member): Row => ({
     site: "domain/queue-ports.ts",
     text: member === "watchdogJobs" ? "QueueRepository: watchdog jobs must use the same database connection as db" : `QueueRepository: queuePorts.${member} must share the repository's database connection`,
     act: (db, other) => assertQueuePortsShare({ ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }, db),

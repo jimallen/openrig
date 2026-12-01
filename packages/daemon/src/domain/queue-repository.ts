@@ -21,7 +21,6 @@ export { deriveCrossHostSuccessorId };
 import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
 import type { QueueItems } from "./queue-items.js";
-import { defaultResolveOrchestrator } from "./queue-owner.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
@@ -820,6 +819,7 @@ export class QueueRepository {
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
   private readonly wakeSuspendOverride: string | undefined;
+  private readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
    *  workflow domain's is-live-frontier-packet predicate. */
   private readonly workflowFrontierPredicate:
@@ -871,6 +871,7 @@ export class QueueRepository {
     this.eventBus = eventBus;
     assertQueuePortsShare(queuePorts, db);
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
+    this.waitingRecoveryOwner = queuePorts.recoveryOwner;
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
@@ -4335,7 +4336,7 @@ export class QueueRepository {
       transitions: this.transitionLog,
       wakes: this.wakeRepo,
       jobs: this.requireWatchdogJobs(),
-      recoveryOwner: (session) => defaultResolveOrchestrator(this.db, session),
+      recoveryOwner: (session) => this.waitingRecoveryOwner.resolve(session),
     }, qitemId, this.activityReader, this.settings);
     if (view && ["pending", "in-progress"].includes(view.state)) {
       // #514 — the unclaimed sweep skips a pending ask already posted to its human in the current
