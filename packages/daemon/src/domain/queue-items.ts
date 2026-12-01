@@ -170,6 +170,8 @@ export interface ReviewWorkflowExceptionCandidate {
 }
 
 export interface QueueItems {
+  /** Keepalive frontier facts in SQLite query order, omitting missing IDs. */
+  keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
   /** Human-routed active candidates, optionally prefiltered by tag, in store order. */
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
   /** In-progress slice work with stored deadlines before the supplied ceiling. */

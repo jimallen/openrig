@@ -11,6 +11,16 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[] {
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = this.db.prepare(`SELECT qitem_id, destination_session, state, ts_created, claimed_at, closure_required_at
+      FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as Array<{ qitem_id: string; destination_session: string; state: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }>;
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), destinationSession: r.destination_session, state: r.state,
+      createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
+      closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at) }));
+  }
+
   private reviewQueueTableExists(): boolean {
     try { return this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get("queue_items") !== undefined; }
     catch { return false; }

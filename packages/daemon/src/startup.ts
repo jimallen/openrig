@@ -2951,6 +2951,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // into one bounded wake. Wakes/flags only; cooldown via engine throttle.
       additionalPolicies: [
         makeWorkflowKeepalivePolicy({
+          queueItems: queuePorts.items,
           watchdogJobs: watchdogJobsRepoInstance,
           db,
           workflowInstances: workflowInstancesStore,

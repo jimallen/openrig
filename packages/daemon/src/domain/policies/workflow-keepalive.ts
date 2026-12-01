@@ -32,6 +32,7 @@ import {
 } from "../workflow-deadline.js";
 import { setOff, shellWord } from "../active-occupant.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { QueueItems } from "../queue-items.js";
 import type { WorkflowInstances } from "../workflow-instances.js";
 
 interface WorkflowKeepaliveContext {
@@ -52,17 +53,9 @@ interface WorkflowKeepaliveContext {
   deadline_gated?: boolean;
 }
 
-interface QueueOwnerRow {
-  qitem_id: QitemId;
-  destination_session: string;
-  state: string;
-  ts_created: string;
-  claimed_at: string | null;
-  closure_required_at: string | null;
-}
-
 export interface WorkflowKeepaliveDeps {
   db: Database.Database;
+  queueItems: Pick<QueueItems, "keepaliveFrontierOf" | "sharesConnectionWith">;
   watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts" | "sharesConnectionWith">;
   /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding (required: wired in startup.ts; must read `db`). */
   workflowInstances: WorkflowInstances;
@@ -81,6 +74,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
   if (!workflowInstances.sharesConnectionWith(db)) {
     throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
   }
+  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");
   if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
 
   return {
@@ -143,17 +137,8 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
 
       // Resolve frontier qitem owners (+ FR-2 anchor fields) from queue_items.
       const resolvedFrontierOwners: string[] = [];
-      let frontierRows: QueueOwnerRow[] = [];
-      if (frontier.length > 0) {
-        const placeholders = frontier.map(() => "?").join(",");
-        frontierRows = db
-          .prepare(
-            `SELECT qitem_id, destination_session, state, ts_created, claimed_at, closure_required_at
-             FROM queue_items WHERE qitem_id IN (${placeholders})`,
-          )
-          .all(...frontier) as QueueOwnerRow[];
-        for (const r of frontierRows) resolvedFrontierOwners.push(r.destination_session);
-      }
+      const frontierRows = frontier.length > 0 ? deps.queueItems.keepaliveFrontierOf(frontier.map(mintQitemId)) : [];
+      for (const row of frontierRows) resolvedFrontierOwners.push(row.destinationSession);
 
       // OPR.0.4.6.WF1 FR-2+FR-3: evaluate the step deadline (derived,
       // never stored). Deadline-gated (auto-armed) jobs stay quiet
@@ -167,12 +152,12 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
           currentStepId,
         },
         frontierRows.map((r) => ({
-          qitemId: r.qitem_id,
+          qitemId: r.qitemId,
           state: r.state,
-          destinationSession: r.destination_session,
-          tsCreated: r.ts_created,
-          claimedAt: r.claimed_at,
-          closureRequiredAt: r.closure_required_at,
+          destinationSession: r.destinationSession,
+          tsCreated: r.createdAt?.text ?? null!,
+          claimedAt: r.claimedAt?.text ?? null,
+          closureRequiredAt: r.closureRequiredAt?.text ?? null,
         })),
         new Date(),
       );
