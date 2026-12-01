@@ -25,7 +25,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe("workspaces-pocg.10 A3: the health cluster is in domain/health/", () => {
   it("holds the moved files and ceremony evidence port, and no health-* file stays at the domain root", () => {
-    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual([...MOVED, "ceremony-evidence", "human-inbox-waiting-health"].sort());
+    expect(fs.readdirSync(folder).filter((f) => f.endsWith(".ts")).map((f) => f.replace(/\.ts$/, "")).sort()).toEqual([...MOVED, "ceremony-evidence", "human-inbox-waiting-health", "health-files"].sort());
     expect(fs.readdirSync(domain).filter((f) => /^health-.*\.ts$/.test(f))).toEqual([]);
   });
 

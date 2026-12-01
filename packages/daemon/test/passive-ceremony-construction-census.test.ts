@@ -17,7 +17,7 @@ describe("passive ceremony source construction", () => {
       const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
       const visit = (node: ts.Node): void => {
         if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "PassiveCeremonySource") {
-          const argument = node.arguments?.[3];
+          const argument = node.arguments?.[4];
           const fromBundle = file === "packages/daemon/src/startup.ts" && argument?.getText(source) === "startupStore.ceremonyEvidence";
           sites.push({ file, argument: fromBundle ? "SqliteCeremonyEvidence" : argument && ts.isNewExpression(argument) && ts.isIdentifier(argument.expression) ? argument.expression.text : "missing or not constructed" });
         }
