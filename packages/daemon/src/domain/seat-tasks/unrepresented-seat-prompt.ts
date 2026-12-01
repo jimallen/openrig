@@ -153,13 +153,13 @@ export class UnrepresentedSeatSweep {
   private recordOwedEnds(ports: UnrepresentedSeatPorts, session: string): void {
     const owed = this.owedEnds.get(session);
     if (!owed) return;
-    let failure: unknown = null;
+    let failure: Error | null = null;
     for (const nodeId of [...owed]) {
       try {
         ports.recordSpellEnded(nodeId);
         owed.delete(nodeId);
       } catch (err) {
-        failure ??= err;
+        failure ??= err instanceof Error ? err : new Error("recording a spell end failed", { cause: err });
       }
     }
     if (owed.size === 0) this.owedEnds.delete(session);
