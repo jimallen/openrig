@@ -8,7 +8,7 @@ import { terminalAuthMiddleware } from "../src/routes/terminal-ws.js";
 const terminal = "terminal-test-token";
 const operator = "operator-test-token";
 const peer = { incoming: { socket: { remoteAddress: "127.0.0.1" } }, outgoing: {} };
-const proxyMarks = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request"] as const;
+const proxyMarks = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request", "X-Real-IP", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "True-Client-IP", "CF-Connecting-IP", "X-Original-Forwarded-For"] as const;
 
 function app(operatorToken: string | null = operator) {
   const a = new Hono();

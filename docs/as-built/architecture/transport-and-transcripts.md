@@ -190,14 +190,15 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   http-only (no ssh path exists for them); on an ssh host they fail with a
   structured error naming the transport requirement
   (`remote-host-ops.ts:47`), never a fallback.
-- **Terminal-bearer posture (workspaces-98yn, Jim 2026-12-01).** Loopback requests need no daemon bearer; Tailscale is the
-  host boundary. Requests from beyond loopback retain the existing token rules. Each daemon still holds its terminal token for remote
+- **Terminal-bearer posture (workspaces-98yn, Jim 2026-12-01).** Direct loopback requests need no terminal bearer; Tailscale is the
+  host boundary. A loopback connection with a proxy mark is treated as remote and retains the token rules. A configured operator token
+  remains required for operator routes even on direct loopback. Each daemon still holds its terminal token for remote
   access, including when it binds only loopback.
-  - **Writes and reads.** Loopback requests reach their route without a daemon bearer. Beyond loopback, the shared listener gate requires
+  - **Writes and reads.** Direct loopback requests reach their route without a terminal bearer, subject to route-specific checks. Beyond loopback and for proxy-marked connections, the shared listener gate requires
     a held bearer for reads and writes except the pairing bootstrap; route-specific checks still apply. Activity hook handlers continue
     to check their own hook token.
   - **Terminal-class routes** (transport, messages, compaction, terminal WebSocket, session operations, terminal open, host readiness,
-    transcripts and ask) need no terminal bearer from loopback. Beyond loopback they retain their terminal-token requirement.
+    transcripts and ask) need no terminal bearer from direct loopback. Beyond loopback and for proxy-marked connections they retain their terminal-token requirement.
   - The token is `OPENRIG_TERMINAL_BEARER_TOKEN` when set, else `<OPENRIG_HOME>/terminal-token`, which the daemon makes at start when
     absent (64 hex characters, mode 0600; `adapters/terminal-token-file.ts`; the choice is `domain/terminal-token-policy.ts`
     decideTerminalToken). Every listener's address is still checked when it comes up (`index.ts`, listenerTokenProblem). A default bind

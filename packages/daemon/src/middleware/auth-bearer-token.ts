@@ -164,7 +164,7 @@ export function authBearerTokenMiddleware(
  * address is loopback is "loopback" unless the request carries a proxy mark; any other address, a marked connection, or one that cannot
  * be read is "remote" (fail closed).
  */
-const PROXY_MARKS = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request"] as const;
+const PROXY_MARKS = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request", "X-Real-IP", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "True-Client-IP", "CF-Connecting-IP", "X-Original-Forwarded-For"] as const;
 
 export function requestPeer(c: Context): RequestPeer {
   const env = c.env as { incoming?: { socket?: { remoteAddress?: unknown } } } | undefined;
