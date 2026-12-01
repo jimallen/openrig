@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory-capture-guard.js";
+import { ShadowCapture } from "../src/domain/shadow-capture.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -154,6 +156,8 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
+    act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }), on(db).rigRepo) },
   { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
     act: (db, other) => new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
   { site: "domain/workflow-exception-escalation.ts", text: "Stuck exception: Queue items must share the exception database connection",

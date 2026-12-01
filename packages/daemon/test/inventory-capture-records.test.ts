@@ -58,3 +58,16 @@ it.each(["nodes?full=true", "nodes/worker", "graph?full=true"])("routes %s read 
     expect(read).toHaveBeenCalledWith(node.id, name);
   } finally { db.close(); }
 });
+
+it("refuses inventory capture when session records use another database", async () => {
+  const db = createFullTestDb();
+  const other = createFullTestDb();
+  try {
+    const setup = createTestApp(db, { appDeps: { shadowCapture: capture(), sessionRecords: new SqliteSessionRecords(other) } });
+    const rig = setup.rigRepo.createRig("split-capture");
+    const response = await setup.app.request(`/api/rigs/${rig.id}/nodes?full=true`);
+    expect(response.status).toBe(500);
+    const disabled = createTestApp(db, { appDeps: { sessionRecords: new SqliteSessionRecords(other) } });
+    expect((await disabled.app.request(`/api/rigs/${rig.id}/nodes?full=true`)).status).toBe(200);
+  } finally { other.close(); db.close(); }
+});
