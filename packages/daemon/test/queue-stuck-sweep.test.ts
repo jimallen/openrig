@@ -218,7 +218,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("reports a failed sweep when transition evidence cannot be read", async () => {
     const row = await mkRow(); failNudge(row.qitemId);
     vi.spyOn(repo.transitionLog, "sweepLadderNotesOf").mockImplementation(() => { throw new Error("evidence unavailable"); });
-    expect((await runSweep()).result).toMatchObject({ outcome: "failed", error: expect.stringContaining("evidence unavailable") });
+    const result = (await runSweep()).result;
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain("evidence unavailable");
   });
 
   it("OVERDUE FINDING LAST TRANSITION: shows claimant's last transition, skipping daemon closure-overdue note", async () => {
@@ -628,7 +630,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
             return target.create(...args);
           };
         }
-        const value = Reflect.get(target, prop, receiver);
+        const value: unknown = Reflect.get(target, prop, receiver);
         return typeof value === "function" ? value.bind(target) : value;
       },
     });

@@ -35,8 +35,12 @@ describe("stuck-sweep transition evidence port", () => {
     const { transitions: t, insert } = fixture();
     expect(t.sweepLastTransitionOf(Q, ["queue@system"])).toBeNull();
     insert("queue_transitions", 1, Q, null, "worker@r", "broken time"); insert("queue_transitions", 2, Q, "bookkeeping", "queue@system", "newer");
-    expect(t.sweepLastTransitionOf(Q, ["queue@system"])).toEqual({ note: null, at: expect.objectContaining({ text: "broken time" }) });
-    expect(t.sweepLastTransitionOf(Q, ["worker@r", "queue@system"])).toEqual({ note: "bookkeeping", at: expect.objectContaining({ text: "newer" }) });
+    const preferred = t.sweepLastTransitionOf(Q, ["queue@system"]);
+    expect(preferred?.note).toBeNull();
+    expect(preferred?.at.text).toBe("broken time");
+    const fallback = t.sweepLastTransitionOf(Q, ["worker@r", "queue@system"]);
+    expect(fallback?.note).toBe("bookkeeping");
+    expect(fallback?.at.text).toBe("newer");
   });
   it("propagates missing and malformed tables on each read", () => {
     const { db, transitions: t } = fixture();
