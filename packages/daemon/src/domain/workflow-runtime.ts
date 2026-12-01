@@ -302,18 +302,15 @@ export class WorkflowRuntime {
     const instanceTag = `instance:${instanceId}`;
     const inspectCommand = (qitemId: QitemId) => "rig queue show " + qitemId + " --full --json";
     const entries: Array<{ tsCreated: string; qitemId: QitemId; entry: ExceptionObligation }> = [];
-    const readable = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE json_valid(tags)
-      AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
-      AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-      .all(instanceTag) as Array<{ qitem_id: QitemId; ts_created: string }>;
+    const readable = this.queueRepo.itemReads.workflowExceptionObligationCandidates(instanceId);
     for (const row of readable) {
       try {
-        const q = this.queueRepo.getById(row.qitem_id)!;
-        entries.push({ tsCreated: row.ts_created, qitemId: row.qitem_id, entry: { qitemId: q.qitemId, ownerSession: q.destinationSession, state: q.state,
+        const q = this.queueRepo.getById(row.qitemId)!;
+        entries.push({ tsCreated: (row.createdAt?.text ?? null) as string, qitemId: row.qitemId, entry: { qitemId: q.qitemId, ownerSession: q.destinationSession, state: q.state,
           evidenceRef: q.evidenceRef, tags: q.tags, handedOffFrom: q.handedOffFrom, inspectCommand: inspectCommand(q.qitemId) } });
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
-        entries.push({ tsCreated: row.ts_created, qitemId: row.qitem_id, entry: { qitemId: row.qitem_id, unreadable: [...err.columns], inspectCommand: inspectCommand(row.qitem_id) } });
+        entries.push({ tsCreated: (row.createdAt?.text ?? null) as string, qitemId: row.qitemId, entry: { qitemId: row.qitemId, unreadable: [...err.columns], inspectCommand: inspectCommand(row.qitemId) } });
       }
     }
     for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", instanceTag] })) {
@@ -951,12 +948,7 @@ export class WorkflowRuntime {
   reconcileStuckExceptions(instanceId?: string): number {
     let closed = 0;
     this.eventBus.withNotifyEnvelope((register) => {
-      const rows = this.db.prepare(`SELECT qitem_id, tags FROM queue_items
-        WHERE state IN ('pending','in-progress','blocked') AND json_valid(tags)
-          AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
-          AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
-          AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?))`
-      ).all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: QitemId; tags: string }>;
+      const rows = this.queueRepo.itemReads.workflowStuckExceptionCandidates(instanceId);
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
       for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", "exception:stuck_overdue", ...(instanceId ? [`instance:${instanceId}`] : [])], states: OPEN_QUEUE_STATES })) {
@@ -965,7 +957,7 @@ export class WorkflowRuntime {
       for (const row of rows) {
         const tags: unknown = JSON.parse(row.tags);
         if (!Array.isArray(tags)) {
-          console.error(`[workflow-runtime] stuck exception ${row.qitem_id} left open: its saved tags are not a list of tags (repair or remove the row)`);
+          console.error(`[workflow-runtime] stuck exception ${row.qitemId} left open: its saved tags are not a list of tags (repair or remove the row)`);
           continue;
         }
         const one = (prefix: string): string | undefined => {
@@ -986,7 +978,7 @@ export class WorkflowRuntime {
           packet = this.queueRepo.getById(packetId);
         } catch (err) {
           if (!isUnreadableRowError(err)) throw err;
-          console.error(`[workflow-runtime] stuck exception ${row.qitem_id} left open: ${err.table} row ${err.rowId} has a saved ${err.columns.join(", ")} that is not readable JSON (repair or remove the row)`);
+          console.error(`[workflow-runtime] stuck exception ${row.qitemId} left open: ${err.table} row ${err.rowId} has a saved ${err.columns.join(", ")} that is not readable JSON (repair or remove the row)`);
           continue;
         }
         // Unknown or conflicting provenance cannot certify recovery.
@@ -1007,7 +999,7 @@ export class WorkflowRuntime {
           if (verdict.state !== "healthy") continue;
         }
         const updated = this.queueRepo.updateWithinTransaction({
-          qitemId: row.qitem_id, actorSession: instance.createdBySession,
+          qitemId: row.qitemId, actorSession: instance.createdBySession,
           state: "done", closureReason: "no-follow-on",
           transitionNote: `workflow overdue occurrence resolved: instance ${id}, packet ${packetId}; ${live ? `packet is ${packet.state} and no longer overdue` : "packet is no longer an active frontier obligation"}`,
         });
@@ -1404,22 +1396,15 @@ export class WorkflowRuntime {
     input: { actorSession: string; decision?: string },
     register: (event: PersistedEvent) => void,
   ): number {
-    const openItems = this.db.prepare(
-      `SELECT qitem_id FROM queue_items
-       WHERE state IN ('pending','in-progress','blocked')
-         AND json_valid(tags)
-         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
-         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
-         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`,
-    ).all(`instance:${instanceId}`, `occurrence:${failedPacketId}`) as Array<{ qitem_id: QitemId }>;
+    const openItems = this.queueRepo.itemReads.workflowFailureExceptionIds(instanceId, failedPacketId);
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.
     for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", `instance:${instanceId}`, `occurrence:${failedPacketId}`], states: OPEN_QUEUE_STATES })) {
       console.error(`[workflow-runtime] exception item ${damaged.qitemId} for occurrence ${failedPacketId} left open: its saved tags are not readable JSON (repair or remove the row)`);
     }
-    for (const row of openItems) {
+    for (const qitemId of openItems) {
       const closed = this.queueRepo.updateWithinTransaction({
-        qitemId: row.qitem_id,
+        qitemId,
         actorSession: input.actorSession,
         state: "done",
         closureReason: "no-follow-on",

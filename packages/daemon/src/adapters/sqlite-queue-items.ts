@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -53,6 +53,34 @@ export class SqliteQueueItems implements QueueItems {
       blocked_on, closure_required_at FROM queue_items WHERE state = 'in-progress' AND closure_required_at IS NOT NULL
       AND closure_required_at < ? AND tags LIKE '%"slice:%'`).all(ceiling) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0];
     return this.reviewAttentionFacts(rows);
+  }
+
+  workflowExceptionObligationCandidates(instanceId: string): WorkflowExceptionObligationCandidate[] {
+    const rows = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE json_valid(tags)
+      AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
+      AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
+      .all(`instance:${instanceId}`) as Array<{ qitem_id: string; ts_created: string | null }>;
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created) }));
+  }
+
+  workflowStuckExceptionCandidates(instanceId?: string): WorkflowStuckExceptionCandidate[] {
+    const rows = this.db.prepare(`SELECT qitem_id, tags FROM queue_items
+      WHERE state IN ('pending','in-progress','blocked') AND json_valid(tags)
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
+        AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?))`)
+      .all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: string; tags: string }>;
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), tags: r.tags }));
+  }
+
+  workflowFailureExceptionIds(instanceId: string, occurrenceId: QitemId): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
+      WHERE state IN ('pending','in-progress','blocked') AND json_valid(tags)
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
+        AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
+      .all(`instance:${instanceId}`, `occurrence:${occurrenceId}`) as Array<{ qitem_id: string }>;
+    return rows.map(r => mintQitemId(r.qitem_id));
   }
 
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {

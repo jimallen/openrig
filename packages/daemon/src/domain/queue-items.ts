@@ -153,6 +153,8 @@ export interface ReviewAttentionCandidate {
   tags: string | null; summary: string | null; blockedOn: string | null;
   closureRequiredAt: StoredTime | null; evidenceRef: string | null;
 }
+export interface WorkflowExceptionObligationCandidate { qitemId: QitemId; createdAt: StoredTime | null }
+export interface WorkflowStuckExceptionCandidate { qitemId: QitemId; tags: string }
 
 export interface ReviewFrontierPacket {
   qitemId: QitemId; state: string; destinationSession: string; createdAt: StoredTime | null;
@@ -167,6 +169,12 @@ export interface QueueItems {
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
   /** In-progress slice work with stored deadlines before the supplied ceiling. */
   reviewOverdueCandidates(ceiling: string): ReviewAttentionCandidate[];
+  /** Readable workflow-exception identities and creation times for one instance. */
+  workflowExceptionObligationCandidates(instanceId: string): WorkflowExceptionObligationCandidate[];
+  /** Open readable stuck-exception facts, optionally scoped to one instance. */
+  workflowStuckExceptionCandidates(instanceId?: string): WorkflowStuckExceptionCandidate[];
+  /** Open readable exception identities for one failed occurrence. */
+  workflowFailureExceptionIds(instanceId: string, occurrenceId: QitemId): QitemId[];
   /** Recorded frontier packet, including terminal states, or null if absent. */
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
   /** Open exception candidates in physical row order for one workflow instance. */
