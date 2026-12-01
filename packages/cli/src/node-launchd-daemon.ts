@@ -64,7 +64,7 @@ function launchdTarget(label: string): string {
   return `gui/${uid}/${label}`;
 }
 function runLaunchctl(args: string[], timeoutMs = 5000): string {
-  return execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: timeoutMs, env: { ...process.env, LC_ALL: "C" } });
+  return execFileSync("/bin/launchctl", args, { encoding: "utf8", timeout: timeoutMs, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
 }
 function isLaunchdJobLoaded(label: string): boolean {
   try { runLaunchctl(["print", launchdTarget(label)]); return true; }
