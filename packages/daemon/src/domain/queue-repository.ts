@@ -2504,14 +2504,7 @@ export class QueueRepository {
     asSource: { total: number };
   } {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
-    const countByState = (state: string): number => {
-      const row = this.db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state = ?`
-        )
-        .get(session, state) as { n: number };
-      return row.n;
-    };
+    const countByState = (state: string): number => this.items.countDestinationState(session, state);
     const recent = this.db
       .prepare(
         `SELECT * FROM queue_items
@@ -2521,9 +2514,7 @@ export class QueueRepository {
           LIMIT ?`
       )
       .all(session, limit) as QueueItemRow[];
-    const sourceTotalRow = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE source_session = ?`)
-      .get(session) as { n: number };
+    const sourceTotal = this.items.countSource(session);
     return {
       session,
       asDestination: {
@@ -2532,7 +2523,7 @@ export class QueueRepository {
         blocked: countByState("blocked"),
         recent: recent.map((r) => this.rowToItem(r, true, "mark")),
       },
-      asSource: { total: sourceTotalRow.n },
+      asSource: { total: sourceTotal },
     };
   }
 
@@ -2549,10 +2540,7 @@ export class QueueRepository {
    *  owned), by the exact session name. A settled row is not work, and a row the session SENT is not work addressed to it. The one definition of
    *  "this seat owns work" the idle-seat alert reads (a seat is not idle while it has any). */
   countOpenFor(destinationSession: string): number {
-    const row = this.db
-      .prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${ACTIVE_QUEUE_STATES.map(() => "?").join(", ")})`)
-      .get(destinationSession, ...ACTIVE_QUEUE_STATES) as { n: number };
-    return row.n;
+    return this.items.countDestinationStates(destinationSession, ACTIVE_QUEUE_STATES);
   }
 
   listInProgressForDestination(session: string): QueueItem[] {

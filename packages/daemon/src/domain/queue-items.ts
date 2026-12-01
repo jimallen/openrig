@@ -177,6 +177,10 @@ export interface QueueItems {
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
   /** First historical stuck exception for the occurrence, excluding the current recovery. */
   historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null;
+  /** Counts for exact Queue participants and persisted state values. */
+  countDestinationState(destination: string, state: string): number;
+  countDestinationStates(destination: string, states: readonly string[]): number;
+  countSource(source: string): number;
   /** Human-routed active candidates, optionally prefiltered by tag, in store order. */
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
   /** In-progress slice work with stored deadlines before the supplied ceiling. */

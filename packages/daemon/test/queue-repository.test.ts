@@ -46,6 +46,23 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("uses injected Queue count facts for whoami and open work, and propagates errors", () => {
+    const ports = sqliteQueuePorts(db);
+    const counts = vi.spyOn(ports.items, "countDestinationState").mockImplementation((_session, state) => ({ pending: 11, "in-progress": 12, blocked: 13 }[state] ?? 0));
+    const source = vi.spyOn(ports.items, "countSource").mockReturnValue(14);
+    const open = vi.spyOn(ports.items, "countDestinationStates").mockReturnValue(15);
+    const subject = new QueueRepository(db, bus, ports);
+    expect(subject.whoami("bob@r")).toMatchObject({ asDestination: { pending: 11, inProgress: 12, blocked: 13, recent: [] }, asSource: { total: 14 } });
+    expect(counts.mock.calls).toEqual([["bob@r", "pending"], ["bob@r", "in-progress"], ["bob@r", "blocked"]]);
+    expect(source).toHaveBeenCalledWith("bob@r");
+    expect(subject.countOpenFor("bob@r")).toBe(15);
+    expect(open).toHaveBeenCalledWith("bob@r", ["pending", "in-progress", "blocked"]);
+    source.mockImplementation(() => { throw new Error("source count failed"); });
+    expect(() => subject.whoami("bob@r")).toThrow("source count failed");
+    open.mockImplementation(() => { throw new Error("open count failed"); });
+    expect(() => subject.countOpenFor("bob@r")).toThrow("open count failed");
+  });
+
   it("create stamps qitem_id + transition + queue.created event", async () => {
     const item = await repo.create({
       sourceSession: "alice@rig-a",

@@ -34,6 +34,23 @@ export class SqliteQueueItems implements QueueItems {
     return row ? { qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session } : null;
   }
 
+  countDestinationState(destination: string, state: string): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state = ?`)
+      .get(destination, state) as { n: number };
+    return row.n;
+  }
+
+  countDestinationStates(destination: string, states: readonly string[]): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${states.map(() => "?").join(", ")})`)
+      .get(destination, ...states) as { n: number };
+    return row.n;
+  }
+
+  countSource(source: string): number {
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE source_session = ?`).get(source) as { n: number };
+    return row.n;
+  }
+
   private reviewQueueTableExists(): boolean {
     try { return this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get("queue_items") !== undefined; }
     catch { return false; }
