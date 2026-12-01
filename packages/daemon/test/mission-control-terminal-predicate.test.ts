@@ -65,7 +65,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     readLayer = new MissionControlReadLayer({
       db,
       queueRepo,
-      viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, bus),
+      viewProjector: new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
       streamStore: new StreamStore(db, bus),
       fleetCliCapability: new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo: new RigRepository(db) }),
       defaultOperatorSession: "human-operator@kernel",

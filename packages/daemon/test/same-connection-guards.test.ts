@@ -31,6 +31,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { ViewProjector } from "../src/domain/view-projector.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -229,6 +230,9 @@ const ROWS: Row[] = [
       if (result.outcome === "failed") throw new Error(result.error);
       return result;
     } },
+
+  { site: "domain/view-projector.ts", text: "ViewProjector: Queue items must use the same database connection as db",
+    act: (db, other) => new ViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
 
   // ---- queue and outbox ports ----
   ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry"] as const).map((member): Row => ({

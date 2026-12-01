@@ -1,5 +1,6 @@
 import type { ProjectRead } from "./workspace/project-read.js";
 import type Database from "better-sqlite3";
+import type { QueueItems } from "./queue-items.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import { derivePickup } from "./queue-pickup.js";
@@ -114,16 +115,20 @@ export class ViewProjector {
   private readonly settings: SettingsReader;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
   private readonly transitions: QueueTransitions;
+  private readonly items: Pick<QueueItems, "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">;
   /** Fixture rigs (`@test-*`, `@fixture-*`) are shown only when the composition root says so (OPENRIG_VIEW_INCLUDE_FIXTURES=1 there). */
   private readonly includeFixtures: boolean;
 
   constructor(
     db: Database.Database,
     transitions: QueueTransitions,
+    items: Pick<QueueItems, "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">,
     eventBus: EventBus,
     opts?: { now?: () => Date; settings?: SettingsReader; includeFixtures?: boolean },
   ) {
+    if (!items.sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
     this.db = db;
+    this.items = items;
     this.transitions = transitions;
     this.eventBus = eventBus;
     this.now = opts?.now ?? (() => new Date());
@@ -253,36 +258,31 @@ export class ViewProjector {
       }
     }
 
+    const viewOptions = { rig, includeFixtures: this.includeFixtures, limit };
+    if (name === "recently-active") {
+      const rows = this.items.recentQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
+        destination_session: r.destinationSession, state: r.state, priority: r.priority, tier: r.tier, ts_updated: r.updatedAt.text, body: r.body }));
+      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+    }
+    if (name === "founder") {
+      const rows = this.items.founderQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
+        destination_session: r.destinationSession, state: r.state, priority: r.priority, tier: r.tier, ts_updated: r.updatedAt.text }));
+      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+    }
+    if (name === "escalations") {
+      const rows = this.items.escalationQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
+        destination_session: r.destinationSession, state: r.state, closure_reason: r.closureReason, closure_target: r.closureTarget, ts_updated: r.updatedAt.text }));
+      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+    }
+    if (name === "held") {
+      const rows = this.items.heldQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
+        destination_session: r.destinationSession, state: r.state, blocked_on: r.blockedOn, ts_updated: r.updatedAt.text, body: r.body }));
+      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
+    }
+
     let sql: string;
     let params: unknown[] = [];
     switch (name) {
-      case "recently-active":
-        // qitems by ts_updated DESC; live states (pending/in-progress/blocked).
-        sql = `
-          SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body
-          FROM queue_items
-          WHERE state IN ('pending', 'in-progress', 'blocked')
-            AND ${fixtureClause}
-            ${rigClause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
-      case "founder":
-        // priority='critical' OR tier='critical' OR tier='fast'.
-        sql = `
-          SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated
-          FROM queue_items
-          WHERE (priority = 'critical' OR tier IN ('critical', 'fast'))
-            AND state IN ('pending', 'in-progress', 'blocked')
-            AND ${fixtureClause}
-            ${rigClause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
       case "pod-load":
         // R1 NOTE 4: PRD § L5 names this view "per-pod queue-item counts",
         // but Phase A's queue_items table does not carry pod metadata —
@@ -301,35 +301,6 @@ export class ViewProjector {
             ${rigClause}
           GROUP BY destination_session
           ORDER BY active_count DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
-      case "escalations":
-        // closure_reason = 'escalation' OR an OPEN S01 wake-escalation aggregate — the
-        // operator rung's delivery floor (AM-R25): the ladder's aggregated escalation
-        // rows surface here so a dead-seat storm is visible without any human sweep.
-        sql = `
-          SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated
-          FROM queue_items
-          WHERE (closure_reason = 'escalation'
-                 OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%'))
-            AND ${fixtureClause}
-            ${rigClause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
-      case "held":
-        // state = 'blocked' OR blocked_on is non-null.
-        sql = `
-          SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body
-          FROM queue_items
-          WHERE (state = 'blocked' OR blocked_on IS NOT NULL)
-            AND ${fixtureClause}
-            ${rigClause}
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
           LIMIT ?
         `;
         params = [...rigParams, limit];

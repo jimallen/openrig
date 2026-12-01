@@ -40,7 +40,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus);
+    viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     streamStore = new StreamStore(db, bus);
     const rigRepo = new RigRepository(db);
     const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo });

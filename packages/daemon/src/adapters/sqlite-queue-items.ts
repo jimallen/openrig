@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,59 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  private viewFilter(opts: QueueViewOptions): { clause: string; params: Array<string | number> } {
+    const fixtures = opts.includeFixtures ? "1=1" : `(
+    destination_session NOT LIKE '%@test-%' AND
+    destination_session NOT LIKE '%@fixture-%' AND
+    source_session NOT LIKE '%@test-%' AND
+    source_session NOT LIKE '%@fixture-%'
+  )`;
+    const rigClause = opts.rig ? `AND (destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')` : "";
+    const rigPattern = opts.rig ? `%@${opts.rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
+    return { clause: `${fixtures} ${rigClause}`, params: rigPattern ? [rigPattern, rigPattern, opts.limit] : [opts.limit] };
+  }
+
+  recentQueueItemsForView(opts: QueueViewOptions): RecentQueueViewItem[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body
+          FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
+        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string; body: string | null }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated), body: row.body }));
+  }
+
+  founderQueueItemsForView(opts: QueueViewOptions): FounderQueueViewItem[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated
+          FROM queue_items WHERE (priority = 'critical' OR tier IN ('critical', 'fast')) AND state IN ('pending', 'in-progress', 'blocked')
+            AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
+        qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated) }));
+  }
+
+  escalationQueueItemsForView(opts: QueueViewOptions): EscalationQueueViewItem[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated
+          FROM queue_items WHERE (closure_reason = 'escalation'
+                 OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%')) AND ${filter.clause}
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
+        qitem_id: string; source_session: string; destination_session: string; state: string; closure_reason: string | null; closure_target: string | null; ts_updated: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, closureReason: row.closure_reason, closureTarget: row.closure_target, updatedAt: storedTimeOf(row.ts_updated) }));
+  }
+
+  heldQueueItemsForView(opts: QueueViewOptions): HeldQueueViewItem[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body
+          FROM queue_items WHERE (state = 'blocked' OR blocked_on IS NOT NULL) AND ${filter.clause}
+          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
+        qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; ts_updated: string; body: string | null }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, blockedOn: row.blocked_on, updatedAt: storedTimeOf(row.ts_updated), body: row.body }));
   }
 
   executionMissionRows(likes: readonly string[]): ExecutionMissionRow[] {

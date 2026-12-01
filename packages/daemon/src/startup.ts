@@ -627,7 +627,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
-  const viewProjectorInstance = new ViewProjector(db, queuePorts.transitions, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
+  const viewProjectorInstance = new ViewProjector(db, queuePorts.transitions, queuePorts.items, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
   // PL-004 Phase B R1 (closes guard BLOCKER 2): wire the view event bridge
   // so queue/inbox/project mutations emit view.changed for affected built-in
   // views. SSE consumers on /api/views/:name/sse now receive change events

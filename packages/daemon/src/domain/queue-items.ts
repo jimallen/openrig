@@ -129,7 +129,19 @@ export interface ExecutionMissionRow {
   tsUpdated: StoredTime;
 }
 
+/** Filter applied to Queue-backed built-in views. */
+export interface QueueViewOptions { rig?: string; includeFixtures: boolean; limit: number }
+export interface QueueViewItem { qitemId: QitemId; sourceSession: string; destinationSession: string; state: string; updatedAt: StoredTime }
+export interface RecentQueueViewItem extends QueueViewItem { priority: string; tier: string | null; body: string | null }
+export interface FounderQueueViewItem extends QueueViewItem { priority: string; tier: string | null }
+export interface EscalationQueueViewItem extends QueueViewItem { closureReason: string | null; closureTarget: string | null }
+export interface HeldQueueViewItem extends QueueViewItem { blockedOn: string | null; body: string | null }
+
 export interface QueueItems {
+  recentQueueItemsForView(opts: QueueViewOptions): RecentQueueViewItem[];
+  founderQueueItemsForView(opts: QueueViewOptions): FounderQueueViewItem[];
+  escalationQueueItemsForView(opts: QueueViewOptions): EscalationQueueViewItem[];
+  heldQueueItemsForView(opts: QueueViewOptions): HeldQueueViewItem[];
   /** Mission-bound queue rows in store order, using the supplied LIKE patterns for tags and body. */
   executionMissionRows(likes: readonly string[]): ExecutionMissionRow[];
   /** Mission-bound candidate identities, newest created instant first and ID descending for ties. */

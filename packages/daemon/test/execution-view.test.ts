@@ -194,7 +194,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       viewsCustomSchema,
     ]);
     const bus = new EventBus(db, new SqliteRigEventLog(db));
-    projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, bus);
+    projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     arbitratedBySession = new Map([
       [SEAT_A, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "self-report", changedAt: "2026-08-29T21:59:00.000Z" }],
       [SEAT_B, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: "2026-08-29T21:59:00.000Z" }],
