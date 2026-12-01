@@ -352,6 +352,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "cli/test/hc-core-probe.real.test.ts": 1,
   "cli/test/hc-health.test.ts": 1,
   "cli/test/health.test.ts": 1,
+  "cli/test/node-launchd-daemon.test.ts": 1, // Removes the fake launchctl file created in this test's private temporary directory.
   "cli/test/queue-write-receipt.test.ts": 1,
   "cli/test/routing-registry-reads.test.ts": 1,
   "daemon/test/agent-ref-guard.test.ts": 1,
