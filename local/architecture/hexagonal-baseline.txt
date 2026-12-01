@@ -96,10 +96,7 @@ src/domain/restore-orchestrator.ts better-sqlite3 type upstream
 src/domain/restore-orchestrator.ts node:fs value upstream
 src/domain/restore-plan-preview.ts better-sqlite3 type upstream
 src/domain/resume-metadata-refresher.ts node:fs value upstream
-src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream
-src/domain/review/gather.ts node:fs value upstream
-src/domain/review/proof-io.ts node:fs value upstream
 src/domain/rig-edge-service.ts better-sqlite3 type fork
 src/domain/rig-expansion-service.ts better-sqlite3 type upstream
 src/domain/rig-lifecycle-service.ts better-sqlite3 type upstream

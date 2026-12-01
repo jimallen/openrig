@@ -153,6 +153,7 @@ export function reviewRoutes(): Hono {
     const ctx = gatherer.composeSliceWithContext(body.name);
     if (!ctx) return c.json({ error: "slice_not_found", name: body.name }, 404);
     const outcome = freezeSliceExport({
+      files: gatherer.files,
       composed: ctx.composed,
       sliceDir: ctx.sliceDir,
       mediaRefs: ctx.mediaRefs,
@@ -181,7 +182,7 @@ export function reviewRoutes(): Hono {
             briefWrite = "skipped: MISSION_BRIEF.md does not carry the pinned exact-order schema (generation never guess-rewrites a malformed brief)";
           } else if (applied !== target.content) {
             const stat = fs.statSync(target.briefPath);
-            const mapped = resolveAllowlisted(allowlist, path.dirname(target.briefPath));
+            const mapped = resolveAllowlisted(gatherer.files, allowlist, path.dirname(target.briefPath));
             if (!mapped) {
               briefWrite = "skipped: mission folder not under OPENRIG_FILES_ALLOWLIST";
             } else {

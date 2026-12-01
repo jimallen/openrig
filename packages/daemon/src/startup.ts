@@ -1,4 +1,5 @@
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
+import { nodeReviewFiles } from "./adapters/node-review-files.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { resolveSharedCodexHome } from "./domain/shared-codex-home.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
@@ -2599,6 +2600,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // silently degrades to v0 behavior (workflowBinding=null,
     // specGraph=null, phaseDefinitions=null, currentStep=null).
     const sliceDetailProjector = new SliceDetailProjector({
+      reviewFiles: nodeReviewFiles,
       db,
       items: queuePorts.items,
       indexer: sliceIndexer,
@@ -2623,6 +2625,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // lineage degrades honestly to unknown.
     const { ReviewGatherer } = await import("./domain/review/gather.js");
     deps.reviewGatherer = new ReviewGatherer({
+      files: nodeReviewFiles,
       db,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),

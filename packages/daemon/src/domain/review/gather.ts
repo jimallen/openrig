@@ -7,7 +7,7 @@
 // that cannot be read degrades honestly (nulls / "unknown") — the composer
 // renders the named degrade, never invented content.
 
-import * as fs from "node:fs";
+import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
 import type { WorkspaceRepository } from "../workspace-repository.js";
 import YAML from "yaml";
@@ -55,6 +55,7 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
 }
 
 export interface ReviewGathererDeps {
+  files: ReviewFiles;
   db: Database.Database;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
@@ -115,6 +116,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
 }
 
 export class ReviewGatherer {
+  readonly files: ReviewFiles;
   private readonly db: Database.Database;
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
@@ -124,6 +126,7 @@ export class ReviewGatherer {
   private readonly now: () => string;
 
   constructor(deps: ReviewGathererDeps) {
+    this.files = deps.files;
     this.db = deps.db;
     this.indexer = deps.indexer;
     this.actionQuestions = deps.actionQuestions;
@@ -246,7 +249,7 @@ export class ReviewGatherer {
     const prd = this.readFile(path.join(slice.slicePath, "IMPLEMENTATION-PRD.md"));
     const proofMd = this.readFile(path.join(slice.slicePath, "PROOF.md"));
 
-    const artifacts = readProofArtifacts(slice.slicePath);
+    const artifacts = readProofArtifacts(this.files, slice.slicePath);
     const attention = this.attentionForTag(`slice:${name}`);
     const agents = this.agentsForSlices([name]);
     const frontmatter = this.parseFrontmatter(readme);
@@ -268,7 +271,7 @@ export class ReviewGatherer {
       readiness: readSliceReadiness(slice.slicePath),
       lockedArtifacts: this.parseLockedArtifacts(frontmatter),
       mediaRefs: this.collectMediaRefs([readme, prd, proofMd]),
-      proofDirExists: fs.existsSync(path.join(slice.slicePath, "proof")),
+      proofDirExists: this.files.exists(path.join(slice.slicePath, "proof")),
       attention,
       agents,
       workflows: this.gatherWorkflowExceptions(this.now()),
@@ -303,7 +306,7 @@ export class ReviewGatherer {
 
   private readFile(p: string): string | null {
     try {
-      return fs.readFileSync(p, "utf8");
+      return this.files.readText(p);
     } catch {
       return null;
     }

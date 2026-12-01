@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 // Workflows in Spec Library + Activation Lens v0 — boundToWorkflow filter.
 //
 // Pins that GET /api/slices?boundToWorkflow=<name>:<version> narrows the
@@ -105,7 +106,7 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     slicesRoot = path.join(base, "slices");
     fs.mkdirSync(slicesRoot, { recursive: true });
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector, db });
   });
 
@@ -231,7 +232,7 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
       fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${i}\n`);
     }
     const indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const app = buildApp({ indexer, projector, db });
     const scans = instrumentQueueScans(db);
     const res = await app.request("/api/slices?boundToWorkflow=openrig-velocity:1.0");

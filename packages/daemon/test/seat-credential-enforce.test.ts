@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 // workspaces-8en0 §7 (as changed after the design review, 2026-11-28) and §9.2: on an enforcing acting route, a request whose X-OpenRig-Session
 // names a seat of this host is refused (403 seat_credential_required) unless its launch credential proves that seat. One red row per acting
 // route, plus the controls the CoS asked for: a plain shell (no session header) and a foreign-qualified sender are unchanged, and so is a
@@ -105,7 +106,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const fileIo = createNodeFileIo();
   const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
   const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-  const reviewGatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
+  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];

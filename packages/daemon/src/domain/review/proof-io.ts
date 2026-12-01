@@ -9,15 +9,15 @@
 // disease this slice exists to kill. compose.ts stays PURE — impure proof
 // IO lives here, never there.
 
-import * as fs from "node:fs";
+import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
 import { parseC1Header } from "./compose.js";
 
-export function readProofArtifacts(sliceDir: string) {
+export function readProofArtifacts(files: ReviewFiles, sliceDir: string) {
   const proofDir = path.join(sliceDir, "proof");
   let entries: string[] = [];
   try {
-    entries = fs.readdirSync(proofDir).filter((f) => f.endsWith(".md"));
+    entries = files.entries(proofDir).filter((f) => f.endsWith(".md"));
   } catch {
     return [];
   }
@@ -26,8 +26,8 @@ export function readProofArtifacts(sliceDir: string) {
     .map((f) => {
       const full = path.join(proofDir, f);
       try {
-        const content = fs.readFileSync(full, "utf8");
-        const mtime = fs.statSync(full).mtime.toISOString();
+        const content = files.readText(full);
+        const mtime = files.modifiedAt(full);
         return parseC1Header(content, `proof/${f}`, mtime);
       } catch {
         return null;

@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import type { SliceIndexes } from "../src/domain/slices/slice-indexes.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +47,7 @@ beforeEach(() => {
   const projector = new ViewProjector(db, sqliteQueuePorts(db).transitions, new EventBus(db, new SqliteRigEventLog(db)));
   projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
   indexer = new SliceIndexer({ db, indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
-  const detail = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+  const detail = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
   app = new Hono();
   app.use("*", async(c, next) => {
     const context = {

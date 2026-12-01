@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // y1 "damaged-row safety III" (OF-143, OF-147, and the daemon parts of OF-146). The rule since OF-117: a listing marks the
 // damaged row, a decision read refuses it by name, a sweep names and skips it, and an unreadable row is NEVER read as absent
@@ -515,7 +516,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
     const NOW = "2026-07-11T12:00:00.000Z";
     const band = () => {
       const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-      return new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
+      return new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
     };
 
     it.each([
@@ -597,7 +598,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       instance("inst-9", '{not json "q-9"');
       const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
 
-      const payload = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
+      const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
 
       expect(payload.workflowBinding).toMatchObject({ instanceId: "inst-9", currentFrontier: [], unreadable: ["current_frontier_json"] });
     });

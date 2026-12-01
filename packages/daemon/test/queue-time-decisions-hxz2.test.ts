@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // workspaces-hxz2 (split from workspaces-8vpk): the remaining time decisions on stored queue times read the Instant (storedTimeOf), not
@@ -130,7 +131,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     let slices: string;
     beforeEach(() => { slices = mkdtempSync(join(tmpdir(), "hxz2-slices-")); });
     afterEach(() => { rmSync(slices, { recursive: true, force: true }); });
-    const composeRig = () => new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
+    const composeRig = () => new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer: new SliceIndexer({ slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeRig();
     const health = () => composeRig().agents.coordinationHealth;
     /** A slice-tagged row for worker@rig in `state`, with the given stored columns. */
@@ -236,7 +237,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     // DDD re-review F001 at 63bfd2979: the holders' latest and parked rows were picked by comparing ts_updated as text. A holder's
     // `doing` is its parked row's summary, else its latest row's, and its last transition is that row's update.
-    const holderRow = () => new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
+    const holderRow = () => new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer: new SliceIndexer({ slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeAgents("rig")?.rows[0];
     it("S18 F001: a holder's latest active row is the newest by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
       await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });

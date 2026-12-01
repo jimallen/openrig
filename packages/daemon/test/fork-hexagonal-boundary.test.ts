@@ -30,6 +30,17 @@ describe("egy6.1 S5b: provider filesystem boundary", () => {
   });
 });
 
+describe("egy6.1 S5c: review filesystem boundary", () => {
+  it("keeps review gather, proof and freeze free of filesystem imports", () => {
+    const affected = new Set([
+      "src/domain/review/freeze.ts",
+      "src/domain/review/gather.ts",
+      "src/domain/review/proof-io.ts",
+    ]);
+    expect(scan.violations.filter((v) => affected.has(v.file) && v.target === "node:fs").map(violationKey)).toEqual([]);
+  });
+});
+
 describe("egy6.1 S4a: Slack file I/O boundary", () => {
   it("keeps config and attachment orchestration free of filesystem imports", () => {
     const affected = new Set([

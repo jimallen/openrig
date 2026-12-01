@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 // Repairs to the SPEC.md compatibility change that is now in main.
 //
 // All three came from ONE mistake: putting SPEC.md at the FRONT of a list without asking what the
@@ -87,7 +88,7 @@ describe("repair 2 — the shadowed node file is not scanned a second time", () 
     const idx = indexer();
     const record = idx.get(name);
     expect(record, `slice ${name} must index`).toBeTruthy();
-    const projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
     return projector.project(record!).acceptance;
   }
 

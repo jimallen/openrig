@@ -1,3 +1,4 @@
+import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 // Slice Story View v1 — end-to-end projector test.
 //
 // Drives SliceDetailProjector against a temp slice fixture + a wired
@@ -112,7 +113,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     specPath = join(cleanupRoot, "test-loop.yaml");
     writeFileSync(specPath, SAMPLE_SPEC);
     cache.readThrough(specPath);
-    projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: cache });
+    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: cache });
   });
 
   afterEach(() => {
@@ -126,7 +127,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     const pairs = { sharesConnectionWith: (handle: unknown) => handle === db, storySnapshotsOf: () => [],
       sessionPairsOf: () => [{ sourceSession: "alice@fake-rig", destinationSession: "bob@fake-rig" },
         { sourceSession: "alice@fake-rig", destinationSession: "carol@fake-rig" }] };
-    const reader = new SliceDetailProjector({ db, items: pairs, transitions: sqliteQueuePorts(db).transitions,
+    const reader = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: pairs, transitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const slice = indexer.get("ported-topology")!;
@@ -134,7 +135,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
       expect(projected.topology.totalSeats).toBe(3);
       expect(projected.topology.affectedRigs).toEqual([{ rigId: "fake-rig", rigName: "fake-rig", sessionNames: ["alice@fake-rig", "bob@fake-rig", "carol@fake-rig"] }]);
     }
-    const failed = new SliceDetailProjector({ db, items: { ...pairs, sessionPairsOf: () => { throw new Error("fixture unavailable"); } },
+    const failed = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: { ...pairs, sessionPairsOf: () => { throw new Error("fixture unavailable"); } },
       transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     expect(failed.project(slice).topology).toMatchObject({ affectedRigs: [], totalSeats: 0 });
@@ -149,7 +150,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
       storySnapshotsOf: () => [{ qitemId: mintQitemId("q-story"), createdAt: { at: null, text: "bad-created" },
         sourceSession: "fake@source", destinationSession: "fake@destination", state: "blocked", tier: null,
         body: "x".repeat(120), summary }] };
-    const reader = new SliceDetailProjector({ db, items, transitions: sqliteQueuePorts(db).transitions,
+    const reader = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items, transitions: sqliteQueuePorts(db).transitions,
       workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const slice = indexer.get("ported-story")!;
@@ -160,7 +161,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     }
     summary = "";
     expect(reader.project(slice).story.events.find(e => e.kind === "queue.created")?.summary).toBe("");
-    const failed = new SliceDetailProjector({ db, items: { ...items, storySnapshotsOf: () => { throw new Error("fixture unavailable"); } },
+    const failed = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: { ...items, storySnapshotsOf: () => { throw new Error("fixture unavailable"); } },
       transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     expect(failed.project(slice).story.events.some(e => e.kind === "queue.created")).toBe(false);
@@ -428,7 +429,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
   });
 
   it("projector silently degrades when constructed without a workflowSpecCache (v0 mode)", () => {
-    const v0Projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const v0Projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     writeSliceFolder(slicesRoot, "v0-mode-slice", { slice: "v0-mode-slice", "rail-item": "PL-test" });
     insertQitem(db, "q-v0", "v0-mode-slice");
     bindInstance("inst-v0", ["q-v0"], "step-a");
@@ -507,7 +508,7 @@ describe("release-0.4.7 intent-stage — buildAcceptance edits (T4) + byte-ident
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 
   afterEach(() => {
@@ -645,7 +646,7 @@ describe("qitem-render-driver B — projector acceptance rows share the composer
     slicesRoot = join(cleanupRoot, "slices");
     mkdirSync(slicesRoot, { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 
   afterEach(() => {

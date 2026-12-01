@@ -1,3 +1,4 @@
+import type { ReviewFiles } from "../review/review-files.js";
 // Slice Story View v0 + v1 — per-tab payload projector.
 //
 // Given a SliceRecord (from SliceIndexer), this assembles the full
@@ -235,6 +236,7 @@ export interface SliceDetailPayload {
 }
 
 export interface SliceDetailProjectorOpts {
+  reviewFiles: ReviewFiles;
   db: Database.Database;
   indexer: SliceIndex;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the timeline's operator verbs and the decisions tab read it through this port. */
@@ -255,6 +257,7 @@ export interface SliceDetailProjectorOpts {
 }
 
 export class SliceDetailProjector {
+  private readonly reviewFiles: ReviewFiles;
   private readonly db: Database.Database;
   private readonly indexer: SliceIndex;
   private readonly actionQuestions: MissionControlActionQuestions;
@@ -265,6 +268,7 @@ export class SliceDetailProjector {
   private readonly workflowStepTrails: WorkflowStepTrails;
 
   constructor(opts: SliceDetailProjectorOpts) {
+    this.reviewFiles = opts.reviewFiles;
     this.db = opts.db;
     if (!opts.workflowInstances.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowInstances must read the same database connection as db");
     if (!opts.workflowStepTrails.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
@@ -279,7 +283,7 @@ export class SliceDetailProjector {
   }
 
   withIndexer(indexer: SliceIndex): SliceDetailProjector {
-    return new SliceDetailProjector({ db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, items: this.items, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
+    return new SliceDetailProjector({ reviewFiles: this.reviewFiles, db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, items: this.items, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -629,7 +633,7 @@ export class SliceDetailProjector {
         // The ONE reader Review uses (arch A1 one-home) + Review's OWN join:
         // composeDelivered binds `verified` to the promised INDEX, and we read
         // items[i].verified back — the verdict is never re-derived here.
-        const delivered = composeDelivered(promised, readProofArtifacts(sliceDir));
+        const delivered = composeDelivered(promised, readProofArtifacts(this.reviewFiles, sliceDir));
         for (const item of finalItems) {
           if (item.done) continue;
           const k = textKey(item.text);

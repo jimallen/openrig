@@ -14,7 +14,7 @@
 // the daemon's atomic file-write path (allowlist-governed, actor-audited);
 // an existing export makes re-invocation an idempotent no-op.
 
-import * as fs from "node:fs";
+import type { ReviewFiles } from "./review-files.js";
 import * as path from "node:path";
 import type { FileWriteService } from "../files/file-write-service.js";
 import { FileWriteError } from "../files/file-write-service.js";
@@ -40,12 +40,12 @@ function esc(s: string | null | undefined): string {
     .replaceAll('"', "&quot;");
 }
 
-function dataUri(absPath: string): string | null {
+function dataUri(files: ReviewFiles, absPath: string): string | null {
   const ext = path.extname(absPath).toLowerCase();
   const mime = MIME[ext];
   if (!mime) return null;
   try {
-    return `data:${mime};base64,${fs.readFileSync(absPath).toString("base64")}`;
+    return `data:${mime};base64,${Buffer.from(files.readBytes(absPath)).toString("base64")}`;
   } catch {
     return null;
   }
@@ -66,14 +66,14 @@ function verdictChip(cell: VerdictCell): string {
  * escape either. Returns the safe absolute path, or null (renders the muted
  * unavailable branch — never silent, never inlined).
  */
-function containedMediaPath(sliceDir: string, ref: string): string | null {
+function containedMediaPath(files: ReviewFiles, sliceDir: string, ref: string): string | null {
   if (ref.startsWith("/")) return null;
   const rootResolved = path.resolve(sliceDir);
   const resolved = path.resolve(sliceDir, ref);
   if (resolved !== rootResolved && !resolved.startsWith(rootResolved + path.sep)) return null;
   try {
-    const real = fs.realpathSync(resolved);
-    const realRoot = fs.realpathSync(rootResolved);
+    const real = files.realPath(resolved);
+    const realRoot = files.realPath(rootResolved);
     if (real !== realRoot && !real.startsWith(realRoot + path.sep)) return null;
     return real;
   } catch {
@@ -84,18 +84,18 @@ function containedMediaPath(sliceDir: string, ref: string): string | null {
 }
 
 /** Renders media found in the slice dir: images inline, video by link + poster. */
-function mediaBlock(sliceDir: string, mediaRefs: string[]): string {
+function mediaBlock(files: ReviewFiles, sliceDir: string, mediaRefs: string[]): string {
   const parts: string[] = [];
   const images = mediaRefs.filter((r) => IMAGE_EXTS.has(path.extname(r).toLowerCase()));
   const videos = mediaRefs.filter((r) => VIDEO_EXTS.has(path.extname(r).toLowerCase()));
   for (const ref of images) {
-    const safe = containedMediaPath(sliceDir, ref);
-    const uri = safe ? dataUri(safe) : null;
+    const safe = containedMediaPath(files, sliceDir, ref);
+    const uri = safe ? dataUri(files, safe) : null;
     if (uri) parts.push(`<figure><img src="${uri}" alt="${esc(ref)}"><figcaption>${esc(ref)}</figcaption></figure>`);
     else parts.push(`<p class="muted">${safe ? "image unavailable" : "media outside slice dir"}: ${esc(ref)}</p>`);
   }
   for (const ref of videos) {
-    if (containedMediaPath(sliceDir, ref) === null) {
+    if (containedMediaPath(files, sliceDir, ref) === null) {
       parts.push(`<p class="muted">media outside slice dir: ${esc(ref)}</p>`);
       continue;
     }
@@ -105,11 +105,11 @@ function mediaBlock(sliceDir: string, mediaRefs: string[]): string {
     const poster = [".png", ".jpg", ".jpeg"]
       .map((e) => `${base}${e}`)
       .find((p) => {
-        const safePoster = containedMediaPath(sliceDir, p);
-        return safePoster !== null && fs.existsSync(safePoster);
+        const safePoster = containedMediaPath(files, sliceDir, p);
+        return safePoster !== null && files.exists(safePoster);
       });
-    const safePosterPath = poster ? containedMediaPath(sliceDir, poster) : null;
-    const posterUri = safePosterPath ? dataUri(safePosterPath) : null;
+    const safePosterPath = poster ? containedMediaPath(files, sliceDir, poster) : null;
+    const posterUri = safePosterPath ? dataUri(files, safePosterPath) : null;
     parts.push(
       `<figure>${posterUri ? `<img src="${posterUri}" alt="poster for ${esc(ref)}">` : ""}` +
         `<figcaption>video (by link): <a href="${esc(ref)}">${esc(ref)}</a></figcaption></figure>`,
@@ -148,7 +148,7 @@ const VERIFIED_WORDS: Record<string, string> = {
 
 /** The frozen single-file HTML for a composed slice review — the ONE
  *  INTENT → PLAN → DELIVERED stack (CORRECTIVE §3.1), mirrored statically. */
-export function renderFrozenSliceHtml(composed: ComposedSliceReview, sliceDir: string, mediaRefs: string[]): string {
+export function renderFrozenSliceHtml(files: ReviewFiles, composed: ComposedSliceReview, sliceDir: string, mediaRefs: string[]): string {
   const lineage = composed.lineage;
   const deliveredRows = composed.delivered.items
     .map(
@@ -197,7 +197,7 @@ ${composed.delivered.items.length === 0 ? `<p class="muted">no proof contract de
 ${composed.delivered.extraProof.length > 0 ? `<p class="muted">extra proof (not tied to one deliverable): ${composed.delivered.extraProof.map((p) => esc(p.src)).join(" · ")}</p>` : ""}
 
 <h2>Evidence</h2>
-${mediaBlock(sliceDir, evidenceRefs)}
+${mediaBlock(files, sliceDir, evidenceRefs)}
 
 <h2>Needs-you at freeze time</h2>
 ${composed.needsYou.items.length === 0 ? `<p class="muted">${esc(composed.needsYou.provenance)}</p>` : `<ul>${composed.needsYou.items.map((i) => `<li>${esc(i.summary)} <span class="muted">(${esc(i.leg)})</span></li>`).join("\n")}</ul>`}
@@ -219,10 +219,10 @@ export type FreezeOutcome =
   | { ok: false; error: "stamp_missing" | "not_found" | "allowlist_missing" | "write_failed"; message: string; hint?: string };
 
 /** Maps an absolute dir into (allowlist root, relative path) or null. */
-export function resolveAllowlisted(allowlist: AllowlistRoot[], absDir: string): { root: string; rel: string } | null {
+export function resolveAllowlisted(files: ReviewFiles, allowlist: AllowlistRoot[], absDir: string): { root: string; rel: string } | null {
   let real: string;
   try {
-    real = fs.realpathSync(absDir);
+    real = files.realPath(absDir);
   } catch {
     return null;
   }
@@ -235,6 +235,7 @@ export function resolveAllowlisted(allowlist: AllowlistRoot[], absDir: string): 
 }
 
 export function freezeSliceExport(opts: {
+  files: ReviewFiles;
   composed: ComposedSliceReview;
   sliceDir: string;
   mediaRefs: string[];
@@ -253,7 +254,7 @@ export function freezeSliceExport(opts: {
       message: `slice '${composed.slice}' carries no delivery approval stamp; the freeze fires only after the approve verb commits (stamp + audit row stand regardless of this render)`,
     };
   }
-  const mapped = resolveAllowlisted(opts.allowlist, opts.sliceDir);
+  const mapped = resolveAllowlisted(opts.files, opts.allowlist, opts.sliceDir);
   if (!mapped) {
     return {
       ok: false,
@@ -264,7 +265,7 @@ export function freezeSliceExport(opts: {
   }
   const fileName = frozenFileName(composed.sliceId, composed.slice, composed.delivered.lock.at);
   const relPath = path.join(mapped.rel, fileName);
-  const html = renderFrozenSliceHtml(composed, opts.sliceDir, opts.mediaRefs);
+  const html = renderFrozenSliceHtml(opts.files, composed, opts.sliceDir, opts.mediaRefs);
   try {
     const result = opts.writeService.createAtomic({ rootName: mapped.root, path: relPath, content: html, actor: opts.actor, identityProvenance: opts.identityProvenance ?? null });
     return { ok: true, path: result.absolutePath, alreadyFrozen: false };
