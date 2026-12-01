@@ -71,6 +71,17 @@ describe("session-name lookup port parity", () => {
     expect(() => lookup.rigFacts([lookup.latest("partial")!])).toThrow();
   });
 
+  it.each(["rigs", "nodes"] as const)("falls back when only the %s topology table exists", (table) => {
+    const db = partial();
+    if (table === "rigs") db.exec("CREATE TABLE rigs(id TEXT PRIMARY KEY, name TEXT, archived_at TEXT)");
+    else db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY, rig_id TEXT, logical_id TEXT)");
+    const lookup = new SqliteSessionNameLookup(db), legacy = findLatestSessionNameMatch(db, "partial");
+    expect(lookup.latest("partial")).toEqual(legacy ? asDomain(legacy) : null);
+    expect(lookup.latest("partial")?.id).toBe("z");
+    expect(lookup.bindingNode("partial")).toBe(findBindingNodeLiveFirst(db, "partial"));
+    expect(lookup.running("partial")).toBe(isSessionNameRunning(db, "partial"));
+  });
+
   it("preserves binding, running, composed-seat and archived-node answers", () => {
     const db = full(), lookup = new SqliteSessionNameLookup(db);
     expect(lookup.bindingNode("dev@same")).toBe(findBindingNodeLiveFirst(db, "dev@same"));
