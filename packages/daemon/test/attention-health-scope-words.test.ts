@@ -14,6 +14,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation } from "../src/domain/health/health-detectors.js";
 import type { HealthScope } from "../src/domain/health/health-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
+import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -57,6 +58,7 @@ async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("queueRepo", queue);
+    c.set("attentionBoard", new SqliteAttentionBoard(db));
     c.set("seatInventory", countingOfRigs(inventoryOver(db), () => { inventoryBuilds.count++; }));
     c.set("healthProjection", service);
     c.set("settingsStore", { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) });
@@ -72,6 +74,14 @@ async function scopes(...scoped: HealthScope[]): Promise<string[]> {
 
 it("a seat's health scope names the seat by its session, not by its rig and node ids", async () => {
   expect(await scopes({ type: "seat", rigId: mintRigId(RIG), seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
+});
+
+it("names health scopes through the injected board read model", async () => {
+  const name = vi.spyOn(SqliteAttentionBoard.prototype, "rigName").mockReturnValue("from-board-port");
+  try {
+    expect(await scopes({ type: "rig", rigId: mintRigId(RIG) })).toEqual(["instance health · rig from-board-port"]);
+    expect(name).toHaveBeenCalledWith(RIG);
+  } finally { name.mockRestore(); }
 });
 
 it("a rig's health scope names the rig", async () => {

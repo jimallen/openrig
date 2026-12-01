@@ -18,7 +18,6 @@ interface Pin extends Sites { owner: string }
 
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
-  "routes/attention.ts": { member: 3, ctxGet: 0, typed: 0, owner: "workspaces-pocg.9.4 (R2: the AttentionBoard read-model)" },
   "routes/rigs.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
   "routes/sessions.ts": { member: 4, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
   "routes/startup.ts": { member: 2, ctxGet: 0, typed: 0, owner: "pocg.9 U10 (restore readers); workspaces-pocg.9.22 took consent, revision and exclusion; workspaces-pocg.9.20 took rig advice" },

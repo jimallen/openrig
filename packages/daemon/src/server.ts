@@ -229,6 +229,8 @@ export interface AppDeps {
   rigEdges: import("./domain/rig-edge-service.js").RigEdgeService;
   /** The seat inventory read model (U12d-3a): the routes read the seats of a rig, with their derived state, through it. */
   seatInventory: SeatInventory;
+  /** Cross-aggregate facts used by the attention board, composed on the daemon's database. */
+  attentionBoard: import("./domain/attention-board.js").AttentionBoard;
   /** The seat context's writer (workspaces-pocg.10.5.6): the routes that build a SeatLifecycleService hand it on. */
   seatWriter: SeatWriter;
   nodeLauncher: NodeLauncher;
@@ -722,6 +724,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // S10 — the in-daemon gateway subsystem handle (health surface + dispatch seam).
     c.set("gatewaySubsystem" as never, deps.gatewaySubsystem);
     c.set("seatInventory" as never, deps.seatInventory);
+    c.set("attentionBoard" as never, deps.attentionBoard);
     c.set("seatWriter" as never, deps.seatWriter);
     c.set("snapshotCapture" as never, deps.snapshotCapture);
     c.set("snapshotRepo" as never, deps.snapshotRepo);

@@ -16,6 +16,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
 import { readSliceReadiness, recordJudgment } from "../src/domain/proof/judgments.js";
 import { attentionRoutes } from "../src/routes/attention.js";
+import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -23,7 +24,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instanceStoreOf, provideWorkflowStores, trailLogOf } from "./helpers/workflow-stores.js";
 
-function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => []) {
+function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => [], includeSeatOracle = false) {
   const root = mkTemp(join(tmpdir(), "attention-test-"));
   const write = (file: string, body: object | string) => { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, typeof body === "string" ? body : YAML.stringify(body)); };
   write(join(root, "workspace.yaml"), { projects: ["a", "b"].map(id => ({ id, root: `./${id}` })) });
@@ -42,11 +43,14 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
   let healthAvailable = true;
   const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)]);
-  const app = new Hono();
+  const board = new SqliteAttentionBoard(db);
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", seatInventoryMiddleware(inventoryOver(db)));
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
     c.set("queueRepo" as never, queue as never);
+    c.set("attentionBoard", board);
+    if (includeSeatOracle) c.set("seatActivityService", { getSeatStateBySession: () => null });
     provideWorkflowStores(c, queue.db);
     c.set("healthProjection" as never, service as never);
     c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : join(root, "workspace.yaml") }) } as never);
@@ -62,8 +66,19 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
     const dir = join(root, id, "missions/release/slices/01-story"), item = readSliceReadiness(dir).items[0]!;
     return recordJudgment(join(root, id, "missions"), { scope: "release/slices/01-story", item: item.id, verdict, reason: `${id} independent ${verdict}`, evidence: ["proof/evidence.md"], expectedRevision: item.revision, expectedPrevious: item.judgment?.id ?? null }, "judge@fixture", "labelled fixture");
   };
-  return { root, db, queue, read, row, judge, health, service, write, unavailable: () => { healthAvailable = false; } };
+  return { root, db, queue, board, read, row, judge, health, service, write, unavailable: () => { healthAvailable = false; } };
 }
+
+it("reads board facts through the injected read model", async () => {
+  const f = fixture(() => [], true);
+  try {
+    const rigs = vi.spyOn(f.board, "activeRigIds");
+    const workflows = vi.spyOn(f.board, "recentBoundWorkflowIds");
+    await f.read();
+    expect(rigs).toHaveBeenCalledOnce();
+    expect(workflows).toHaveBeenCalledOnce();
+  } finally { f.db.close(); }
+});
 
 it.each(["attention", "dependent summaries"])("orders queue %s by stored instant", async (aspect) => {
   const f = fixture();

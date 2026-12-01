@@ -35,6 +35,7 @@ import { mockShellCommand } from "./shell-command-mock.js";
 import { vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../../src/db/connection.js";
+import { SqliteAttentionBoard } from "../../src/adapters/sqlite-attention-board.js";
 import { migrate } from "../../src/db/migrate.js";
 import { coreSchema } from "../../src/db/migrations/001_core_schema.js";
 import { bindingsSessionsSchema } from "../../src/db/migrations/002_bindings_sessions.js";
@@ -538,6 +539,7 @@ export function createTestApp(
     ...persistence,
     seatLifecycleStore: persistence.seatLifecycleStoreFor({ rigRepo, sessionRecords, eventBus, seatWriter }),
     seatInventory,
+    attentionBoard: new SqliteAttentionBoard(db),
     seatWriter,
     hostEnvironment,
     fileIo,
@@ -618,6 +620,7 @@ export function createTestApp(
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     seatInventory,
+    attentionBoard: testAppDeps.attentionBoard,
     seatWriter: testAppDeps.seatWriter,
     psProjectionService: new PsProjectionService({ db, inventory: seatInventory }),
     upRouter,

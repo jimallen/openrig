@@ -14,6 +14,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
+import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import type { RigEvent } from "../src/domain/types.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
@@ -54,6 +55,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const a = new Hono<{ Variables: Record<string, unknown> }>();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);
+      c.set("attentionBoard", new SqliteAttentionBoard(db));
       c.set("seatInventory", inventoryOver(db));
       if (wire.seatActivity) c.set("seatActivityService", seatActivity);
       if (wire.agentActivity) c.set("agentActivityStore", store);

@@ -273,6 +273,7 @@ import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { resolveReadinessTimeoutMs } from "./domain/readiness-timeout.js";
 import { WhoamiService } from "./domain/whoami-service.js";
 import { createAppWithWebSocket, type AppDeps } from "./server.js";
+import { SqliteAttentionBoard } from "./adapters/sqlite-attention-board.js";
 import { ProviderServiceImpl } from "./domain/provider/provider-service-impl.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "./domain/provider/claude-usage-reader.js";
 import { legacyProviderUsageDirectory, providerUsageDirectory } from "./domain/telemetry-state-paths.js";
@@ -1930,6 +1931,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
     seatWriter,
+    attentionBoard: new SqliteAttentionBoard(db),
     reviewFiles: nodeReviewFiles,
     gatewayPersistence: { audit: nodeConnectionAuditLog, humans: nodeHumanRegistryFiles, buffer: nodeDispatchBufferFiles, state: nodeStateFs },
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),

@@ -14,7 +14,7 @@ import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
 import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import { archiveWhereClause } from "../domain/rig-repository.js";
+import type { AttentionBoard } from "../domain/attention-board.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
@@ -39,6 +39,7 @@ export function attentionRoutes(): Hono {
       result.sources.push({ source: "project catalog", state: "available", detail: "Exact catalog identities; unscoped requests remain instance facts." });
     } catch (e) { unavailable("project catalog", e); }
     const queue = c.get("queueRepo" as never) as QueueRepository | undefined;
+    const board = c.get("attentionBoard" as never) as AttentionBoard;
     const posture = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
     try {
       if (!queue) throw new Error("Queue repository unavailable");
@@ -76,7 +77,7 @@ export function attentionRoutes(): Hono {
       const hooks = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
       if (!queue) throw new Error("Seat inventory unavailable");
       if (!oracle && !hooks) throw new Error("Seat activity sources unavailable");
-      const rigIds = new Set((queue.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map(r => r.id));
+      const rigIds = new Set(board.activeRigIds());
       const seats = [...seatInventoryOf(c).ofRigs(rigIds).values()].flat();
       const now = new Date();
       const waiting = seatsWaitingOnInput(seats, {
@@ -142,12 +143,12 @@ export function attentionRoutes(): Hono {
     }
     try {
       if (!queue) throw new Error("Workflow repository unavailable");
-      const ids = queue.db.prepare("SELECT instance_id FROM workflow_instances WHERE lifecycle_binding_json IS NOT NULL ORDER BY created_at DESC LIMIT 201").all() as Array<{ instance_id: string }>;
+      const ids = board.recentBoundWorkflowIds();
       const workflowInstances = c.get("workflowInstances" as never) as WorkflowInstances | undefined, workflowStepTrails = c.get("workflowStepTrails" as never) as WorkflowStepTrails | undefined;
       if (!workflowInstances || !workflowStepTrails) throw new Error("Workflow stores unavailable");
       const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
-      for (const { instance_id: id } of ids.slice(0, 200)) {
+      for (const id of ids.slice(0, 200)) {
         const instance = instances.getByIdOrThrow(id), binding = instance.lifecycleBinding!;
         const identity = binding.identity as { project?: string; mission?: string } | undefined;
         const p = projects.find(p => p.id === identity?.project && !p.error);
@@ -188,7 +189,7 @@ export function attentionRoutes(): Hono {
       const rigNames = new Map<string, string | null>();
       const names: HealthScopeNames = {
         rigName: id => {
-          if (!rigNames.has(id)) rigNames.set(id, (queue?.db.prepare("SELECT name FROM rigs WHERE id = ?").get(id) as { name: string } | undefined)?.name ?? null);
+          if (!rigNames.has(id)) rigNames.set(id, queue ? board.rigName(id) : null);
           return rigNames.get(id) ?? null;
         },
         seat: (rigId, seatId) => seatsByRig.get(rigId)?.get(seatId) ?? null,
