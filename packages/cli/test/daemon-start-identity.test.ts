@@ -91,13 +91,14 @@ describe("child-bound startup", () => {
     expect(state.pid).toBe(f.child.pid);
     expect(anonymous).toHaveBeenCalledWith(`http://${remote}:${opts.port}/healthz`);
   });
-  it("refuses a reported tailnet listener that does not answer", async () => {
+  it.each(["unhealthy", "connection refused"])("refuses a reported tailnet listener: %s", async (outcome) => {
     const f = fixture();
     const remote = "100.64.1.2";
     (f.body.bind as { mode: string }).mode = "default";
     f.body.bind.hosts.push(remote);
     f.body.bind.tailscaleDetected = true;
-    Object.assign(f.deps, { fetchListenerHealth: () => Promise.resolve({ ok: false }) });
+    Object.assign(f.deps, { fetchListenerHealth: () => outcome === "connection refused"
+      ? Promise.reject(Object.assign(new Error("not bound"), { code: "ECONNREFUSED" })) : Promise.resolve({ ok: false }) });
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/listener adoption gate/);
     expect(f.files.has(STATE_FILE)).toBe(false);
   });

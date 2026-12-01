@@ -407,13 +407,16 @@ describe("Daemon Lifecycle", () => {
   });
 
   it("the real tailnet listener probe sends no bearer and follows no redirects", async () => {
-    const fetch = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(new Response('{"status":"ok"}', { status: 200 })));
+    const fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      expect(input).toBe("http://100.64.1.2:8000/healthz");
+      expect(init?.headers).toBeUndefined();
+      expect(init?.redirect).toBe("manual");
+      return Promise.resolve(new Response('{"status":"ok"}', { status: 200 }));
+    });
     vi.stubGlobal("fetch", fetch);
     try {
       expect(await realDeps().fetchListenerHealth!("http://100.64.1.2:8000/healthz")).toEqual({ ok: true });
-      const init = fetch.mock.calls[0]?.[1] as RequestInit | undefined;
-      expect(init?.headers).toBeUndefined();
-      expect(init?.redirect).toBe("manual");
+      expect(fetch).toHaveBeenCalledOnce();
     } finally { vi.unstubAllGlobals(); }
   });
 
