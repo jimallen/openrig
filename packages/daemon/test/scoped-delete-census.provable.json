@@ -9,6 +9,7 @@
     "daemon/src/routes/bundles.ts": 4
   },
   "test": {
+    "cli/test/98yn-loopback-client.test.ts": 1,
     "cli/test/add.test.ts": 1,
     "cli/test/atomic-text-write.test.ts": 1,
     "cli/test/bin-wrapper.test.ts": 1,

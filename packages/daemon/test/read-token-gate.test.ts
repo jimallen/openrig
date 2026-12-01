@@ -13,11 +13,11 @@ function app() {
   return a;
 }
 
-describe("uxth: bearer required for listener reads", () => {
-  it.each(["127.0.0.1", "::1", "100.64.0.9"])("refuses a tokenless or wrong-token read from %s", async (address) => {
+describe("listener read authentication", () => {
+  it.each([["127.0.0.1", 200], ["::1", 200], ["100.64.0.9", 401]] as const)("checks a tokenless or wrong-token read from %s", async (address, expected) => {
     const a = app();
-    expect((await a.request("/api/queue", {}, peer(address))).status).toBe(401);
-    expect((await a.request("/api/queue", { headers: { authorization: "Bearer wrong" } }, peer(address))).status).toBe(401);
+    expect((await a.request("/api/queue", {}, peer(address))).status).toBe(expected);
+    expect((await a.request("/api/queue", { headers: { authorization: "Bearer wrong" } }, peer(address))).status).toBe(expected);
     for (const held of [token, operator]) {
       expect((await a.request("/api/queue", { headers: { authorization: `Bearer ${held}` } }, peer(address))).status).toBe(200);
     }
@@ -25,11 +25,10 @@ describe("uxth: bearer required for listener reads", () => {
 
   it("keeps only the single pairing poll open, not its descendants or lookalikes", async () => {
     const a = app();
-    for (const address of ["127.0.0.1", "100.64.0.9"]) {
-      expect((await a.request("/api/hosts/pair-request/abc", {}, peer(address))).status).toBe(200);
-      expect((await a.request("/api/hosts/pair-request/abc/extra", {}, peer(address))).status).toBe(401);
-      expect((await a.request("/api/hosts/pair-requested/abc", {}, peer(address))).status).toBe(401);
-    }
+    const remote = peer("100.64.0.9");
+    expect((await a.request("/api/hosts/pair-request/abc", {}, remote)).status).toBe(200);
+    expect((await a.request("/api/hosts/pair-request/abc/extra", {}, remote)).status).toBe(401);
+    expect((await a.request("/api/hosts/pair-requested/abc", {}, remote)).status).toBe(401);
   });
 
   it("accepts a held query credential only on a terminal WebSocket upgrade", async () => {

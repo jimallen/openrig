@@ -170,6 +170,7 @@ describe("web UI default off (ui.enabled)", () => {
       const a = await request(offPort, path, headers), b = await request(onPort, path, headers);
       expect(a.status, `${path} ${JSON.stringify(headers)}`).toBe(b.status);
     }
-    expect((await request(offPort, "/api/terminal/views")).status).toBe(401);
+    // The local request reaches the handler without a bearer; this fixture has no terminal service.
+    expect((await request(offPort, "/api/terminal/views")).status).toBe(503);
   });
 });

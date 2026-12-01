@@ -11,8 +11,8 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 const token = "fixture-read-token";
 const peer = (address: string) => ({ incoming: { socket: { remoteAddress: address } }, outgoing: {} });
 
-describe("uxth protects real daemon read routes", () => {
-  it.each(["127.0.0.1", "100.64.0.9"])("gates queue, file reads and event streams from %s", async (address) => {
+describe("daemon read routes", () => {
+  it.each([["127.0.0.1", 200], ["100.64.0.9", 401]] as const)("checks queue, file reads and event streams from %s", async (address, expected) => {
     const db = createFullTestDb();
     const root = mkdtempSync(join(tmpdir(), "uxth-read-"));
     const file = join(root, "entry.txt");
@@ -22,8 +22,9 @@ describe("uxth protects real daemon read routes", () => {
       const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
       const { app } = createTestApp(db, { terminalBearerToken: token, appDeps: { queueRepo, filesAllowlist: [{ name: "work", canonicalPath: root }] } });
       for (const path of ["/api/queue/list", "/api/files/read?root=work&path=entry.txt", "/api/events?since=latest"]) {
-        const refused = await app.request(path, {}, peer(address));
-        expect(refused.status, path).toBe(401);
+        const withoutToken = await app.request(path, {}, peer(address));
+        expect(withoutToken.status, path).toBe(expected);
+        await withoutToken.body?.cancel();
         const allowed = await app.request(path, { headers: { authorization: `Bearer ${token}` } }, peer(address));
         expect(allowed.status, path).toBe(200);
         if (path.startsWith("/api/files/")) expect(await allowed.text()).toContain("fixture content");
