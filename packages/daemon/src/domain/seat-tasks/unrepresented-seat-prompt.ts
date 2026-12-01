@@ -5,8 +5,9 @@
 // Bounded context: seat supervision (as the idle-seat alert, idle-seat-alert.ts). Aggregate: an UNREPRESENTED SPELL, one seat's unbroken stretch of
 // being read unrepresented, identified by (seat, node, since). Invariants:
 //   (1) a spell is prompted at most once: the prompt's id derives from the spell;
-//   (2) while a prompt for the seat is still open, no second one is filed, so a daemon restart inside a spell (spells live in this sweep's memory)
-//       does not prompt again until the CoS settles the first;
+//   (2) while a prompt for the seat is still open, no second one is filed;
+//   (2a) a spell outlives a daemon restart: the latest prompt about the node is the node's current spell until a REPRESENTED reading ends it, and
+//        that end is recorded on the prompt's own queue row, so a further restart does not revive it (PR-C fix review);
 //   (3) UNKNOWN is no evidence (seat-tasks.ts): it neither starts nor ends a spell, and never prompts;
 //   (4) the rig's Chief of Staff is never prompted about itself (n7rq: it holds the rig's standing coordination task).
 // Pure: no database, no clock, no queue. The representation is read through PR-A's representationOf over the SeatTasks sources it is handed.
@@ -73,8 +74,11 @@ export interface UnrepresentedSeatPorts {
   promptOpen(sessionName: string): boolean;
   /** Whether this spell's prompt was ever filed, in any state. */
   promptFiled(promptId: QitemId): boolean;
-  /** Whether a prompt about this node was ever filed, in any state: after a restart, that prompt's spell is the seat's current one. */
-  promptedOnNode(nodeId: string): boolean;
+  /** Whether the latest prompt about this node (any state) is still its current spell: filed, and its end not recorded. After a restart, such a
+   *  spell is carried over, already prompted. */
+  spellPromptedOnNode(nodeId: string): boolean;
+  /** Record, durably, that a represented reading ended the spell of the latest prompt about this node. No prompt, or an end already recorded: nothing. */
+  recordSpellEnded(nodeId: string): void;
   file(prompt: UnrepresentedSeatPrompt): Promise<void>;
 }
 
@@ -89,8 +93,9 @@ export interface UnrepresentedSweepResult {
   readonly failed: ReadonlyArray<{ readonly seat: string; readonly error: string }>;
 }
 
-/** `prompted`: a spell carried over from before a restart, whose prompt was already filed; it is never prompted again. */
-interface Spell { readonly nodeId: string; readonly since: number; readonly prompted?: true }
+/** `prompted`: a spell carried over from before a restart, whose prompt was already filed; it is never prompted again. `filed`: this process filed
+ *  (or found filed) the spell's prompt, so a represented reading that ends it records the end. */
+interface Spell { readonly nodeId: string; readonly since: number; readonly prompted?: true; readonly filed?: true }
 
 function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOfStaff: string, sources: readonly SeatTasks[], now: Date): UnrepresentedSeatPrompt {
   const promptId = mintQitemId(`qitem-unrep-${createHash("sha256").update(JSON.stringify([seat.sessionName, seat.nodeId, since])).digest("hex").slice(0, 16)}`);
@@ -122,10 +127,12 @@ function promptFor(seat: SupervisedSeat, since: string, minutes: number, chiefOf
  * a new node under the same name is a new spell). A spell that has lasted the threshold is filed once, unless a prompt for the seat is still open.
  * One seat's failure is reported by name and does not stop the others; a prompt that could not be filed is tried again on the next pass.
  *
- * Spells live in memory, so a restart would forget an unbroken spell and prompt it again (PR-C review F1). The CoS ruling (2026-12-01): after a
- * restart, the seat's earlier prompt for the same node, in any state, is its current spell until a REPRESENTED reading ends it; UNKNOWN changes
- * nothing. So when a seat has no spell in memory and no represented reading has reached it in this process, its node's earlier prompt (if
- * any) makes the spell a carried one, already prompted. A spell on a different node is always new.
+ * Spells live in memory, so a restart would forget an unbroken spell and prompt it again (PR-C review F1). The CoS rulings (2026-12-01): after a
+ * restart, the seat's latest prompt for the same node, in any state, is its current spell until a REPRESENTED reading ends it; UNKNOWN changes
+ * nothing; and that end is recorded on the prompt's own queue row, so it survives any later restart. So when a seat has no spell in memory and no
+ * represented reading has reached it in this process, its node's latest prompt, unless its end is recorded, makes the spell a carried one, already
+ * prompted. A spell on a different node is always new. A represented reading records the end before it forgets the spell, so a failed record is
+ * tried again on the next pass.
  */
 export class UnrepresentedSeatSweep {
   private readonly spells = new Map<string, Spell>();
@@ -153,6 +160,12 @@ export class UnrepresentedSeatSweep {
         if (cos.ok && cos.session === seat.sessionName) { skip("is_chief_of_staff"); continue; }
         const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName }, sources);
         if (representation.state === "represented") {
+          // The first represented reading in this process may end a spell prompted before a restart; a later one ends a spell this process prompted.
+          const ending = this.spells.get(seat.sessionName);
+          const nodes = new Set<string>();
+          if (!this.reconciled.has(seat.sessionName)) nodes.add(seat.nodeId);
+          if (ending && (ending.prompted || ending.filed)) nodes.add(ending.nodeId);
+          for (const nodeId of nodes) ports.recordSpellEnded(nodeId);
           this.spells.delete(seat.sessionName);
           this.reconciled.add(seat.sessionName);
           skip("represented");
@@ -161,7 +174,7 @@ export class UnrepresentedSeatSweep {
         if (representation.state === "unknown") { skip("unknown"); continue; }
         let spell = this.spells.get(seat.sessionName);
         if (!spell || spell.nodeId !== seat.nodeId) {
-          const carried = !this.reconciled.has(seat.sessionName) && ports.promptedOnNode(seat.nodeId);
+          const carried = !this.reconciled.has(seat.sessionName) && ports.spellPromptedOnNode(seat.nodeId);
           spell = carried ? { nodeId: seat.nodeId, since: now.getTime(), prompted: true } : { nodeId: seat.nodeId, since: now.getTime() };
           this.spells.set(seat.sessionName, spell);
         }
@@ -171,8 +184,9 @@ export class UnrepresentedSeatSweep {
         if (!cos.ok) { skip("no_chief_of_staff"); continue; }
         if (ports.promptOpen(seat.sessionName)) { skip("prompt_open"); continue; }
         const prompt = promptFor(seat, new Date(spell.since).toISOString(), Math.floor(elapsed / 60_000), cos.session, sources, now);
-        if (ports.promptFiled(prompt.promptId)) { skip("already_filed"); continue; }
+        if (ports.promptFiled(prompt.promptId)) { this.spells.set(seat.sessionName, { ...spell, filed: true }); skip("already_filed"); continue; }
         await ports.file(prompt);
+        this.spells.set(seat.sessionName, { ...spell, filed: true });
         filed.push(prompt.promptId);
       } catch (err) {
         failed.push({ seat: seat.sessionName, error: err instanceof Error ? err.message : String(err) });

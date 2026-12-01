@@ -79,6 +79,8 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
       create: (input) => (filing.fail ? Promise.reject(new Error("queue write refused (fixture)")) : queue.create(input)),
       getById: (id) => queue.getById(id),
       list: (o) => queue.list(o),
+      listTransitions: (id) => queue.listTransitions(id),
+      update: (input) => queue.update(input),
     },
     // THE production read (startup.ts hands the same function the real seat inventory).
     inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(db, inventoryOver(db)); },
@@ -220,6 +222,46 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const rows = w.rows();
     expect(rows).toHaveLength(2);
     expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+  });
+
+  it("a represented reading's end of a spell survives a second restart: the next unrepresented stretch is prompted (PR-C fix review)", async () => {
+    // verify-qa's double-restart repro: prompt, settle, restart, REPRESENTED, restart again, then unrepresented past the threshold.
+    const w = world([{ logicalId: "build.impl" }]);
+    await w.tickAt(0);
+    await w.tickAt(31);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.restart();
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(40);
+    w.tracker.delete("build-impl@openrig");
+    w.restart();
+    await w.tickAt(50); // a new spell starts here
+    await w.tickAt(79);
+    expect(w.rows()).toHaveLength(1);
+    await w.tickAt(81);
+    const rows = w.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+  });
+
+  it("a spell prompted and ended inside one process stays ended after a restart", async () => {
+    const w = world([{ logicalId: "build.impl" }]);
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(0); // represented first
+    w.tracker.delete("build-impl@openrig");
+    await w.tickAt(10);
+    await w.tickAt(41);
+    expect(w.rows()).toHaveLength(1);
+    w.settle(w.rows()[0]!.qitem_id);
+    w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
+    await w.tickAt(50); // this represented reading ends the prompted spell
+    w.tracker.delete("build-impl@openrig");
+    w.restart();
+    await w.tickAt(60);
+    await w.tickAt(91);
+    const rows = w.rows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(60)}`);
   });
 
   it("off at 0 (the default) reads nothing: no inventory, no tracker, no row", async () => {

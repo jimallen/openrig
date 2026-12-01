@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import type { SeatTasks } from "../src/domain/seat-tasks/seat-tasks.js";
+import { taskRef, type SeatTasks } from "../src/domain/seat-tasks/seat-tasks.js";
 import {
   UnrepresentedSeatSweep,
   unrepresentedNodeTag,
@@ -20,6 +20,7 @@ const noTasks: SeatTasks = { source: "command", tasksRepresenting: () => Promise
 function fakes() {
   let seats: SupervisedSeat[] = [];
   const filed: UnrepresentedSeatPrompt[] = [];
+  const ended = new Set<string>();
   const ports: UnrepresentedSeatPorts = {
     listSeats: () => seats,
     sources: () => [noTasks],
@@ -27,7 +28,14 @@ function fakes() {
     // Nothing is ever open, and only what this fake recorded was filed: the spell alone decides.
     promptOpen: () => false,
     promptFiled: (id) => filed.some((p) => p.promptId === id),
-    promptedOnNode: (nodeId) => filed.some((p) => p.tags.includes(unrepresentedNodeTag(nodeId))),
+    spellPromptedOnNode: (nodeId) => {
+      const latest = filed.filter((p) => p.tags.includes(unrepresentedNodeTag(nodeId))).at(-1);
+      return latest !== undefined && !ended.has(latest.promptId);
+    },
+    recordSpellEnded: (nodeId) => {
+      const latest = filed.filter((p) => p.tags.includes(unrepresentedNodeTag(nodeId))).at(-1);
+      if (latest) ended.add(latest.promptId);
+    },
     file: (p) => { filed.push(p); return Promise.resolve(); },
   };
   const seat = (nodeId: string): SupervisedSeat => ({ sessionName: "build-impl@openrig", nodeId, rigName: "openrig", logicalId: mintLogicalId("build.impl"), running: true });
@@ -93,5 +101,24 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     await replaced.sweep(f.ports, config, at(500));
     await replaced.sweep(f.ports, config, at(531));
     expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(500).toISOString()]);
+  });
+
+  it("a represented reading records the end of a carried spell, so a second restart starts a new one (PR-C fix review)", async () => {
+    const f = fakes();
+    const config = { minutes: 30 };
+    f.setSeats([f.seat("node-a")]);
+    const first = new UnrepresentedSeatSweep();
+    await first.sweep(f.ports, config, at(0));
+    await first.sweep(f.ports, config, at(31));
+    expect(f.filed).toHaveLength(1);
+    const second = new UnrepresentedSeatSweep(); // restart; the next reading is represented
+    const oneTask: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [taskRef("workspaces-abc")!] }) };
+    const represented: UnrepresentedSeatPorts = { ...f.ports, sources: () => [oneTask] };
+    await second.sweep(represented, config, at(40));
+    const third = new UnrepresentedSeatSweep(); // restart again
+    for (const minute of [50, 79]) await third.sweep(f.ports, config, at(minute));
+    expect(f.filed).toHaveLength(1);
+    await third.sweep(f.ports, config, at(81));
+    expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
   });
 });

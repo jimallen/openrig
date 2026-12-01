@@ -6,12 +6,15 @@
 //     purpose;
 //   - the task sources are the ones the representation report reads (OpenRig's open queue rows, and the tracker command when one is set);
 //   - `seat_tasks.prompt_minutes` is read fresh each pass; 0 (the default) is off, and off reads nothing;
-//   - a prompt still open for the seat (pending, in progress, blocked; tag `unrepresented-seat:<seat>`) stops another, so a restart inside a spell
-//     does not prompt again until the CoS settles the first; a spell's own prompt id is never filed twice (getById, any state);
+//   - a prompt still open for the seat (pending, in progress, blocked; tag `unrepresented-seat:<seat>`) stops another; a spell's own prompt id is
+//     never filed twice (getById, any state);
+//   - a spell outlives a restart through its node's latest prompt (tag `unrepresented-node:<node>`, any state); a represented reading that ends it
+//     appends one note-only transition to that prompt's row (SPELL_ENDED_NOTE, the row's state unchanged), and a prompt carrying it is no current
+//     spell. No schema change: the transition log already holds notes on any row, settled ones included;
 //   - a failed filing is tried again on the next pass and logged once until a pass runs clean; one pass at a time; a pass never throws;
 //   - OpenRig removes nothing.
 import { rigChiefOfStaff, type TopologyDb } from "../domain/rig-chief-of-staff.js";
-import { ACTIVE_QUEUE_STATES, type QueueCreateInput, type QueueListOptions } from "../domain/queue-repository.js";
+import { ACTIVE_QUEUE_STATES, type QueueCreateInput, type QueueListOptions, type QueueUpdateInput } from "../domain/queue-repository.js";
 import type { NodeInventoryEntry } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { runTimerTask } from "../domain/timer-edge.js";
@@ -28,14 +31,19 @@ import {
 } from "../domain/seat-tasks/unrepresented-seat-prompt.js";
 
 export const UNREPRESENTED_SEAT_NOTICE_SOURCE = "daemon@kernel";
+/** The note a represented reading appends to the prompt whose spell it ended (PR-C fix review). */
+export const SPELL_ENDED_NOTE = "unrepresented-spell-ended: a represented reading ended this spell";
 
 export interface UnrepresentedSeatNoticeDeps {
   db: TopologyDb;
-  /** The repository the prompt is filed through. `getById` answers whether a spell's prompt was ever filed (any state); `list` finds open ones by tag. */
+  /** The repository the prompt is filed through. `getById` answers whether a spell's prompt was ever filed (any state); `list` finds prompts by tag,
+   *  newest first; `listTransitions` and a note-only `update` read and record a spell's end on its prompt's row. */
   queue: {
     create(input: QueueCreateInput): Promise<unknown>;
     getById(qitemId: QitemId): unknown;
-    list(opts: QueueListOptions & { compact?: false }): readonly unknown[];
+    list(opts: QueueListOptions & { compact?: false }): ReadonlyArray<{ readonly qitemId: QitemId }>;
+    listTransitions(qitemId: QitemId): ReadonlyArray<{ readonly transitionNote: string | null }>;
+    update(input: QueueUpdateInput): unknown;
   };
   /** Every seat of every live rig (inventoryOfLiveRigs). */
   inventory(): readonly NodeInventoryEntry[] | Promise<readonly NodeInventoryEntry[]>;
@@ -100,6 +108,14 @@ export class UnrepresentedSeatPromptNotifier {
     }
   }
 
+  private latestPromptOnNode(nodeId: string): QitemId | null {
+    return this.deps.queue.list({ tag: unrepresentedNodeTag(nodeId), limit: 1 })[0]?.qitemId ?? null;
+  }
+
+  private spellEndRecorded(qitemId: QitemId): boolean {
+    return this.deps.queue.listTransitions(qitemId).some((t) => t.transitionNote === SPELL_ENDED_NOTE);
+  }
+
   private ports(inventory: readonly NodeInventoryEntry[]): UnrepresentedSeatPorts {
     const entries = new Map<string, NodeInventoryEntry>();
     return {
@@ -132,7 +148,15 @@ export class UnrepresentedSeatPromptNotifier {
       },
       promptOpen: (sessionName) => this.deps.queue.list({ tag: unrepresentedSeatTag(sessionName), state: [...ACTIVE_QUEUE_STATES], limit: 1 }).length > 0,
       promptFiled: (promptId) => this.deps.queue.getById(promptId) != null,
-      promptedOnNode: (nodeId) => this.deps.queue.list({ tag: unrepresentedNodeTag(nodeId), limit: 1 }).length > 0,
+      spellPromptedOnNode: (nodeId) => {
+        const latest = this.latestPromptOnNode(nodeId);
+        return latest != null && !this.spellEndRecorded(latest);
+      },
+      recordSpellEnded: (nodeId) => {
+        const latest = this.latestPromptOnNode(nodeId);
+        if (latest == null || this.spellEndRecorded(latest)) return;
+        this.deps.queue.update({ qitemId: latest, actorSession: UNREPRESENTED_SEAT_NOTICE_SOURCE, transitionNote: SPELL_ENDED_NOTE });
+      },
       file: async (prompt) => {
         await this.deps.queue.create({
           qitemId: prompt.promptId,
