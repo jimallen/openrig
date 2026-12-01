@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/codex-team-workspace.js";
+import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/provider/codex/codex-team-workspace.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); vi.restoreAllMocks(); });

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV, settingsFileSignature } from "../src/domain/native-claude-setting.js";
+import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV, settingsFileSignature } from "../src/domain/provider/claude/native-claude-setting.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The real statSync by default; one test hands the signature a fabricated stat (see the inode row).

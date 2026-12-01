@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../../host-environment.js";
 import path from "node:path";
 
 /**

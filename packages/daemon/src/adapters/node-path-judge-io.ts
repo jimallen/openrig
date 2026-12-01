@@ -5,7 +5,7 @@ import { accessSync, constants, existsSync, lstatSync, readFileSync, statSync, t
 import nodePath from "node:path";
 import { nodeGuardedReadOps } from "./node-guarded-file-reader.js";
 import { osRealPath } from "./os-real-path.js";
-import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../domain/provider/codex/codex-mcp-servers.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 
 /** The roots a sandboxed seat may always write, as written (macOS links /tmp and /var into /private). The host's own temp directory is added to these. */

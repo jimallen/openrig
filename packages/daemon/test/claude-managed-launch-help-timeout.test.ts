@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 

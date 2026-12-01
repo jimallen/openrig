@@ -4,7 +4,7 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { shellQuote } from "./shell-quote.js";
 import { claudeResumeLaunchEnv, claudeResumeLaunchPrefix } from "./claude-resume-launch.js";
-import { claudeCodeModeEnv, claudeCodeModePrefix } from "../domain/claude-code-mode.js";
+import { claudeCodeModeEnv, claudeCodeModePrefix } from "../domain/provider/claude/claude-code-mode.js";
 import type { NodeBinding } from "../domain/runtime-adapter.js";
 import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNameMissing } from "./claude-remote-control.js";
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
@@ -14,7 +14,7 @@ import { launchedProcessOf, verifyClaudePaneProcess, watchProcessTable, type Nat
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
-import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
+import type { ClaudeManagedLaunch } from "../domain/provider/claude/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
@@ -24,7 +24,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports.js";
 export type { ResumeResult };
 
-import { isClaudeResumeType } from "../domain/claude-resume-type.js";
+import { isClaudeResumeType } from "../domain/provider/claude/claude-resume-type.js";
 import type { SessionName } from "../domain/session-name.js";
 export { isClaudeResumeType };
 

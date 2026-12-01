@@ -119,13 +119,13 @@ import { SqliteQueuedMessages } from "./adapters/sqlite-queued-messages.js";
 import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
 import { SqliteSeatRehydrateCapture } from "./adapters/sqlite-seat-rehydrate-capture.js";
 import { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
-import { ClaudeManagedLaunch } from "./domain/claude-managed-launch.js";
+import { ClaudeManagedLaunch } from "./domain/provider/claude/claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "./adapters/claude-resume.js";
 import { CodexResumeAdapter } from "./adapters/codex-resume.js";
 import { reconcileCodexSeatGate } from "./adapters/codex-seat-gate.js";
-import { codexDaemonSupportProbe } from "./domain/codex-daemon-support.js";
+import { codexDaemonSupportProbe } from "./domain/provider/codex/codex-daemon-support.js";
 import { codexVersionProbe } from "./adapters/hc-runtime-requirements.js";
-import { codexNetworkDefaultReader } from "./domain/codex-network-default.js";
+import { codexNetworkDefaultReader } from "./domain/provider/codex/codex-network-default.js";
 import { codexUsageReader } from "./domain/provider/codex-usage-reader.js";
 import { CodexUsageWindows } from "./domain/provider/codex-usage-windows.js";
 import { seatClaudeHomeReaders } from "./adapters/seat-claude-home-readers.js";
@@ -139,7 +139,7 @@ import { occupantInvalidatorQueue } from "./adapters/occupant-invalidator-ports.
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
-import { prepareCodexTeamWorkspace } from "./domain/codex-team-workspace.js";
+import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
 import { programOfNative } from "./domain/runtime.js";
@@ -224,7 +224,7 @@ import { labelForTmuxSend } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
 import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
-import { nativeClaudeFlag } from "./domain/native-claude-setting.js";
+import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
 import { claudeOnPath, fileIncludes, foregroundGroupPrograms, listProcesses as listProcessesForNative, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
@@ -321,14 +321,14 @@ import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
-import { codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
+import { codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/provider/codex/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { runningShippedSpecsRoot } from "./domain/builtin-startup-files.js";
 import { redactPaneText } from "./domain/launch-failure-report.js";
-import { codexSeatHomePath } from "./domain/codex-seat-home.js";
+import { codexSeatHomePath } from "./domain/provider/codex/codex-seat-home.js";
 import {
   getCompatibleOpenRigPath,
   getDefaultOpenRigPath,
@@ -884,7 +884,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }));
   const seatLaunchEnvironment = new SeatLaunchEnvironment(tmuxAdapter, launchSessionEnv, process.cwd(), undefined, configuredCodexHome);
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
-  const { startupCodexConfigWritePolicy } = await import("./domain/codex-config-write-policy.js");
+  const { startupCodexConfigWritePolicy } = await import("./domain/provider/codex/codex-config-write-policy.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
   // U12c-4c: the in-flight launch ledger, built ONCE here and shared by NodeLauncher, SeatHandoverService (through the seat route) and the hook route (workspaces-pocg.9.7).
   const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });

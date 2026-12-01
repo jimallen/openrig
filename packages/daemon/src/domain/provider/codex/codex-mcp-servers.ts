@@ -1,9 +1,9 @@
-import { setOff, shellWord } from "./active-occupant.js";
+import { setOff, shellWord } from "../../active-occupant.js";
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
-import type { GuardedReadOps } from "./credential-file.js";
-import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
+import type { GuardedReadOps } from "../../credential-file.js";
+import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "../../builtin-startup-files.js";
 
 /**
  * Per-member Codex MCP servers (`mcp_servers` on a codex member of a rig spec).

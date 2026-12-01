@@ -19,9 +19,9 @@ import {
   createCodexConfigWritePolicy,
   type CodexConfigWritePolicy,
   type CodexConfigWritePolicyFacts,
-} from "../src/domain/codex-config-write-policy.js";
-import { startupCodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
-import { ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+} from "../src/domain/provider/codex/codex-config-write-policy.js";
+import { startupCodexConfigWritePolicy } from "../src/domain/provider/codex/codex-config-write-policy.js";
+import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -478,14 +478,14 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     // Not Codex-config writers: startup.ts (hands fs ops to the adapter; names a profile file), codex-mcp-servers.ts
     // (a prose "rename"), settings-store.ts (writes OpenRig's own settings; a comment names config.toml),
     // credential-file.ts (workspaces-o9o.182: the credential rule's write half, which writes whatever judged file a caller names;
-    // config.toml appears in its comments), domain/codex-hook-trust.ts (workspaces-pocg.3: the hook-trust text edits moved there from the
+    // config.toml appears in its comments), domain/provider/codex/codex-hook-trust.ts (workspaces-pocg.3: the hook-trust text edits moved there from the
     // adapter; they take and return strings and open no file, and a comment names a rename).
     expect(hits).toEqual([
       "adapters/codex-runtime-adapter.ts",
-      "domain/codex-hook-trust.ts",
-      "domain/codex-mcp-servers.ts",
-      "domain/codex-seat-home.ts",
       "domain/credential-file.ts",
+      "domain/provider/codex/codex-hook-trust.ts",
+      "domain/provider/codex/codex-mcp-servers.ts",
+      "domain/provider/codex/codex-seat-home.ts",
       "domain/user-settings/settings-store.ts",
       "startup.ts",
     ]);
@@ -514,7 +514,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
   });
 
   it("the seat-home mirror asks the policy before it writes the shared file", () => {
-    const text = fs.readFileSync(path.join(srcRoot, "domain/codex-seat-home.ts"), "utf-8");
+    const text = fs.readFileSync(path.join(srcRoot, "domain/provider/codex/codex-seat-home.ts"), "utf-8");
     const fn = text.slice(text.indexOf("async function syncSeatHookTrust"), text.indexOf("async function linkIfMissing"));
     expect(fn.indexOf("policy.decide(sharedKeySource)")).toBeGreaterThan(-1);
     // workspaces-o9o.182: the write is the credential rule's guarded rewrite of the shared file.

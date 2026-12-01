@@ -17,13 +17,7 @@ src/domain/builtin-startup-files.ts node:fs value upstream
 src/domain/chat-repository.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
-src/domain/claude-managed-launch.ts better-sqlite3 type upstream
-src/domain/claude-managed-launch.ts node:fs value upstream
 src/domain/claude-native-inbox.ts better-sqlite3 type fork
-src/domain/codex-config-write-policy.ts node:fs value fork
-src/domain/codex-git-add-dirs.ts node:fs value upstream
-src/domain/codex-seat-home.ts node:fs value fork
-src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream
@@ -52,7 +46,6 @@ src/domain/lifecycle-manifest.ts node:fs value upstream
 src/domain/mission-control/mission-control-fleet-cli-capability.ts better-sqlite3 type upstream
 src/domain/mission-control/mission-control-read-layer.ts better-sqlite3 type upstream
 src/domain/model-divergence/effective-model-readers.ts node:fs value upstream
-src/domain/native-claude-setting.ts node:fs value fork
 src/domain/node-launcher.ts better-sqlite3 type upstream
 src/domain/package-install-service.ts better-sqlite3 type upstream
 src/domain/package-repository.ts better-sqlite3 type upstream
@@ -68,6 +61,13 @@ src/domain/project-lifecycle-compiler.ts node:fs value upstream
 src/domain/project-rig.ts node:fs value fork
 src/domain/projection-manifest-store.ts better-sqlite3 type upstream
 src/domain/proof/judgments.ts node:fs value upstream
+src/domain/provider/claude/claude-managed-launch.ts better-sqlite3 type upstream
+src/domain/provider/claude/claude-managed-launch.ts node:fs value upstream
+src/domain/provider/claude/native-claude-setting.ts node:fs value fork
+src/domain/provider/codex/codex-config-write-policy.ts node:fs value fork
+src/domain/provider/codex/codex-git-add-dirs.ts node:fs value upstream
+src/domain/provider/codex/codex-seat-home.ts node:fs value fork
+src/domain/provider/codex/codex-team-workspace.ts node:fs value upstream
 src/domain/provider/provider-service-impl.ts better-sqlite3 type upstream
 src/domain/ps-projection.ts better-sqlite3 type upstream
 src/domain/queue-repository.ts better-sqlite3 type upstream

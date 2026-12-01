@@ -33,7 +33,7 @@ import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js"
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
 import type { ChildProcess } from "node:child_process";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";

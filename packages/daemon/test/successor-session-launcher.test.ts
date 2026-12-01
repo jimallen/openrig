@@ -13,12 +13,12 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { hostCodexWithTrustedHook, secondDaemonPolicyFor, type HostCodexFixture } from "./helpers/codex-shared-config-fixture.js";
-import type { CodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
+import type { CodexConfigWritePolicy } from "../src/domain/provider/codex/codex-config-write-policy.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { __shimSource } from "../src/domain/git-worktree-shim.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { codexSeatHomePath } from "../src/domain/codex-seat-home.js";
+import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
 
 describe("SuccessorSessionLauncher", () => {

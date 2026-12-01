@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deriveRelayEvents } from "../src/domain/claude-activity-hooks.js";
+import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { ASYNC_PROMPT_CLEAR_SLACK_MS, hookEventState, latestHookMovedOn, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 

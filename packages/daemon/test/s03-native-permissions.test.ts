@@ -26,7 +26,7 @@ import { Hono } from "hono";
 import { seatRoutes } from "../src/routes/seat.js";
 import { codexPostureArg } from "../src/adapters/yolo-mode.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
-import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";

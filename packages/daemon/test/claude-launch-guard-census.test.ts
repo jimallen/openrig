@@ -8,7 +8,7 @@
 //
 // OF-258 adds the shapes OF-252 left: (b) the binary held in a name, (c) a conditional or defaulted "claude", (d) Bun.spawn's array command, (e) an array
 // joined or spawned later through its variable; each has positive fixtures and negative controls below. Found at the base of OF-258: nothing new in the tree
-// (the same one spawn site). NOT followed: an executable resolved at run time (`execFile(context.executable, ["--help"])` in domain/claude-managed-launch.ts is
+// (the same one spawn site). NOT followed: an executable resolved at run time (`execFile(context.executable, ["--help"])` in domain/provider/claude/claude-managed-launch.ts is
 // the `claude --help` capability probe, found by hand), a command passed as a parameter, and a name held in another file's non-exported or non-constant value.
 //
 // Population: (a) every call `<x>.command([...])` on the managed launch, (b) every template/string text that starts a `claude` invocation with a flag or

@@ -1,7 +1,7 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
-import { claudeForkHomeRefusal } from "../domain/claude-config-dir.js";
+import { claudeForkHomeRefusal } from "../domain/provider/claude/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
 import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
@@ -19,7 +19,7 @@ import type {
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
-import { claudeCodeModeEnv, claudeCodeModePrefix, codeModeAnswerPlan } from "../domain/claude-code-mode.js";
+import { claudeCodeModeEnv, claudeCodeModePrefix, codeModeAnswerPlan } from "../domain/provider/claude/claude-code-mode.js";
 import { writeGuardedClaudeState, type GuardedStateFs, type GuardedStateOutcome } from "./claude-state-write.js";
 
 /** What managed Claude bootstrap did not write: guard refusals (each aborts the launch as a delivery failure, naming the refused path)
@@ -35,11 +35,11 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { shellQuote } from "./shell-quote.js";
 import { shellWord } from "./tmux-server.js";
 import { claudeRigBodyGuardRefusal, claudeRigBodyGuardScriptPath } from "./claude-rig-body-guard.js";
-import { validateClaudeActivityHookDelivery, claudeActivityRelayPath, claudeManagedHookPath, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH, CLAUDE_MANAGED_HOOK_SCRIPTS, CREDENTIAL_TRANSPORT_SCRIPT, type ClaudeManagedHookScript } from "../domain/claude-activity-hooks.js";
+import { validateClaudeActivityHookDelivery, claudeActivityRelayPath, claudeManagedHookPath, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH, CLAUDE_MANAGED_HOOK_SCRIPTS, CREDENTIAL_TRANSPORT_SCRIPT, type ClaudeManagedHookScript } from "../domain/provider/claude/claude-activity-hooks.js";
 import { isFilesystemRoot } from "../domain/cwd-resolution.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
-import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
+import type { ClaudeManagedLaunch } from "../domain/provider/claude/claude-managed-launch.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";

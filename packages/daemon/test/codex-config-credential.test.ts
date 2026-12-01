@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
-import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { probeCodexReadiness } from "../src/domain/kernel-boot.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";

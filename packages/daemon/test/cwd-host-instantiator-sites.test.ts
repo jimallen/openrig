@@ -2,7 +2,7 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";

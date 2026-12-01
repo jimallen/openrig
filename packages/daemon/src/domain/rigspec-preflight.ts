@@ -145,10 +145,10 @@ import { resolveNodeConfig } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
 import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
-import { mcpServerPlacementProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
-import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./claude-activity-hooks.js";
+import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./provider/claude/claude-activity-hooks.js";
 import {
   resolvePermissionPolicyAttachment,
   resolvePermissionPolicyRefValue,
@@ -208,7 +208,7 @@ export interface PreflightSpecContext {
    *  offer changing the spec's cwd. Absent = first launch, where the spec decides. */
   specDecidesSeatCwd?: boolean;
   /** The Codex MCP trust rule's file-system reads. */
-  mcpTrustIo?: import("./codex-mcp-servers.js").PathJudgeIo;
+  mcpTrustIo?: import("./provider/codex/codex-mcp-servers.js").PathJudgeIo;
   rigRoot: string;
   cwdOverride?: string;
   fsOps: GuardedRigSpecFsOps;
@@ -627,7 +627,7 @@ export async function verifyCodexProfiles(
   exec: (cmd: string) => Promise<string>,
   codexHome: () => string,
 ): Promise<string[]> {
-  const { verifyCodexProfileLoads } = await import("./codex-profile-preflight.js");
+  const { verifyCodexProfileLoads } = await import("./provider/codex/codex-profile-preflight.js");
   const errors: string[] = [];
   const checkedProfiles = new Set<string>();
   for (const pod of rigSpec.pods) {

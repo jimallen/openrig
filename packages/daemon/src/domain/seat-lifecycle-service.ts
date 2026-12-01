@@ -3,11 +3,11 @@ import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
-import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
-import { CODE_MODE_REQUIRES_OWN_HOME } from "./claude-code-mode.js";
+import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
+import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
 import { validatePiRetainedMemberFields } from "./rigspec-schema.js";
 import { diffRetainedClaudeFields, diffRetainedPiFields, diffSeatIdentity, envNameChanges, specClaudeFields, specRetainedFields, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
-import { MCP_SERVER_NAME, isPrototypeName, unsandboxedServerWarning } from "./codex-mcp-servers.js";
+import { MCP_SERVER_NAME, isPrototypeName, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -81,7 +81,7 @@ export interface SeatLifecycleDeps {
   /** Per-seat Codex MCP servers: the roots an operator-named spec (--spec) must lie under, and (tests only) the
    *  trust rule's file-system reads. Absent: no --spec file is accepted. */
   mcpTrust?: {
-    specRoots?: () => string[]; io: import("./codex-mcp-servers.js").PathJudgeIo;
+    specRoots?: () => string[]; io: import("./provider/codex/codex-mcp-servers.js").PathJudgeIo;
     /** The shared-docs rigs folder a recorded spec source may sit in (exactly <name>/rig.yaml): the host's, named by the composition root. */
     exactDepthRoot: () => string;
     /** workspaces-o9o.91: the running install's daemon folder, whose enclosing git tree does not make its specs untrusted. */

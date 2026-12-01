@@ -9,7 +9,7 @@
 //   unknown   → failure, timeout or non-Codex output: refuse rather than start a possibly
 //               shared seat.
 
-import type { CliProbe } from "./cli-probe.js";
+import type { CliProbe } from "../../cli-probe.js";
 
 export type CodexDaemonSupport =
   | { kind: "supported" }

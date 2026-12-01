@@ -1,5 +1,5 @@
 import nodePath from "node:path";
-import type { PathJudgeIo } from "./codex-mcp-servers.js";
+import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import { readFileSync } from "node:fs";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import type { ProfileSpec, LifecycleDefaults, RigSpec, RigSpecPod, RigSpecPodMember, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource } from "./types.js";

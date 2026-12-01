@@ -10,7 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

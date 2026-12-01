@@ -6,7 +6,7 @@ import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { lstatSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../src/domain/skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "../src/domain/skill-catalog-tree-reads.js";
 import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill-catalog.js";

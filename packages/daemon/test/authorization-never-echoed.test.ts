@@ -173,7 +173,7 @@ const HEADER_COLLECTIONS: Record<string, { count: number; does: string }> = {
   "packages/daemon/src/adapters/remote-daemon-http.ts": { count: 5, does: "copies outbound requests, forwards caller-provided headers and reads response metadata" },
   "packages/daemon/src/adapters/verified-credential-fetch.ts": { count: 7, does: "constructs and validates outbound request headers and response metadata" },
   "packages/daemon/src/domain/gateway/slack/slack-api.ts": { count: 3, does: "reads Slack response metadata" },
-  "packages/daemon/src/domain/claude-managed-launch.ts": { count: 1, does: "copies a Claude launch request, not HTTP headers" },
+  "packages/daemon/src/domain/provider/claude/claude-managed-launch.ts": { count: 1, does: "copies a Claude launch request, not HTTP headers" },
   "packages/daemon/src/domain/request-phase-observer.ts": { count: 1, does: "reads the arrival port's diagnostic-only headers" },
   "packages/daemon/src/middleware/browser-boundary.ts": { count: 1, does: "reads Node raw headers to enforce the browser boundary" },
   "packages/daemon/src/middleware/native-nonce-redaction.ts": { count: 2, does: "reads and copies response headers while redacting the native nonce" },

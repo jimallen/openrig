@@ -1,6 +1,6 @@
 import path from "node:path";
-import { getSeatCwdFault } from "./cwd-resolution.js";
-import type { HostEnvVars } from "./host-environment.js";
+import { getSeatCwdFault } from "../../cwd-resolution.js";
+import type { HostEnvVars } from "../../host-environment.js";
 
 /**
  * A seat's own Claude Code config home (spec `claude_config_dir`, `rig seat set-claude-home`).

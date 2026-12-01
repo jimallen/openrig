@@ -1,7 +1,7 @@
 import { SHIPPED_CULTURE_PREFIX, shippedCultureShapeProblem } from "./culture-file-ref.js";
 import { relaunchCheckSettingsFrom } from "./relaunch-checks.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides } from "./runner-vocabulary.js";
-import { claudeConfigDirShapeError } from "./claude-config-dir.js";
+import { claudeConfigDirShapeError } from "./provider/claude/claude-config-dir.js";
 import type {
   LegacyRigSpec,
   LegacyRigSpecNode,
@@ -25,7 +25,7 @@ import { aliasModelPinAdvisory } from "./spec-validation-advisory.js";
 import { validatePermissionPolicyRef } from "./permission-policy/policy-ref.js";
 import { validateStartupBlock, normalizeStartupBlock } from "./startup-validation.js";
 import { COMPOSE_PROJECT_NAME_PATTERN, deriveComposeProjectName } from "./compose-project-name.js";
-import { validateMcpServersBlock, normalizeMcpServers } from "./codex-mcp-servers.js";
+import { validateMcpServersBlock, normalizeMcpServers } from "./provider/codex/codex-mcp-servers.js";
 import * as path from "node:path";
 import { MAX_AUTO_ANSWER_MINUTES } from "./seat-question-limits.js";
 

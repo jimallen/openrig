@@ -1,5 +1,5 @@
 import { savedRowDamageMessage } from "./node-row-damage.js";
-import { claudeActivityRelayPath } from "./claude-activity-hooks.js";
+import { claudeActivityRelayPath } from "./provider/claude/claude-activity-hooks.js";
 import { existsSync, accessSync, constants } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { sharedDocsRoot } from "../shared-docs-root.js";

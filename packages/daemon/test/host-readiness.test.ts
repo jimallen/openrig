@@ -17,7 +17,7 @@ import {
   type RuntimeSighting,
   type SeatShellProbeTerminal,
 } from "../src/domain/host-readiness.js";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { hostReadinessRoutes } from "../src/routes/host-readiness.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";

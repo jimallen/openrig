@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseSessionName } from "./session-name.js";
-import { shellQuote } from "./shell-quote.js";
+import { parseSessionName } from "../../session-name.js";
+import { shellQuote } from "../../shell-quote.js";
 
 /** The existing pod state scope; malformed and legacy names do not invent a pod. */
 export function codexQueueStateRoot(sessionName: string, sharedDocsRoot: string): string | undefined {

@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

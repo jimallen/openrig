@@ -4453,16 +4453,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/claude-activity-hooks.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
-    }
-  },
-  "packages/daemon/src/domain/claude-code-mode.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/domain/claude-compaction-enforcer.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -4472,19 +4462,6 @@
     }
   },
   "packages/daemon/src/domain/claude-native-inbox.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/domain/codex-mcp-servers.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/daemon/src/domain/codex-seat-home.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
     "no-useless-assignment": {
       "count": 1
     }
@@ -4973,6 +4950,29 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 4
+    }
+  },
+  "packages/daemon/src/domain/provider/claude/claude-activity-hooks.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 3
+    }
+  },
+  "packages/daemon/src/domain/provider/claude/claude-code-mode.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/domain/provider/codex/codex-mcp-servers.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/daemon/src/domain/provider/codex/codex-seat-home.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    },
+    "no-useless-assignment": {
+      "count": 1
     }
   },
   "packages/daemon/src/domain/provider/host-usage-rollup.ts": {

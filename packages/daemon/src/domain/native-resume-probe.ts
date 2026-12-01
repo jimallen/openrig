@@ -1,5 +1,5 @@
 import { shellQuote } from "./shell-quote.js";
-import { claudeCodeModePrefix } from "./claude-code-mode.js";
+import { claudeCodeModePrefix } from "./provider/claude/claude-code-mode.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";

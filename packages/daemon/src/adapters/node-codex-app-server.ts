@@ -1,9 +1,9 @@
-// workspaces-pocg.3 step 4: the node implementation of the domain's CodexAppServerConversation (domain/codex-app-server-conversation.ts): `codex <args>` in its own process group
+// workspaces-pocg.3 step 4: the node implementation of the domain's CodexAppServerConversation (domain/provider/codex/codex-app-server-conversation.ts): `codex <args>` in its own process group
 // with piped stdin/stdout, JSON lines both ways, bounded in time and output, and its group stopped (stdin EOF, TERM, KILL) before the answer returns.
 import { spawn } from "node:child_process";
 import type {
   AppServerEnd, AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
-} from "../domain/codex-app-server-conversation.js";
+} from "../domain/provider/codex/codex-app-server-conversation.js";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { SeatLaunchEnvironment, publicSeatEnvironment } from "../src/domain/seat-launch-environment.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
-import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
+import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";

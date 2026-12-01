@@ -1,4 +1,4 @@
-import { codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/codex-team-workspace.js";
+import { codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";
@@ -10,12 +10,12 @@ import { holdResumedPoll } from "../domain/resume-settle.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { shellQuote } from "./shell-quote.js";
-import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/codex-mcp-servers.js";
+import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/provider/codex/codex-mcp-servers.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import { observeCodexSandbox } from "../domain/permission-drift.js";
-import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/codex-daemon-support.js";
+import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
-import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
+import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
@@ -93,7 +93,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
     }
 
     if (codexConfigProfile?.trim()) {
-      const { verifyCodexProfileLoads } = await import("../domain/codex-profile-preflight.js");
+      const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
       const execFn = this.options.exec ?? (async (cmd: string) => {
         const { execSync } = await import("node:child_process");
         return runSyncSite("codex.resume.profile_preflight", () =>

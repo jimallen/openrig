@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deriveRelayEvents } from "../src/domain/claude-activity-hooks.js";
+import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { AgentActivityStore, ASYNC_PROMPT_CLEAR_SLACK_MS, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";

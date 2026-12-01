@@ -17,7 +17,7 @@ import { probeStoredStartupContext, restoreParityDeps, withOccupantStops } from 
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
 import { savedRowDamage } from "../domain/node-row-damage.js";
 import { classifyRunningSessions } from "../domain/restore-running-sessions.js";
-import { relayEventNames } from "../domain/claude-activity-hooks.js";
+import { relayEventNames } from "../domain/provider/claude/claude-activity-hooks.js";
 import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain/session-liveness.js";
 import type { TmuxAdapter } from "./tmux.js";
 import { createNodeHostEnvironment } from "./node-host-environment.js";

@@ -5,7 +5,7 @@ import { parseAgentSpec, validateAgentSpec, normalizeAgentSpec } from "./agent-m
 import type { AgentSpec, AgentResources } from "./agent-manifest.js";
 import { PersonaFileRefused, resolveAgentRefDir } from "./agent-ref-guard.js";
 import { hasAgentRefScheme } from "./agent-ref-grammar.js";
-import type { PathJudgeIo } from "./codex-mcp-servers.js";
+import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import type { GuardedReadOps } from "./credential-file.js";
 
 // -- Types --

@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execCommand } from "../../src/adapters/tmux-exec.js";
-import { verifyCodexProfileLoads } from "../../src/domain/codex-profile-preflight.js";
+import { verifyCodexProfileLoads } from "../../src/domain/provider/codex/codex-profile-preflight.js";
 
 const [root, mode] = process.argv.slice(2) as [string, "direct" | "imported"];
 const launch = path.join(root, "launch");

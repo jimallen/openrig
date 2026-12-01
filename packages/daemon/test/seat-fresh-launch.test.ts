@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import path from "node:path";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { getOpenRigHome } from "../src/openrig-compat.js";
-import { codexSeatHomePath } from "../src/domain/codex-seat-home.js";
+import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";

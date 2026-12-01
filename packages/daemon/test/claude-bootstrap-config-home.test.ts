@@ -11,7 +11,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";

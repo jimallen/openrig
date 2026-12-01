@@ -17,7 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { rigSpecSourceRoutes } from "../src/routes/rig-spec-source.js";
-import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import { spawnSync } from "node:child_process";

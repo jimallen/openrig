@@ -16,7 +16,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { codexCommandResumeToken, processArgv } from "../src/domain/native-process-lineage.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { SeatMcpSelection } from "../src/domain/codex-mcp-servers.js";
+import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -331,7 +331,7 @@ describe("placement: content another principal controls never chooses the progra
 // Jim, 2026-10-20: the temp roots are refused outright for the binary, as written or resolved.
 describe("placement: temporary directories are refused for the binary", () => {
   it("refuses a 0700 directory of yours under the system temp directory", async () => {
-    const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
+    const { mcpServerPlacementProblem } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "mcp-temp-")));
     try {
       const bin = join(dir, "mcpls");
@@ -341,7 +341,7 @@ describe("placement: temporary directories are refused for the binary", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it("the production temp roots follow the installed host's temp directory, and a not-yet-installed binary under one is refused", async () => {
-    const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
+    const { mcpServerPlacementProblem } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     const { nodePathJudgeIo } = await import("../src/adapters/node-path-judge-io.js");
     const fakeTmp = join(scratch, "fake-tmpdir");
     execFileSync("/bin/mkdir", ["-p", "-m", "755", fakeTmp]);
@@ -354,7 +354,7 @@ describe("placement: temporary directories are refused for the binary", () => {
     }
   });
   it.runIf(process.platform === "darwin")("darwin: a not-yet-installed binary under /var/folders is refused (real reads)", async () => {
-    const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
+    const { mcpServerPlacementProblem } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     expect(mcpServerPlacementProblem({ command: "/var/folders/zz/abc/T/mcpls" }, {}, { requireExecutable: false }, NODE_PATH_JUDGE_IO))
       .toMatch(/^its command \/var\/folders\/zz\/abc\/T\/mcpls lies inside the temporary directory .*, which a sandboxed seat can write$/);
   });
@@ -364,7 +364,7 @@ describe("placement: temporary directories are refused for the binary", () => {
 // since the suite runs as one uid).
 describe("placement: a foreign owner anywhere on the path is refused", () => {
   it("refuses when a directory on the resolved chain belongs to another uid; the unmodified reads accept", async () => {
-    const { mcpServerPlacementProblem } = await import("../src/domain/codex-mcp-servers.js");
+    const { mcpServerPlacementProblem } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     const bin = join(scratch, "owned", "mcpls");
     execFileSync("/bin/mkdir", ["-p", "-m", "755", join(scratch, "owned")]);
     writeFileSync(bin, "#!/bin/sh\nexit 0\n");
@@ -419,7 +419,7 @@ describe("codexConfigLayerFiles / codexConfigServerNames read names only", () =>
   const layers = realpathSync(mkdtempSync(join(tmpdir(), "mcp-layers-")));
   afterAll(() => rmSync(layers, { recursive: true, force: true }));
   it("finds a same-named server in the shared file, a profile and a project .codex layer above the seat", async () => {
-    const { codexConfigLayerFiles, codexConfigServerNames } = await import("../src/domain/codex-mcp-servers.js");
+    const { codexConfigLayerFiles, codexConfigServerNames } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     execFileSync("/bin/mkdir", ["-p", join(layers, "home"), join(layers, "proj", ".codex"), join(layers, "proj", "seat")]);
     writeFileSync(join(layers, "home", "config.toml"), 'model = "x"\n[mcp_servers.lsp]\ncommand = "/bin/true"\nenv = { SECRET = "s3cr3t" }\n');
     writeFileSync(join(layers, "home", "p.config.toml"), '[mcp_servers.fromprofile]\ncommand = "/bin/true"\n');
@@ -440,7 +440,7 @@ describe("codexConfigLayerFiles / codexConfigServerNames read names only", () =>
     expect(JSON.stringify([...(result as { names: Map<string, string> }).names])).not.toContain("s3cr3t");
   });
   it("an unparseable layer is an error, not an empty answer", async () => {
-    const { codexConfigServerNames } = await import("../src/domain/codex-mcp-servers.js");
+    const { codexConfigServerNames } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     execFileSync("/bin/mkdir", ["-p", join(layers, "bad")]);
     writeFileSync(join(layers, "bad", "config.toml"), "[mcp_servers.lsp\n");
     const r = codexConfigServerNames([join(layers, "bad", "config.toml")], NODE_PATH_JUDGE_IO);
@@ -463,7 +463,7 @@ describe("placement: deny checks hold under any spelling of the path (re-check R
     chmodSync(p, 0o755);
   }
   const judge = async (command: string, roots: { seatCwd?: string }, io = TRUST) =>
-    (await import("../src/domain/codex-mcp-servers.js")).mcpServerPlacementProblem({ command }, roots, { requireExecutable: true }, io);
+    (await import("../src/domain/provider/codex/codex-mcp-servers.js")).mcpServerPlacementProblem({ command }, roots, { requireExecutable: true }, io);
 
   it("a `.WORKSPACES` directory is a workspaces directory", async () => {
     expect(await judge(join(scratch, "r2-proj", ".WORKSPACES", "x", "mcpls"), {})).toContain("lies inside the seat workspaces directory");
@@ -499,7 +499,7 @@ describe("placement: deny checks hold under any spelling of the path (re-check R
 // fails instead of carrying file text into an error that reaches a log.
 describe("codexConfigServerNames reports a config it cannot parse without the file's text", () => {
   it("keeps the file and the parse summary, never the offending line's text", async () => {
-    const { codexConfigServerNames } = await import("../src/domain/codex-mcp-servers.js");
+    const { codexConfigServerNames } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     const dir = mkdtempSync(join(tmpdir(), "o182-mcp-names-"));
     try {
       const file = join(dir, "config.toml");

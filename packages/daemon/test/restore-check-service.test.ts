@@ -5,7 +5,7 @@ import os from "node:os";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 
-import { relayEventNames } from "../src/domain/claude-activity-hooks.js";
+import { relayEventNames } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import {
   RestoreCheckService,

@@ -245,7 +245,7 @@ export interface AppDeps {
    *  the seat-handover route so a fresh successor gets launch-only defaults. */
   tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
   /** OF-183 — whether this daemon may change the shared Codex config.toml; exposed to the seat-handover route. */
-  codexConfigWritePolicy?: import("./domain/codex-config-write-policy.js").CodexConfigWritePolicy;
+  codexConfigWritePolicy?: import("./domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy;
   snapshotCapture: SnapshotCapture;
   snapshotRepo: SnapshotRepository;
   /** Slice-04 OPR.0.5.0.4: the provider read-model/precheck/switch service. Routes 503 honestly if absent. */
@@ -480,7 +480,7 @@ export interface AppDeps {
   /** Per-seat Codex MCP servers: trusted --spec roots (and, in tests, the trust rule's reads). */
   mcpTrust?: import("./domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"];
   /** The file-system reads of the path trust rule, for the routes that judge an agents-release persona folder; absent, such a ref is refused. */
-  pathJudgeIo?: import("./domain/codex-mcp-servers.js").PathJudgeIo;
+  pathJudgeIo?: import("./domain/provider/codex/codex-mcp-servers.js").PathJudgeIo;
   /** workspaces-o9o.8: seat leases (rig seat lease), read by a fresh launch's relaunch checks. */
   seatLeases?: import("./adapters/seat-lease-store.js").SeatLeaseStore;
   /** 0.5.10 S04 — one on-demand, read-only health projection shared by consumers. */

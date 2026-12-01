@@ -1,14 +1,14 @@
-import { resolveSharedCodexHome } from "./shared-codex-home.js";
+import { resolveSharedCodexHome } from "../../shared-codex-home.js";
 import { createHash, randomBytes } from "node:crypto";
 import fsSync, { promises as fs } from "node:fs";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../../host-environment.js";
 import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./codex-config-write-policy.js";
-import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "./credential-file.js";
+import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "../../credential-file.js";
 import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
-import type { SessionName } from "./session-name.js";
-import { CODEX_SEATS_FOLDER } from "./instance-credential-paths.js";
+import type { SessionName } from "../../session-name.js";
+import { CODEX_SEATS_FOLDER } from "../../instance-credential-paths.js";
 
 /**
  * OPR-fork: codex seats must NOT share one ~/.codex app-server environment.

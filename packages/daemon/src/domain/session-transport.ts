@@ -2,7 +2,7 @@ import { TRANSPORT_BROADCAST_CONCURRENCY } from "../transport-budget.js";
 import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./seat-messaging/target-node.js";
 import { storedInstantOf } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
-import { CODEX_TURN_STATUS_PATTERN } from "./codex-pane-patterns.js";
+import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";

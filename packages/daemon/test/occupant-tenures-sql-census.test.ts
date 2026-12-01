@@ -24,7 +24,7 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
   "daemon/src/domain/applied-launch-observation-store.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
-  "daemon/src/domain/claude-managed-launch.ts": 1,
+  "daemon/src/domain/provider/claude/claude-managed-launch.ts": 1,
   "daemon/src/domain/rigspec-instantiator.ts": 2,
   "daemon/src/domain/seat-delivery-guard.ts": 1,
   "daemon/src/domain/seat-messaging/seat-occupant.ts": 2,

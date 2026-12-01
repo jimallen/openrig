@@ -12,7 +12,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { CodexThreadIdResolver } from "../src/domain/codex-thread-id.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
+import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -196,7 +196,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
   vi.stubEnv("OPENRIG_URL", undefined); vi.stubEnv("OPENRIG_PORT", undefined);
   const { createDaemon } = await import("../src/startup.js");
   const { readCodexAuthMetadata } = await import("../src/domain/provider/codex-auth-reader.js");
-  const { ensureCodexSeatHome } = await import("../src/domain/codex-seat-home.js");
+  const { ensureCodexSeatHome } = await import("../src/domain/provider/codex/codex-seat-home.js");
   const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
   const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: () => Promise.resolve("") });
   try {

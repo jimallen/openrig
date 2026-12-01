@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { WorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "../../workspace-repository.js";
 import nodePath from "node:path";
 
 /** The git metadata directories a Codex workspace-write seat may write, for its fresh-launch `--add-dir`s. */

@@ -229,7 +229,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     // launched seat (orch C1 scope ruling).
     tmuxOptionDefaults: (c.get("tmuxOptionDefaults" as never) as import("../domain/tmux-option-defaults.js").TmuxOptionDefaultsApplier | undefined) ?? undefined,
     // OF-183 — whether this daemon may change the shared Codex config.toml (a handover successor's seat home links to it).
-    codexConfigWritePolicy: (c.get("codexConfigWritePolicy" as never) as import("../domain/codex-config-write-policy.js").CodexConfigWritePolicy | undefined) ?? undefined,
+    codexConfigWritePolicy: (c.get("codexConfigWritePolicy" as never) as import("../domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined) ?? undefined,
     // workspaces-o9o.10: the successor warns, as a fresh launch does, when a Claude seat's own home sets no model.
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
     // workspaces-o9o.50: the successor gets the git worktree shim a fresh launch gets (the same node adapter startup wires).

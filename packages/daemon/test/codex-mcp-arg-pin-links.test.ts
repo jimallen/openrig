@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { linkSync, mkdtempSync, realpathSync, rmSync, writeFileSync, type Stats } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { mcpArgFileProblem, mcpArgFilePins, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { mcpArgFileProblem, mcpArgFilePins, type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "mcp-pin-links-")));

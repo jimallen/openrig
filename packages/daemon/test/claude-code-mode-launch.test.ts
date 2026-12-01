@@ -10,7 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 
 import { readFileSync } from "node:fs";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

@@ -1,4 +1,4 @@
-import { CODEX_TURN_STATUS_PATTERN } from "../codex-pane-patterns.js";
+import { CODEX_TURN_STATUS_PATTERN } from "./codex/codex-pane-patterns.js";
 import {
   AGENT_ACTIVITY_FRESHNESS_MS,
   type AgentActivityStore,

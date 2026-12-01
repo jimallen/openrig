@@ -129,14 +129,14 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
 
 describe("resolveCodexGitAddDirs (issue #121)", () => {
   it("ordinary repository: [<cwd>/.git]", async () => {
-    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
     const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const repo = ordinaryRepo();
     expect(await resolveCodexGitAddDirs(repo)).toEqual([nodePath.join(repo, ".git")]);
   });
 
   it("missing .git: [<cwd>/.git], unchanged", async () => {
-    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
     const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const plain = nodePath.join(root, "not a repo");
     fs.mkdirSync(plain);
@@ -144,14 +144,14 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
   });
 
   it("linked worktree: worktree git dir and common git dir, both existing directories", async () => {
-    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
     const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const { repo, worktree, worktreeGitDir } = linkedWorktree();
     expect(await resolveCodexGitAddDirs(worktree)).toEqual([worktreeGitDir, nodePath.join(repo, ".git")]);
   });
 
   it("malformed .git file (gitdir points nowhere): [], never the file", async () => {
-    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
     const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const broken = nodePath.join(root, "broken worktree");
     fs.mkdirSync(broken);
@@ -160,7 +160,7 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
   });
 
   it("unreadable .git (not ENOENT): []", async () => {
-    const { codexGitAddDirResolverOf } = await import("../src/domain/codex-git-add-dirs.js");
+    const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
     const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
     const parent = nodePath.join(root, "locked");
     fs.mkdirSync(parent);

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
-import type { AppServerEnd, AppServerRequest, AppServerResponse } from "../src/domain/codex-app-server-conversation.js";
+import type { AppServerEnd, AppServerRequest, AppServerResponse } from "../src/domain/provider/codex/codex-app-server-conversation.js";
 
 /**
  * workspaces-pocg.3 step 4: the node CodexAppServerConversation frames the app-server's JSON lines, hands the script only responses to its own requests

@@ -16,7 +16,7 @@
 // Recording adds a fifth: the typed path must be what a launch reads (OF-104).
 import nodePath from "node:path";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
-import { specFileTrustProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import { specFileTrustProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 
 /**

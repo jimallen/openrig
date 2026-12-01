@@ -1,5 +1,5 @@
 import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
-import { withCodeMode } from "./claude-code-mode.js";
+import { withCodeMode } from "./provider/claude/claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
@@ -13,7 +13,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
-import { isClaudeResumeType } from "./claude-resume-type.js";
+import { isClaudeResumeType } from "./provider/claude/claude-resume-type.js";
 import type { StartupAction, StartupProofSelection } from "./startup-block.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,

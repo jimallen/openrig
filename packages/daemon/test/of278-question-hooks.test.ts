@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
-import { deriveRelayEvents } from "../src/domain/claude-activity-hooks.js";
+import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { QUESTION_HOOK_TIMEOUT_SECONDS, MAX_AUTO_ANSWER_MINUTES } from "../src/domain/seat-question-policy.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";

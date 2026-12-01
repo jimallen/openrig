@@ -22,7 +22,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
-import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { execFileSync } from "node:child_process";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

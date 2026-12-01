@@ -187,7 +187,7 @@ describe("non-interruptive launch choice", () => {
     const command = vi.fn((args: string[]) => JSON.stringify(args));
     const managed = { prepare: async () => ({ configDir: "/inert/claude", assertCurrent: () => {}, command }) };
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {},
-      claudeManagedLaunch: managed as unknown as import("../src/domain/claude-managed-launch.js").ClaudeManagedLaunch });
+      claudeManagedLaunch: managed as unknown as import("../src/domain/provider/claude/claude-managed-launch.js").ClaudeManagedLaunch });
     const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     for (const permissionMode of ["bypassPermissions", "acceptEdits", "auto"]) {

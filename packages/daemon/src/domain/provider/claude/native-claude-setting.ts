@@ -2,7 +2,7 @@
 // parses the settings file each time, even with the flag off. This keeps the answer until the inputs that decide it change,
 // so a changed setting still reaches the very next send (no time-to-live), at the price of one stat call.
 import { statSync } from "node:fs";
-import type { HostEnvironment } from "./host-environment.js";
+import type { HostEnvironment } from "../../host-environment.js";
 
 /** A fingerprint of the settings file that changes whenever its content is replaced or rewritten: inode (an atomic
  *  rename), size, and the modification and change times in nanoseconds. A missing or unreadable file is its own value. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CliProbe, ToolHelpRequest } from "../src/domain/cli-probe.js";
-import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
+import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { loadClaudePermissionModes } from "../src/domain/permission-drift-observer.js";
 
 /** workspaces-pocg.3 step 4: what each domain consumer asks the CLI probe, pinned with a recording probe (the stub tools elsewhere answer whatever they are asked). */

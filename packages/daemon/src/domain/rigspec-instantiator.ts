@@ -1,5 +1,5 @@
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
-import type { PathJudgeIo } from "./codex-mcp-servers.js";
+import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import nodePath from "node:path";
 import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -350,7 +350,7 @@ import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill-catalog.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { SystemWorldResolution } from "./system-world.js";
-import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
+import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";

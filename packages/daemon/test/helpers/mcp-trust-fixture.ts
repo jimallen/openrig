@@ -1,7 +1,7 @@
 import { chmodSync, mkdtempSync, realpathSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath, { join } from "node:path";
-import { type PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./node-path-judge-io.js";
 
 /**

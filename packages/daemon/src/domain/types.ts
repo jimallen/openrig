@@ -896,7 +896,7 @@ export interface RigSpecPodMember {
   codexConfigProfile?: string;
   /** Codex MCP servers this member DECLARES (codex only). Off for every seat instance until one is
    *  switched on with `rig seat set-mcp`; see codex-mcp-servers.ts for the accepted shape. */
-  mcpServers?: import("./codex-mcp-servers.js").CodexMcpServers;
+  mcpServers?: import("./provider/codex/codex-mcp-servers.js").CodexMcpServers;
   model?: string;
   effort?: string;
   /**

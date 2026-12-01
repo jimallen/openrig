@@ -12,8 +12,8 @@
 // read its auth store and fetch managed policy. The read and the launch are not atomic.
 
 import type { CodexAppServerConversation } from "./codex-app-server-conversation.js";
-import { shellQuote } from "./shell-quote.js";
-import type { AppliedLaunchObservation } from "./permission-drift.js";
+import { shellQuote } from "../../shell-quote.js";
+import type { AppliedLaunchObservation } from "../../permission-drift.js";
 
 /** The override added to an eligible launch. */
 export const CODEX_NETWORK_DEFAULT_OVERRIDE = "sandbox_workspace_write.network_access=true";

@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseToml } from "smol-toml";
-import { ensureCodexSeatHome, mirrorWriteIsAccepted } from "../src/domain/codex-seat-home.js";
+import { ensureCodexSeatHome, mirrorWriteIsAccepted } from "../src/domain/provider/codex/codex-seat-home.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 

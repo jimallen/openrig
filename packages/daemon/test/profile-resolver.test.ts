@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
-import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

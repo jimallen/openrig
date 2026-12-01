@@ -71,7 +71,7 @@ describe("the named domain sites read no process environment", () => {
     // workspaces-ilu0, group C: the settings store is handed the environment its overrides are read from.
     "user-settings/settings-store.ts",
     // workspaces-ilu0, slice 2: the three Claude files ask the host.
-    "provider/claude-auth-status-reader.ts", "claude-config-dir.ts", "native-claude-setting.ts",
+    "provider/claude-auth-status-reader.ts", "provider/claude/claude-config-dir.ts", "provider/claude/native-claude-setting.ts",
     // workspaces-ilu0, slice 3: the three env-parsing helpers are handed the environment; none defaults to the process.
     "steering/steering-composer.ts", "progress/progress-indexer.ts", "files/path-safety.ts",
     // workspaces-ilu0, slice 4: the bearer env is handed in (the adapter and the route hand process.env).
@@ -79,9 +79,9 @@ describe("the named domain sites read no process environment", () => {
     // workspaces-ilu0, group B: handed the environment they read (the codex-home and native-resume reads are a later group).
     "kernel-boot.ts", "permission-drift-observer.ts", "restore-check-service.ts", "seat-restart-in-place.ts", "whoami-service.ts",
     // workspaces-ilu0, slice E: the Claude config directory is supplied by the composition root.
-    "resume-metadata-refresher.ts", "codex-seat-home.ts", "provider/codex-auth-reader.ts",
+    "resume-metadata-refresher.ts", "provider/codex/codex-seat-home.ts", "provider/codex-auth-reader.ts",
     // workspaces-ilu0 codex group: host environment is supplied to each probe.
-    "codex-daemon-support.ts", "codex-network-default.ts", "codex-profile-preflight.ts", "provider/codex-usage-reader.ts",
+    "provider/codex/codex-daemon-support.ts", "provider/codex/codex-network-default.ts", "provider/codex/codex-profile-preflight.ts", "provider/codex-usage-reader.ts",
     // workspaces-ilu0, slice 5: the Slack secrets are resolved from the environment the caller hands in.
     "gateway/slack/secrets.ts", "gateway/slack/slack-subsystem.ts", "gateway/connections-projection.ts", "health/health-context.ts", "user-settings/settings-browser.ts",
   ];

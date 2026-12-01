@@ -1,7 +1,7 @@
 import { osRealPath } from "../src/adapters/os-real-path.js";
 // OF-132 typed-name audit remainder: the two Codex launch-argument builders that were not in the typed-input census.
-//   codexNetworkDefaultArg (domain/codex-network-default.ts): its text is a constant; the seat name and cwd reach only a log line.
-//   codexTeamWorkspaceArg  (domain/codex-team-workspace.ts):  ` --add-dir <shellQuote(root)>` for roots that are absolute
+//   codexNetworkDefaultArg (domain/provider/codex/codex-network-default.ts): its text is a constant; the seat name and cwd reach only a log line.
+//   codexTeamWorkspaceArg  (domain/provider/codex/codex-team-workspace.ts):  ` --add-dir <shellQuote(root)>` for roots that are absolute
 //   paths, the pod root being built only from names that pass [A-Za-z0-9][A-Za-z0-9._-]*.
 // Both strings are appended to a launch line a pane shell parses, so the property pinned is: whatever the names are, the shell
 // reads back exactly the fixed words, and a root that is not a plain absolute path is not added.
@@ -10,8 +10,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg } from "../src/domain/codex-network-default.js";
-import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/codex-team-workspace.js";
+import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg } from "../src/domain/provider/codex/codex-network-default.js";
+import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/provider/codex/codex-team-workspace.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "../src/adapters/codex-hc-title.js";
 

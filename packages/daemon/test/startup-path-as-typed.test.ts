@@ -32,7 +32,7 @@ import { readStoredStartupContext } from "../src/domain/seat-startup-source.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
-import { type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

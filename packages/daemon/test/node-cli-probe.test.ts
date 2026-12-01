@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
-import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
+import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { CliProbeTimeoutError } from "../src/domain/cli-probe.js";
 
 /**

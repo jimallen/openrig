@@ -3,7 +3,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { spawn } from "node:child_process";
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { codexNetworkDefaultReader } from "../src/domain/codex-network-default.js";
+import { codexNetworkDefaultReader } from "../src/domain/provider/codex/codex-network-default.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
 // #275 — the production reader against a fake `codex` on a temporary PATH. The fake speaks the

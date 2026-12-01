@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
-import { claudeActivityRelayPath } from "../src/domain/claude-activity-hooks.js";
+import { claudeActivityRelayPath } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";

@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { codexHcPreflight, CODEX_MINIMUM_VERSION, type CodexVersionCheck, type CodexVersionDetector } from "../src/adapters/hc-runtime-requirements.js";
-import type { CodexDaemonSupport, CodexDaemonSupportDetector } from "../src/domain/codex-daemon-support.js";
+import type { CodexDaemonSupport, CodexDaemonSupportDetector } from "../src/domain/provider/codex/codex-daemon-support.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

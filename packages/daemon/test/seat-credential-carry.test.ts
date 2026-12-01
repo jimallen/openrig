@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";

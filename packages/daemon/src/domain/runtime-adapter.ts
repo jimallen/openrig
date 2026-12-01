@@ -238,7 +238,7 @@ export interface ForkSource {
  */
 export interface RuntimeAdapter {
   /** Claude's managed capability/launch seam, shared with seat selection. */
-  readonly claudeManagedLaunch?: import("./claude-managed-launch.js").ClaudeManagedLaunch;
+  readonly claudeManagedLaunch?: import("./provider/claude/claude-managed-launch.js").ClaudeManagedLaunch;
   readonly runtime: string;
   /** The file an adapter's project() writes for a skill when it lives outside
    *  the Claude project tree, for "already in place" detection. Absent = the

@@ -19,7 +19,7 @@ import type {
 } from "../domain/runtime-adapter.js";
 // Type-only — keeps the profile-preflight module's dynamic import lazy for
 // production (no runtime import cost from this line).
-import type { CodexProfileProbeResult } from "../domain/codex-profile-preflight.js";
+import type { CodexProfileProbeResult } from "../domain/provider/codex/codex-profile-preflight.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { observeCodexSandbox, type AppliedLaunchObservation } from "../domain/permission-drift.js";
@@ -29,31 +29,31 @@ import {
   type ResolveHomeDirByPid,
 } from "../domain/codex-thread-id.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
-import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/codex-daemon-support.js";
+import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
-import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
-import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/codex-git-add-dirs.js";
+import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
+import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/provider/codex/codex-git-add-dirs.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
-import { codexQueueStateRoot, codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/codex-team-workspace.js";
+import { codexQueueStateRoot, codexTeamWorkspaceArg, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { shellQuote } from "./shell-quote.js";
-import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/codex-mcp-servers.js";
+import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/provider/codex/codex-mcp-servers.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
-import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../domain/codex-config-write-policy.js";
+import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../domain/provider/codex/codex-config-write-policy.js";
 
 import { listNativeProcessesBestEffort, observeCodexPaneProcess, type NativeProcessRow } from "../domain/native-process-lineage.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "../domain/process-table.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
-import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
-import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
+import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/provider/codex/codex-hook-trust.js";
+import { type RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
 import { CODEX_HC_TITLE_ARG, CODEX_HC_TITLE_KEY, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
-export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
+export { type RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
 
-export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/codex-hook-trust.js";
+export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/provider/codex/codex-hook-trust.js";
 
 // Shared by all probes of ONE launch, never reset by a delayed screen or an
 // ambiguous transport result. A separately requested launch gets a new attempt.
@@ -1609,7 +1609,7 @@ function escapeRegExp(value: string): string {
 // (utf-8, piped stdio, 10s timeout). Injected as the adapter's default
 // verifyProfilePreflight; tests substitute a controlled stub.
 async function defaultProfilePreflight(profile: string, selected?: { cwd: string; codexHome: string; launchPath?: string }): Promise<CodexProfileProbeResult> {
-  const { verifyCodexProfileLoads } = await import("../domain/codex-profile-preflight.js");
+  const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
   const { execSync } = await import("node:child_process");
   const execFn = async (cmd: string) =>
     runSyncSite("codex.runtime.profile_preflight", () =>

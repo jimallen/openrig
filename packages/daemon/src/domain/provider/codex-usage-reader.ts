@@ -9,7 +9,7 @@
 // installation id, bundled skills), and a backend read may refresh the login's token in auth.json, as
 // any Codex start can. Plugins and apps are off for this read, so no plugin sync runs.
 
-import type { CodexAppServerConversation } from "../codex-app-server-conversation.js";
+import type { CodexAppServerConversation } from "./codex/codex-app-server-conversation.js";
 
 export type CodexUsageFailureReason =
   | "binary_not_found"

@@ -2,7 +2,7 @@ import { nodeSpecSourceFiles } from "../../src/adapters/node-guarded-file-reader
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import fs from "node:fs";
 import os from "node:os";
-import type { PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../../src/domain/provider/codex/codex-mcp-servers.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
 
 /**

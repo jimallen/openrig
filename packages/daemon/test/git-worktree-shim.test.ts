@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { ensureGitWorktreeShim, refreshGitWorktreeShim, shimDir, withWorktreeShimPath } from "../src/domain/git-worktree-shim.js";
-import { ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { createFullTestDb } from "./helpers/test-app.js";

@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { describe, it, expect } from "vitest";
-import { deriveRelayEvents, relayEventNames } from "../src/domain/claude-activity-hooks.js";
+import { deriveRelayEvents, relayEventNames } from "../src/domain/provider/claude/claude-activity-hooks.js";
 
 describe("restore-check Claude activity-hook contract", () => {
   it("derives the required event set from the daemon-shipped Claude plugin manifest", () => {

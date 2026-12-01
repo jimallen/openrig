@@ -2,7 +2,7 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import { expect } from "vitest";
-import type { PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../../src/domain/provider/codex/codex-mcp-servers.js";
 import { PERMISSIVE_JUDGE_IO } from "./spec-source-trust.js";
 
 /** A judge io that reports `swapped` (by real path) as the regular file `stand` was before the swap; the real file system otherwise. */

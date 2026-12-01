@@ -13,7 +13,7 @@ import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync, syml
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { judgeSpecSource, specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
-import { specFileTrustProblem } from "../src/domain/codex-mcp-servers.js";
+import { specFileTrustProblem } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { judgeSpecRoots } from "../src/domain/host-readiness.js";

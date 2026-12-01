@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { linkPiOperatorLogin, realPiOperatorLoginFs, type PiOperatorLoginFs } from "../src/adapters/pi-operator-login.js";
-import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 

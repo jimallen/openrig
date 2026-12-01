@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { judgeSpecSource, specSourceTrustOf, type SpecSourceTrust } from "../src/domain/recorded-spec-source-judge.js";
-import { specFileTrustProblem } from "../src/domain/codex-mcp-servers.js";
+import { specFileTrustProblem } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";

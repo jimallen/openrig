@@ -3,7 +3,7 @@
 // Design: design-hc-cutover-20261031.md sections 7, 14 and 15. Each rule below names the source it rests on, and
 // what is only argued from source rather than measured on a real agent.
 
-import { unknownDaemonSupportMessage, type CodexDaemonSupport } from "../domain/codex-daemon-support.js";
+import { unknownDaemonSupportMessage, type CodexDaemonSupport } from "../domain/provider/codex/codex-daemon-support.js";
 
 // ── Codex: a minimum version ─────────────────────────────────────────────────────────────────────────────────────
 // hc reads a program's state from OSC 7501. Codex began to emit it in 0.163.0 (openai/codex PR 52725, "Report

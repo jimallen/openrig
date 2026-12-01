@@ -6,7 +6,7 @@ import { testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

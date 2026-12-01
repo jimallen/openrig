@@ -1,17 +1,17 @@
-import type { CliProbe } from "./cli-probe.js";
+import type { CliProbe } from "../../cli-probe.js";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
-import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
+import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
 import path from "node:path";
 import type Database from "better-sqlite3";
-import { publicSeatEnvironment } from "./seat-launch-environment.js";
-import { shellQuote } from "./shell-quote.js";
-import { claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
-import { parseClaudePermissionModes } from "./permission-drift.js";
-import { validateNativePermissionSelection } from "./native-permission-selection.js";
-import { registeredPaneSql } from "./binding-pane.js";
+import { publicSeatEnvironment } from "../../seat-launch-environment.js";
+import { shellQuote } from "../../shell-quote.js";
+import { claudeClassicRendererEnvPrefix } from "../../yolo-mode.js";
+import { parseClaudePermissionModes } from "../../permission-drift.js";
+import { validateNativePermissionSelection } from "../../native-permission-selection.js";
+import { registeredPaneSql } from "../../binding-pane.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
-import type { NodeId } from "./node-id.js";
-import { programOfNative } from "./runtime.js";
+import type { NodeId } from "../../node-id.js";
+import { programOfNative } from "../../runtime.js";
 
 export interface ClaudeLaunchTarget {
   nodeId: NodeId;

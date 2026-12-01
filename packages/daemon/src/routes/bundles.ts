@@ -1,4 +1,4 @@
-import type { PathJudgeIo } from "../domain/codex-mcp-servers.js";
+import type { PathJudgeIo } from "../domain/provider/codex/codex-mcp-servers.js";
 import fs from "node:fs";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import os from "node:os";

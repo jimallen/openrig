@@ -9,7 +9,7 @@ export {
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
 /** The real file system, with the fixed temp roots only: what a CLI command passes (the daemon builds its own with the host's temp directory). */
 export const NODE_PATH_JUDGE_IO = nodePathJudgeIo(null);
-export type { PathJudgeIo } from "./domain/codex-mcp-servers.js";
+export type { PathJudgeIo } from "./domain/provider/codex/codex-mcp-servers.js";
 
 // workspaces-7c2: the catalog git judgement's reads, for the CLI's loadout commands to pass (the domain has no default in production).
 export { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";

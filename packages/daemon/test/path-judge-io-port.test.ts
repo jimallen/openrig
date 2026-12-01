@@ -25,7 +25,7 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
   it("positive control: the population is the daemon sources, the domain slice and the judging files are non-empty and include the file that held the fs reads", () => {
     expect(sources.length).toBeGreaterThan(500);
     expect(domain.length).toBeGreaterThan(100);
-    expect(judges).toContain("packages/daemon/src/domain/codex-mcp-servers.ts");
+    expect(judges).toContain("packages/daemon/src/domain/provider/codex/codex-mcp-servers.ts");
     expect(judges.length).toBeGreaterThan(8);
     expect(FS_IMPORT.test(read("packages/daemon/src/domain/rigspec-instantiator.ts")), "the pattern sees a real value import").toBe(true);
   });
@@ -38,7 +38,7 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
   });
 
   it("the files that hold the trust rules are free of node:fs outright", () => {
-    for (const f of ["codex-mcp-servers", "skill-catalog", "skill-catalog-git-judge", "recorded-spec-source-judge", "agent-ref-guard", "agent-resolver", "host-readiness", "culture-file-ref"]) {
+    for (const f of ["provider/codex/codex-mcp-servers", "skill-catalog", "skill-catalog-git-judge", "recorded-spec-source-judge", "agent-ref-guard", "agent-resolver", "host-readiness", "culture-file-ref"]) {
       expect(FS_IMPORT.test(read(`packages/daemon/src/domain/${f}.ts`)), f).toBe(false);
     }
   });

@@ -2,7 +2,7 @@
 // Exec-injected: no real Codex needed.
 
 import { describe, it, expect, vi } from "vitest";
-import { verifyCodexProfileLoads } from "../src/domain/codex-profile-preflight.js";
+import { verifyCodexProfileLoads } from "../src/domain/provider/codex/codex-profile-preflight.js";
 import { verifyCodexProfiles } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 

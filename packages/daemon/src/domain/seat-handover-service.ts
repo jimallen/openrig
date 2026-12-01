@@ -3,7 +3,7 @@ import { decideHandoverCommit, handoverResultOf, type HandoverSeat, type Handove
 import type { CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
+import { claudeConfigDirLaunchRefusal } from "./provider/claude/claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
@@ -209,9 +209,9 @@ interface SeatHandoverServiceDeps {
    */
   tmuxOptionDefaults?: TmuxOptionDefaultsApplier;
   /** OF-183: forwarded to the successor launcher. */
-  codexConfigWritePolicy?: import("./codex-config-write-policy.js").CodexConfigWritePolicy;
+  codexConfigWritePolicy?: import("./provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy;
   /** workspaces-o9o.10: forwarded to the successor launcher for the no-model warning. */
-  claudeHomeRead?: import("./claude-config-dir.js").ClaudeHomeReader;
+  claudeHomeRead?: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader;
   /** workspaces-o9o.151: the successor launcher judges a codex seat's auth.json link with it (required: the route wires it). */
   credentialFiles: CredentialFileReader;
   /** workspaces-o9o.50: the git worktree shim's file port, handed to the successor launcher this service builds. */

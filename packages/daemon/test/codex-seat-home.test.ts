@@ -10,7 +10,7 @@ import {
   codexSeatHomePath,
   mirrorCodexHookTrust,
   sanitizeSessionForPath,
-} from "../src/domain/codex-seat-home.js";
+} from "../src/domain/provider/codex/codex-seat-home.js";
 import { computeCodexHookTrust } from "../src/adapters/codex-runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";

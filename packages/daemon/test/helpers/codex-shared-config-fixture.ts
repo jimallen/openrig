@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { canonicalizeBestEffort, createCodexConfigWritePolicy, type CodexConfigWritePolicy } from "../../src/domain/codex-config-write-policy.js";
+import { canonicalizeBestEffort, createCodexConfigWritePolicy, type CodexConfigWritePolicy } from "../../src/domain/provider/codex/codex-config-write-policy.js";
 
 // OF-183 fixtures: a host-wide ~/.codex whose config.toml holds a user hook that a live seat trusted under the
 // SHARED key (so a new seat home would normally mirror that trust into the shared file), and the policy of a daemon

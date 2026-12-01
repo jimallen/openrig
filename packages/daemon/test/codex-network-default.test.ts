@@ -6,7 +6,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import {
   decideCodexNetworkDefault, codexNetworkDefaultArg,
   type CodexNetworkDefault, type CodexNetworkDefaultReader,
-} from "../src/domain/codex-network-default.js";
+} from "../src/domain/provider/codex/codex-network-default.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";

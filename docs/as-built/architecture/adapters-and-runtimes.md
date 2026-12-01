@@ -27,6 +27,8 @@ adapters (`ClaudeResumeAdapter`, `CodexResumeAdapter`, `PiResumeAdapter` and
 this harness *actually* resume, or did it silently fresh-launch?" truthfully
 rather than optimistically.
 
+The Provider context keeps account and usage reads in `domain/provider/`; vendor launch and configuration rules live in `domain/provider/claude/` and `domain/provider/codex/`.
+
 > Verified against source at main `e8f0ab340db773392ec8be75b072d1c0f3068a50`. Each count below sits beside the
 > command that produces it; run the command from the repository root to refresh
 > it.
@@ -192,7 +194,7 @@ rules (`kernel-authority.ts:46`). A Codex seat launching at
 `-s workspace-write` gets `--add-dir` for the workspace root (`workspace.root`)
 and its pod's state directory, each created first and skipped with a warning if
 it is the home directory or an ancestor of it
-(`packages/daemon/src/domain/codex-team-workspace.ts:18`), on fresh, fork and
+(`packages/daemon/src/domain/provider/codex/codex-team-workspace.ts:18`), on fresh, fork and
 resume launches (`codex-runtime-adapter.ts:378`, `codex-resume.ts:103`).
 
 ### ClaudeCodeAdapter (`claude-code-adapter.ts:55`)
@@ -222,7 +224,7 @@ resume launches (`codex-runtime-adapter.ts:378`, `codex-resume.ts:103`).
   Neither reads Claude's session files back.
 - **Managed launch.** When the binding selects a native permission mode, the
   command comes from `ClaudeManagedLaunch.prepare()`
-  (`domain/claude-managed-launch.ts:97`), which resolves `claude` on the
+  (`domain/provider/claude/claude-managed-launch.ts:97`), which resolves `claude` on the
   managed `PATH`, validates the mode against `claude --help` (5-second limit),
   and launches through `/usr/bin/env -i` with only the seat's environment
   (`PATH`, `HOME`, an optional `CLAUDE_CONFIG_DIR`, the OpenRig seat identity
@@ -255,7 +257,7 @@ resume launches (`codex-runtime-adapter.ts:378`, `codex-resume.ts:103`).
   [<queueStateDirArg>] <token>` (`native-resume-probe.ts:81`); fork =
   `codex<posture> fork<queueStateDirArg> <parentId>` (`:411`). `--no-daemon`
   (`:389`) comes first, and only when `codex --help` lists it
-  (`domain/codex-daemon-support.ts`; an unreadable answer refuses the launch).
+  (`domain/provider/codex/codex-daemon-support.ts`; an unreadable answer refuses the launch).
   `-m <model>` (`:356`) and `-c 'model_reasoning_effort="<effort>"'`
   (`:358`) are added when selected. With a thread id it returns `{ ok: true,
   resumeToken: threadId, resumeType: "codex_id" }` (`:428`, `:457`, `:463`); a
@@ -267,7 +269,7 @@ resume launches (`codex-runtime-adapter.ts:378`, `codex-resume.ts:103`).
   `kernel-authority.ts`, added to the posture at
   `codex-runtime-adapter.ts:363`).
 - **Network default.** On the plain `-s workspace-write` floor,
-  `domain/codex-network-default.ts` asks a one-shot `codex app-server` for the
+  `domain/provider/codex/codex-network-default.ts` asks a one-shot `codex app-server` for the
   effective configuration; when it allows it, the launch adds
   `-c sandbox_workspace_write.network_access=true` (`:19`). Otherwise it adds
   nothing.

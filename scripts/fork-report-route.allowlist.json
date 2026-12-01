@@ -795,7 +795,7 @@
   "reason": "'OpenRig' followed by a word in another sense (the Project TUI, a product feature; 'authors' as a verb), not the upstream project's people; nothing is sent anywhere."
  },
  {
-  "file": "packages/daemon/src/domain/codex-hook-trust.ts",
+  "file": "packages/daemon/src/domain/provider/codex/codex-hook-trust.ts",
   "sentence": "// (Positional keying is a known upstream fragility (#23259); if a user pre-authored hooks",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },

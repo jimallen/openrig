@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { codexNetworkDefaultReader } from "../src/domain/codex-network-default.js";
+import { codexNetworkDefaultReader } from "../src/domain/provider/codex/codex-network-default.js";
 import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
-import type { AppServerRequest, CodexAppServerConversation } from "../src/domain/codex-app-server-conversation.js";
+import type { AppServerRequest, CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
 
 describe("Codex readers' environment port", () => {
   it.each(["network", "usage"] as const)("%s requests host inheritance and the launch-specific overrides", async (kind) => {

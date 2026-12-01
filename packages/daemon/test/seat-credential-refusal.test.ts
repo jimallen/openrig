@@ -12,7 +12,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
-import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { deriveSessionName } from "../src/domain/session-name.js";
 import { linkPiOperatorLogin } from "../src/adapters/pi-operator-login.js";
 import { nodeCredentialFileReader, readCredentialFile } from "../src/adapters/node-credential-file-reader.js";
@@ -136,7 +136,7 @@ describe("(c) a hard-linked credential file is refused before any read or chmod"
 
 describe("(d) codex-seat-home judges through the port, with no file I/O of its own for it", () => {
   it("opens no file itself (no fs.open, no handle stat)", () => {
-    const src = fs.readFileSync(nodePath.resolve(import.meta.dirname, "../src/domain/codex-seat-home.ts"), "utf8");
+    const src = fs.readFileSync(nodePath.resolve(import.meta.dirname, "../src/domain/provider/codex/codex-seat-home.ts"), "utf8");
     expect(src.match(/\bfs\.open\(|handle\.stat\(|\bopenSync\(|\bfstatSync\(/g) ?? []).toEqual([]);
   });
 });
