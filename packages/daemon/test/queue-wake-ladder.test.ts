@@ -201,11 +201,16 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const now = new Date(), reset = new Date(now.getTime() + 900_000).toISOString(), staleAfter = new Date(now.getTime() + 1_800_000).toISOString();
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     const baton = await mkBaton("dev-a@r"); setNudgeResult(baton.qitemId, "failed:provider usage limit", 10);
-    const lookup = vi.fn(() => { throw new Error("blocker read failed"); });
+    const lookup = vi.fn((): ReturnType<typeof mintQitemId> | null => { throw new Error("blocker read failed"); });
     Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { usageLimitBlockerId: lookup }));
-    const result = await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel: () => Promise.resolve({ bindings: [], signals: [{ provider: "claude", seatSession: "dev-a@r", sourceClass: "provider_statusline", authority: "account_cross_device", window: "five_hour", usedPercent: 100, resetsAt: reset, asOf: now.toISOString(), staleAfter, supportsNotification: false, automationUse: "allow_switch_decision" }] }) });
+    const getProviderReadModel = () => Promise.resolve({ bindings: [], signals: [{ provider: "claude", seatSession: "dev-a@r", sourceClass: "provider_statusline", authority: "account_cross_device", window: "five_hour", usedPercent: 100, resetsAt: reset, asOf: now.toISOString(), staleAfter, supportsNotification: false, automationUse: "allow_switch_decision" }] });
+    const result = await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel });
     expect(result).toMatchObject({ outcome: "failed", error: "blocker read failed" });
     expect(lookup).toHaveBeenCalled();
+    lookup.mockReturnValue(mintQitemId(""));
+    const getById = vi.spyOn(repo, "getById");
+    await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel });
+    expect(getById).toHaveBeenCalledWith("");
   });
 
   it("uses the injected dedup lookup for both refresh and ensure and propagates either failure", async () => {
@@ -221,6 +226,20 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(result.actions).toContainEqual({ qitemId: baton.qitemId, action: "escalate-orchestrator", target: "orch@r" });
     expect(lookup).toHaveBeenCalledTimes(2);
     expect(lookup).toHaveBeenCalledWith("wake-escalation:worker@r");
+  });
+
+  it("treats an empty dedup ID as an existing escalation at both call sites", async () => {
+    const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:fixture", 10);
+    const ts = new Date().toISOString();
+    db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES ('', ?, ?, 'sender@r', 'orch@r', 'pending', ?, 'existing')`)
+      .run(ts, ts, JSON.stringify(["wake-escalation:worker@r"]));
+    const lookup = vi.fn(() => mintQitemId(""));
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openWakeEscalationId: lookup }));
+    const result = await tick({ retryCap: 0 });
+    expect(result.actions).toContainEqual({ qitemId: baton.qitemId, action: "escalate-orchestrator", target: "orch@r" });
+    expect(calls).toContainEqual({ qitemId: "", target: "orch@r" });
+    expect(repo.getById(mintQitemId(""))?.tags).toContain(`recovery-for:${baton.qitemId}`);
+    expect(lookup).toHaveBeenCalledTimes(3);
   });
 
   // ── G1: RETRY RECORDED, RED-FIRST ────────────────────────────────────────────

@@ -590,7 +590,7 @@ async function ensureUsageLimitBlocker(
   const poolTag = usageLimitPoolTag(pool.poolKey);
   const bodyLead = usageLimitBlockerBodyLead(pool.poolKey);
   const existing = deps.queueRepo.itemReads.usageLimitBlockerId(USAGE_LIMIT_BLOCKER_TAG, poolTag, LADDER_ACTOR, bodyLead);
-  let blocker = existing ? deps.queueRepo.getById(existing) : null;
+  let blocker = existing !== null ? deps.queueRepo.getById(existing) : null;
   if (blocker) {
     const wake = deps.queueRepo.getParkWakeStatus(blocker.qitemId);
     if (wake?.kind === "timer" && wake.live) return blocker;
@@ -1283,7 +1283,7 @@ async function refreshEscalationRowIfExists(
   dedupTag = escalationDedupTag(dest),
 ): Promise<boolean> {
   const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
-  if (!existing) return true;
+  if (existing === null) return true;
   // OF-140: the aggregate was found by its tag text, so it exists. If its saved columns are damaged it cannot take new
   // members: false tells the caller to leave this destination alone (named in the log) instead of failing the tick.
   const row = readOrName(deps, existing);
@@ -1311,7 +1311,7 @@ async function ensureEscalationRow(
   extraTags: string[] = [],
 ): Promise<{ qitemId: QitemId } | null> {
   const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
-  if (existing) {
+  if (existing !== null) {
     // OF-140: null = the existing aggregate is damaged. It is not "absent" (no second aggregate is created beside it) and
     // it is not woken or marked on a guess; the caller skips this destination until the row is repaired.
     if (!(await refreshEscalationRowIfExists(deps, dest, members, dedupTag))) return null;
