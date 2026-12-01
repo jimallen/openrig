@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
-import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
+import type { SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
@@ -9,6 +9,22 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[] {
+    if (qitemIds.length === 0) return [];
+    const placeholders = qitemIds.map(() => "?").join(",");
+    const rows = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE qitem_id IN (${placeholders})`)
+      .all(...qitemIds) as Array<{ qitem_id: string; ts_created: string | null }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created) }));
+  }
+
+  sliceMemberLatestUpdate(qitemIds: readonly QitemId[]): Instant | null {
+    if (qitemIds.length === 0) return null;
+    const placeholders = qitemIds.map(() => "?").join(",");
+    const row = this.db.prepare(`SELECT MAX(stored_instant_ms(ts_updated)) AS mx FROM queue_items WHERE qitem_id IN (${placeholders})`)
+      .get(...qitemIds) as { mx: number | null } | undefined;
+    return row?.mx == null ? null : instantOf(new Date(row.mx));
   }
 
   sliceMembershipShape(): SliceMembershipShape {

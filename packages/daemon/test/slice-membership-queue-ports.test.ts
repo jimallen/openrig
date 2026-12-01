@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
@@ -41,6 +42,36 @@ describe("slice membership Queue ports", () => {
     expect(() => Array.from(items.sliceTaggedMembership())).toThrow();
     expect(() => Array.from(items.sliceFallbackMembership(true))).toThrow();
   });
+  it("reads selected member creation texts, retaining null and damaged text", () => {
+    const { db, items } = fixture();
+    db.exec(`CREATE TABLE queue_items (qitem_id TEXT, ts_created TEXT, ts_updated TEXT);
+      INSERT INTO queue_items VALUES ('a','2026-01-01 10:00:00','x'),('b',NULL,'x'),('c','bad time','x')`);
+    const rows = items.sliceMemberCreatedTimes([mintQitemId("a"), mintQitemId("b"), mintQitemId("missing"), mintQitemId("c")]);
+    expect(rows.map(r => [r.qitemId, r.createdAt?.text ?? null])).toEqual([["a", "2026-01-01 10:00:00"], ["b", null], ["c", "bad time"]]);
+    expect(items.sliceMemberCreatedTimes([])).toEqual([]);
+  });
+  it("reads the newest valid update instant only among selected member IDs", () => {
+    const { db, items } = fixture();
+    db.exec(`CREATE TABLE queue_items (qitem_id TEXT, ts_created TEXT, ts_updated TEXT);
+      INSERT INTO queue_items VALUES ('a','x','2026-01-01T10:00:00Z'),('b','x','2026-01-01 11:00:00'),('bad','x','bad'),('outside','x','2027-01-01T00:00:00Z')`);
+    expect(items.sliceMemberLatestUpdate([mintQitemId("a"), mintQitemId("b"), mintQitemId("bad")])).toBe("2026-01-01T11:00:00.000Z");
+    expect(items.sliceMemberLatestUpdate([mintQitemId("bad")])).toBeNull();
+    expect(items.sliceMemberLatestUpdate([])).toBeNull();
+  });
+  it("propagates member time read failures", () => {
+    const { db, items } = fixture();
+    expect(() => items.sliceMemberCreatedTimes([mintQitemId("a")])).toThrow();
+    expect(() => items.sliceMemberLatestUpdate([mintQitemId("a")])).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
+    expect(() => items.sliceMemberCreatedTimes([mintQitemId("a")])).toThrow();
+    expect(() => items.sliceMemberLatestUpdate([mintQitemId("a")])).toThrow();
+  });
+  it("keeps member time queries out of the slice indexer", () => {
+    const s = readFileSync(new URL("../src/domain/slices/slice-indexer.ts", import.meta.url), "utf8");
+    expect(s).not.toContain("SELECT qitem_id, ts_created FROM queue_items");
+    expect(s).not.toContain("SELECT MAX(stored_instant_ms(ts_updated)) AS mx FROM queue_items");
+  });
+
   it("keeps membership schema and scans out of the slice indexer", () => {
     const s = readFileSync(new URL("../src/domain/slices/slice-indexer.ts", import.meta.url), "utf8");
     expect(s).not.toContain("PRAGMA table_info(queue_items)");

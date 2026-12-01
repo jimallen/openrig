@@ -1,6 +1,6 @@
 import type { QitemId } from "./qitem-id.js";
 import type { QueueState } from "./queue-states.js";
-import type { StoredTime } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and
  *  when it was created. The times are as the store holds them (StoredTime: the Instant, read from canonical ISO or SQLite's UTC text,
@@ -145,7 +145,13 @@ export interface SliceMembershipShape { tablePresent: boolean; tagsPresent: bool
 export interface SliceTaggedMembershipRow { qitemId: QitemId; tags: string | null }
 export interface SliceFallbackMembershipRow { qitemId: QitemId; body: string; tags: string | null | undefined }
 
+export interface SliceMemberCreatedTime { qitemId: QitemId; createdAt: StoredTime | null }
+
 export interface QueueItems {
+  /** Stored creation times for selected member IDs, omitting missing rows. */
+  sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[];
+  /** The latest readable update instant for selected members, or null when none is readable. */
+  sliceMemberLatestUpdate(qitemIds: readonly QitemId[]): Instant | null;
   /** The current Queue table shape needed by the slice membership scan. */
   sliceMembershipShape(): SliceMembershipShape;
   /** Stream slice-tag candidates in creation-instant and ID descending order. */

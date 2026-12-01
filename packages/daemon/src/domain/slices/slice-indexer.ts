@@ -23,7 +23,7 @@ import * as path from "node:path";
 import type Database from "better-sqlite3";
 import { inMissionView, parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
 
@@ -125,9 +125,9 @@ export interface SliceIndexerOpts {
   additionalSliceRoots?: string[];
   /** Root directory containing dogfood-evidence directories. */
   dogfoodEvidenceRoot: string | null;
-  /** SQLite handle for read-only joins to queue_items + transitions + actions. */
+  /** Transitional connection identity used to guard the injected Queue port. */
   db: Database.Database;
-  queueItems: Pick<QueueItems, "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "sliceMemberCreatedTimes" | "sliceMemberLatestUpdate" | "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership" | "sharesConnectionWith">;
   /** Cache TTL in milliseconds. Default 60_000 (60s) — re-walks on next request after expiry. */
   cacheTtlMs?: number;
 }
@@ -275,7 +275,6 @@ export class SliceIndexer implements SliceIndex {
   readonly slicesRoot: string;
   readonly additionalSliceRoots: string[];
   readonly dogfoodEvidenceRoot: string | null;
-  private readonly db: Database.Database;
   private readonly queueItems: SliceIndexerOpts["queueItems"];
   private readonly cacheTtlMs: number;
   private listingCache: CachedListing | null = null;
@@ -300,7 +299,6 @@ export class SliceIndexer implements SliceIndex {
     this.slicesRoot = opts.slicesRoot;
     this.additionalSliceRoots = opts.additionalSliceRoots ?? [];
     this.dogfoodEvidenceRoot = opts.dogfoodEvidenceRoot;
-    this.db = opts.db;
     this.cacheTtlMs = opts.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
   }
 
@@ -776,12 +774,9 @@ export class SliceIndexer implements SliceIndex {
     const idsArr = Array.from(ids);
     if (idsArr.length <= 1) return idsArr;
     try {
-      const placeholders = idsArr.map(() => "?").join(",");
-      const tsRows = this.db.prepare(
-        `SELECT qitem_id, ts_created FROM queue_items WHERE qitem_id IN (${placeholders})`,
-      ).all(...idsArr) as Array<{ qitem_id: QitemId; ts_created: string | null }>;
+      const tsRows = this.queueItems.sliceMemberCreatedTimes(idsArr.map(mintQitemId));
       const tsByQitemId = new Map<string, string>();
-      for (const r of tsRows) if (r.ts_created) tsByQitemId.set(r.qitem_id, r.ts_created);
+      for (const r of tsRows) if (r.createdAt?.text) tsByQitemId.set(r.qitemId, r.createdAt.text);
       idsArr.sort((a, b) => {
         return compareStoredInstants(tsByQitemId.get(a), tsByQitemId.get(b), "desc") || (a < b ? 1 : a > b ? -1 : 0);
       });
@@ -1064,11 +1059,8 @@ export class SliceIndexer implements SliceIndex {
     }
     if (qitemIds.length > 0) {
       try {
-        const placeholders = qitemIds.map(() => "?").join(",");
-        const row = this.db.prepare(
-          `SELECT MAX(stored_instant_ms(ts_updated)) AS mx FROM queue_items WHERE qitem_id IN (${placeholders})`
-        ).get(...qitemIds) as { mx: number | null } | undefined;
-        if (row?.mx !== null && row?.mx !== undefined) maxMs = Math.max(maxMs, row.mx);
+        const latest = this.queueItems.sliceMemberLatestUpdate(qitemIds.map(mintQitemId));
+        if (latest !== null) maxMs = Math.max(maxMs, Date.parse(latest));
       } catch {
         // ignore (queue_items absent)
       }

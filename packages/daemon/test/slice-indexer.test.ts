@@ -34,6 +34,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SliceIndexer, parseFrontmatter } from "../src/domain/slices/slice-indexer.js";
 
@@ -448,6 +449,40 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       const ids = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db }).get("fwx-slice")!.qitemIds;
       expect(ids).toHaveLength(500);
       expect(ids).not.toContain("q-damaged");
+    });
+
+    it("uses injected member creation facts to order the slice", () => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-a", body: "x", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00Z" });
+      insertQitem(db, { qitemId: "q-z", body: "x", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T11:00:00Z" });
+      const items = new SqliteQueueItems(db);
+      vi.spyOn(items, "sliceMemberCreatedTimes").mockReturnValue([{ qitemId: mintQitemId("q-a"), createdAt: storedTimeOf("2026-01-01T12:00:00Z") }, { qitemId: mintQitemId("q-z"), createdAt: storedTimeOf("2026-01-01T10:00:00Z") }]);
+      const indexer = new SliceIndexer({ queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+      expect(indexer.get("fwx-slice")!.qitemIds).toEqual(["q-a", "q-z"]);
+    });
+
+    it("uses injected latest update instant for slice activity", () => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-a", body: "x", tags: ["slice:fwx-slice"] });
+      const items = new SqliteQueueItems(db);
+      vi.spyOn(items, "sliceMemberLatestUpdate").mockReturnValue(parseInstant("2099-01-01T12:00:00.000Z"));
+      const indexer = new SliceIndexer({ queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+      expect(indexer.get("fwx-slice")!.lastActivityAt).toBe("2099-01-01T12:00:00.000Z");
+    });
+
+    it("falls back to ID order and filesystem activity when member time reads fail", () => {
+      const missionsRoot = path.join(cleanup, "missions");
+      writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-a", body: "x", tags: ["slice:fwx-slice"], tsCreated: "2099-01-01T12:00:00Z" });
+      insertQitem(db, { qitemId: "q-z", body: "x", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00Z" });
+      const items = new SqliteQueueItems(db);
+      vi.spyOn(items, "sliceMemberCreatedTimes").mockImplementation(() => { throw new Error("creation unavailable"); });
+      vi.spyOn(items, "sliceMemberLatestUpdate").mockImplementation(() => { throw new Error("update unavailable"); });
+      const indexer = new SliceIndexer({ queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+      const slice = indexer.get("fwx-slice")!;
+      expect(slice.qitemIds).toEqual(["q-z", "q-a"]); expect(slice.lastActivityAt).not.toBeNull();
     });
 
     it("matchQitems returns qitemIds sorted DESC by ts_created (slice tab consumes this order unchanged)", () => {
