@@ -8,13 +8,13 @@ import { storedTimeOf } from "../domain/time-values.js";
 import type { SessionName } from "../domain/session-name.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
 import type {
-  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext,
+  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { seatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
-import type { Binding, NodeOriented, SeatIdentityVerdict } from "../domain/types.js";
+import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 
@@ -133,7 +133,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
     return handle === this.db;
   }
 
-  identityOfNode(node: NodeId): SeatIdentityVerdict | null { return this.seats.identityOfNode(node); }
+  identityOfNode(node: NodeId): GenerationIdentity | null { return this.seats.identityOfNode(node); }
 
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
     return this.seats.identityOfRig(rig);

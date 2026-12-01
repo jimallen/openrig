@@ -7,7 +7,7 @@ import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { SeatIdentity } from "./seat/seat.js";
-import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext } from "./seat/seat-inventory-facts.js";
+import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext, GenerationIdentity } from "./seat/seat-inventory-facts.js";
 export type { AssignedWorkCounts, SeatInventoryFact } from "./seat/seat-inventory-facts.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { arbitratedNeedsInputSignal, deriveSeatStatus } from "./seat-status.js";
@@ -1405,7 +1405,7 @@ export interface SeatInventory {
   /** The node row at this seat position now, or null when the rig has none there (read at call time, not from an earlier snapshot). */
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null;
   /** The seat's raw stored identity verdict, or null when absent or unreadable. */
-  identityOfNode(nodeId: NodeId): SeatIdentityVerdict | null;
+  identityOfNode(nodeId: NodeId): GenerationIdentity | null;
   /** TRANSITIONAL (deleted at U12d-4 with its census): whether this inventory reads the connection `handle` is, for a domain class that reads it inside its own transaction. */
   sharesConnectionWith(handle: unknown): boolean;
 }
@@ -1417,7 +1417,7 @@ export class SeatInventoryService implements SeatInventory {
 
   ofRig(rigId: RigId): NodeInventoryEntry[] { return inventoryOfRig(this.deps, rigId); }
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null { return this.deps.facts.nodeIdOf(rigId, logicalId); }
-  identityOfNode(nodeId: NodeId): SeatIdentityVerdict | null { return this.deps.facts.identityOfNode(nodeId); }
+  identityOfNode(nodeId: NodeId): GenerationIdentity | null { return this.deps.facts.identityOfNode(nodeId); }
   ofRigs(rigIds: ReadonlySet<string>): Map<string, NodeInventoryEntry[]> { return inventoryOfRigs(this.deps, rigIds); }
   ofAllRigs(): Map<string, NodeInventoryEntry[]> { return inventoryOfAllRigs(this.deps); }
   detail(rigId: RigId, logicalId: LogicalId, opts?: Parameters<typeof detailOf>[3]): NodeDetailEntry | null {

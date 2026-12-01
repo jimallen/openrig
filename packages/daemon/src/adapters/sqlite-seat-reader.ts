@@ -11,7 +11,8 @@ import { rigId } from "../domain/rig-id.js";
 import { logicalId } from "../domain/logical-id.js";
 import { sessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
-import type { SeatIdentityVerdict } from "../domain/types.js";
+import type { GenerationIdentity } from "../domain/seat/seat-inventory-facts.js";
+import { storedTimeOf } from "../domain/time-values.js";
 import { isRuntime, type Runtime } from "../domain/runtime.js";
 import { isSessionStatus } from "../domain/session-status.js";
 import { isStartupStatus } from "../domain/startup-status.js";
@@ -176,10 +177,13 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
 
   /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */
   /** The raw single-seat identity verdict; a missing table or unreadable row stays unknown. */
-  identityOfNode(nodeId: NodeId): SeatIdentityVerdict | null {
+  identityOfNode(nodeId: NodeId): GenerationIdentity | null {
     try {
       const row = this.db.prepare("SELECT * FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId) as Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
-      return row ? { nodeId, ...identityOf(row) } : null;
+      if (!row) return null;
+      const identity = identityOf(row);
+      return { verdict: identity.verdict, sessionName: identity.sessionName, registeredPane: identity.evidence.registeredPane,
+        observedPid: identity.evidence.observedPid, observedAt: storedTimeOf(identity.observedAt) };
     } catch { return null; }
   }
 

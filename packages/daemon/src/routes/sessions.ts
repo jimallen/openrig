@@ -708,13 +708,13 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
     const boundPane = registeredPaneOf(binding);
     if (!occupant || !binding || !boundPane || binding.tmuxSession !== sessionName
       || identity?.verdict !== "verified" || identity.sessionName !== sessionName
-      || identity.evidence.registeredPane !== boundPane
-      || !(Date.parse(identity.observedAt) >= parseSqliteUtcMs(occupant.bootAt))) {
+      || identity.registeredPane !== boundPane
+      || !(Date.parse(identity.observedAt.text) >= parseSqliteUtcMs(occupant.bootAt))) {
       return c.json({ error: "record_identity_unverified", message: `No verified current occupant/pane binding for '${sessionName}'.` }, 409);
     }
     try {
       const pid = await tmuxAdapter?.getPanePid?.(boundPane);
-      if (!pid || pid !== identity.evidence.observedPid) {
+      if (!pid || pid !== identity.observedPid) {
         return c.json({ error: "record_identity_unverified", message: `The bound pane for '${sessionName}' no longer matches its verified occupant.` }, 409);
       }
       const live = await resolveLiveCodexThreadId(boundPane, {

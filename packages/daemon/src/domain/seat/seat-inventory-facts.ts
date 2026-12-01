@@ -10,8 +10,17 @@ import type { NodeId } from "../node-id.js";
 import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Snapshot } from "../snapshot-repository.js";
-import type { Binding, NodeOriented, SeatIdentityVerdict } from "../types.js";
+import type { Binding, NodeOriented, SeatIdentityVerdictKind } from "../types.js";
 import type { SeatIdentity } from "./seat.js";
+
+/** The persisted identity evidence the generation-record gate needs, with its stored time spelling retained. */
+export interface GenerationIdentity {
+  verdict: SeatIdentityVerdictKind;
+  sessionName: string | null;
+  registeredPane: string | null;
+  observedPid: number | null;
+  observedAt: StoredTime;
+}
 
 /** One seat with its newest session and binding: the row every inventory entry is built from. */
 export interface SeatInventoryFact {
@@ -150,7 +159,7 @@ export interface SeatInventoryFacts {
   /** How much work is assigned to each destination session, by session name (open qitems only). */
   assignedWorkBySession(): Map<string, AssignedWorkCounts>;
   /** The stored identity verdict of one seat, or null when absent or unreadable. */
-  identityOfNode(node: NodeId): SeatIdentityVerdict | null;
+  identityOfNode(node: NodeId): GenerationIdentity | null;
   /** The seats' persisted identity verdicts of one rig, by logical id: read inside `inSnapshot`, they are as of the same moment as the rows. */
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity>;
   /** The seats' persisted identity verdicts of every rig, by rig id then logical id. */
