@@ -65,8 +65,10 @@ export class NodeAgentImageShelf implements AgentImageShelf {
   unpin(imageDir: string): void {
     try {
       unlinkSync(join(imageDir, PINNED));
-    } catch {
-      // Already absent: no-op.
+    } catch (err) {
+      // Already absent is the one failure that leaves the image unpinned. Anything else (a folder that cannot be written) leaves the pin
+      // in place, so it is thrown, never reported as unpinned (workspaces-vftk).
+      if ((err as { code?: unknown }).code !== "ENOENT") throw asError(err);
     }
   }
 

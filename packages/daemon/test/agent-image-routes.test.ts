@@ -2,7 +2,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
@@ -145,6 +145,33 @@ files: []
     res = await app.request(`/api/agent-images/library/${id}/unpin`, { method: "POST" });
     expect(res.status).toBe(200);
     expect(existsSync(join(libRoot, "pinned", ".pinned"))).toBe(false);
+  });
+
+  // workspaces-vftk: an unpin the disk refuses is a failure, never `pinned: false` while the pin remains.
+  it.skipIf(process.getuid?.() === 0)("POST /library/:id/unpin on an image folder that cannot be written answers 500 unpin_failed, and the pin remains", async () => {
+    writeImage(libRoot, "stuck", `
+name: stuck
+version: 1
+runtime: claude-code
+source_seat: x
+source_session_id: s
+source_resume_token: t
+files: []
+`);
+    writeFileSync(join(libRoot, "stuck", ".pinned"), "stamp\n");
+    lib.scan();
+    const app = buildApp();
+    const id = encodeURIComponent("agent-image:stuck:1");
+    chmodSync(join(libRoot, "stuck"), 0o555);
+    try {
+      const res = await app.request(`/api/agent-images/library/${id}/unpin`, { method: "POST" });
+      expect(res.status).toBe(500);
+      expect(await res.json()).toMatchObject({ error: "unpin_failed" });
+      expect(existsSync(join(libRoot, "stuck", ".pinned"))).toBe(true);
+      expect(lib.get("agent-image:stuck:1")?.pinned).toBe(true);
+    } finally {
+      chmodSync(join(libRoot, "stuck"), 0o755);
+    }
   });
 
   it("DELETE /library/:id refuses without force when image is referenced", async () => {

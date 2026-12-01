@@ -1,7 +1,7 @@
 // workspaces-egy6.1 S3: the agent-images context's ports (domain/agent-images/agent-image-ports.ts).
 // The library service and the evidence guard are driven through an in-memory fake alone; one contract table then runs against the node adapter
 // and the fake, so the fake cannot drift from what the adapter promises.
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -187,6 +187,19 @@ describe("the node adapters keep the ports' promises", () => {
     expect(shelf.readStatsText(join(root, "lib", "one"))).toBeNull();
     expect(shelf.factsOf(join(dir, "stats.json"))).toMatchObject({ sizeBytes: 3 });
     expect(shelf.factsOf(join(dir, "missing"))).toBeNull();
+  });
+
+  it.skipIf(process.getuid?.() === 0)("unpin throws what the disk refuses, other than an absent pin, and the pin remains (workspaces-vftk)", () => {
+    const dir = join(root, "lib", "locked");
+    expect(shelf.install(dir, { statsText: "{}\n", members: [], manifestText: "name: locked\n" })).toEqual({ kind: "installed" });
+    shelf.pin(dir, "stamp\n");
+    chmodSync(dir, 0o555);
+    try {
+      expect(() => shelf.unpin(dir)).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect(shelf.isPinned(dir)).toBe(true);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
   });
 
   it("discards an image directory with everything in it, and an absent one is fine (workspaces-0zo6)", () => {

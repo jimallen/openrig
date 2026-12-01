@@ -39,7 +39,7 @@ export interface AgentImageShelf {
   isPinned(imageDir: string): boolean;
   /** Mark the image pinned, stamped with `stampText`; thrown when it cannot be written. */
   pin(imageDir: string, stampText: string): void;
-  /** Remove the pin; an image that was not pinned is fine. */
+  /** Remove the pin; an image that was not pinned is fine. Anything else the disk refuses is thrown, and the pin remains. */
   unpin(imageDir: string): void;
   /** Create the directory exclusively and publish the plan into it; own failure leaves nothing behind. */
   install(imageDir: string, plan: ImageInstallPlan): ImageInstallResult;

@@ -9,7 +9,7 @@ import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type Database from "better-sqlite3";
@@ -299,6 +299,28 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(lib.list()).toEqual([]);
         expect(existsSync(join(libRoot, "unpinnable"))).toBe(false);
         expect(addMember).not.toHaveBeenCalled();
+      });
+
+      // workspaces-vftk (verify-qa's probe, gy8r PR-B round 3): the image folder is made unwritable before the refusal, so neither the unpin nor
+      // the removal can run. The answer must say the pin remains (pinned: true, unpinFailed naming the error), never pinned: false.
+      it.skipIf(process.getuid?.() === 0)("an image folder that cannot be written: the answer reports the pin that remains, and why", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const dir = join(libRoot, "unwritable");
+        const addMember = addMemberThen(() => { chmodSync(dir, 0o555); return Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }); });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        try {
+          const res = await forkKeepingImage(app, "unwritable");
+          const body = await res.json() as { code?: string; image?: { id?: string; pinned?: boolean; unpinFailed?: string; discardFailed?: string } };
+          expect(res.status).toBe(409);
+          expect(body.code).toBe("member_conflict");
+          expect(existsSync(join(dir, ".pinned"))).toBe(true);
+          expect(body.image).toMatchObject({ id: "agent-image:unwritable:1", pinned: true });
+          expect(body.image?.unpinFailed).toContain(join(dir, ".pinned"));
+          expect(body.image?.discardFailed).toBeTruthy();
+        } finally {
+          chmodSync(dir, 0o755);
+        }
       });
 
       it("materialize_error with no seat created discards the image", async () => {
