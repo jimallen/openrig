@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
-import { renderSessionNameAmbiguity, selectLiveSessionMatches, selectSessionBinding, type SessionNameCandidate } from "../src/domain/session-name-lookup.js";
+import { renderSessionNameAmbiguity, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate } from "../src/domain/session-name-lookup.js";
 import { findBindingNodeLiveFirst, findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig, isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
 import { describeAmbiguousSessionName, findSessionNameMatches, type SessionNameMatch } from "../src/domain/session-name-matches.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -103,6 +103,9 @@ describe("session-name lookup port parity", () => {
     const live = lookup.matches("dev@same");
     expect(selectLiveSessionMatches(live)).toEqual(live);
     expect(selectLiveSessionMatches([])).toBeNull();
+    expect(selectNewestSessionMatch(live)?.id).toBe("b");
+    expect(selectNewestSessionMatch([])).toBeNull();
+    expect(sessionNameRigIds([...live, live[0]!])).toEqual([rigId("r2"), rigId("r1")]);
     expect(selectSessionBinding([{ nodeId: nodeId("old"), archived: true }, { nodeId: nodeId("live"), archived: false }])).toBe("live");
     expect(selectSessionBinding([{ nodeId: nodeId("new-old"), archived: true }, { nodeId: nodeId("old-old"), archived: true }])).toBe("new-old");
     expect(selectSessionBinding([])).toBeNull();

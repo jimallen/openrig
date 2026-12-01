@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectSessionBinding, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact } from "../domain/session-name-lookup.js";
+import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact } from "../domain/session-name-lookup.js";
 import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -36,7 +36,7 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
   }
 
   latest(name: string): SessionNameCandidate | null {
-    if (this.hasTopology()) return this.matches(name)[0] ?? null;
+    if (this.hasTopology()) return selectNewestSessionMatch(this.matches(name));
     const row = this.db.prepare("SELECT id, node_id, session_name FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
       .get(name) as Omit<MatchRow, "rig_id"> | undefined;
     return row ? candidate({ ...row, rig_id: "" }) : null;
@@ -86,7 +86,7 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
   rigFacts(matches: readonly SessionNameCandidate[]): SessionNameRigFact[] {
     const hasArchive = this.hasArchive();
     const rigRow = this.db.prepare(`SELECT name${hasArchive ? ", archived_at" : ""} FROM rigs WHERE id = ?`);
-    return Array.from(new Set(matches.map((match) => match.rigId))).map((rigId) => {
+    return sessionNameRigIds(matches).map((rigId) => {
       const row = rigRow.get(rigId) as { name: string; archived_at?: string | null } | undefined;
       return { rigId, name: row?.name ?? null, archived: row?.archived_at != null };
     });

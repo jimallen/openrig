@@ -38,6 +38,16 @@ export function selectLiveSessionMatches(live: SessionNameCandidate[]): SessionN
   return live.length > 0 ? live : null;
 }
 
+/** The store provides candidates in its exact newest-first order. */
+export function selectNewestSessionMatch(matches: readonly SessionNameCandidate[]): SessionNameCandidate | null {
+  return matches[0] ?? null;
+}
+
+/** A rig is counted once even when several of its seats answer the same name. */
+export function sessionNameRigIds(matches: readonly SessionNameCandidate[]): Array<RigId | ""> {
+  return Array.from(new Set(matches.map((match) => match.rigId)));
+}
+
 /** The newest live binding answers; archived bindings are considered only if no live one exists. */
 export function selectSessionBinding(candidates: readonly SessionBindingCandidate[]): NodeId | null {
   return (candidates.find((candidate) => !candidate.archived) ?? candidates[0])?.nodeId ?? null;
@@ -48,7 +58,7 @@ export function runningSeatIfLive(name: string, running: boolean): string | null
 
 /** Explain ambiguous matches using facts supplied by the edge; this rule performs no I/O. */
 export function renderSessionNameAmbiguity(name: string, matches: readonly SessionNameCandidate[], rigs: readonly SessionNameRigFact[]): string {
-  const rigIds = Array.from(new Set(matches.map((match) => match.rigId)));
+  const rigIds = sessionNameRigIds(matches);
   let archivedCount = 0;
   const candidates = rigIds.map((rigId) => {
     const rig = rigs.find((item) => item.rigId === rigId);
