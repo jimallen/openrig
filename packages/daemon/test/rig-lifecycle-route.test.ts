@@ -1,10 +1,11 @@
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { seedClaimedSession } from "./helpers/claimed-session.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -138,6 +139,47 @@ describe("Rig lifecycle routes", () => {
       intendedNodeIds: [],
       source: "materialized_topology",
     });
+  });
+
+  it.each(["node", "pod"] as const)("uses injected Queue IDs to refuse %s removal", async (kind) => {
+    const rig = setup.rigRepo.createRig(`injected-${kind}-rig`);
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "infra", label: "Infrastructure",
+      members: [{ id: "server", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] } });
+    expect(expanded.ok).toBe(true); if (!expanded.ok) throw new Error("fixture expansion failed");
+    const lookup = vi.spyOn(setup.queueRepo.itemReads, "activeIdsForDestinations").mockReturnValue([mintQitemId("injected-qitem")]);
+    const res = await setup.app.request(kind === "node" ? `/api/rigs/${rig.id}/nodes/infra.server` : `/api/rigs/${rig.id}/pods/infra`, { method: "DELETE" });
+    expect(res.status).toBe(409); const body = await res.json() as { activeQitemIds: string[] };
+    expect(body.activeQitemIds).toEqual(["injected-qitem"]); expect(lookup).toHaveBeenCalled();
+    expect(setup.rigRepo.getRig(rig.id)?.nodes).toHaveLength(1);
+  });
+
+  it.each(["node", "pod"] as const)("uses injected Queue IDs for %s fallback routing", async (kind) => {
+    const rig = setup.rigRepo.createRig(`injected-fallback-${kind}-rig`);
+    const target = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "infra", label: "Infrastructure",
+      members: [{ id: "server", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] } });
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "ops", label: "Operations",
+      members: [{ id: "fallback", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] } });
+    expect(target.ok).toBe(true); expect(expanded.ok).toBe(true);
+    if (!target.ok || !expanded.ok) throw new Error("fixture expansion failed");
+    const fallback = expanded.nodes.find(n => n.logicalId === "ops.fallback")?.sessionName;
+    if (!fallback) throw new Error("fixture fallback session missing");
+    const qitem = await setup.queueRepo.create({ sourceSession: "source@injected-fallback-rig", destinationSession: "unrelated@injected-fallback-rig", body: "x", nudge: false });
+    vi.spyOn(setup.queueRepo.itemReads, "activeIdsForDestinations").mockReturnValueOnce([qitem.qitemId]);
+    vi.spyOn(setup.tmuxAdapter, "hasSession").mockResolvedValue(true);
+    const path = kind === "node" ? `/api/rigs/${rig.id}/nodes/infra.server` : `/api/rigs/${rig.id}/pods/infra`;
+    const res = await setup.app.request(`${path}?fallback=${encodeURIComponent(fallback)}`, { method: "DELETE" });
+    expect(res.status).toBe(200); const body = await res.json() as { reroutedQitemIds: string[] };
+    expect(body.reroutedQitemIds).toEqual([qitem.qitemId]); expect(setup.queueRepo.getById(qitem.qitemId)?.destinationSession).toBe(fallback);
+  });
+
+  it("propagates active Queue lookup errors before removing a node", async () => {
+    const rig = setup.rigRepo.createRig("injected-error-rig");
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "infra", label: "Infrastructure",
+      members: [{ id: "server", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] } });
+    expect(expanded.ok).toBe(true);
+    vi.spyOn(setup.queueRepo.itemReads, "activeIdsForDestinations").mockImplementation(() => { throw new Error("active Queue lookup failed"); });
+    await expect(setup.rigLifecycleService.removeNode(rig.id, "infra.server")).rejects.toThrow("active Queue lookup failed");
+    expect(setup.rigRepo.getRig(rig.id)?.nodes).toHaveLength(1);
   });
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses removal while active qitems target the session", async () => {

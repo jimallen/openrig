@@ -11,6 +11,19 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  activeIdsForDestinations(sessionNames: readonly string[]): QitemId[] {
+    const unique = [...new Set(sessionNames)];
+    if (unique.length === 0) return [];
+    const placeholders = unique.map(() => "?").join(", ");
+    const rows = this.db.prepare(`
+      SELECT qitem_id FROM queue_items
+      WHERE destination_session IN (${placeholders})
+        AND state IN ('pending', 'in-progress', 'blocked')
+      ORDER BY qitem_id
+    `).all(...unique) as Array<{ qitem_id: string }>;
+    return rows.map(row => mintQitemId(row.qitem_id));
+  }
+
   sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[] {
     if (qitemIds.length === 0) return [];
     const placeholders = qitemIds.map(() => "?").join(",");

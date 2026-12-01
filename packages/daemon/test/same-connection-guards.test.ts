@@ -296,6 +296,12 @@ const ROWS: Row[] = [
     site: "domain/rig-lifecycle-service.ts", text: `RigLifecycleService: ${member} must share the same db handle`,
     act: (db, other) => new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  { site: "domain/rig-lifecycle-service.ts", text: "RigLifecycleService: Queue items must share the same db handle",
+    act: (db, other) => {
+      const queueRepo = on(db).queueRepo;
+      Object.defineProperty(queueRepo, "itemReads", { value: on(other).items });
+      return new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), queueRepo }));
+    } },
   ...(["sessionRecords", "rigRecords"] as const).map((member): Row => ({
     site: "domain/rig-teardown.ts", text: `RigTeardownOrchestrator: ${member} must share the same db handle`,
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({

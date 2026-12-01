@@ -148,6 +148,8 @@ export interface SliceFallbackMembershipRow { qitemId: QitemId; body: string; ta
 export interface SliceMemberCreatedTime { qitemId: QitemId; createdAt: StoredTime | null }
 
 export interface QueueItems {
+  /** Active item IDs addressed to the given sessions, in ID order. */
+  activeIdsForDestinations(sessionNames: readonly string[]): QitemId[];
   /** Stored creation times for selected member IDs, omitting missing rows. */
   sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[];
   /** The latest readable update instant for selected members, or null when none is readable. */

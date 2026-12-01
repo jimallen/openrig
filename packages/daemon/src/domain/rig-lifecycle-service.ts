@@ -190,6 +190,7 @@ export class RigLifecycleService {
     if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("RigLifecycleService: eventBus must share the same db handle");
     if (deps.db !== deps.queueRepo.db) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
+    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
     if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRecords must share the same db handle");
     this.rigRecords = deps.rigRecords;
     this.db = deps.db;
@@ -700,14 +701,7 @@ export class RigLifecycleService {
   private activeQitemIdsForSessionNames(sessionNames: string[]): QitemId[] {
     const uniqueSessionNames = [...new Set(sessionNames)];
     if (uniqueSessionNames.length === 0) return [];
-    const placeholders = uniqueSessionNames.map(() => "?").join(", ");
-    return (this.db.prepare(`
-      SELECT qitem_id
-      FROM queue_items
-      WHERE destination_session IN (${placeholders})
-        AND state IN ('pending', 'in-progress', 'blocked')
-      ORDER BY qitem_id
-    `).all(...uniqueSessionNames) as Array<{ qitem_id: QitemId }>).map((row) => row.qitem_id);
+    return this.queueRepo.itemReads.activeIdsForDestinations(uniqueSessionNames);
   }
 
   private activeQitemsError(subject: string, activeQitemIds: string[], before = "removal"): string {
