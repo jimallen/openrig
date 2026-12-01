@@ -171,6 +171,25 @@ describe("waiting face names the next action the existing ladder can actually ta
     advance(180); expect((await tick()).actions).toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
   });
 
+  it("uses injected recovery disposition facts lazily and propagates their read failure", async () => {
+    const id = await handoff();
+    const items = sqliteQueuePorts(db).items;
+    const read = vi.fn((): { destinationSession: string; tags: string | null } | null => ({ destinationSession: "injected@rig", tags: '["wake-prompt-refusal"]' }));
+    Reflect.set(items, "recoveryDispositionOf", read);
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(read).not.toHaveBeenCalled();
+    const recovery = await queue.create({ sourceSession: "owner@rig", destinationSession: "orch@rig", body: "Inspect", tags: [recoveryTag(id)], nudge: false });
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toMatchObject({ owner: "injected@rig", mechanism: "queue-recovery:delegated" });
+    expect(read).toHaveBeenCalledWith(recovery.qitemId);
+    read.mockReturnValue({ destinationSession: "injected@rig", tags: "[]" });
+    expect(readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    read.mockImplementation(() => { throw new Error("disposition read failed"); });
+    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("disposition read failed");
+    await queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on", resolution: "done" });
+    read.mockReturnValue(null);
+    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("Cannot read properties of undefined");
+  });
+
   it("honors a closed recovery and exposes retry again only after a new meaningful source event", async () => {
     const id = await handoff();
     const recovery = await queue.create({ sourceSession: "owner@rig", destinationSession: "orch@rig", body: "Inspect failed delivery", tags: [recoveryTag(id)], nudge: false });

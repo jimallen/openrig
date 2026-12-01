@@ -66,6 +66,9 @@ export interface QueuePostureContext {
   tags: string | null;
 }
 
+/** Raw recovery owner and tags, including unreadable tag text. */
+export interface QueueRecoveryDisposition { destinationSession: string; tags: string | null }
+
 export interface QueueRecoveryCandidate { qitemId: QitemId; state: string; updatedAt: StoredTime }
 
 /** The persisted facts the waiting backstop needs to evaluate one queue item. */
@@ -83,6 +86,8 @@ export interface WakeBackstopItem {
 }
 
 export interface QueueItems {
+  /** Recovery disposition facts for an item, or null if it is absent. */
+  recoveryDispositionOf(qitemId: QitemId): QueueRecoveryDisposition | null;
   /** The item's waiting backstop facts, or null when the item does not exist. */
   wakeBackstopItemOf(qitemId: QitemId): WakeBackstopItem | null;
   /** Pending, unclaimed handed-off items eligible for wake-ladder examination, in store order. */

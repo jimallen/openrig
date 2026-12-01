@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -24,6 +24,12 @@ export class SqliteQueueItems implements QueueItems {
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
     const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
     return row?.at == null ? null : storedTimeOf(row.at);
+  }
+
+  recoveryDispositionOf(qitemId: QitemId): QueueRecoveryDisposition | null {
+    const row = this.db.prepare("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?")
+      .get(qitemId) as { destination_session: string; tags: string | null } | undefined;
+    return row ? { destinationSession: row.destination_session, tags: row.tags } : null;
   }
 
   wakeBackstopItemOf(qitemId: QitemId): WakeBackstopItem | null {

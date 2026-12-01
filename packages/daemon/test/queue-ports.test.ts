@@ -219,6 +219,26 @@ describe("Queue destination wake attempt times", () => {
   });
 });
 
+describe("Queue recovery disposition", () => {
+  it("returns exact destination and raw tags, distinguishes missing items and propagates store failures", () => {
+    const db = database(); const items = new SqliteQueueItems(db);
+    const add = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES (?, ?, ?, 's@r', ?, 'pending', ?, 'body')`);
+    add.run("broken", T0, T0, "owner@rig", '{"broken"');
+    add.run("null-tags", T0, T0, "other@rig", null);
+    expect(items.recoveryDispositionOf(mintQitemId("broken"))).toEqual({ destinationSession: "owner@rig", tags: '{"broken"' });
+    expect(items.recoveryDispositionOf(mintQitemId("null-tags"))).toEqual({ destinationSession: "other@rig", tags: null });
+    expect(items.recoveryDispositionOf(mintQitemId("missing"))).toBeNull();
+    db.exec("DROP TABLE queue_items");
+    expect(() => items.recoveryDispositionOf(mintQitemId("broken"))).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
+    expect(() => items.recoveryDispositionOf(mintQitemId("broken"))).toThrow();
+  });
+  it("keeps recovery disposition selection behind QueueItems", () => {
+    const source = readFileSync(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?");
+  });
+});
+
 describe("Queue wake backstop item", () => {
   it("returns the selected item facts with lossless nullable times and propagates store failures", () => {
     const db = database(); const items = new SqliteQueueItems(db);

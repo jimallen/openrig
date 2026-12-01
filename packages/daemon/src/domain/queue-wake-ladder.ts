@@ -481,17 +481,16 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf">, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf">, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
     lastNudgeAttempt: facts.lastNudgeAttempt?.text ?? null, tsCreated: facts.tsCreated.text };
   const recovery = findWakeRecovery(db, transitions, items, qitemId);
-  const disposition = recovery ? db.prepare("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?")
-    .get(recovery.qitemId) as { destination_session: string; tags: string | null } : null;
+  const disposition = recovery ? items.recoveryDispositionOf(recovery.qitemId) ?? undefined : null;
   const recoveryBackstop = (): WaitingView["nextBackstop"] => ({
-    owner: disposition!.destination_session, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(recovery!.state) ? "delegated" : "resolved"}`,
+    owner: disposition!.destinationSession, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(recovery!.state) ? "delegated" : "resolved"}`,
     dueAt: null, intervalSeconds: null, recovery: { qitemId: recovery!.qitemId, state: recovery!.state, ...(recovery!.unreadable ? { unreadable: true as const } : {}) },
     note: "Current recovery disposition owns the continuation; inspect that row. New source evidence is evaluated afresh.",
   });
