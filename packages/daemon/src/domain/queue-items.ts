@@ -107,7 +107,21 @@ export interface CustodySweepCandidate { qitemId: QitemId; updatedAt: StoredTime
 export interface SweepFinding { qitemId: QitemId; state: string; updatedAt: StoredTime }
 export interface OpenSweepFinding { qitemId: QitemId; sourceSession: string; tags: string }
 
+/** Lifecycle frontier Queue facts, including fields absent from older stores. */
+export interface LifecyclePacketFacts { destinationSession: unknown; state: unknown; blockedOn: unknown; summary: unknown; evidenceRef: unknown }
+export interface LifecycleBlockerFacts { qitemId: QitemId; destinationSession: unknown; state: unknown; summary: unknown; evidenceRef: unknown }
+export interface ExecutionWaveMapFact { qitemId: QitemId; body: string | null; tags: string | null }
+export interface ExecutionActiveMissionFact { tags: string | null; body: string | null }
+
 export interface QueueItems {
+  /** A lifecycle frontier packet's saved facts, or null when absent. */
+  lifecyclePacketOf(qitemId: QitemId): LifecyclePacketFacts | null;
+  /** The lifecycle blocker projection, or null when absent. */
+  lifecycleBlockerOf(qitemId: QitemId): LifecycleBlockerFacts | null;
+  /** Wave-map rows matching mission references in newest-created store order. */
+  executionWaveMaps(missions: readonly string[]): ExecutionWaveMapFact[];
+  /** In-progress facts for default mission selection, newest-updated first. */
+  executionActiveMissionRows(): ExecutionActiveMissionFact[];
   /** Whether a seat or ID names a successor linked to the source item. */
   hasSweepSeatSuccessor(sourceQitemId: QitemId, target: string): boolean;
   /** IDs of matching candidate successors with unreadable lineage, sorted by ID. */

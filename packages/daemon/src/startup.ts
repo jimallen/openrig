@@ -2584,6 +2584,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       repository: workspaceRepository,
       db,
       watchdogJobs: watchdogJobsRepoInstance,
+      queueItems: queuePorts.items,
       queueWakes: queuePorts.wakes,
       queueTransitions: queuePorts.transitions,
       specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),

@@ -7,6 +7,7 @@ import { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import { createProofPolicyRead, readMissionReadiness, readProjectReadiness } from "./proof/judgments.js";
 import { lifecycleObligations, requiredLifecycleSteps } from "./lifecycle-obligations.js";
+import type { QueueItems } from "./queue-items.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 // S27 (OPR.0.5.6.27) — the execution view: one JSON document answering the six
 // execution questions (who-where, sequencing, care-dial, done-ness-by-rung, park
@@ -59,6 +60,7 @@ export interface ExecutionViewDeps {
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   db: Database.Database;
+  queueItems: Pick<QueueItems, "lifecyclePacketOf" | "lifecycleBlockerOf" | "executionWaveMaps" | "executionActiveMissionRows" | "sharesConnectionWith">;
   watchdogJobs: Pick<WatchdogJobs, "scheduleOf" | "sharesConnectionWith">;
   /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
   queueWakes: QueueWakes;
@@ -334,7 +336,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -351,15 +353,13 @@ function readLifecycleExecutions(db: Database.Database, jobs: Pick<WatchdogJobs,
     const unknowns: string[] = [];
     const packets = frontier.map((packetId) => {
       const matches = workflowInstances.listFrontierBindings(instanceId).filter((bound) => bound.packetId === packetId);
-      const packet = db.prepare(
-        `SELECT * FROM queue_items WHERE qitem_id = ?`,
-      ).get(packetId) as Record<string, unknown> | undefined;
+      const packet = items.lifecyclePacketOf(packetId);
       const newest = history(null, () => transitions.lastTransitionOf(packetId));
       const transition = newest ? { ts: newest.tsText, state: newest.state, transition_note: newest.transitionNote, actor_session: newest.actorSession } : null;
       const wake = wakeRead(null, () => wakes.getStatus(packetId));
-      const blocker = typeof packet?.blocked_on === "string" ? db.prepare(
-        `SELECT qitem_id, summary, destination_session, state, evidence_ref FROM queue_items WHERE qitem_id = ?`,
-      ).get(packet.blocked_on) ?? null : null;
+      const blockerFact = typeof packet?.blockedOn === "string" ? items.lifecycleBlockerOf(mintQitemId(packet.blockedOn)) : null;
+      const blocker = blockerFact ? { qitem_id: blockerFact.qitemId, summary: blockerFact.summary, destination_session: blockerFact.destinationSession,
+        state: blockerFact.state, evidence_ref: blockerFact.evidenceRef } : null;
       const jobSchedule = wake && wake.kind !== "blocker" ? jobs.scheduleOf(wake.ref) : null;
       const schedule = jobSchedule ? { policy: jobSchedule.policy, interval_seconds: jobSchedule.intervalSeconds,
         last_evaluation_at: jobSchedule.lastEvaluationAt?.text ?? null } : null;
@@ -371,12 +371,12 @@ function readLifecycleExecutions(db: Database.Database, jobs: Pick<WatchdogJobs,
       return {
         packet_id: packetId,
         step_id: stepId ?? INDETERMINATE,
-        owner: packet?.destination_session ?? INDETERMINATE,
+        owner: packet?.destinationSession ?? INDETERMINATE,
         queue_state: packet?.state ?? INDETERMINATE,
-        blocked_on: packet?.blocked_on ?? null,
+        blocked_on: packet?.blockedOn ?? null,
         blocker,
         summary: packet?.summary ?? null,
-        evidence_ref: packet?.evidence_ref ?? null,
+        evidence_ref: packet?.evidenceRef ?? null,
         objective: step?.["objective"] ?? null,
         latest_transition: transition,
         wake,
@@ -385,7 +385,7 @@ function readLifecycleExecutions(db: Database.Database, jobs: Pick<WatchdogJobs,
         gate: step && isRecord(step["gate"]) ? step["gate"] : null,
         acceptance,
         targeted_action: matches.length === 1 && packet
-          ? lifecycleProjectAction({ instanceId, packetId, owner: String(packet.destination_session), acceptance, receiptRequired: stepId !== null && requiredLifecycleSteps(binding).includes(stepId) })
+          ? lifecycleProjectAction({ instanceId, packetId, owner: String(packet.destinationSession), acceptance, receiptRequired: stepId !== null && requiredLifecycleSteps(binding).includes(stepId) })
           : INDETERMINATE,
       };
     });
@@ -564,15 +564,8 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
   }
 }
 
-function readWaveMap(db: Database.Database, missions: string[], project?: string): WaveMapData {
-  const missionWhere = missions.map(() => "tags LIKE ?").join(" OR ");
-  const row = db
-    .prepare(
-      `SELECT qitem_id, body, tags FROM queue_items
-        WHERE tags LIKE '%format:wave-map-v1%' AND (${missionWhere})
-        ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`,
-    )
-    .all(...missions.map((mission) => `%mission:${mission}%`)) as Array<{ qitem_id: QitemId; body: string | null; tags: string | null }>;
+function readWaveMap(items: ExecutionViewDeps["queueItems"], missions: string[], project?: string): WaveMapData {
+  const row = items.executionWaveMaps(missions);
   const selectedRow = row.find(r => !project || belongsToProject(r.tags, project));
   if (!selectedRow?.body) return { rowId: INDETERMINATE, waves: [] };
   const block = selectedRow.body.match(WAVE_MAP_BLOCK);
@@ -582,7 +575,7 @@ function readWaveMap(db: Database.Database, missions: string[], project?: string
     if (parsed?.format !== "wave-map-v1" || !Array.isArray(parsed.waves)) {
       return { rowId: INDETERMINATE, waves: [] };
     }
-    return { rowId: selectedRow.qitem_id, waves: parsed.waves };
+    return { rowId: selectedRow.qitemId, waves: parsed.waves };
   } catch {
     return { rowId: INDETERMINATE, waves: [] };
   }
@@ -651,6 +644,7 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
   if (!deps.watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("buildExecutionView: watchdog jobs must use the same database connection as db");
+  if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("buildExecutionView: Queue items must use the same database connection as db");
   const now = deps.now ?? (() => new Date());
   const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
@@ -670,9 +664,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     if (matches.length === 1) mission = matches[0]!.dir;
   }
   if (mission === INDETERMINATE && missionsRoot) {
-    const active = deps.db
-      .prepare(`SELECT tags, body FROM queue_items WHERE state = 'in-progress' ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`)
-      .all() as Array<{ tags: string | null; body: string | null }>;
+    const active = deps.queueItems.executionActiveMissionRows();
     for (const row of active) {
       if (opts?.project && !belongsToProject(row.tags, opts.project)) continue;
       const tag = parseTags(row.tags).find((value) => value.startsWith("mission:"));
@@ -820,7 +812,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- arrangement authority: mission/slice YAML, with legacy EC-2 fallback ----
   const waveMap = mission === INDETERMINATE
     ? { rowId: INDETERMINATE as Indeterminate, waves: [] }
-    : readWaveMap(deps.db, missionReferences(missionsRoot, mission), opts?.project);
+    : readWaveMap(deps.queueItems, missionReferences(missionsRoot, mission), opts?.project);
   const arrangement = missionsRoot && mission !== INDETERMINATE
     ? readArrangement(missionsRoot, mission, slices)
     : null;
@@ -840,7 +832,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const wakeRead: WakeRead = (empty, read) => {
     try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

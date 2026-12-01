@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,31 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  lifecyclePacketOf(qitemId: QitemId): LifecyclePacketFacts | null {
+    const row = this.db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(qitemId) as Record<string, unknown> | undefined;
+    return row ? { destinationSession: row.destination_session, state: row.state, blockedOn: row.blocked_on, summary: row.summary, evidenceRef: row.evidence_ref } : null;
+  }
+
+  lifecycleBlockerOf(qitemId: QitemId): LifecycleBlockerFacts | null {
+    const row = this.db.prepare("SELECT qitem_id, summary, destination_session, state, evidence_ref FROM queue_items WHERE qitem_id = ?")
+      .get(qitemId) as { qitem_id: string; summary: unknown; destination_session: unknown; state: unknown; evidence_ref: unknown } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), summary: row.summary, destinationSession: row.destination_session, state: row.state, evidenceRef: row.evidence_ref } : null;
+  }
+
+  executionWaveMaps(missions: readonly string[]): ExecutionWaveMapFact[] {
+    const missionWhere = missions.map(() => "tags LIKE ?").join(" OR ");
+    const rows = this.db.prepare(`SELECT qitem_id, body, tags FROM queue_items
+        WHERE tags LIKE '%format:wave-map-v1%' AND (${missionWhere})
+        ORDER BY stored_instant_ms(ts_created) DESC NULLS LAST, qitem_id DESC`)
+      .all(...missions.map(mission => `%mission:${mission}%`)) as Array<{ qitem_id: string; body: string | null; tags: string | null }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), body: row.body, tags: row.tags }));
+  }
+
+  executionActiveMissionRows(): ExecutionActiveMissionFact[] {
+    return this.db.prepare(`SELECT tags, body FROM queue_items WHERE state = 'in-progress' ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`)
+      .all() as ExecutionActiveMissionFact[];
   }
 
   hasSweepSeatSuccessor(sourceQitemId: QitemId, target: string): boolean {

@@ -194,6 +194,8 @@ const ROWS: Row[] = [
   // ---- watchdog jobs readers ----
   { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
     act: (db, other) => buildExecutionView(partial<Parameters<typeof buildExecutionView>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
+  { site: "domain/execution-view.ts", text: "buildExecutionView: Queue items must use the same database connection as db",
+    act: (db, other) => buildExecutionView(partial<Parameters<typeof buildExecutionView>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(other).items })) },
   { site: "domain/policies/idle-gate-qitem.ts", text: "makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db",
     act: (db, other) => makeIdleGateQitemPolicy(partial<Parameters<typeof makeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
   { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db",
