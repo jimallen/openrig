@@ -19,8 +19,8 @@ const TABLE = /\boccupant_tenures\b/;
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
-  // qat8 added nodeOfGeneration; pocg.9.18 moved the existing fresh-occupant query here from the domain.
-  "daemon/src/adapters/sqlite-session-records.ts": 10,
+  // qat8 added nodeOfGeneration; pocg.9.18 moved fresh-occupant; pocg.9.21 moved the shadow capture join into the adapter that owns tenures.
+  "daemon/src/adapters/sqlite-session-records.ts": 11,
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
   "daemon/src/domain/applied-launch-observation-store.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
@@ -29,7 +29,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/seat-delivery-guard.ts": 1,
   "daemon/src/domain/seat-messaging/seat-occupant.ts": 2,
   "daemon/src/domain/session-transport.ts": 1,
-  "daemon/src/domain/shadow-capture.ts": 1,
 };
 
 /** The literals of one source text that name the table. */
@@ -99,13 +98,16 @@ describe("workspaces-qat8 raised one row, by exactly nodeOfGeneration's literals
   const BEFORE = { total: 25, adapter: 8 };
   const added = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "nodeOfGeneration");
   const moved = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "currentGenerationsOfRig");
+  const capture = methodLiterals(fs.readFileSync(path.join(PACKAGES, ADAPTER), "utf8"), "captureBindingOf");
 
   it("nodeOfGeneration holds one SQL literal (the pre-125 variant is gone)", () => {
     expect(added).toBe(1);
   });
   it("the domain query moved to the adapter without changing the total", () => {
     expect(moved).toBe(1);
-    expect(BASELINE[ADAPTER]).toBe(BEFORE.adapter + added + moved);
+    expect(capture).toBe(1);
+    expect(BASELINE[ADAPTER]).toBe(BEFORE.adapter + added + moved + capture);
+    expect(BASELINE["daemon/src/domain/shadow-capture.ts"]).toBeUndefined();
     expect(BASELINE["daemon/src/domain/fresh-occupant-relation.ts"]).toBeUndefined();
     expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(BEFORE.total + added);
   });

@@ -397,10 +397,11 @@ export class SqliteSessionRecords implements SessionRecords {
   private static tenureMintWarned = false;
 
   captureBindingOf(seat: NodeId, session: string | null): { pane: string | null; occupant: string | null } | null {
-    const rows = this.db.prepare(`SELECT ${registeredPaneSql(this.db, "b")} AS pane, o.generation_uuid AS occupant
-      FROM bindings b LEFT JOIN occupant_tenures o ON o.node_id=b.node_id
-      AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=b.node_id)
-      WHERE b.node_id=? AND b.tmux_session=? LIMIT 2`).all(seat, session) as { pane: string | null; occupant: string | null }[];
+    const db = this.db;
+    const rows = db.prepare(`SELECT ${registeredPaneSql(db, "b")} AS pane, o.generation_uuid AS occupant
+        FROM bindings b LEFT JOIN occupant_tenures o ON o.node_id=b.node_id
+        AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=b.node_id)
+        WHERE b.node_id=? AND b.tmux_session=? LIMIT 2`).all(seat, session) as { pane: string | null; occupant: string | null }[];
     return rows.length === 1 ? rows[0]! : null;
   }
 
