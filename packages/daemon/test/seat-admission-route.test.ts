@@ -348,15 +348,15 @@ describe("seats added to an existing rig by expand and import --target-rig: seat
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/tmp" });
     setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@fork-rig"));
     trackerAnswer = () => Promise.resolve({ kind: "known", tasks: [] });
-    const fork = (rigId: string) => setup.app.request("/api/agent-images/fork", {
+    const forkSeat = (rigId: string) => setup.app.request("/api/agent-images/fork", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourceSession: "dev-impl@fork-rig", rigId, pod: "dev", member: "forked", keepImage: true, task: "workspaces-gy8r" }),
     });
-    const real = await fork(rig.id);
+    const real = await forkSeat(rig.id);
     expect(real.status).toBe(409);
     expect(await real.json()).toMatchObject({ ok: false, code: "task_not_open" });
     expect(asked).toEqual([{ rigName: "fork-rig", logicalId: "dev.forked", sessionName: "dev-forked@fork-rig" }]);
-    const missing = await fork("no-such-rig");
+    const missing = await forkSeat("no-such-rig");
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({ ok: false, code: "rig_not_found" });
     expect(asked).toHaveLength(1);
