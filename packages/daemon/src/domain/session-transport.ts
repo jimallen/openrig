@@ -3274,12 +3274,24 @@ export class SessionTransport {
   }
 
   async broadcast(target: TargetSpec, text: string, opts?: BroadcastOpts): Promise<BroadcastResult> {
+    // Explicit lists remain all-or-nothing at resolution. Report every unavailable
+    // name, including one after another resolution failure, before sending anything.
+    if ("sessions" in target) {
+      const unavailable: SendResult[] = [];
+      for (const sessionName of new Set(target.sessions)) {
+        const candidate = this.resolveBySessionName(sessionName);
+        if (!candidate.ok && candidate.code === "unavailable") {
+          unavailable.push({ ok: false, sessionName, reason: candidate.code, error: candidate.error });
+        }
+      }
+      if (unavailable.length > 0) return { total: 0, sent: 0, failed: unavailable.length, results: unavailable };
+    }
     const resolved = await this.resolveSessions(target);
     if (!resolved.ok) {
       return {
         total: 0,
         sent: 0,
-        failed: 0,
+        failed: resolved.code === "unavailable" ? 1 : 0,
         results: [{
           ok: false,
           sessionName: "",

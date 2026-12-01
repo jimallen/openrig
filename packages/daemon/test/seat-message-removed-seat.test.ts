@@ -438,6 +438,45 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(outboxRows()).toBe(0);
       expect(hop.calls).toEqual([]);
     });
+    it("broadcast reports unavailable as a failed recipient and 503 without writing", async () => {
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      const before = db.prepare("SELECT total_changes() AS n").get();
+      const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["dev-ghost@eztrack"], text: "hello" }) });
+      const result = await response.json() as { failed: number; results: Array<{ reason?: string }> };
+      expect(result.failed).toBe(1);
+      expect(response.status).toBe(503);
+      expect(result.results[0]?.reason).toBe("unavailable");
+      expect(db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
+      expect(hop.calls).toEqual([]);
+    });
+    it("counts each distinct unavailable named recipient even after an unknown name", async () => {
+      const old = rigs.createRig("eztrack");
+      const ghost = rigs.addNode(old.id, mintLogicalId("dev.other"), { runtime: "codex" });
+      registry.registerSession(ghost.id, mintSessionName("dev-other@eztrack"));
+      db.prepare("UPDATE rigs SET archived_at = '2026-10-09 07:35:58' WHERE id = ?").run(old.id);
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      const before = db.prepare("SELECT total_changes() AS n").get();
+      const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["missing@eztrack", "dev-ghost@eztrack", "dev-other@eztrack", "dev-ghost@eztrack"], text: "hello" }) });
+      const result = await response.json() as { failed: number; results: Array<{ sessionName: string; reason?: string }> };
+      expect(response.status).toBe(503);
+      expect(result.failed).toBe(2);
+      expect(result.results.map((r) => [r.sessionName, r.reason])).toEqual([["dev-ghost@eztrack", "unavailable"], ["dev-other@eztrack", "unavailable"]]);
+      expect(db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
+      expect(hop.calls).toEqual([]);
+    });
+    it("broadcast retains delivered results and counts every unavailable recipient", async () => {
+      const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
+      const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo: rigs, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter });
+      vi.spyOn(transport, "broadcast").mockResolvedValue({ total: 3, sent: 1, failed: 2, results: [{ ok: true, sessionName: "live" }, { ok: false, sessionName: "a", reason: "unavailable" }, { ok: false, sessionName: "b", reason: "unavailable" }] });
+      const response = await appFor(transport).request("/api/transport/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessions: ["live", "a", "b"], text: "hello" }) });
+      const result = await response.json() as { sent: number; failed: number; results: Array<{ ok: boolean }> };
+      expect(response.status).toBe(503);
+      expect(result.sent).toBe(1);
+      expect(result.failed).toBe(2);
+      expect(result.results.map((r) => r.ok)).toEqual([true, false, false]);
+    });
     it("reports unavailable to a remote takes probe rather than saying the seat is absent", async () => {
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
       tmuxAdapter.messageHandOff = new PumpHandOff(store, pumpWith(true), { gateFor: () => gate, hopFor: () => hop });

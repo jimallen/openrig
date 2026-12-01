@@ -422,10 +422,11 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
 
     // S2 (OPR.0.5.4.3) sender-side honesty: an unattributed fan-out's response carries the
     // sign-it notice for the CLI renderers to surface. Attributed fan-outs are unchanged.
+    const status = result.results.some((recipient) => recipient.reason === "unavailable") ? 503 : 200;
     if (!derivedActor) {
-      return c.json({ ...result, warning: UNKNOWN_SENDER_NOTICE });
+      return c.json({ ...result, warning: UNKNOWN_SENDER_NOTICE }, status);
     }
-    return c.json(result);
+    return c.json(result, status);
   });
 
   return router;
