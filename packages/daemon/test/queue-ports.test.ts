@@ -210,7 +210,7 @@ describe("Queue parked-owner wake failure", () => {
     add.run(3, "mine", T0, "PARKED-OWNER WAKE DELIVERY FAILED: refused");
     expect(log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toBe(true);
     db.exec("DROP TABLE queue_transitions");
-    expect(log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toBe(false);
+    expect(() => log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toThrow();
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
     expect(() => log.hasParkedOwnerWakeFailure(mintQitemId("mine"))).toThrow();
   });

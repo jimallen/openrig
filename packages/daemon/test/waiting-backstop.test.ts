@@ -50,6 +50,26 @@ describe("waiting face names the next action the existing ladder can actually ta
   const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
   const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
 
+  it.each([
+    ["missing at construction", "ownership"], ["missing at construction", "backstop"],
+    ["dropped after construction", "ownership"], ["dropped after construction", "backstop"],
+  ] as const)("propagates %s for parked-owner %s", async (order, consumer) => {
+    const id = await handoff();
+    queue.claim({ qitemId: id, destinationSession: "worker@rig" });
+    queue.recordNudgeAttempt(id, "failed:synthetic");
+    const row = queue.getById(mintQitemId(id));
+    expect(row).not.toBeNull();
+    const before = sqliteQueuePorts(db).transitions;
+    expect(queueRecoveryOwnsWake(db, before, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, before, mintQitemId(id), openSettingsStore())).toBeNull();
+    db.exec("DROP TABLE queue_transitions");
+    const transitions = order === "missing at construction" ? sqliteQueuePorts(db).transitions : before;
+    const read = consumer === "ownership"
+      ? () => queueRecoveryOwnsWake(db, transitions, row)
+      : () => readWakeLadderBackstop(db, transitions, mintQitemId(id), openSettingsStore());
+    expect(read).toThrow(/no such table: queue_transitions/);
+  });
+
   it("uses the injected parked-owner failure answer for ownership and backstop", async () => {
     const id = await handoff();
     queue.claim({ qitemId: id, destinationSession: "worker@rig" });

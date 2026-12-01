@@ -93,7 +93,6 @@ export class SqliteQueueTransitions implements QueueTransitions {
   }
 
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean {
-    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transitions'").get()) return false;
     return this.db.prepare("SELECT 1 FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE 'parked-owner wake delivery failed:%' LIMIT 1").get(qitemId) !== undefined;
   }
 

@@ -237,7 +237,7 @@ export interface QueueActivityRow {
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
 export interface QueueTransitions {
-  /** Whether the live log records a parked-owner wake delivery failure; absent table is empty. */
+  /** Whether the live log records a parked-owner wake delivery failure; an unreadable or absent table throws. */
   hasParkedOwnerWakeFailure(qitemId: QitemId): boolean;
   /** All live transition notes of an item for pickup classification; absent table is empty. */
   pickupNotesOf(qitemId: QitemId): Array<string | null>;
