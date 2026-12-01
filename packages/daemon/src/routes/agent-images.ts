@@ -17,7 +17,7 @@
 // the token directly.
 
 import { Hono } from "hono";
-import type { AgentImageLibraryService } from "../domain/agent-images/agent-image-library-service.js";
+import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
 import type { SnapshotCapturer } from "../domain/agent-images/snapshot-capturer.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
@@ -67,6 +67,16 @@ interface ForkBody {
 
 function redactResumeToken<T extends Pick<AgentImageEntry, "sourceResumeToken">>(entry: T): Omit<T, "sourceResumeToken"> & { sourceResumeToken: string } {
   return { ...entry, sourceResumeToken: "(redacted)" };
+}
+
+/** workspaces-p646: `?root=<library root path>` names which root's copy an id means; without it, an id two roots hold is refused. */
+function rootChoice(c: { req: { query: (key: string) => string | undefined } }): ImageRootChoice {
+  const root = c.req.query("root");
+  return root === undefined || root === "" ? {} : { root };
+}
+
+function isAmbiguous(err: unknown): err is AgentImageError {
+  return err instanceof AgentImageError && err.code === "image_ambiguous";
 }
 
 export interface AgentImageRoutesDeps {
@@ -408,12 +418,16 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const targets = force ? protections : evictable;
     const deleted: string[] = [];
     const errors: Array<{ imageId: string; error: string }> = [];
+    // workspaces-p646: list() holds every copy, so an id two roots hold appears twice; it is tried once, and discard refuses it.
+    const tried = new Set<string>();
     for (const t of targets) {
-      if (!lib.get(t.imageId)) continue;
+      if (tried.has(t.imageId)) continue;
+      tried.add(t.imageId);
       try {
         lib.discard(t.imageId);
         deleted.push(t.imageId);
       } catch (err) {
+        if (err instanceof AgentImageError && err.code === "image_not_found") continue;
         errors.push({ imageId: t.imageId, error: err instanceof AgentImageError ? err.code : (err as Error).message });
       }
     }
@@ -432,7 +446,13 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     if (id === "sync" || id === "snapshot" || id === "prune") return c.notFound();
-    const entry = lib.get(id);
+    let entry: AgentImageEntry | null;
+    try {
+      entry = lib.get(id, rootChoice(c));
+    } catch (err) {
+      if (isAmbiguous(err)) return c.json({ error: err.code, message: err.message }, 409);
+      throw err;
+    }
     if (!entry) return c.json({ error: `Agent image '${id}' not found in library` }, 404);
     return c.json(redactResumeToken(entry));
   });
@@ -441,7 +461,13 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
-    const entry = lib.get(id);
+    let entry: AgentImageEntry | null;
+    try {
+      entry = lib.get(id, rootChoice(c));
+    } catch (err) {
+      if (isAmbiguous(err)) return c.json({ error: err.code, message: err.message }, 409);
+      throw err;
+    }
     if (!entry) return c.json({ error: `Agent image '${id}' not found in library` }, 404);
     return c.json({
       id,
@@ -465,7 +491,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     try {
-      lib.pin(id);
+      lib.pin(id, rootChoice(c));
       return c.json({ ok: true, id, pinned: true });
     } catch (err) {
       if (err instanceof AgentImageError && err.code === "image_not_found") {
@@ -483,7 +509,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     try {
-      lib.unpin(id);
+      lib.unpin(id, rootChoice(c));
       return c.json({ ok: true, id, pinned: false });
     } catch (err) {
       if (err instanceof AgentImageError && err.code === "image_not_found") {
@@ -501,7 +527,15 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     const force = ((c.req.query("force") as string | undefined) ?? "") === "true";
-    const entry = lib.get(id);
+    const choice = rootChoice(c);
+    let entry: AgentImageEntry | null;
+    try {
+      lib.scan(); // workspaces-p646: a delete reads the roots as they are now
+      entry = lib.get(id, choice);
+    } catch (err) {
+      if (isAmbiguous(err)) return c.json({ error: err.code, message: err.message }, 409);
+      throw err;
+    }
     if (!entry) return c.json({ error: `Agent image '${id}' not found in library` }, 404);
     // Evidence guard for non-force deletes.
     if (!force) {
@@ -521,7 +555,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       }
     }
     try {
-      lib.discard(id);
+      lib.discard(id, choice);
       return c.json({ ok: true, id, forced: force });
     } catch (err) {
       if (err instanceof AgentImageError && err.code === "image_ambiguous") {

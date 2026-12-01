@@ -25,7 +25,9 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image-library-service.js";
-import type { AgentImageEntry } from "../src/domain/agent-images/agent-image-types.js";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
@@ -117,38 +119,28 @@ function makeRigSpec(): RigSpec {
   };
 }
 
-/** Hand-built in-memory AgentImageLibraryService — populated with a
- *  fake AgentImageEntry so getByNameVersion returns a usable image
- *  without needing a real on-disk manifest fixture. */
-function makeStubLibrary(): AgentImageLibraryService {
-  // Construct a real instance backed by an empty roots[] (no scan
-  // walks the filesystem); inject a fake entry into its internal
-  // map directly via type-cast.
-  const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [] });
-  const entry: AgentImageEntry = {
-    id: "agent-image:test-image:1",
-    kind: "agent-image",
-    name: "test-image",
-    version: "1",
-    runtime: "claude-code",
-    sourceSeat: "alice@rig",
-    sourceSessionId: "src-session-id",
-    sourceResumeToken: "RESUME-TOKEN-XYZ",
-    notes: null,
-    createdAt: "2026-05-04T00:00:00Z",
-    sourceType: "user_file",
-    sourcePath: "/tmp/nonexistent",
-    relativePath: "test-image",
-    updatedAt: "2026-05-04T00:00:00Z",
-    manifestEstimatedTokens: null,
-    derivedEstimatedTokens: 100,
-    files: [],
-    stats: { forkCount: 0, lastUsedAt: null, estimatedSizeBytes: 0, lineage: [] },
-    lineage: [],
-    pinned: false,
-  };
-  (lib as any).entries.set(entry.id, entry);
-  return lib;
+const IMAGE_MANIFEST = `name: test-image
+version: "1"
+runtime: claude-code
+source_seat: alice@rig
+source_session_id: src-session-id
+source_resume_token: RESUME-TOKEN-XYZ
+created_at: "2026-05-04T00:00:00Z"
+files: []
+`;
+
+/** A real library over temporary roots, each holding a test-image v1 whose resume token names its root (workspaces-p646: launch
+ *  resolution reads the roots as they are, so the image must be on disk). */
+function makeLibrary(rootNames: readonly string[] = ["user"]): { library: AgentImageLibraryService; roots: string[]; cleanup: () => void } {
+  const tmp = mkdtempSync(join(tmpdir(), "fork-count-gate-"));
+  const roots = rootNames.map((name) => join(tmp, name));
+  for (const root of roots) {
+    mkdirSync(join(root, "test-image"), { recursive: true });
+    writeFileSync(join(root, "test-image", "manifest.yaml"), IMAGE_MANIFEST.replace("RESUME-TOKEN-XYZ", root === roots[0] ? "RESUME-TOKEN-XYZ" : `RESUME-TOKEN-${basename(root)}`));
+  }
+  const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: roots.map((path) => ({ path, sourceType: "user_file" as const })) });
+  library.scan();
+  return { library, roots, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
 }
 
 describe("agent_image fork_count gating on launch outcome", () => {
@@ -164,9 +156,8 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const failingAdapter = mockFailingAdapter();
     const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
-    const library = makeStubLibrary();
-    // Stub recordConsumption so the test doesn't try to write stats.json
-    // to /tmp/nonexistent — verifies call shape only.
+    const { library, roots, cleanup } = makeLibrary();
+    // Spy on recordConsumption: these rows pin the call shape only.
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
@@ -185,9 +176,10 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const calls = recordConsumption.mock.calls;
     expect(calls.length).toBe(1);
     expect(calls[0]![0]).toBe("agent-image:test-image:1");
-    expect(calls[0]![1]).toEqual({ incrementForkCount: false });
+    expect(calls[0]![1]).toEqual({ incrementForkCount: false, root: roots[0] });
 
     db.close();
+    cleanup();
   });
 
   it("SUCCESSFUL launch: recordConsumption called twice — pre-launch (false) + post-launch success (true)", async () => {
@@ -202,7 +194,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const succeedingAdapter = mockSucceedingAdapter();
     const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
-    const library = makeStubLibrary();
+    const { library, roots, cleanup } = makeLibrary();
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
     const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
@@ -220,9 +212,59 @@ describe("agent_image fork_count gating on launch outcome", () => {
     // Two calls: pre-launch false, post-launch success true.
     const calls = recordConsumption.mock.calls;
     expect(calls.length).toBe(2);
-    expect(calls[0]![1]).toEqual({ incrementForkCount: false });
-    expect(calls[1]![1]).toEqual({ incrementForkCount: true });
+    expect(calls[0]![1]).toEqual({ incrementForkCount: false, root: roots[0] });
+    expect(calls[1]![1]).toEqual({ incrementForkCount: true, root: roots[0] });
 
     db.close();
+    cleanup();
+  });
+});
+
+// workspaces-p646 review F1/F2: launch resolution takes the image an id names only when exactly one root holds it, read from the roots as
+// they are at launch. A shared id is refused: the runtime is never launched with either root's resume token, and no stats are written.
+describe("agent_image launch with an id two library roots hold (workspaces-p646)", () => {
+  async function launch(library: AgentImageLibraryService) {
+    const db = createFullTestDb();
+    const rigRepo = new RigRepository(db);
+    const podRepo = new PodRepository(db);
+    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const tmux = mockTmux();
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const adapter = mockSucceedingAdapter();
+    const inst = new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      startupOrchestrator: startupOrch,
+      fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
+      adapters: { "claude-code": adapter, "codex": mockSucceedingAdapter("codex"), "terminal": mockSucceedingAdapter("terminal") },
+      tmuxAdapter: tmux,
+      agentImageLibrary: library,
+    });
+    const outcome = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
+    db.close();
+    return { outcome, launchHarness: adapter.launchHarness };
+  }
+
+  it("refuses the launch with image_ambiguous, launches neither image and writes no stats", async () => {
+    const { library, roots, cleanup } = makeLibrary(["user", "workspace"]);
+    const { outcome, launchHarness } = await launch(library);
+    expect(JSON.stringify(outcome)).toContain("image_ambiguous");
+    expect(launchHarness).not.toHaveBeenCalled();
+    for (const root of roots) expect(existsSync(join(root, "test-image", "stats.json"))).toBe(false);
+    cleanup();
+  });
+
+  it("refuses a copy that appeared in a second root after the last scan", async () => {
+    const { library, roots, cleanup } = makeLibrary(["user", "workspace"]);
+    const second = join(roots[1]!, "test-image", "manifest.yaml");
+    renameSync(second, `${second}.off`);
+    library.scan(); // the library has seen only the first root's image
+    renameSync(`${second}.off`, second);
+    const { outcome, launchHarness } = await launch(library);
+    expect(JSON.stringify(outcome)).toContain("image_ambiguous");
+    expect(launchHarness).not.toHaveBeenCalled();
+    for (const root of roots) expect(existsSync(join(root, "test-image", "stats.json"))).toBe(false);
+    cleanup();
   });
 });

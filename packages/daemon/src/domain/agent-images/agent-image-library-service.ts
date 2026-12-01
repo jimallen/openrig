@@ -31,6 +31,14 @@ export interface AgentImageLibraryRoot {
   sourceType: AgentImageSourceType;
 }
 
+/**
+ * workspaces-p646: which library root an operation means, by the root's configured path. An id more than one root holds names no one
+ * image; only an id plus its root does.
+ */
+export interface ImageRootChoice {
+  root?: string;
+}
+
 export interface AgentImageLibraryOpts {
   roots: AgentImageLibraryRoot[];
   /** Where the images are stored; the composition root wires the node adapter. */
@@ -63,10 +71,14 @@ const DEFAULT_STATS: AgentImageStats = {
   lineage: [],
 };
 
+/**
+ * Invariant (workspaces-p646): an id names an image only when exactly one library root holds it, or when the caller names the root.
+ * Every operation that takes an id refuses any other id (image_ambiguous or image_not_found) and touches nothing: none picks a root.
+ * An operation that changes an image, or launches from one, reads the roots as they are at that moment, never an earlier scan.
+ */
 export class AgentImageLibraryService {
-  private entries = new Map<string, AgentImageEntry>();
-  /** workspaces-p646: ids that more than one root holds, with every image directory holding each. Such an id names no one image. */
-  private shared = new Map<string, string[]>();
+  /** Every image in every root, in discovery order: two roots may hold the same id, and both are kept. */
+  private images: AgentImageEntry[] = [];
   private readonly roots: AgentImageLibraryRoot[];
   private readonly shelf: AgentImageShelf;
 
@@ -80,19 +92,14 @@ export class AgentImageLibraryService {
   }
 
   scan(): { count: number; errors: Array<{ source: string; error: string }> } {
-    const next = new Map<string, AgentImageEntry>();
-    const holders = new Map<string, string[]>();
+    const next: AgentImageEntry[] = [];
     const errors: Array<{ source: string; error: string }> = [];
     for (const root of this.roots) {
       for (const name of this.shelf.imageDirectoryNames(root.path)) {
         const imageDir = join(root.path, name);
         if (!this.shelf.hasManifest(imageDir)) continue;
         try {
-          const entry = this.readImageEntry(imageDir, join(imageDir, "manifest.yaml"), root);
-          // Last-wins on collision (workspace > user_file > builtin in
-          // discovery order configured at startup).
-          next.set(entry.id, entry);
-          holders.set(entry.id, [...(holders.get(entry.id) ?? []), imageDir]);
+          next.push(this.readImageEntry(imageDir, join(imageDir, "manifest.yaml"), root));
         } catch (err) {
           errors.push({
             source: imageDir,
@@ -101,23 +108,51 @@ export class AgentImageLibraryService {
         }
       }
     }
-    this.entries = next;
-    this.shared = new Map([...holders].filter(([, dirs]) => dirs.length > 1));
-    return { count: next.size, errors };
+    this.images = next;
+    return { count: next.length, errors };
   }
 
+  /** Every image, every copy of a shared id included, each with its own libraryRoot. */
   list(): AgentImageEntry[] {
-    return Array.from(this.entries.values()).sort((a, b) =>
-      a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+    return [...this.images].sort((a, b) =>
+      a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || a.libraryRoot.localeCompare(b.libraryRoot),
     );
   }
 
-  get(id: string): AgentImageEntry | null {
-    return this.entries.get(id) ?? null;
+  /** The image an id names, from the last scan; null when none does; image_ambiguous when more than one root holds it and no root is given. */
+  get(id: string, choice: ImageRootChoice = {}): AgentImageEntry | null {
+    return this.named(id, choice);
   }
 
-  getByNameVersion(name: string, version: string): AgentImageEntry | null {
-    return this.entries.get(agentImageId(name, version)) ?? null;
+  getByNameVersion(name: string, version: string, choice: ImageRootChoice = {}): AgentImageEntry | null {
+    return this.named(agentImageId(name, version), choice);
+  }
+
+  /** The image to launch from: read from the roots as they are now (see the invariant); null when none holds it. */
+  currentImage(name: string, version: string, choice: ImageRootChoice = {}): AgentImageEntry | null {
+    this.scan();
+    return this.named(agentImageId(name, version), choice);
+  }
+
+  private named(id: string, choice: ImageRootChoice): AgentImageEntry | null {
+    const holders = this.images.filter((e) => e.id === id && (choice.root === undefined || e.libraryRoot === choice.root));
+    if (holders.length > 1) {
+      const roots = holders.map((e) => e.libraryRoot);
+      throw new AgentImageError(
+        "image_ambiguous",
+        `agent image '${id}' is held by ${holders.length} library roots (${roots.join(", ")}); nothing was changed. Name the root, or remove or rename all but one copy.`,
+        { id, roots, imageDirs: holders.map((e) => e.sourcePath) },
+      );
+    }
+    return holders[0] ?? null;
+  }
+
+  /** The one image an id names in the roots as they are now, for an operation that changes it (see the invariant). */
+  private exactEntry(id: string, choice: ImageRootChoice): AgentImageEntry {
+    this.scan();
+    const entry = this.named(id, choice);
+    if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found${choice.root === undefined ? "" : ` in library root '${choice.root}'`}`);
+    return entry;
   }
 
   /**
@@ -140,21 +175,25 @@ export class AgentImageLibraryService {
    * not depend on stats; the operator just loses fork-count visibility
    * on this consumption).
    *
+   * The image is the one the id names in the roots as they are now, in `root` when given (workspaces-p646: the invariant above); a
+   * shared id with no root is refused and no stats are written.
+   *
    * Back-compat: legacy `recordConsumption(id, () => new Date())` form
    * still works — a positional function argument is treated as the
    * `now` clock with `incrementForkCount: true`.
    */
   recordConsumption(
     id: string,
-    optsOrNow?: { incrementForkCount?: boolean; now?: () => Date } | (() => Date),
+    optsOrNow?: { incrementForkCount?: boolean; now?: () => Date; root?: string } | (() => Date),
   ): void {
-    const entry = this.entries.get(id);
-    if (!entry) {
-      throw new AgentImageError("image_not_found", `agent image '${id}' not found in library`);
-    }
     const opts = typeof optsOrNow === "function"
-      ? { incrementForkCount: true, now: optsOrNow }
-      : { incrementForkCount: optsOrNow?.incrementForkCount ?? true, now: optsOrNow?.now ?? (() => new Date()) };
+      ? { incrementForkCount: true, now: optsOrNow, choice: {} }
+      : {
+        incrementForkCount: optsOrNow?.incrementForkCount ?? true,
+        now: optsOrNow?.now ?? (() => new Date()),
+        choice: optsOrNow?.root === undefined ? {} : { root: optsOrNow.root },
+      };
+    const entry = this.exactEntry(id, opts.choice);
     const statsPath = join(entry.sourcePath, STATS_FILENAME);
     let current: AgentImageStats = { ...entry.stats };
     try {
@@ -186,48 +225,30 @@ export class AgentImageLibraryService {
     entry.stats = next;
   }
 
-  /**
-   * workspaces-p646: the one image an id names, for an operation that changes it. Entries are last-wins across roots, so an id more than
-   * one root holds would name whichever root scanned last; such an id is refused (image_ambiguous) and nothing is touched.
-   */
-  private exactEntry(id: string): AgentImageEntry {
-    const dirs = this.shared.get(id);
-    if (dirs) {
-      throw new AgentImageError(
-        "image_ambiguous",
-        `agent image '${id}' is held by ${dirs.length} library roots (${dirs.join(", ")}); nothing was changed. Remove or rename all but one copy.`,
-        { id, imageDirs: dirs },
-      );
-    }
-    const entry = this.entries.get(id);
-    if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
-    return entry;
-  }
-
   /** Pin an image — creates a `.pinned` sentinel file inside the image directory. */
-  pin(id: string): void {
-    const entry = this.exactEntry(id);
+  pin(id: string, choice: ImageRootChoice = {}): void {
+    const entry = this.exactEntry(id, choice);
     this.shelf.pin(entry.sourcePath, new Date().toISOString() + "\n");
     entry.pinned = true;
   }
 
   /** Unpin — removes the `.pinned` sentinel. */
-  unpin(id: string): void {
-    const entry = this.exactEntry(id);
+  unpin(id: string, choice: ImageRootChoice = {}): void {
+    const entry = this.exactEntry(id, choice);
     this.shelf.unpin(entry.sourcePath);
     entry.pinned = false;
   }
 
   /** Remove the image an id names and everything in it, then rescan (see exactEntry). */
-  discard(id: string): void {
-    this.shelf.discard(this.exactEntry(id).sourcePath);
+  discard(id: string, choice: ImageRootChoice = {}): void {
+    this.shelf.discard(this.exactEntry(id, choice).sourcePath);
     this.scan();
   }
 
   /**
    * workspaces-0zo6: the image directory a capture in this process just installed, which a --keep-image fork pins, and unpins and removes
-   * when it created no seat. It is addressed by the path install returned, never by an id: entries are last-wins across roots, so an id can
-   * name another root's image (workspaces-p646). It must be a directory directly under one of this library's roots; anything else is
+   * when it created no seat. It is addressed by the path install returned, never by an id: another root can hold the same id
+   * (workspaces-p646). It must be a directory directly under one of this library's roots; anything else is
    * refused (image_not_found) and nothing is touched.
    */
   private installedImageDir(imageDir: string): string {
@@ -338,6 +359,7 @@ export class AgentImageLibraryService {
       createdAt: manifest.createdAt,
       sourceType: root.sourceType,
       sourcePath: imageDir,
+      libraryRoot: root.path,
       relativePath: relative(root.path, imageDir) || ".",
       updatedAt: new Date(mostRecentMtime || Date.now()).toISOString(),
       manifestEstimatedTokens: typeof manifest.estimatedTokens === "number" ? manifest.estimatedTokens : null,

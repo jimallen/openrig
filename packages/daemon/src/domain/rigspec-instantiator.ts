@@ -356,6 +356,7 @@ import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./
 import { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
+import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -2493,6 +2494,7 @@ export class PodRigInstantiator {
     // can bump fork_count only on startupResult.ok===true (lastUsedAt
     // already bumped optimistically in the dispatch branch).
     let consumedAgentImageId: string | undefined;
+    let consumedAgentImageRoot: string | undefined;
     let consumedAgentImageLibrary: import("./agent-images/agent-image-library-service.js").AgentImageLibraryService | undefined;
     if (input.member.sessionSource?.mode === "fork") {
       const ref = input.member.sessionSource.ref;
@@ -2524,7 +2526,18 @@ export class PodRigInstantiator {
       }
       const ref = input.member.sessionSource.ref;
       const version = ref.version ?? "1";
-      const image = library.getByNameVersion(ref.value, version);
+      // workspaces-p646: the image is read from the library roots as they are now, and an id two roots hold launches neither.
+      let image: AgentImageEntry | null;
+      try {
+        image = library.currentImage(ref.value, version);
+      } catch (err) {
+        if (!(err instanceof AgentImageError)) throw err;
+        return {
+          status: "failed",
+          error: `Agent image '${ref.value}' v${version} cannot be launched (${err.code}): ${err.message}`,
+          sessionName: canonicalSessionName,
+        };
+      }
       if (!image) {
         return {
           status: "failed",
@@ -2547,12 +2560,13 @@ export class PodRigInstantiator {
       // on startupResult.ok===true (see post-startNode block below).
       // Best-effort: stat-write failures don't abort launch.
       try {
-        library.recordConsumption(image.id, { incrementForkCount: false });
+        library.recordConsumption(image.id, { incrementForkCount: false, root: image.libraryRoot });
       } catch (err) {
         console.warn(`[openrig] agent-image stats update failed for ${image.id}: ${(err as Error).message}`);
       }
       // Stash the consumed image for the post-launch fork-count bump.
       consumedAgentImageId = image.id;
+      consumedAgentImageRoot = image.libraryRoot;
       consumedAgentImageLibrary = library;
     }
 
@@ -2607,7 +2621,7 @@ export class PodRigInstantiator {
     // updated optimistically in the agent_image dispatch branch above.
     if (startupResult.ok && consumedAgentImageId && consumedAgentImageLibrary) {
       try {
-        consumedAgentImageLibrary.recordConsumption(consumedAgentImageId, { incrementForkCount: true });
+        consumedAgentImageLibrary.recordConsumption(consumedAgentImageId, { incrementForkCount: true, root: consumedAgentImageRoot });
       } catch (err) {
         console.warn(`[openrig] agent-image fork_count bump failed for ${consumedAgentImageId}: ${(err as Error).message}`);
       }

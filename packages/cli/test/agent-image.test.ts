@@ -198,3 +198,88 @@ describe("rig agent-image pin/unpin — a refused id prints the daemon's reason"
     });
   }
 });
+
+// workspaces-p646 review F1: a name or id two library roots hold names neither image. The CLI refuses it, naming the roots, unless
+// --root names one; that root then reaches every request the verb makes.
+describe("rig agent-image — an id two library roots hold (workspaces-p646)", () => {
+  const SHARED = "agent-image:shared:1";
+  const copy = (libraryRoot: string) => ({ id: SHARED, name: "shared", version: "1", runtime: "claude-code", libraryRoot, sourcePath: `${libraryRoot}/shared`,
+    stats: { forkCount: 0, lastUsedAt: null, estimatedSizeBytes: 0, lineage: [] }, lineage: [], files: [], pinned: false, derivedEstimatedTokens: 0,
+    manifestEstimatedTokens: null, sourceSeat: "x@y", createdAt: "2026-12-01T00:00:00.000Z", sourceType: "user_file" });
+  const requests: string[] = [];
+  let server: http.Server;
+  let port: number;
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url!, "http://localhost");
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (url.pathname === "/healthz") return json(200, { status: "ok" });
+      requests.push(`${req.method} ${url.pathname}${url.search}`);
+      if (req.method === "GET" && url.pathname === "/api/agent-images/library") return json(200, [copy("/u"), copy("/w")]);
+      const root = url.searchParams.get("root");
+      if (root === null) return json(409, { error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.` });
+      if (url.pathname.endsWith("/preview")) return json(200, { ...copy(root), starterSnippet: "snippet" });
+      if (req.method === "GET") return json(200, copy(root));
+      return json(200, { ok: true, id: SHARED });
+    });
+    port = await new Promise<number>((r) => {
+      server.listen(0, "127.0.0.1", () => {
+        const addr = server.address();
+        r(typeof addr === "object" && addr ? addr.port : 0);
+      });
+    });
+  });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+
+  async function run(args: string[]): Promise<{ exitCode: typeof process.exitCode; errors: string[] }> {
+    requests.length = 0;
+    const program = new Command();
+    program.exitOverride();
+    program.addCommand(agentImageCommand({ lifecycleDeps: runningLifecycleDeps(port), clientFactory: (url) => new DaemonClient(url) }));
+    const errors: string[] = [];
+    const origError = console.error;
+    const origLog = console.log;
+    const origExit = process.exitCode;
+    console.error = (...a: unknown[]) => { errors.push(a.map(String).join(" ")); };
+    console.log = () => {};
+    try {
+      await program.parseAsync(["node", "rig", "agent-image", ...args]);
+      return { exitCode: process.exitCode, errors };
+    } finally {
+      console.error = origError;
+      console.log = origLog;
+      process.exitCode = origExit;
+    }
+  }
+
+  for (const verb of ["show", "preview", "pin", "unpin", "delete"]) {
+    it(`${verb} by name refuses the shared id, names both roots and sends no request for either image`, async () => {
+      const { exitCode, errors } = await run([verb, "shared"]);
+      expect(exitCode).toBe(1);
+      expect(errors).toEqual([`Agent image '${SHARED}' is held by 2 library roots (/u, /w). Pass --root <library root> to name one.`]);
+      expect(requests).toEqual(["GET /api/agent-images/library"]);
+    });
+  }
+
+  it("show by id prints the daemon's refusal", async () => {
+    const { exitCode, errors } = await run(["show", SHARED]);
+    expect(exitCode).toBe(1);
+    expect(errors).toEqual([`agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed. Pass --root <library root> to name one.`]);
+  });
+
+  it("--root reaches every request: preview, pin, unpin and a forced delete act on that root's copy only", async () => {
+    const id = encodeURIComponent(SHARED);
+    expect((await run(["preview", "shared", "--root", "/w"])).errors).toEqual([]);
+    expect(requests).toEqual(["GET /api/agent-images/library", `GET /api/agent-images/library/${id}/preview?root=%2Fw`]);
+    expect((await run(["pin", SHARED, "--root", "/u"])).errors).toEqual([]);
+    expect(requests).toEqual([`GET /api/agent-images/library/${id}?root=%2Fu`, `POST /api/agent-images/library/${id}/pin?root=%2Fu`]);
+    expect((await run(["unpin", "shared", "--root", "/u"])).errors).toEqual([]);
+    expect(requests.at(-1)).toBe(`POST /api/agent-images/library/${id}/unpin?root=%2Fu`);
+    expect((await run(["delete", "shared", "--root", "/w", "--force"])).errors).toEqual([]);
+    expect(requests.at(-1)).toBe(`DELETE /api/agent-images/library/${id}?force=true&root=%2Fw`);
+  });
+});

@@ -98,6 +98,8 @@ export interface AgentImageEntry {
   sourceType: AgentImageSourceType;
   /** Absolute path to the image directory. */
   sourcePath: string;
+  /** The library root that holds this image, as configured: an image's exact address when two roots hold the same id (workspaces-p646). */
+  libraryRoot: string;
   /** Path relative to the discovery root that found this image. */
   relativePath: string;
   /** Most-recent mtime under the image dir. */

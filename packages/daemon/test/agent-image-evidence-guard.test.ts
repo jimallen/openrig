@@ -36,6 +36,7 @@ function makeImage(opts: {
     createdAt: "2026-05-04T19:00:00Z",
     sourceType: "user_file",
     sourcePath: opts.sourcePath ?? `/tmp/${opts.name}`,
+    libraryRoot: "/tmp",
     relativePath: opts.name,
     updatedAt: "2026-05-04T19:00:00Z",
     manifestEstimatedTokens: null,
