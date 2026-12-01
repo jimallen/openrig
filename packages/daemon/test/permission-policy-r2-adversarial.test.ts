@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, expect, it } from "vitest";
 import {
   resolvePermissionPolicyAttachment,
@@ -120,7 +121,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
           profile: "default",
           cwd: ".",
         },
-        existingRigRoot("different-operation-root"),
+        existingRigRoot("different-operation-root"), { admit: admitAnyTask },
       );
       expect(added.ok).toBe(true);
       expect(bindings).toHaveLength(1);
@@ -163,7 +164,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
       );
       expect(materialized.ok).toBe(true);
       const rigId = (materialized as { ok: true; result: { rigId: string } }).result.rigId;
-      const expanded = await setup.rigExpansionService.expand({
+      const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
         rigId: mintRigId(rigId),
         rigRoot: existingRigRoot("different-operation-root"),
         pod: {

@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID, admitAnyTaskSeats } from "./helpers/admit-any-task.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -226,7 +227,7 @@ describe("Seam C permission-policy discovery", () => {
       const response = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
           rigRoot: RIG_ROOT,
           pod: {
             id: "dev",
@@ -317,7 +318,7 @@ describe("Seam C permission-policy discovery", () => {
       const materialized = await setup.podInstantiator.materializeStructured(
         specObject,
         OTHER_OPERATION_ROOT,
-        { targetRigId: rig.id },
+        { admitSeats: admitAnyTaskSeats, targetRigId: rig.id },
       );
       expect(materialized.ok).toBe(true);
       if (!materialized.ok) return;
@@ -366,6 +367,7 @@ describe("Seam C permission-policy discovery", () => {
           "Content-Type": "text/yaml",
           "X-Rig-Root": OTHER_OPERATION_ROOT,
           "X-Target-Rig-Id": rig.id,
+          "X-Seat-Task": TEST_SEAT_TASK_ID,
         },
         body: rigYaml({ name: rig.name }),
       });

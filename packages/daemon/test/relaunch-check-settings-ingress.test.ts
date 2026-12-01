@@ -1,6 +1,7 @@
 // workspaces-o9o.64 (verify-qa FAIL 1): a seat's relaunch_checks are read at launch from the rig's RECORDED spec source, so a route that
 // takes a member fragment and never records it (expansion, add-member) would accept the field and drop it in silence. Those routes refuse
 // it instead, by name, saying where it goes, as expansion already refuses mcp_servers; nothing is created.
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -14,7 +15,7 @@ describe("o9o.64: a fragment-only member route refuses relaunch_checks", () => {
   const member = (id: string, extra: Record<string, unknown> = {}) => ({ id, runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp", ...extra });
   const expand = (rigId: string, members: Array<Record<string, unknown>>) => setup.app.request(`/api/rigs/${rigId}/expand`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rigRoot: ".", pod: { id: "infra", label: "Infra", edges: [], members } }),
+    body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: ".", pod: { id: "infra", label: "Infra", edges: [], members } }),
   });
   const nodesOf = (rigId: string) => (db.prepare("SELECT logical_id FROM nodes WHERE rig_id = ?").all(rigId) as Array<{ logical_id: string }>).map((r) => r.logical_id);
 

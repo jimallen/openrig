@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import type { Hono } from "hono";
@@ -782,6 +783,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
         "Content-Type": "text/plain",
         "X-Rig-Root": "/tmp",
         "X-Target-Rig-Id": rig.id,
+        "X-Seat-Task": TEST_SEAT_TASK_ID,
       },
       body: MATERIALIZE_FRAGMENT_YAML,
     });

@@ -1,3 +1,4 @@
+import type { SeatAdmission } from "../../src/domain/seat-tasks/seat-admission.js";
 import { SqliteContextUsageSamples } from "../../src/adapters/sqlite-context-usage-samples.js";
 import { SqliteBundleInstallFacts } from "../../src/adapters/sqlite-bundle-install-facts.js";
 import { seatPersistence } from "./seat-persistence.js";
@@ -484,7 +485,9 @@ export function createTestApp(
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
   const sessionReconciler = new SessionReconciler({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
-  const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
+  // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
+  const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
+  const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
@@ -595,7 +598,7 @@ export function createTestApp(
     runtimeAdapters: opts?.wireRuntimeAdapters ? adapters : opts?.adapters as Record<string, RuntimeAdapter> | undefined,
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
     // workspaces-gy8r: the add_member gate with no tracker configured (a well-formed task is enough), as a daemon without seat_tasks.command.
-    seatAdmission: { tracker: () => null },
+    seatAdmission,
     ...opts?.appDeps,
   };
   // withWebSocket: the production createAppWithWebSocket path, returning its listenerOptions (workspaces-o9o.125).

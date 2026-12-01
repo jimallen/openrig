@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -48,9 +49,9 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
     podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return files[path]!; } },
   });
   const rig = setup.rigRepo.createRig("first-start");
-  const seeded = await setup.rigExpansionService.expand({ rigId: rig.id, pod: { id: "dev", label: "Dev", members: [{ id: "sibling", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: root }], edges: [] } });
+  const seeded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "dev", label: "Dev", members: [{ id: "sibling", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: root }], edges: [] } });
   expect(seeded.ok).toBe(true);
-  const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", effectiveMember, root);
+  const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", effectiveMember, root, { admit: admitAnyTask });
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
   expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(node.id)).toBeUndefined();

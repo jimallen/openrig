@@ -55,6 +55,7 @@ Check `rig grow --help` on your installed version; at the time of writing:
 - `--cwd <path>`: one working directory for every named seat (default: the current directory)
 - `--agent-ref <ref>`: one agent spec for every named seat, instead of the shipped orchestrator (for example `path:/abs/dir`)
 - `--culture <path>`: give every named seat the rig's own culture file (a relative path is taken from your current directory; the path must exist). The rig does not store it, so without this flag a grown seat gets only the OpenRig culture floor. Existing-pod growth only: `--new-pod` with `--culture` is refused (add the seats to a pod that already exists instead)
+- `--task <ref>`: the open task the seats are added for (required, existing or new pod; one task covers every named seat). Without it the daemon refuses with `task_required` and creates nothing; a configured tracker (`seat_tasks.command`) refuses a task it does not report open (`task_not_open`) or cannot check (`task_unknown`). `rig expand`, `rig add`, `rig fork` and `rig import --materialize-only --target-rig` take the same `--task`
 - `--json`: output for agents
 
 Write a fragment instead when a seat needs something `rig grow` does not set: an
@@ -106,8 +107,8 @@ adding or removing a seat from replacing its occupant; use
 
 Per `cli-reference.md` v0.2.0:
 
-- `rig grow <rig-id> <member...> [--pod <pod> | --new-pod <pod>] [--runtime <runtime>] [--cwd <path>] [--agent-ref <ref>] [--culture <path>]` (added after v0.2.0; check `rig grow --help`)
-- `rig expand <rig-id> <pod-fragment-path>` (with optional `session_source`)
+- `rig grow <rig-id> <member...> [--pod <pod> | --new-pod <pod>] [--runtime <runtime>] [--cwd <path>] [--agent-ref <ref>] [--culture <path>] --task <ref>` (added after v0.2.0; check `rig grow --help`)
+- `rig expand <rig-id> <pod-fragment-path> --task <ref>` (with optional `session_source`)
 - `rig shrink <rigId> <podRef>`
 - `rig launch <rigId> <nodeRef>`
 - `rig remove <rigId> <nodeRef>`

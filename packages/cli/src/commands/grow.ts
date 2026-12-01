@@ -55,7 +55,8 @@ your directory, the fragment's agent_ref from --rig-root).
 
 Agent refs: Whoever can call the daemon is trusted to name any persona folder, so path: has no allowlist; the daemon guards against accidents and swaps, not a hostile caller: a local: ref must stay inside the spec tree it is written in (a stray .. or a symlink out is refused: use path:/abs/dir for a persona outside), and agent.yaml must be a regular, single-link file of at most 64 KiB. A shipped: ref (for example shipped:agents/shared) names a folder in the running OpenRig install's own specs folder and needs no rig root; it may not leave that folder. An agents-release: ref (for example agents-release:agents/rsi-steward) names a folder in the deployed agents release, ~/.agents-release/current, and needs no rig root; it may not leave that folder, and the folder must be yours, not writable by group or others, and not in a git checkout or temp folder.
 
-Every seat added to an existing pod names the task it is for (--task); without one the daemon refuses it and nothing is created.
+Every seat added to a running rig, in an existing pod or a new one (--new-pod), names the task it is for (--task); without one the daemon
+refuses it and nothing is created.
 
 Examples:
   rig grow my-rig worker qa --pod dev --task workspaces-gy8r
@@ -74,7 +75,7 @@ Examples:
     .option("--cwd <path>", "Working directory for the seat", process.cwd())
     .option("--agent-ref <ref>", "Agent spec for every named seat (for example path:/abs/dir, local:agents/name, shipped:agents/shared or agents-release:agents/rsi-steward; a local: ref is resolved from --cwd, not from the current directory). Whoever can call the daemon is trusted to name any persona folder, so path: has no allowlist; the daemon guards against accidents and swaps, not a hostile caller: a local: ref must stay inside the spec tree it is written in (a stray .. or a symlink out is refused: use path:/abs/dir for a persona outside), and agent.yaml must be a regular, single-link file of at most 64 KiB; default is the shipped orchestrator agent")
     .option("--culture <path>", "The rig's culture file (a relative path is taken from the current directory). The rig does not remember it, so name it to give the added seats the rig's own culture. Not available with --new-pod")
-    .option("--task <ref>", "The task this seat is added for (an open task id, for example a bead id). Required: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for the new seat (task_not_open) or cannot check (task_unknown). Recorded on the seat. Not available with --new-pod")
+    .option("--task <ref>", "The task this seat is added for (an open task id, for example a bead id). Required: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for the new seat (task_not_open) or cannot check (task_unknown). Recorded on the seat")
     .option("--json", "JSON output for agents")
     .action(async (
       rigId: string,
@@ -90,12 +91,6 @@ Examples:
       // without the culture the operator named. Refuse before any call rather than drop it.
       if (opts.newPod && opts.culture !== undefined) {
         console.error("--culture is not supported with --new-pod: creating a pod does not carry a culture file, so the new seats would start without it. Create the pod first, then add the seats to it with rig grow --pod <pod> --culture <path>.");
-        process.exitCode = 1;
-        return;
-      }
-      // workspaces-gy8r: the expand route a new pod goes through carries no task, so it would be dropped. Refuse before any call.
-      if (opts.newPod && opts.task !== undefined) {
-        console.error("--task is not supported with --new-pod: creating a pod does not carry a task. Create the pod first, then add the seats to it with rig grow --pod <pod> --task <ref>.");
         process.exitCode = 1;
         return;
       }
@@ -180,6 +175,7 @@ Examples:
           {
             pod: { id: pod, label: pod, members: memberSpecs, edges: [] },
             rigRoot: cwd,
+            ...(opts.task !== undefined ? { task: opts.task } : {}),
           },
           { timeoutMs: 120_000 },
         );

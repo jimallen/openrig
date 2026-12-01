@@ -5,6 +5,7 @@
 // Preflight is STUBBED here (the real one accepts `runtime: pda` now that L2a registered it): the persistence and
 // refusal paths below are pinned without launching a seat. The stub changes nothing else (validate, normalize, persistence and the
 // launch core are the real code). So this file proves persistence and refusal, not that a pda seat can launch.
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
@@ -131,7 +132,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
       const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-one"), RIG_ROOT);
       const rigId = (first as { ok: true; result: { rigId: string } }).result.rigId;
       const before = nodeCount();
-      const expanded = await setup.rigExpansionService.expand({
+      const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
         rigId: mintRigId(rigId), rigRoot: RIG_ROOT,
         pod: { id: "qa", label: "QA", members: [{ id: "dup", runtime: "pda", agentRef: "local:agents/pda-seat", profile: "default", cwd: ".", pda: { agent: "research" } }], edges: [] },
       });
@@ -142,10 +143,10 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     it("PATH 3 - add_member of a seat that names a driven agent is a member_conflict; a free agent is added", async () => {
       const first = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("research")], "rig-one"), RIG_ROOT);
       const rigId = (first as { ok: true; result: { rigId: string } }).result.rigId;
-      const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT);
+      const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT, { admit: admitAnyTask });
       expect(dup).toMatchObject({ ok: false, code: "member_conflict" });
       expect(nodeCount()).toBe(1);
-      const free = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT);
+      const free = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT, { admit: admitAnyTask });
       expect(free.ok, JSON.stringify(free)).toBe(true);
       expect(column("dev.free")).toBe('{"agent":"free-one","base_url":"http://127.0.0.1:8150"}');
       expect(launchedWith("dev.free").pda).toEqual({ agent: "free-one", baseUrl: "http://127.0.0.1:8150" });
@@ -314,7 +315,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
     // would erase `null` into absence and let a non-pda member through with its declaration silently dropped.
     it.each([["pda", "must be a mapping"], ["codex", 'pda: only valid when runtime is \\"pda\\"']])("N1 - expand with a null pda block on a %s member is refused by the validator, not dropped", async (runtime, expected) => {
       const rig = setup.rigRepo.createRig("pda-rig");
-      const expanded = await setup.rigExpansionService.expand({
+      const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
         rigId: rig.id, rigRoot: RIG_ROOT,
         pod: { id: "qa", label: "QA", members: [{ id: "m", runtime, agentRef: "local:agents/pda-seat", profile: "default", cwd: ".", pda: null }], edges: [] },
       });
@@ -326,7 +327,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
 
   it("PATH 2 - rig expand (structured fragment): persisted and carried onto the binding", async () => {
     const rig = setup.rigRepo.createRig("pda-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id, rigRoot: RIG_ROOT,
       pod: { id: "qa", label: "QA", members: [{ id: "research", runtime: "pda", agentRef: "local:agents/pda-seat", profile: "default", cwd: ".", pda: { agent: "research", base_url: "http://127.0.0.1:9001" } }], edges: [] },
     });
@@ -337,7 +338,7 @@ describe("pda binding: persisted on every node-creation path, carried onto the l
 
   const expandViaRoute = (rigId: string, member: Record<string, unknown>) => setup.app.request(`/api/rigs/${rigId}/expand`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "web", label: "Web", members: [member], edges: [] } }),
+    body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "web", label: "Web", members: [member], edges: [] } }),
   });
   const routeMember = (over: Record<string, unknown>) => ({ id: "m", runtime: "pda", agent_ref: "local:agents/pda-seat", profile: "default", cwd: ".", pda: { agent: "research" }, ...over });
 

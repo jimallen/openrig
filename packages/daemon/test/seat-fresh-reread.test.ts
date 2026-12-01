@@ -1,3 +1,4 @@
+import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -486,7 +487,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   it("a seat added with rig add after launch replays its saved files with a warning", async () => {
     const seat = await launchRig();
     const added = await inst.addMemberToPod(seat.rigId, "dev", { id: "extra", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." },
-      path.dirname(fs.realpathSync(linkSpec)), { cwdOverride: workdir });
+      path.dirname(fs.realpathSync(linkSpec)), { admit: admitAnyTask, cwdOverride: workdir });
     expect(added.ok, JSON.stringify(added)).toBe(true);
     retarget("bbbbbbb");
     delivered = [];
@@ -520,7 +521,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       const surgeDir = path.join(root, "work-impl2");
       fs.mkdirSync(surgeDir);
       const added = await inst.addMemberToPod(mintRigId(rigId), "dev", { id: "impl2", agent_ref: agentRef, profile: "default", runtime: "claude-code", cwd: ".", model: "claude-sonnet-5", ...(label ? { label } : {}) },
-        path.dirname(fs.realpathSync(linkSpec)), { cwdOverride: surgeDir });
+        path.dirname(fs.realpathSync(linkSpec)), { admit: admitAnyTask, cwdOverride: surgeDir });
       expect(added.ok, JSON.stringify(added)).toBe(true);
       const node = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "dev.impl2")!;
       return { node, surgeDir, sessionName: "dev-impl2@team" };
@@ -1046,7 +1047,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       alive.clear();
 
       const added = await inst.addMemberToPod(seat.rigId, "dev",
-        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { admit: admitAnyTask, cwdOverride: workdir });
 
       expect(added.ok, JSON.stringify(added)).toBe(true);
       const warnings = added.ok ? added.result.warnings ?? [] : [];
@@ -1075,7 +1076,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       adapter.launchHarness = () => Promise.resolve(refused);
 
       const added = await inst.addMemberToPod(seat.rigId, "dev",
-        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { admit: admitAnyTask, cwdOverride: workdir });
 
       expect(added.ok, JSON.stringify(added)).toBe(true);
       expect(added.ok ? added.result.node.status : null).toBe("failed");
@@ -1105,7 +1106,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       storedRead = read;
 
       const added = await inst.addMemberToPod(seat.rigId, "dev",
-        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { admit: admitAnyTask, cwdOverride: workdir });
 
       expect(added.ok, JSON.stringify(added)).toBe(true);
       const note = (added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"));
@@ -1123,7 +1124,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       alive.clear();
 
       const added = await inst.addMemberToPod(seat.rigId, "dev",
-        { id: "impl", agent_ref: `path:${realPersonaB()}`, profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { cwdOverride: workdir });
+        { id: "impl", agent_ref: `path:${realPersonaB()}`, profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { admit: admitAnyTask, cwdOverride: workdir });
 
       expect(added.ok, JSON.stringify(added)).toBe(true);
       expect((added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"))).toEqual([]);

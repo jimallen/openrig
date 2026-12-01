@@ -1685,7 +1685,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         seatCwd, nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds() });
     },
   });
-  const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
 
   const specReviewService = new SpecReviewService();
 
@@ -1726,6 +1725,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // workspaces-gy8r PR-B: the add_member gate asks the configured tracker (the command source) whether the named task is open for the new seat;
   // with none configured, the task reference's shape is the whole check. OpenRig's own queue is not asked: an added seat names a tracker task.
   const seatAdmission = { tracker: () => (seatTasksCommand().kind === "off" ? null : commandTasks) };
+  // workspaces-gy8r: an expansion admits every seat it adds through the same admission as add_member.
+  const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   // workspaces-rang: where this host's own Herdr app shows each live seat (Jim, 2026-11-30: each host's own app is the view that must show every seat).
   // The app is read through `herdr-app ls` (bounded to 5 s, never started), the seats' terminals through this daemon's hc core; either failing makes a
   // seat UNKNOWN, never unplaced.

@@ -2,6 +2,7 @@
 // Every row goes through a surface that existed before this change (schema validate/normalize,
 // codec, rigPreflight, bundle behaviour, the expand route), so at the base commit each row fails on
 // behaviour rather than on a missing import.
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -163,7 +164,7 @@ describe("mcp_servers: disclosure and expansion", () => {
       const rig = setup.rigRepo.createRig("mcp-expand");
       const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rigRoot: "/project/rigs/x", pod: { id: "vp", label: "VP", edges: [], members: [
+        body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: "/project/rigs/x", pod: { id: "vp", label: "VP", edges: [], members: [
           { id: "ops", runtime: "codex", agentRef: "local:agents/impl", profile: "default", cwd: ".", mcp_servers: { lsp: server() } }] } }),
       });
       expect(res.status).toBe(400);

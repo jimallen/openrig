@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -12,7 +13,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   beforeEach(() => {
     db = createFullTestDb();
     setup = createTestApp(db);
-    service = new RigExpansionService({
+    service = new RigExpansionService({ seatAdmission: { tracker: () => null },
       db,
       rigRepo: setup.rigRepo,
       eventBus: setup.eventBus,
@@ -38,7 +39,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T1: expand -> snapshot captures expanded pod + nodes
   it("snapshot captures expanded pod and nodes", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const result = await service.expand({ rigId: rig.id, pod: terminalPod() });
+    const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
     expect(result.ok).toBe(true);
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
@@ -53,7 +54,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T2: expand -> snapshot -> teardown -> restore brings back expanded nodes
   it("expand -> snapshot -> teardown -> restore brings back expanded nodes", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const expandResult = await service.expand({ rigId: rig.id, pod: terminalPod() });
+    const expandResult = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
     expect(expandResult.ok).toBe(true);
 
     // Snapshot
@@ -76,7 +77,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T3: expand -> export spec includes expanded pod with authored namespace
   it("export spec includes expanded pod with authored namespace", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    await service.expand({ rigId: rig.id, pod: terminalPod("monitoring", "collector") });
+    await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod("monitoring", "collector") });
 
     const spec = setup.rigSpecExporter.exportRig(rig.id) as Record<string, unknown>;
     const pods = spec["pods"] as Array<{ id: string; members: Array<{ id: string }> }>;
@@ -88,7 +89,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T4: expanded pod namespace preserved after restore
   it("expanded pod namespace preserved after restore cycle", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    await service.expand({ rigId: rig.id, pod: terminalPod("custom-ns", "worker") });
+    await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod("custom-ns", "worker") });
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "ns-test");
     await setup.teardownOrchestrator.teardown(rig.id);
@@ -106,8 +107,8 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T5: cross-pod edges survive snapshot/restore
   it("cross-pod edges survive snapshot/restore cycle", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    await service.expand({ rigId: rig.id, pod: terminalPod("orch", "lead") });
-    await service.expand({
+    await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod("orch", "lead") });
+    await service.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: terminalPod("dev", "impl"),
       crossPodEdges: [{ kind: "delegates_to", from: "orch.lead", to: "dev.impl" }],
@@ -129,7 +130,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   // T6: snapshot data has same shape for expanded vs original pods
   it("snapshot data has same pod structure for expanded pods", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    await service.expand({ rigId: rig.id, pod: terminalPod() });
+    await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "shape-test");
     const pod = snapshot!.data.pods!.find((p) => p.namespace === "infra");

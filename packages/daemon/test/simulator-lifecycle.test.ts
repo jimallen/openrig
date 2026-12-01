@@ -1,5 +1,6 @@
 // OF-208 — iOS simulator lifecycle. Every simctl call goes to a fake (SimctlExec injected, the way the daemon injects its
 // other external tools); no test or kit runs the real simctl.
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import fs from "node:fs";
@@ -961,7 +962,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("DELETE /api/rigs/:rigId/pods/:podRef (rig shrink) erases the pod members' devices", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    await setup.rigExpansionService.expand({
+    await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: { id: "verify", label: "Verify", members: [{ id: "qa", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] },
     });

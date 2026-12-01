@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -908,7 +909,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
       launchValidatedSpec: async () => ({ ok: true as const, result: { nodes: [], warnings: [] } }),
     } as never;
 
-    const svc = new RigExpansionService({
+    const svc = new RigExpansionService({ seatAdmission: { tracker: () => null },
       db: {} as never,
       rigRepo: fakeRigRepo,
       eventBus: fakeEventBus,
@@ -916,7 +917,7 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
       podInstantiator: fakePodInstantiator,
       sessionRegistry: {} as never,
     });
-    const result = await svc.expand({
+    const result = await svc.expand({ task: TEST_SEAT_TASK_ID,
       rigId: mintRigId("rig-x"),
       pod: {
         id: "dev",

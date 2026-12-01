@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +30,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
     const materialize = vi.spyOn(setup.podInstantiator, "materializeValidatedSpec");
     const launch = vi.spyOn(setup.podInstantiator, "launchValidatedSpec");
 
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -50,7 +51,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
       rig.id,
       "dev",
       terminalMember("two"),
-      ".",
+      ".", { admit: admitAnyTask },
     );
     expect(added.ok).toBe(true);
 
@@ -65,7 +66,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
   it("keeps a member cwd override identical in durable state and the runtime launch binding", async () => {
     const OVERRIDE_CWD = existingRigRoot("cwd-override"); // must exist on every platform (OF-63); /private/tmp is macOS only
     const rig = setup.rigRepo.createRig("cwd-override");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -88,7 +89,7 @@ describe("single topology-creation ingress (OPR.0.5.8.9)", () => {
       "dev",
       { ...terminalMember("worker"), cwd: "." },
       "/",
-      { cwdOverride: OVERRIDE_CWD },
+      { admit: admitAnyTask, cwdOverride: OVERRIDE_CWD },
     );
 
     expect(added.ok).toBe(true);

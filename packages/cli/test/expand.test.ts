@@ -149,6 +149,19 @@ describe("rig expand", () => {
     expect(options?.timeoutMs).toBe(120_000);
   });
 
+  // workspaces-gy8r fix round: every seat an expansion adds is admitted for one task; --task rides the request body, and without it no key is sent.
+  it("--task rides the expand request body; without it the body carries no task key", async () => {
+    const post = vi.fn(() => Promise.resolve({ status: 201, data: OK_RESPONSE }));
+    const deps: StatusDeps = { ...runningDeps(), clientFactory: () => ({ post }) as unknown as DaemonClient };
+    await captureLogs(async () => {
+      await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, "--task", "workspaces-gy8r"]);
+      await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath]);
+    });
+    expect(post).toHaveBeenCalledTimes(2);
+    expect((post.mock.calls[0] as unknown[])[1]).toMatchObject({ task: "workspaces-gy8r" });
+    expect((post.mock.calls[1] as unknown[])[1]).not.toHaveProperty("task");
+  });
+
   // T1: Parses arguments
   it("parses rig-id and pod-fragment-path", async () => {
     const { logs } = await captureLogs(async () => {

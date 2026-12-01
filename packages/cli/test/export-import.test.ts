@@ -152,6 +152,7 @@ function createMockDaemon() {
         "x-rig-root": req.headers["x-rig-root"],
         "x-target-rig-id": req.headers["x-target-rig-id"],
         "x-cwd-override": req.headers["x-cwd-override"],
+        "x-seat-task": req.headers["x-seat-task"],
       };
       res.writeHead(201, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
@@ -318,6 +319,29 @@ describe("rig export + import", () => {
     program.addCommand(importCommand(deps));
     await captureLogs(() => program.parseAsync(["node", "rig", "import", "rig.yaml", "--materialize-only", "--target-rig", "rig-123", "--rig-root", "/tmp"]));
     expect(capturedImportHeaders["x-target-rig-id"]).toBe("rig-123");
+    expect(capturedImportHeaders["x-seat-task"]).toBeUndefined();
+  });
+
+  // workspaces-gy8r fix round: seats added to an existing rig are admitted for one task, sent as X-Seat-Task.
+  it("import --materialize-only --target-rig --task forwards the task header", async () => {
+    const deps = importDeps(`version: "0.2"\nname: test\npods: []\n`);
+    const program = new Command();
+    program.addCommand(importCommand(deps));
+    await captureLogs(() => program.parseAsync(["node", "rig", "import", "rig.yaml", "--materialize-only", "--target-rig", "rig-123", "--task", "workspaces-gy8r", "--rig-root", "/tmp"]));
+    expect(capturedImportHeaders["x-target-rig-id"]).toBe("rig-123");
+    expect(capturedImportHeaders["x-seat-task"]).toBe("workspaces-gy8r");
+  });
+
+  it("import --task without --materialize-only --target-rig is refused before any request", async () => {
+    capturedImportPath = "";
+    const deps = importDeps(`version: "0.2"\nname: test\npods: []\n`);
+    const program = new Command();
+    program.addCommand(importCommand(deps));
+    const prior = process.exitCode;
+    await captureLogs(() => program.parseAsync(["node", "rig", "import", "rig.yaml", "--materialize-only", "--task", "workspaces-gy8r", "--rig-root", "/tmp"]));
+    expect(process.exitCode).toBe(1);
+    expect(capturedImportPath).toBe("");
+    process.exitCode = prior;
   });
 
   it("import --materialize-only with --cwd forwards absolute cwd override", async () => {

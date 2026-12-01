@@ -1,3 +1,4 @@
+import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -415,7 +416,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     fs.mkdirSync(cwd2);
     fs.writeFileSync(nodePath.join(cwd2, "CLAUDE.md"), OLD_BLOCKS_CLAUDE_MD);
     const outcome = await f.inst.addMemberToPod(mintRigId(rigId), "dev",
-      { id: "helper", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: cwd2 }, f.rigRoot);
+      { id: "helper", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: cwd2 }, f.rigRoot, { admit: admitAnyTask });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     expect(f.read("CLAUDE.local.md", cwd2)).toContain(BEGIN);
     expect(f.read("CLAUDE.md", cwd2)).toBe(OLD_BLOCKS_CLAUDE_MD);

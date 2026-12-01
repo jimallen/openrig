@@ -20,6 +20,7 @@ import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import { admitSeats, type SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
 import "./path-judge-context.js";
 
 export const rigspecImportRoutes = new Hono();
@@ -212,13 +213,22 @@ rigspecImportRoutes.post("/materialize", async (c) => {
   const targetRigText = c.req.header("X-Target-Rig-Id");
   const targetRigId = targetRigText === undefined ? undefined : mintRigId(targetRigText);
   const cwdOverride = c.req.header("X-Cwd-Override") ?? undefined;
-  const outcome = await podInstantiator.materialize(body, rigRoot, { targetRigId, cwdOverride });
+  // workspaces-gy8r: seats added to an existing rig (X-Target-Rig-Id) are admitted for the one task X-Seat-Task names (`rig import
+  // --materialize-only --target-rig <id> --task <ref>`); a refusal creates nothing. A new rig's base seats are not admitted (reported).
+  const seatTask = c.req.header("X-Seat-Task");
+  const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+  const outcome = await podInstantiator.materialize(body, rigRoot, {
+    targetRigId,
+    cwdOverride,
+    admitSeats: (seats) => admitSeats(seats, seatTask, seatAdmission),
+  });
   if (!outcome.ok) {
-    const status = outcome.code === "validation_failed" ? 400
+    const status = outcome.code === "validation_failed" || outcome.code === "task_required" ? 400
       : outcome.code === "preflight_failed" ? 409
       : outcome.code === "target_rig_not_found" ? 404
-      : outcome.code === "materialize_conflict" ? 409
+      : outcome.code === "materialize_conflict" || outcome.code === "task_not_open" ? 409
       : outcome.code === "rig_name_running" ? 409
+      : outcome.code === "task_unknown" ? 503
       : 500;
     const body = outcome.code === "rig_name_running"
       ? { ...outcome, error: outcome.message }

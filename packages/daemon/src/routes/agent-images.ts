@@ -24,7 +24,9 @@ import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { convergeOp } from "../domain/topology-converge.js";
-import type { SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
+import { admitSeat, noAdmissionWired, type SeatAdmission, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
+import { qualifyLogicalId } from "../domain/logical-id.js";
+import { deriveCanonicalSessionName } from "../domain/session-name.js";
 import { taskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
@@ -75,6 +77,9 @@ export interface AgentImageRoutesDeps {
   specRoots: () => readonly string[];
   /** Where the evidence guard reads the spec library's YAML files. */
   specLibrary: SpecLibrarySource;
+  /** workspaces-gy8r: the name of the rig a fork targets (the rig the add_member converge resolves), or null when there is none. A --keep-image
+   *  fork admits its seat by name before any capture; without this lookup such a fork is refused (fail closed). */
+  targetRigName?: (rigId: string) => string | null;
 }
 
 export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
@@ -188,6 +193,18 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     let keptImage: { id: string; name: string; version: string; pinned: true } | undefined;
 
     if (body.keepImage) {
+      // workspaces-gy8r (verify-qa, 2026-12-01: a refused --keep-image fork left its snapshot pinned): the FULL admission, tracker included,
+      // runs before any capture or pin, so a refusal leaves no image. The converge gate below admits again (same seat, same task).
+      const rigName = deps.targetRigName ? deps.targetRigName(rigId) : undefined;
+      if (rigName === undefined) return c.json({ error: "fork_composer_unavailable", message: "The fork cannot check its seat's task before keeping an image." }, 503);
+      if (rigName === null) return c.json({ ok: false, code: "rig_not_found", message: `Rig "${rigId}" not found. Nothing was created.` }, 404);
+      const seat = { rigName, logicalId: qualifyLogicalId(pod, member), sessionName: deriveCanonicalSessionName(pod, member, rigName) };
+      const admission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+      const verdict: SeatAdmissionVerdict = admission ? await admitSeat(seat, body.task, admission) : noAdmissionWired(seat);
+      if (!verdict.admitted) {
+        const status = verdict.code === "task_not_open" ? 409 : verdict.code === "task_unknown" ? 503 : 400;
+        return c.json({ ok: false, code: verdict.code, message: verdict.message }, status);
+      }
       // --keep-image: durable image → PIN-ON-KEEP (the evidence guard protects
       // pinned images from prune/delete) → agent_image launch. Native id is
       // captured into the manifest (redacted at every route boundary) and is

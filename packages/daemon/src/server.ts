@@ -1,3 +1,4 @@
+import { rigId as mintRigId } from "./domain/rig-id.js";
 import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
 import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.js";
 import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
@@ -1021,6 +1022,8 @@ export function createApp(deps: CreateAppDeps): Hono {
     forkSources: rigDb ? new SqliteForkSources(rigDb, deps.sessionRecords) : undefined,
     specRoots: deps.agentImageSpecRoots ?? (() => []),
     specLibrary: deps.agentImageSpecLibrary ?? { yamlFiles: () => [] },
+    // workspaces-gy8r: the rig a --keep-image fork admits its seat in, resolved as the add_member converge resolves it.
+    targetRigName: (rigId) => deps.rigRepo.getRig(mintRigId(rigId))?.rig.name ?? null,
   }));
   app.route("/api/whoami", whoamiRoutes());
   // Slice-04 OPR.0.5.0.4: registered so the endpoints exist and 503 honestly; the providerService

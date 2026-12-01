@@ -489,11 +489,19 @@ describe("rig grow --culture and --agent-ref", () => {
     for (const call of client.post.mock.calls) expect(call[1]).toMatchObject({ task: "workspaces-gy8r" });
   });
 
-  it("refuses --task with --new-pod before any call", async () => {
+  // workspaces-gy8r fix round: a new pod goes through /expand, which now admits every new seat for the one task, so --task rides the body.
+  it("with --new-pod, --task rides the one expand request for every new seat", async () => {
     const client = growClient();
-    const { exitCode } = await run(client, "worker", "--new-pod", "review", "--cwd", "/work", "--task", "workspaces-gy8r", "--json");
-    expect(exitCode).toBe(1);
-    expect(client.post).not.toHaveBeenCalled();
+    await run(client, "worker", "qa", "--new-pod", "review", "--cwd", "/work", "--task", "workspaces-gy8r", "--json");
+    expect(client.post).toHaveBeenCalledTimes(1);
+    expect(client.post.mock.calls[0]![0]).toMatch(/\/expand$/);
+    expect(client.post.mock.calls[0]![1]).toMatchObject({ task: "workspaces-gy8r" });
+  });
+
+  it("with --new-pod and no --task, the expand request carries no task key (the daemon refuses it task_required)", async () => {
+    const client = growClient();
+    await run(client, "worker", "--new-pod", "review", "--cwd", "/work", "--json");
+    expect(client.post.mock.calls[0]![1]).not.toHaveProperty("task");
   });
 
   it("sends an absolute --culture as typed", async () => {

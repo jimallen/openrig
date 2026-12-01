@@ -90,7 +90,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   function buildApp(opts: {
     addMember: (rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>;
     lib?: AgentImageLibraryService;
-    capturer?: SnapshotCapturer;
+    capturer?: Pick<SnapshotCapturer, "capture">;
     wireSources?: boolean;
     /** workspaces-gy8r: the add_member gate's tracker, as the server sets it on the context. */
     seatAdmission?: SeatAdmission;
@@ -106,7 +106,9 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     });
     // Expose the spy for assertions.
     (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
-    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)) }));
+    app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)),
+      // workspaces-gy8r: the target rig's name, which a --keep-image fork admits its seat by before any capture ("dst-rig" is the fakes' rig).
+      targetRigName: (rigId) => (rigId === "dst-rig" ? "dst" : null) }));
     return app;
   }
 
@@ -159,6 +161,37 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       const res2 = await post(unwired, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
       expect(res2.status).toBe(503);
       expect((await res2.json() as { code: string }).code).toBe("task_unknown");
+    });
+
+    // verify-qa, 2026-12-01: a refused --keep-image fork answered task_not_open but left its snapshot pinned. The full admission (tracker included)
+    // now runs before any capture or pin, so a refusal leaves no image behind.
+    it("a --keep-image fork the tracker refuses captures and pins nothing: no image is left behind", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for a refused fork"); });
+      const pin = vi.spyOn(lib, "pin");
+      const addMember = gatedAddMember();
+      const app = buildApp({ addMember, lib, capturer: { capture }, seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }) } });
+      const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName: "refused" });
+      expect(res.status).toBe(409);
+      const body = await res.json() as { code: string; image?: unknown };
+      expect(body.code).toBe("task_not_open");
+      expect(body.image).toBeUndefined();
+      expect(capture).not.toHaveBeenCalled();
+      expect(pin).not.toHaveBeenCalled();
+      expect(lib.list()).toEqual([]);
+      expect(addMember).not.toHaveBeenCalled();
+    });
+
+    it("a --keep-image fork into a rig that does not exist is refused rig_not_found before any capture", async () => {
+      seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+      const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for an unknown rig"); });
+      const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+      const app = buildApp({ addMember: gatedAddMember(), lib, capturer: { capture }, seatAdmission: { tracker: () => null } });
+      const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "no-such-rig", pod: "dev", member: "forked", keepImage: true });
+      expect(res.status).toBe(404);
+      expect((await res.json() as { code: string }).code).toBe("rig_not_found");
+      expect(capture).not.toHaveBeenCalled();
     });
 
     it("a fork with an open task is admitted (201)", async () => {
@@ -262,7 +295,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       ok: true as const,
       result: { podId: "p1", podNamespace: "dev", node: { logicalId: "dev.forked", nodeId: "n2", status: "launched", sessionName: "forked@dst" } },
     } as unknown as AddMemberOutcome));
-    const app = buildApp({ addMember, lib, capturer });
+    const app = buildApp({ addMember, lib, capturer, seatAdmission: { tracker: () => null } });
 
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName: "kept" });
     expect(res.status).toBe(201);

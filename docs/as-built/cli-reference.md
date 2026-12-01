@@ -219,7 +219,7 @@ Root: `rig`; declared option: `-V, --version`.
 
 | Invocation | Aliases | Declared options |
 |---|---|---|
-| `rig import <path>` | — | `--instantiate`<br>`--materialize-only`<br>`--workspace-only`<br>`--preflight`<br>`--target-rig <rigId>`<br>`--rig-root <root>`<br>`--cwd <path>` |
+| `rig import <path>` | — | `--instantiate`<br>`--materialize-only`<br>`--workspace-only`<br>`--preflight`<br>`--target-rig <rigId>`<br>`--rig-root <root>`<br>`--cwd <path>`<br>`--task <ref>` |
 
 ### ui
 
@@ -602,7 +602,7 @@ same rule holds for `GET /api/queue/inbox/list`.
 
 | Invocation | Aliases | Declared options |
 |---|---|---|
-| `rig fork <source-session>` | — | `--rig <rig-id>` **required**<br>`--pod <pod-namespace>` **required**<br>`--member <member-id>` **required**<br>`--keep-image`<br>`--image-name <name>`<br>`--image-version <version>`<br>`--rig-root <path>`<br>`--json` |
+| `rig fork <source-session>` | — | `--rig <rig-id>` **required**<br>`--pod <pod-namespace>` **required**<br>`--member <member-id>` **required**<br>`--keep-image`<br>`--image-name <name>`<br>`--image-version <version>`<br>`--rig-root <path>`<br>`--task <ref>`<br>`--json` |
 
 ### workspace
 
@@ -767,13 +767,13 @@ exit code passes through ([`rsiCommand`](../../packages/cli/src/commands/rsi.ts)
 
 | Invocation | Aliases | Declared options |
 |---|---|---|
-| `rig expand <rig-id> <pod-fragment-path>` | — | `--json`<br>`--rig-root <path>` |
+| `rig expand <rig-id> <pod-fragment-path>` | — | `--json`<br>`--rig-root <path>`<br>`--task <ref>` |
 
 ### add
 
 | Invocation | Aliases | Declared options |
 |---|---|---|
-| `rig add <rig> <pod-namespace> <member-fragment-path>` | — | `--json`<br>`--rig-root <path>`<br>`--culture <path>` |
+| `rig add <rig> <pod-namespace> <member-fragment-path>` | — | `--json`<br>`--rig-root <path>`<br>`--culture <path>`<br>`--task <ref>` |
 
 ### create
 
@@ -785,9 +785,11 @@ exit code passes through ([`rsiCommand`](../../packages/cli/src/commands/rsi.ts)
 
 | Invocation | Aliases | Declared options |
 |---|---|---|
-| `rig grow <rig-id> <members...>` | — | `--pod <pod>`<br>`--new-pod <pod>`<br>`--runtime <runtime>`<br>`--cwd <path>`<br>`--agent-ref <ref>`<br>`--culture <path>`<br>`--json` |
+| `rig grow <rig-id> <members...>` | — | `--pod <pod>`<br>`--new-pod <pod>`<br>`--runtime <runtime>`<br>`--cwd <path>`<br>`--agent-ref <ref>`<br>`--culture <path>`<br>`--task <ref>`<br>`--json` |
 
 Relative paths differ by flag: `--culture` is taken from the directory the command runs in, while a `local:` `--agent-ref` is resolved from `--cwd` (the rig root sent to the daemon). `rig add` behaves the same way (`--culture` from the caller's directory, the fragment's `agent_ref` from `--rig-root`). `--culture` applies to existing-pod growth only; `--new-pod` with `--culture` is refused.
+
+Every seat added to an existing rig names the open task it is for with `--task <ref>`: `rig grow` (existing or new pod), `rig add`, `rig expand`, `rig fork` and `rig import --materialize-only --target-rig`. One `--task` covers every seat of the request. Without it the daemon refuses with `task_required` (400) and creates nothing; with a task tracker configured (`seat_tasks.command`) a task it does not report open is refused with `task_not_open` (409), and one it cannot check with `task_unknown` (503). For `rig fork --keep-image` the task is checked before any snapshot is captured or pinned. Seats of a newly created rig (no target rig) are not gated here.
 
 ### reconcile-session
 

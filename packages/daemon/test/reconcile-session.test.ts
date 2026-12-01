@@ -6,6 +6,7 @@
 // PID-unchanged proof cannot see. deliverClaimHint is implemented via
 // sendText+sendKeys, so zero calls to those subsumes it.
 
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { seatClaudeHomeReaders } from "../src/adapters/seat-claude-home-readers.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -79,7 +80,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
    *  (the operator hand-resumed inside it). */
   async function seedDetachedSeat(podId = "infra", memberId = "server") {
     const rig = setup.rigRepo.createRig("test-rig");
-    const expanded = await setup.rigExpansionService.expand({ rigId: rig.id, pod: terminalPodFragment(podId, memberId) });
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment(podId, memberId) });
     expect(expanded.ok).toBe(true);
     const node = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === `${podId}.${memberId}`)!;
     const sessionName = `${podId}-${memberId}@test-rig`;
@@ -161,7 +162,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     });
     const local = createTestApp(localDb, { tmux: spy.adapter });
     const rig = local.rigRepo.createRig("test-rig");
-    const expanded = await local.rigExpansionService.expand({ rigId: rig.id, pod: terminalPodFragment() });
+    const expanded = await local.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
     expect(expanded.ok).toBe(true);
     const node = local.rigRepo.getRig(rig.id)!.nodes.find((candidate) => candidate.logicalId === "infra.server")!;
     const sessions = local.sessionRegistry.getSessionsForRig(rig.id).filter((session) => session.nodeId === node.id);

@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -28,7 +29,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
 
   async function seedRigWithPod() {
     const rig = setup.rigRepo.createRig("test-rig");
-    const expanded = await setup.rigExpansionService.expand({ rigId: rig.id, pod: terminalPodFragment() });
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
     expect(expanded.ok).toBe(true);
     return rig;
   }

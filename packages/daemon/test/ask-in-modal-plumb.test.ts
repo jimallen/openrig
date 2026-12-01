@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -192,7 +193,7 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
 
   it("rig expand (structured fragment)", async () => {
     const rig = setup.rigRepo.createRig("aim-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id, rigRoot: RIG_ROOT,
       pod: { id: "qa", label: "QA", members: [
         { id: "asks", runtime: "claude-code", agentRef: "local:agents/impl", profile: "default", cwd: ".", askInModal: true },
@@ -208,7 +209,7 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
 
   const expandViaRoute = (rigId: string, member: Record<string, unknown>) => setup.app.request(`/api/rigs/${rigId}/expand`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "web", label: "Web", members: [member], edges: [] } }),
+    body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "web", label: "Web", members: [member], edges: [] } }),
   });
   const routeMember = (over: Record<string, unknown>) => ({ id: "m", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: ".", ...over });
 
@@ -233,7 +234,7 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("seed")]), RIG_ROOT);
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    const added = await setup.podInstantiator.addMemberToPod(outcome.result.rigId, "dev", rawMember("added", { ask_in_modal: true }), RIG_ROOT);
+    const added = await setup.podInstantiator.addMemberToPod(outcome.result.rigId, "dev", rawMember("added", { ask_in_modal: true }), RIG_ROOT, { admit: admitAnyTask });
     expect(added.ok, JSON.stringify(added)).toBe(true);
     expect(column("dev.added")).toBe(1);
     expect(launchedWith("dev.added").askInModal).toBe(true);

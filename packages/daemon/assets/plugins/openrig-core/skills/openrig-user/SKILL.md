@@ -1149,7 +1149,7 @@ Claude Code autonomy note:
 
 ```bash
 rig export <rigId> -o rig.yaml
-rig import <path> [--instantiate] [--materialize-only] [--preflight] [--target-rig <rigId>] [--rig-root <root>]
+rig import <path> [--instantiate] [--materialize-only] [--preflight] [--target-rig <rigId>] [--rig-root <root>] [--task <ref>]
 rig bundle create <spec> -o out.rigbundle
 rig bundle inspect <bundle>
 rig bundle install <bundle> [--plan] [--yes] [--target <root>] [--json]
@@ -1182,8 +1182,8 @@ This lets ordinary agents ask the manager for OpenRig help instead of every agen
 ### Add/remove running topology parts
 
 ```bash
-rig grow <rig-id> <member...> [--pod <pod> | --new-pod <pod>] [--runtime <runtime>] [--cwd <path>] [--agent-ref <ref>] [--culture <path>] [--json]
-rig expand <rig-id> <pod-fragment-path> [--rig-root <path>] [--json]
+rig grow <rig-id> <member...> [--pod <pod> | --new-pod <pod>] [--runtime <runtime>] [--cwd <path>] [--agent-ref <ref>] [--culture <path>] --task <ref> [--json]
+rig expand <rig-id> <pod-fragment-path> [--rig-root <path>] --task <ref> [--json]
 rig launch <rigId> <nodeRef> [--json]
 rig launch <rigId> --seats <a,b,c> [--hold-reason <text>] [--json]
 rig remove <rigId> <nodeRef> [--json]
@@ -1195,6 +1195,10 @@ runtime and working directory for the named seats (`--new-pod` creates a pod for
 `--agent-ref <ref>` swaps the default agent for every named seat, and `--culture <path>` gives them the rig's
 own culture file (the rig does not store it; a relative path is taken from your current directory). `--culture`
 is for growing an existing pod: `--new-pod` with `--culture` is refused.
+Every seat added to an existing rig names the open task it is for with `--task <ref>` (`rig grow`, `rig expand`,
+`rig add`, `rig fork`, and `rig import --materialize-only --target-rig`); one `--task` covers every seat of the
+request. Without it the daemon refuses with `task_required` and creates nothing; a configured tracker
+(`seat_tasks.command`) refuses a task it does not report open (`task_not_open`) or cannot check (`task_unknown`).
 Check `rig grow --help` on your installed version. Use a fragment with `rig expand` (a pod)
 or `rig add` (one member) when a seat needs an explicit model, a permission policy, a
 a different agent spec per seat or role profile, per-seat runtime or cwd, or startup files.
@@ -1208,7 +1212,7 @@ Node-granular managed partial restore (v0.3.4+):
 ### Add a member to an existing pod — v0.3.3+
 
 ```bash
-rig add <rig> <pod-namespace> <member-fragment-path> [--rig-root <path>] [--culture <path>] [--json]
+rig add <rig> <pod-namespace> <member-fragment-path> [--rig-root <path>] [--culture <path>] --task <ref> [--json]
 ```
 
 `rig add` is the top-level verb for the `add_member` converge op. It adds a

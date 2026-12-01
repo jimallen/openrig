@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -39,7 +40,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: { id: "dev2", label: "Dev2", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: { id: "dev2", label: "Dev2", members: [
         { id: "late", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp", permission_policy: null },
       ], edges: [] } }),
     });
@@ -55,7 +56,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: { id: "dev3", label: "Dev3", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: { id: "dev3", label: "Dev3", members: [
         { id: "late", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp", permission_policy: 42 },
       ], edges: [] } }),
     });
@@ -68,7 +69,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const ok = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: { id: "dev4", label: "Dev4", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: { id: "dev4", label: "Dev4", members: [
         { id: "server", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" },
       ], edges: [] } }),
     });
@@ -81,7 +82,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
     expect(res.status).toBe(201);
@@ -98,7 +99,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request("/api/rigs/nonexistent/expand", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
     expect(res.status).toBe(404);
   });
@@ -109,13 +110,13 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod("infra") }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod("infra") }),
     });
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod("infra", "server2") }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod("infra", "server2") }),
     });
     expect(res.status).toBe(409);
   });
@@ -129,7 +130,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
     expect(res.status).toBe(207);
@@ -144,7 +145,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
     const events = db.prepare("SELECT type FROM events WHERE type = 'rig.expanded'").all() as Array<{ type: string }>;
@@ -157,7 +158,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,}),
     });
     expect(res.status).toBe(400);
   });
@@ -168,7 +169,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'rig.expanded'").all() as Array<{ payload: string }>;
@@ -185,7 +186,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod() }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod() }),
     });
 
     const podEvents = db.prepare("SELECT type FROM events WHERE type = 'pod.created'").all();
@@ -201,14 +202,14 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod("orch", "lead") }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod("orch", "lead") }),
     });
 
     // Second pod with cross-pod edge
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: terminalPod("dev", "impl"),
         crossPodEdges: [{ kind: "delegates_to", from: "orch.lead", to: "dev.impl" }],
       }),
@@ -224,13 +225,13 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pod: terminalPod("backend", "api") }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, pod: terminalPod("backend", "api") }),
     });
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: terminalPod("ops", "monitor"),
         crossPodEdges: [{ kind: "delegates_to", from: "ops.monitor", to: "backend.api" }],
       }),
@@ -249,7 +250,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "qa",
           label: "QA",
@@ -288,7 +289,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "eff",
           label: "Effort",
@@ -318,7 +319,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "effp",
           label: "EffortPersist",
@@ -345,7 +346,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "rs",
           label: "RoleStarter",
@@ -390,7 +391,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
       const res = await roleSetup.app.request(`/api/rigs/${rig.id}/expand`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
           rigRoot: existingRigRoot("role-rig"),
           pod: {
             id: "rp",
@@ -428,7 +429,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "img",
           label: "Imaged",
@@ -463,7 +464,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "img2",
           label: "Imaged2",
@@ -498,7 +499,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
         pod: {
           id: "imgnum",
           label: "X",
@@ -529,7 +530,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
       setup.app.request(`/api/rigs/${rig.id}/expand`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
           pod: {
             id: podId,
             label: "X",
@@ -569,7 +570,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
       setup.app.request(`/api/rigs/${rig.id}/expand`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        body: JSON.stringify({ task: TEST_SEAT_TASK_ID,
           pod: {
             id: podId,
             label: "P",
@@ -659,7 +660,7 @@ describe("POST /api/rigs/:rigId/expand - present-invalid role / starter_ref reje
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "rp", label: "RP", members: [{ id: "seat", ...base, ...expandOverrides }], edges: [] } }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "rp", label: "RP", members: [{ id: "seat", ...base, ...expandOverrides }], edges: [] } }),
     });
     expect(res.status).toBe(400);
     const body = await res.json() as { ok: boolean; code?: string; error?: string };
@@ -674,7 +675,7 @@ describe("POST /api/rigs/:rigId/expand - present-invalid role / starter_ref reje
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "rp", label: "RP", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "rp", label: "RP", members: [
         { id: "a", ...base, role: "reviewer", starter_ref: { name: "st-a" } },
         { id: "b", ...base, role: "driver", starterRef: { name: "st-b" } },
       ], edges: [] } }),
@@ -720,7 +721,7 @@ describe("POST /api/rigs/:rigId/expand - compaction_strategy / mechanic / startu
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "cms", label: "CMS", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "cms", label: "CMS", members: [
         { id: "a", ...base, compaction_strategy: "harness_native", mechanic: "mech-a@some-rig", startup: startupA },
         { id: "b", ...base, compaction_strategy: "pod_continuity", mechanic: "mech-b@some-rig", startup: startupB },
         { id: "c", ...base },
@@ -765,7 +766,7 @@ describe("POST /api/rigs/:rigId/expand - compaction_strategy / mechanic / startu
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "cms", label: "CMS", members: [{ id: "seat", ...base, ...overrides }], edges: [] } }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "cms", label: "CMS", members: [{ id: "seat", ...base, ...overrides }], edges: [] } }),
     });
     expect(res.status).toBe(400);
     const body = await res.json() as { ok: boolean; code?: string; error?: string };
@@ -814,7 +815,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [member], edges: [] } }),
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [member], edges: [] } }),
     });
     expect(res.status).toBe(400);
     const body = await res.json() as { ok: boolean; code?: string; error?: string };
@@ -887,7 +888,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [
         { id: "cc", runtime: "claude-code", profile: "default", cwd: ".", agentRef: "local:agents/impl", permissionPolicy: "builtin:yolo",
           remoteControl: true, askInModal: true, claudeConfigDir: "/tmp", restorePolicy: "checkpoint_only", compactionStrategy: "harness_native", starterRef: { name: "st-ok" } },
         // session_source and starter_ref cannot compose (fork + starter is rejected in v0), so separate seats
@@ -930,7 +931,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [
+      body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "dp", label: "DP", members: [
         { id: "both", ...base, restore_policy: "checkpoint_only", restorePolicy: "checkpoint_only", remote_control: true, remoteControl: true },
         { id: "camel", ...base, restorePolicy: "checkpoint_only", remoteControl: true },
       ], edges: [] } }),

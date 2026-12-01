@@ -119,12 +119,13 @@ rig grow --help
 ```
 
 Set `RIG_ID` to the `rigId` for the running `starter`, and `PROJECT_ROOT`
-to the absolute code repository. Verify its existing `dev` pod and choose unused
+to the absolute code repository, and `TASK_ID` to the open task the seats are added for (every seat added
+to a running rig names one; without it the daemon refuses with `task_required` and adds nothing). Verify its existing `dev` pod and choose unused
 member names. Here `parser` owns CSV parsing and `cli` owns the command interface.
 When the user has authorized the added capacity and cost, run:
 
 ```sh
-rig grow "$RIG_ID" parser cli --pod dev --runtime codex --cwd "$PROJECT_ROOT" --json
+rig grow "$RIG_ID" parser cli --pod dev --runtime codex --cwd "$PROJECT_ROOT" --task "$TASK_ID" --json
 rig ps --nodes --rig starter --json
 ```
 
@@ -136,7 +137,7 @@ To put those seats in a **new** pod instead, choose this alternative once, with 
 unused domain pod such as `data`; do not run both examples for the same desired capacity:
 
 ```sh
-rig grow "$RIG_ID" parser cli --new-pod data --runtime codex --cwd "$PROJECT_ROOT" --json
+rig grow "$RIG_ID" parser cli --new-pod data --runtime codex --cwd "$PROJECT_ROOT" --task "$TASK_ID" --json
 ```
 
 That alternative produces `data.parser`/`data.cli` and corresponding `data-...`

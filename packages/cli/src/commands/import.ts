@@ -29,7 +29,8 @@ export function importCommand(depsOverride?: ImportDeps): Command {
     .option("--target-rig <rigId>", "Target existing rig for materialization or workspace apply")
     .option("--rig-root <root>", "Root directory for pod-aware resolution")
     .option("--cwd <path>", "Override launch/materialization working directory for all members")
-    .action(async (filePath: string, opts: { instantiate?: boolean; materializeOnly?: boolean; workspaceOnly?: boolean; preflight?: boolean; targetRig?: string; rigRoot?: string; cwd?: string }) => {
+    .option("--task <ref>", "With --materialize-only --target-rig: the task every seat added to the existing rig is for (an open task id, for example a bead id). Required there: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for each new seat (task_not_open) or cannot check (task_unknown). Recorded on each seat")
+    .action(async (filePath: string, opts: { instantiate?: boolean; materializeOnly?: boolean; workspaceOnly?: boolean; preflight?: boolean; targetRig?: string; rigRoot?: string; cwd?: string; task?: string }) => {
       const deps = getDeps();
 
       // Read local file first (before daemon check — fail fast on missing file)
@@ -66,6 +67,12 @@ export function importCommand(depsOverride?: ImportDeps): Command {
       }
       if (opts.workspaceOnly && (opts.instantiate || opts.materializeOnly || opts.preflight)) {
         console.error("--workspace-only cannot be combined with --instantiate, --materialize-only, or --preflight.");
+        process.exitCode = 1;
+        return;
+      }
+      // workspaces-gy8r: only a materialize into an existing rig adds seats that are admitted for a task; anywhere else --task would be dropped.
+      if (opts.task !== undefined && !(opts.materializeOnly && opts.targetRig)) {
+        console.error("--task is used only with --materialize-only --target-rig <rigId>, where it names the task every seat added to that rig is for.");
         process.exitCode = 1;
         return;
       }
@@ -126,9 +133,11 @@ export function importCommand(depsOverride?: ImportDeps): Command {
         const headers = {
           ...extraHeaders,
           ...(opts.targetRig ? { "X-Target-Rig-Id": opts.targetRig } : {}),
+          // workspaces-gy8r: seats added to an existing rig are admitted for this task; without one the daemon refuses and nothing is created.
+          ...(opts.task !== undefined ? { "X-Seat-Task": opts.task } : {}),
         };
         const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }> } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>("/api/rigs/import/materialize", yaml, "text/yaml", headers);
-        if (res.status === 409 || res.status === 400 || res.status === 404) {
+        if (res.status === 409 || res.status === 400 || res.status === 404 || res.status === 503) {
           const data = res.data as { ok?: false; code?: string; errors?: string[]; message?: string; error?: string };
           if (data.code === "rig_name_running") {
             console.error(data.error ?? data.message ?? "A rig with this name is already running.");

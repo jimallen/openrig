@@ -3,6 +3,7 @@
 // drift among sibling handlers: pod-aware import (fixed round 1, control),
 // legacy import and materialize-only (the two 500-mapping siblings).
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -119,7 +120,7 @@ describe("import/materialize routes — rig_name_running is a 409 conflict on EV
     const rig = seedRunningRig("target-mat");
     const res = await setup.app.request("/api/rigs/import/materialize", {
       method: "POST",
-      headers: { "Content-Type": "text/yaml", "X-Rig-Root": "/tmp", "X-Target-Rig-Id": rig.id },
+      headers: { "Content-Type": "text/yaml", "X-Rig-Root": "/tmp", "X-Target-Rig-Id": rig.id, "X-Seat-Task": TEST_SEAT_TASK_ID },
       body: POD_YAML("target-mat"),
     });
     const body = await res.json() as Record<string, unknown>;

@@ -10,17 +10,21 @@ import { join, relative } from "node:path";
 // that holds it, so moving code does not break the census but a new site, or an old one in a new place, does, until someone gives it a class:
 //   GATED:    on the add_member path; the seat is admitted for a task before anything is created (convergeOp -> addMemberToPod -> admit).
 //   SHARED:   below both a gated and a reported path; it records the task only when the gated path hands one down.
-//   REPORTED: a spec-driven path (rig up, expand, materialize, the demo seed). Not gated: PR-A's representation report covers its seats.
+//   GUARDED:  a spec path that creates a NEW rig (its base seats are reported) or adds seats to an EXISTING one (expand, import into a target
+//             rig); for the latter the door admits every new seat (admitNewSeats) and materializeValidatedSpec refuses any new member without an
+//             admitted task, so a door that forgets the gate fails closed (gy8r fix round, verify-qa 2026-12-01).
+//   REPORTED: a spec-driven path that only creates a new rig (rig up, the demo seed). Not gated: PR-A's representation report covers its seats.
 //   STORE:    the repository's own INSERT, which every path above reaches through RigRepository.addNode.
 const SRC = join(__dirname, "..", "src");
 
-type SiteClass = "GATED" | "SHARED" | "REPORTED" | "STORE";
+type SiteClass = "GATED" | "GUARDED" | "SHARED" | "REPORTED" | "STORE";
 
 const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: "addNode", re: /\.addNode\(/ },
   { name: "createMemberNode", re: /\.createMemberNode\(/ },
   { name: "materializeValidatedSpec", re: /\.materializeValidatedSpec\(/ },
   { name: "addMemberToPod", re: /\.addMemberToPod\(/ },
+  { name: "admitNewSeats", re: /\.admitNewSeats\(/ },
   { name: "INSERT INTO nodes", re: /INSERT INTO nodes\b/ },
 ];
 
@@ -30,8 +34,10 @@ const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/rigspec-instantiator.ts::addMemberToPod::materializeValidatedSpec": ["GATED", 1],
   "domain/rigspec-instantiator.ts::materializeValidatedSpec::createMemberNode": ["SHARED", 1],
   "domain/rigspec-instantiator.ts::createMemberNode::addNode": ["SHARED", 1],
-  "domain/rigspec-instantiator.ts::materialize::materializeValidatedSpec": ["REPORTED", 1],
-  "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["REPORTED", 1],
+  "domain/rigspec-instantiator.ts::materialize::materializeValidatedSpec": ["GUARDED", 1],
+  "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["GUARDED", 1],
+  "domain/rigspec-instantiator.ts::materialize::admitNewSeats": ["GUARDED", 1],
+  "domain/rigspec-instantiator.ts::materializeStructured::admitNewSeats": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::instantiate::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::instantiateOnce::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::processTerminalMember::addNode": ["REPORTED", 1],
@@ -107,4 +113,31 @@ describe("seat creation census (gy8r PR-B)", () => {
     expect(materialize).toBeGreaterThan(admit);
     expect(body.slice(admit, materialize)).toMatch(/if \(!verdict\.admitted\) return \{ ok: false, code: verdict\.code, message: verdict\.message \};/);
   });
+
+  it("materializeValidatedSpec refuses a member added to an existing rig without an admitted task before it opens the create transaction", () => {
+    const src = readFileSync(join(SRC, "domain/rigspec-instantiator.ts"), "utf-8");
+    const start = src.indexOf("  async materializeValidatedSpec(");
+    const body = src.slice(start, src.indexOf("\n  }\n", start));
+    const guard = body.indexOf("if (opts?.targetRigId) {");
+    const tx = body.indexOf("this.db.transaction(");
+    expect(guard).toBeGreaterThan(0);
+    expect(tx).toBeGreaterThan(guard);
+    const between = body.slice(guard, tx);
+    expect(between).toMatch(/\.filter\(\(logicalId\) => !opts\.memberTasks\?\.has\(logicalId\)\)/);
+    expect(between).toMatch(/return \{ ok: false, code: "task_required"/);
+  });
+
+  for (const front of ["materialize", "materializeStructured"]) {
+    it(`${front} admits every seat it adds to an existing rig before the core creates anything`, () => {
+      const src = readFileSync(join(SRC, "domain/rigspec-instantiator.ts"), "utf-8");
+      const start = src.indexOf(`  async ${front}(`);
+      const body = src.slice(start, src.indexOf("\n  }\n", start));
+      const admit = body.indexOf("await this.admitNewSeats(");
+      const core = body.indexOf(".materializeValidatedSpec(");
+      expect(admit).toBeGreaterThan(0);
+      expect(core).toBeGreaterThan(admit);
+      expect(body.slice(admit, core)).toContain("if (!admitted.ok) return admitted;");
+      expect(body.slice(core)).toMatch(/memberTasks: admitted\.tasks/);
+    });
+  }
 });

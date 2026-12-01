@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -39,7 +40,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   // Seed a live rig with one existing pod (infra) holding one member (infra.server).
   async function seedRigWithPod() {
     const rig = setup.rigRepo.createRig("test-rig");
-    const expanded = await setup.rigExpansionService.expand({ rigId: rig.id, pod: terminalPodFragment() });
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
     expect(expanded.ok).toBe(true);
     return rig;
   }
@@ -51,7 +52,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
       rig.id,
       "infra",
       terminalMember("server2"),
-      ".",
+      ".", { admit: admitAnyTask },
     );
 
     expect(result.ok).toBe(true);
@@ -78,7 +79,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(podsBefore).toHaveLength(1);
     const existingPodId = podsBefore[0]!.id;
 
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -102,7 +103,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     const matePodIdBefore = mateBefore.podId;
     const mateSessionBefore = setup.sessionRegistry.getSessionsForRig(rig.id).find((s) => s.nodeId === mateNodeIdBefore);
 
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -125,7 +126,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     const rig = await seedRigWithPod();
 
     // "server" already exists in pod "infra".
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server"), ".", { admit: admitAnyTask });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -136,7 +137,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   it("returns pod_not_found for an unknown pod namespace", async () => {
     const rig = await seedRigWithPod();
 
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "nope", terminalMember("x"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "nope", terminalMember("x"), ".", { admit: admitAnyTask });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -147,7 +148,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   });
 
   it("returns rig_not_found for an unknown rig", async () => {
-    const result = await setup.podInstantiator.addMemberToPod(mintRigId("nonexistent"), "infra", terminalMember("x"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(mintRigId("nonexistent"), "infra", terminalMember("x"), ".", { admit: admitAnyTask });
 
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -162,7 +163,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
       rig.id,
       "infra",
       { id: "broken", runtime: "claude-code", profile: "default", cwd: "/tmp" },
-      ".",
+      ".", { admit: admitAnyTask },
     );
 
     expect(result.ok).toBe(false);
@@ -174,7 +175,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
   it("the new seat is queue-addressable as ${pod}-${member}@${rig} (AC-1 derived session)", async () => {
     const rig = await seedRigWithPod();
 
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.node.sessionName).toBe("infra-server2@test-rig");
@@ -187,7 +188,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("defaults to no edges when none are declared", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".");
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.edges).toEqual([]);
@@ -195,7 +196,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("persists a declared pod-local edge from the new member to an existing pod-mate", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", {
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
       edges: [{ from: "server2", to: "server", kind: "delegates_to" }],
     });
     expect(result.ok).toBe(true);
@@ -214,7 +215,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("rejects a pod-local edge to an unresolvable endpoint (edge_unresolved) and creates no node", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", {
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
       edges: [{ from: "server2", to: "ghost", kind: "delegates_to" }],
     });
     expect(result.ok).toBe(false);
@@ -229,7 +230,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("rejects a malformed edge (empty kind) with validation_failed", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", {
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
       edges: [{ from: "server2", to: "server", kind: "" }],
     });
     expect(result.ok).toBe(false);
@@ -241,7 +242,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("rejects an edge kind outside the canonical set (validation_failed, shared VALID_EDGE_KINDS)", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", {
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
       edges: [{ from: "server2", to: "server", kind: "nonsense_kind" }],
     });
     expect(result.ok).toBe(false);
@@ -253,7 +254,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("rejects a present-but-non-array edges field with validation_failed (no silent drop)", async () => {
     const rig = await seedRigWithPod();
-    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", {
+    const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
       edges: { from: "server2", to: "server", kind: "delegates_to" } as never,
     });
     expect(result.ok).toBe(false);

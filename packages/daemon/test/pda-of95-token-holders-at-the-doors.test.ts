@@ -14,6 +14,7 @@
 //   D4 rig up same-name replacement (excludeRigIds)         pdaBindingConflict                       -> "D4"
 //   D5 unarchive route + rollback of a replacement          unarchiveRigUnlessPdaConflict            -> "D5 ..."
 // Preflight is stubbed exactly as in pda-spec-binding-paths.test.ts (persistence and refusal paths, not a launch).
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
@@ -118,16 +119,16 @@ describe("OF-95: a pda agent held only by another seat's resume token is refused
     const other = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("seed", { pda: { agent: "seed-agent" } })], "rig-two"), RIG_ROOT);
     const rigId = (other as { ok: true; result: { rigId: string } }).result.rigId;
     const before = nodeCount();
-    const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT);
+    const dup = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("dup"), RIG_ROOT, { admit: admitAnyTask });
     expect(dup).toMatchObject({ ok: false, code: "member_conflict" });
     expect(nodeCount()).toBe(before);
-    expect((await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT)).ok).toBe(true);
+    expect((await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", rawMember("free", { pda: { agent: "free-one" } }), RIG_ROOT, { admit: admitAnyTask })).ok).toBe(true);
   });
 
   it("D3 expand: materialize_conflict, nothing added", async () => {
     await tokenOnlyHolder("rig-one");
     const rig = setup.rigRepo.createRig("rig-two");
-    const out = await setup.rigExpansionService.expand({
+    const out = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id, rigRoot: RIG_ROOT,
       pod: { id: "qa", label: "QA", members: [{ id: "dup", runtime: "pda", agentRef: "local:agents/pda-seat", profile: "default", cwd: ".", pda: { agent: "research" } }], edges: [] },
     });

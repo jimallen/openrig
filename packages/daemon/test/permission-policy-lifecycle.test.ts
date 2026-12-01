@@ -1,3 +1,4 @@
+import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -203,7 +204,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const addOutcome = await setup.podInstantiator.addMemberToPod(
       mintRigId(rigId), "dev",
       { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." },
-      OTHER_ROOT,
+      OTHER_ROOT, { admit: admitAnyTask },
     );
     expect(addOutcome.ok).toBe(true);
     const lateNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string } | undefined);
@@ -221,7 +222,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const addOverride = await setup.podInstantiator.addMemberToPod(
       mintRigId(rigId), "dev",
       { id: "locked1", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: ".", permission_policy: "builtin:locked" },
-      OTHER_ROOT,
+      OTHER_ROOT, { admit: admitAnyTask },
     );
     expect(addOverride.ok).toBe(true);
     const lockedNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.locked1'").get() as { id: string } | undefined);
@@ -655,7 +656,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const outcome = await setup.podInstantiator.materializeStructured(bare, existingRigRoot("rig"));
       expect(outcome.ok).toBe(true);
       const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
-      const added = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." }, existingRigRoot("rig"));
+      const added = await setup.podInstantiator.addMemberToPod(mintRigId(rigId), "dev", { id: "late", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: "." }, existingRigRoot("rig"), { admit: admitAnyTask });
       expect(added.ok).toBe(true);
       expect(bindings).toHaveLength(1);
       expect(bindings[0]!.launchPosture).toBe("floor"); // explicit, not undefined

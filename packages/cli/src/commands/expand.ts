@@ -29,7 +29,8 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
     .argument("<pod-fragment-path>", "Path to YAML pod fragment file")
     .option("--json", "JSON output for agents")
     .option("--rig-root <path>", "Root directory for agent resolution")
-    .action(async (rigId: string, fragmentPath: string, opts: { json?: boolean; rigRoot?: string }) => {
+    .option("--task <ref>", "The task every seat of the pod is added for (an open task id, for example a bead id). Required: the daemon refuses a seat with no task (task_required), and, when a task tracker is configured (seat_tasks.command), one the tracker does not report open for each new seat (task_not_open) or cannot check (task_unknown). Recorded on each seat")
+    .action(async (rigId: string, fragmentPath: string, opts: { json?: boolean; rigRoot?: string; task?: string }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(status)) return;
@@ -62,6 +63,8 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
       const body: Record<string, unknown> = { pod };
       if (crossPodEdges) body["crossPodEdges"] = crossPodEdges;
       if (opts.rigRoot) body["rigRoot"] = opts.rigRoot;
+      // workspaces-gy8r: every seat an expansion adds is admitted for this task; without one the daemon refuses and nothing is created.
+      if (opts.task !== undefined) body["task"] = opts.task;
 
       const client = deps.clientFactory(getDaemonUrl(status));
       // Expand launches every seat of the pod inside the request (several seats take well over the 5 s

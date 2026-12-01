@@ -1,3 +1,4 @@
+import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -96,7 +97,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef kills the session and removes the node", async () => {
     const rig = setup.rigRepo.createRig("remove-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -141,7 +142,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses removal while active qitems target the session", async () => {
     const rig = setup.rigRepo.createRig("remove-active-qitem-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -187,7 +188,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef reroutes active qitems to an explicit running fallback before removal", async () => {
     const rig = setup.rigRepo.createRig("remove-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -238,7 +239,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses a non-running fallback before changing queue or topology", async () => {
     const rig = setup.rigRepo.createRig("remove-stopped-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -286,7 +287,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses a stale running fallback absent from tmux", async () => {
     const rig = setup.rigRepo.createRig("remove-stale-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -336,7 +337,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses, saying it could not check, a fallback on a seat host that does not answer (OF-177)", async () => {
     const rig = setup.rigRepo.createRig("remove-dark-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -385,7 +386,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef refuses the removed seat as its own fallback", async () => {
     const rig = setup.rigRepo.createRig("remove-self-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "infra",
@@ -449,7 +450,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/pods/:podRef removes all nodes in the pod and deletes the pod", async () => {
     const rig = setup.rigRepo.createRig("shrink-rig");
-    const seed = await setup.rigExpansionService.expand({
+    const seed = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -484,7 +485,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/pods/:podRef reroutes member work to an explicit fallback outside the pod", async () => {
     const rig = setup.rigRepo.createRig("shrink-fallback-rig");
-    const dev = await setup.rigExpansionService.expand({
+    const dev = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -496,7 +497,7 @@ describe("Rig lifecycle routes", () => {
         edges: [],
       },
     });
-    const ops = await setup.rigExpansionService.expand({
+    const ops = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "ops",
@@ -552,7 +553,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/pods/:podRef refuses active work before removing an earlier pod member", async () => {
     const rig = setup.rigRepo.createRig("shrink-active-qitem-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -590,7 +591,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/pods/:podRef refuses a fallback inside the removed pod before mutation", async () => {
     const rig = setup.rigRepo.createRig("shrink-in-pod-fallback-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",
@@ -620,7 +621,7 @@ describe("Rig lifecycle routes", () => {
 
   it("DELETE /api/rigs/:rigId/pods/:podRef returns partial state when a later node removal fails", async () => {
     const rig = setup.rigRepo.createRig("shrink-partial-rig");
-    const seed = await setup.rigExpansionService.expand({
+    const seed = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       pod: {
         id: "dev",

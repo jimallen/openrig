@@ -1,3 +1,4 @@
+import { admitAnyTask, TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -140,7 +141,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
 
   it("PATH 2 — rig expand (structured fragment): role rides buildExpansionSpecObject → nodes.role", async () => {
     const rig = setup.rigRepo.createRig("role-rig");
-    const expanded = await setup.rigExpansionService.expand({
+    const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID,
       rigId: rig.id,
       rigRoot: RIG_ROOT,
       pod: {
@@ -169,7 +170,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
       rigId,
       "dev",
       rawMember("driver2", { role: "driver" }),
-      RIG_ROOT,
+      RIG_ROOT, { admit: admitAnyTask },
     );
     expect(withRole.ok).toBe(true);
     expect(nodeRole("dev.driver2")).toBe("driver");
@@ -178,7 +179,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
       rigId,
       "dev",
       rawMember("floater"),
-      RIG_ROOT,
+      RIG_ROOT, { admit: admitAnyTask },
     );
     expect(roleLess.ok).toBe(true);
     expect(nodeRole("dev.floater")).toBeNull();

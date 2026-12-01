@@ -8,6 +8,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionSourceSpec } from "./types.js";
+import { admitSeats, type SeatAdmission } from "./seat-tasks/seat-admission.js";
 
 import { RigSpecSchema as PodRigSpecSchema } from "./rigspec-schema.js";
 
@@ -18,6 +19,8 @@ interface RigExpansionServiceDeps {
   nodeLauncher: NodeLauncher;
   podInstantiator: PodRigInstantiator;
   sessionRegistry: SessionRegistry;
+  /** workspaces-gy8r: every seat an expansion adds is admitted for the request's task. Absent, every expansion is refused (fail closed). */
+  seatAdmission?: SeatAdmission;
 }
 
 /**
@@ -56,7 +59,12 @@ export class RigExpansionService {
     const materializeResult = await this.deps.podInstantiator.materializeStructured(
       specObject,
       request.rigRoot ?? ".",
-      { targetRigId: request.rigId, suppressSummaryEvent: true },
+      {
+        targetRigId: request.rigId,
+        suppressSummaryEvent: true,
+        // workspaces-gy8r: one task for every new seat, each admitted by name before anything is created; a refusal creates nothing.
+        admitSeats: (seats) => admitSeats(seats, request.task, this.deps.seatAdmission),
+      },
     );
 
     if (!materializeResult.ok) {
@@ -244,6 +252,8 @@ export interface ExpansionRequest {
   pod: ExpansionPodFragment;
   crossPodEdges?: Array<{ from: string; to: string; kind: string }>;
   rigRoot?: string;
+  /** workspaces-gy8r: the open task every seat this expansion adds is for (`rig expand --task`, `rig grow --new-pod --task`). Unchecked here: admission validates it. */
+  task?: unknown;
 }
 
 export type ExpansionResult =

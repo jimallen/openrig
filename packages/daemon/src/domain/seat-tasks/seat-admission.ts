@@ -14,6 +14,7 @@
 // Invariant (fail closed): only `admitted` lets a seat be created. An unknown is never read as admitted; it is retryable, so it is not read as
 // task_not_open either.
 import { taskRef, type SeatTasks, type SeatTasksReading, type TaskRef, type TaskSeat } from "./seat-tasks.js";
+import type { LogicalId } from "../logical-id.js";
 
 export type SeatAdmissionRefusalCode = "task_required" | "task_not_open" | "task_unknown";
 
@@ -68,4 +69,26 @@ export function noAdmissionWired(seat: TaskSeat): SeatAdmissionVerdict {
     code: "task_unknown",
     message: `Seat admission is not available in this daemon, so ${seat.sessionName} cannot be admitted. Nothing was created.`,
   };
+}
+
+/** The tasks an admitted set of new seats was admitted for, by logical id: what a node added to an existing rig must carry (nodes.task_ref). */
+export type AdmittedSeatTasks = ReadonlyMap<LogicalId, TaskRef>;
+
+export type SeatsAdmissionVerdict =
+  | { readonly admitted: true; readonly tasks: AdmittedSeatTasks }
+  | { readonly admitted: false; readonly code: SeatAdmissionRefusalCode; readonly message: string };
+
+/**
+ * Inbound use case for a door that adds several seats to an existing rig at once (expand, import into a target rig): every new seat is admitted for
+ * the one `task` the request names, in order, and the first refusal refuses the whole request (nothing is created). With no admission wired it is
+ * refused, never skipped. An empty set is admitted (it creates nothing).
+ */
+export async function admitSeats(seats: readonly TaskSeat[], task: unknown, admission: SeatAdmission | undefined): Promise<SeatsAdmissionVerdict> {
+  const tasks = new Map<LogicalId, TaskRef>();
+  for (const seat of seats) {
+    const verdict = admission ? await admitSeat(seat, task, admission) : noAdmissionWired(seat);
+    if (!verdict.admitted) return verdict;
+    tasks.set(seat.logicalId, verdict.task);
+  }
+  return { admitted: true, tasks };
 }
