@@ -13,23 +13,26 @@ import { classificationFieldsAndAttemptsSchema } from "../src/db/migrations/086_
 import { classificationIdentityProvenanceSchema } from "../src/db/migrations/089_classification_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.js";
+import { ClassificationAttemptLedger } from "../src/domain/classification-attempts.js";
 import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { projectsRoutes } from "../src/routes/projects.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
-import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
+import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
   classifier: ProjectClassifier;
   leaseMgr: ClassifierLeaseManager;
+  attempts?: ClassificationAttemptLedger;
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("eventBus" as never, opts.eventBus);
     c.set("projectClassifier" as never, opts.classifier);
     c.set("classifierLeaseManager" as never, opts.leaseMgr);
+    if (opts.attempts) c.set("classificationAttemptLedger" as never, opts.attempts);
     // workspaces-kzjz D1: these calls name the classifier in the body with no seat identity, so they act only with a bearer this daemon
     // holds; the app holds one and every call presents it (the plain-shell path). The no-bearer refusal is pinned in kzjz-absent-identity.test.ts.
     holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });
@@ -265,5 +268,68 @@ describe("projects routes (PL-004 Phase B)", () => {
     } finally {
       await res.body?.cancel();
     }
+  });
+
+  // workspaces-pocg.15: a lease's stored times reach the port as StoredTime; every route serves the text the store holds, byte for byte and in
+  // the field's own position, as the base served the raw row. The store holds a non-canonical acquired time, so a route that served the
+  // StoredTime object, or re-wrote the text from its reading, gives a different body.
+  it("serves a lease's stored times as the text the store holds, from every lease route (workspaces-pocg.15)", async () => {
+    const post = (path: string, body: unknown) => app.request(path, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` }, body: JSON.stringify(body),
+    });
+    const acquired = (await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json()) as { leaseId: string };
+    db.prepare("UPDATE classifier_leases SET acquired_at = ?, expires_at = ?, last_heartbeat = ? WHERE lease_id = ?")
+      .run("2026-11-23 10:00:00", "2999-01-01T00:00:00Z", "2026-11-23 10:00:00", acquired.leaseId);
+    const served = (lastHeartbeat: string, expiresAt: string, state = "active", reclaimedBySession: string | null = null, reclaimReason: string | null = null) =>
+      JSON.stringify({ leaseId: acquired.leaseId, classifierSession: "alice@rig", acquiredAt: "2026-11-23 10:00:00", expiresAt, lastHeartbeat, state,
+        reclaimedBySession, reclaimReason });
+
+    expect(await (await app.request("/api/projects/lease")).text()).toBe(served("2026-11-23 10:00:00", "2999-01-01T00:00:00Z"));
+    expect(await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).text())
+      .toBe(served("2026-11-23 10:00:00", "2999-01-01T00:00:00Z"));
+    const beat = (await (await post("/api/projects/lease/heartbeat", { leaseId: acquired.leaseId, classifierSession: "alice@rig" })).json()) as
+      { lastHeartbeat: string; expiresAt: string };
+    expect(beat.expiresAt).not.toBe("2999-01-01T00:00:00Z");
+    db.prepare("UPDATE classifier_leases SET expires_at = ? WHERE lease_id = ?").run("2999-01-01T00:00:00Z", acquired.leaseId);
+    const reclaimed = await (await post("/api/projects/reclaim-classifier", { byClassifierSession: "operator@rig", reason: "r" })).text();
+    expect(reclaimed).toBe(served(beat.lastHeartbeat, "2999-01-01T00:00:00Z", "reclaimed", "operator@rig", "r"));
+  });
+
+  // workspaces-pocg.15: an attempt's stored times reach the port as StoredTime; begin, abstain and fail serve the text the store holds.
+  it("serves an attempt's stored times as the text the store holds, from begin, abstain and fail (workspaces-pocg.15)", async () => {
+    const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leaseMgr);
+    const withLedger = buildApp({ eventBus: bus, classifier, leaseMgr, attempts });
+    const post = (path: string, body: unknown) => withLedger.request(path, {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SHELL_TOKEN}` }, body: JSON.stringify(body),
+    });
+    seedStreamItem("item-1");
+    seedStreamItem("item-2");
+    const lease = (await (await post("/api/projects/lease/acquire", { classifierSession: "alice@rig" })).json()) as { leaseId: string };
+    const identity = (streamItemId: string) => ({ streamItemId, classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" });
+    const stored = "2026-11-23 10:00:00";
+    const restamp = (attemptId: string) => db.prepare("UPDATE classification_attempts SET created_at = ?, updated_at = ? WHERE attempt_id = ?")
+      .run(stored, stored, attemptId);
+
+    const begun = await (await post("/api/projects/attempts/begin", { ...identity("item-1"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
+      Record<string, unknown>;
+    expect(Object.keys(begun)).toEqual(["attemptId", "streamItemId", "classifierVersion", "taxonomyVersion", "evidenceEpoch", "status", "attemptCount",
+      "executionId", "leaseId", "classifierSession", "retryAfter", "reason", "createdAt", "updatedAt"]);
+    expect(typeof begun.createdAt).toBe("string");
+    restamp(begun.attemptId as string);
+    const finish = { executionId: begun.executionId, leaseId: lease.leaseId, classifierSession: "alice@rig", reason: "unsure" };
+    const abstained = await (await post(`/api/projects/attempts/${begun.attemptId as string}/abstain`, finish)).json() as Record<string, unknown>;
+    expect(abstained.createdAt).toBe(stored);
+    expect(abstained.updatedAt).not.toBe(stored);
+
+    const second = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
+      Record<string, unknown>;
+    restamp(second.attemptId as string);
+    const failed = await (await post(`/api/projects/attempts/${second.attemptId as string}/fail`,
+      { ...finish, executionId: second.executionId })).json() as Record<string, unknown>;
+    expect(failed.createdAt).toBe(stored);
+    db.prepare("UPDATE classification_attempts SET updated_at = ?, retry_after = ? WHERE attempt_id = ?").run(stored, "2000-01-01T00:00:00.000Z", second.attemptId as string);
+    const reissued = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
+      Record<string, unknown>;
+    expect(reissued).toMatchObject({ attemptId: second.attemptId, createdAt: stored });
   });
 });

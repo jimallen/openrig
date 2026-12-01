@@ -3,6 +3,7 @@ import type {
   BeginDecision, BeginFacts, BeginOutcome, ClassificationAttempts, ClassifierLeases, EligibleQuery, FinishDecision, FinishFacts, FinishOutcome,
 } from "../domain/classification-ports.js";
 import type { AttemptIdentity, AttemptStatus, ClassificationAttempt, EligiblePage } from "../domain/classification-attempts.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the ClassificationAttempts port, the classification_attempts table. begin and finish are DECIDER methods: this
 // adapter opens the write transaction, reads every fact the decision needs inside it (the active lease through the lease port on the same connection, the
@@ -182,7 +183,7 @@ function toAttempt(row: AttemptRow): ClassificationAttempt {
     classifierSession: row.classifier_session,
     retryAfter: row.retry_after,
     reason: row.reason,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: storedTimeOf(row.created_at),
+    updatedAt: storedTimeOf(row.updated_at),
   };
 }

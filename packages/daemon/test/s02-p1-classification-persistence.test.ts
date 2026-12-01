@@ -104,7 +104,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       const lease = leases.acquire("occ@rig");
       clock += TTL + 1;
       expect(code(() => leases.heartbeat(lease.leaseId, "occ@rig"))).toBe("lease_expired");
-      expect(leases.getById(lease.leaseId)?.expiresAt).toBe(lease.expiresAt);
+      expect(leases.getById(lease.leaseId)?.expiresAt).toEqual(lease.expiresAt);
     });
 
     it("a late result bound to a replaced same-session lease is refused (lease_mismatch), nothing written", () => {

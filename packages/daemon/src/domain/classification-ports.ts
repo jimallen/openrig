@@ -1,4 +1,5 @@
 import type { PersistedEvent, RigEvent } from "./types.js";
+import type { Instant } from "./time-values.js";
 import type { ClassifierLease } from "./classifier-lease-manager.js";
 import type { AttemptIdentity, ClassificationAttempt, EligiblePage } from "./classification-attempts.js";
 import type { ClassifierOccupant } from "./classification-sources.js";
@@ -17,8 +18,8 @@ import type { ProjectClassification, ProjectListOptions } from "./project-classi
 export interface NewClassifierLease {
   leaseId: string;
   classifierSession: string;
-  acquiredAt: string;
-  expiresAt: string;
+  acquiredAt: Instant;
+  expiresAt: Instant;
 }
 
 /** The classifier lease singleton (at most one active lease) and its lifecycle writes; each write persists its event in the same transaction. */

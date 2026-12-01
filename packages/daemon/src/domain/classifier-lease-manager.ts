@@ -4,6 +4,7 @@ import type { EventBus } from "./event-bus.js";
 /** All the manager asks of the event bus: tell subscribers after a commit. (Persisting the events is the store's, in the same transaction.) */
 export type EventNotifier = Pick<EventBus, "notifySubscribers">;
 import type { RigEvent } from "./types.js";
+import { instantOf, type StoredTime } from "./time-values.js";
 import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
 
 /**
@@ -34,12 +35,21 @@ export type LeaseState = (typeof LEASE_STATES)[number];
 export interface ClassifierLease {
   leaseId: string;
   classifierSession: string;
-  acquiredAt: string;
-  expiresAt: string;
+  /** workspaces-pocg.15: stored times, minted by the adapter's row mapping; comparisons and every served form read `text`, as the base did. */
+  acquiredAt: StoredTime;
+  expiresAt: StoredTime;
   lastHeartbeat: string;
   state: LeaseState;
   reclaimedBySession: string | null;
   reclaimReason: string | null;
+}
+
+/** workspaces-pocg.15: a lease as it is served (every route response, and the worker's port over HTTP): each stored time is the text the
+ *  store holds, byte for byte, in the field's own position. */
+export type ClassifierLeaseView = Omit<ClassifierLease, "acquiredAt" | "expiresAt"> & { acquiredAt: string; expiresAt: string };
+
+export function classifierLeaseView(lease: ClassifierLease): ClassifierLeaseView {
+  return { ...lease, acquiredAt: lease.acquiredAt.text, expiresAt: lease.expiresAt.text };
 }
 
 export class ClassifierLeaseError extends Error {
@@ -128,8 +138,8 @@ export class ClassifierLeaseManager {
       }
       throw new ClassifierLeaseError(
         "lease_held",
-        `classifier lease is held by ${active.classifierSession} until ${active.expiresAt}; reclaim via 'rig project --reclaim-classifier' if needed`,
-        { holder: active.classifierSession, expiresAt: active.expiresAt },
+        `classifier lease is held by ${active.classifierSession} until ${active.expiresAt.text}; reclaim via 'rig project --reclaim-classifier' if needed`,
+        { holder: active.classifierSession, expiresAt: active.expiresAt.text },
       );
     }
 
@@ -157,8 +167,8 @@ export class ClassifierLeaseManager {
 
   /** The lease to issue and its acquired event, from one reading of the clock each for the acquire and the expiry (as the insert always read it). */
   private mintLease(leaseId: string, classifierSession: string): { lease: NewClassifierLease; acquired: RigEvent } {
-    const acquiredAt = this.now().toISOString();
-    const expiresAt = new Date(this.now().getTime() + this.ttlMs).toISOString();
+    const acquiredAt = instantOf(this.now());
+    const expiresAt = instantOf(new Date(this.now().getTime() + this.ttlMs));
     return {
       lease: { leaseId, classifierSession, acquiredAt, expiresAt },
       acquired: { type: "classifier.lease_acquired", leaseId, classifierSession, acquiredAt, expiresAt },
@@ -166,7 +176,7 @@ export class ClassifierLeaseManager {
   }
 
   private isPastTtl(lease: ClassifierLease): boolean {
-    return this.now().toISOString() > lease.expiresAt;
+    return this.now().toISOString() > lease.expiresAt.text;
   }
 
   /**
@@ -195,8 +205,8 @@ export class ClassifierLeaseManager {
     if (this.isPastTtl(lease)) {
       throw new ClassifierLeaseError(
         "lease_expired",
-        `lease ${leaseId} expired at ${lease.expiresAt}; acquire a new lease instead of heartbeating`,
-        { expiresAt: lease.expiresAt },
+        `lease ${leaseId} expired at ${lease.expiresAt.text}; acquire a new lease instead of heartbeating`,
+        { expiresAt: lease.expiresAt.text },
       );
     }
 
@@ -227,7 +237,7 @@ export class ClassifierLeaseManager {
     const active = this.getActiveLease();
     if (!active) return null;
     const nowIso = this.now().toISOString();
-    const ttlPassed = nowIso > active.expiresAt;
+    const ttlPassed = nowIso > active.expiresAt.text;
     const sessionDead = !this.isAlive(active.classifierSession);
     if (!ttlPassed && !sessionDead) return null;
 
@@ -354,10 +364,10 @@ function requireActiveHolderOf(active: ClassifierLease | null, classifierSession
       { holder: active.classifierSession },
     );
   }
-  if (active.expiresAt < nowIso) {
+  if (active.expiresAt.text < nowIso) {
     throw new ClassifierLeaseError(
       "lease_expired",
-      `classifier lease for ${classifierSession} expired at ${active.expiresAt}`,
+      `classifier lease for ${classifierSession} expired at ${active.expiresAt.text}`,
     );
   }
   if (leaseId !== undefined && active.leaseId !== leaseId) {

@@ -35,8 +35,8 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     const lease = mgr.acquire("alice@rig");
     expect(lease.classifierSession).toBe("alice@rig");
     expect(lease.state).toBe("active");
-    expect(lease.acquiredAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(lease.expiresAt > lease.acquiredAt).toBe(true);
+    expect(lease.acquiredAt.text).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(lease.expiresAt.text > lease.acquiredAt.text).toBe(true);
     expect(captured.some((e) => e.type === "classifier.lease_acquired")).toBe(true);
   });
 
@@ -68,7 +68,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     const acquired = m.acquire("alice@rig");
     const beat = m.heartbeat(acquired.leaseId, "alice@rig");
     expect(beat.lastHeartbeat > acquired.lastHeartbeat).toBe(true);
-    expect(beat.expiresAt > acquired.expiresAt).toBe(true);
+    expect(beat.expiresAt.text > acquired.expiresAt.text).toBe(true);
   });
 
   it("heartbeat by mismatched session throws lease_session_mismatch (403)", () => {

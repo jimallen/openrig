@@ -9,9 +9,9 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { ProjectClassifier } from "../domain/project-classifier.js";
 import { ProjectClassifierError } from "../domain/project-classifier.js";
 import type { ClassifierLeaseManager } from "../domain/classifier-lease-manager.js";
-import { ClassifierLeaseError } from "../domain/classifier-lease-manager.js";
+import { ClassifierLeaseError, classifierLeaseView } from "../domain/classifier-lease-manager.js";
 import type { ClassificationAttemptLedger } from "../domain/classification-attempts.js";
-import { ClassificationAttemptError } from "../domain/classification-attempts.js";
+import { ClassificationAttemptError, classificationAttemptView } from "../domain/classification-attempts.js";
 
 import { resolveRecordedProvenance, requireActingIdentity, requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
@@ -148,7 +148,7 @@ export function projectsRoutes(): Hono {
         getLease(c).evaluateDeadness();
       }
       const lease = getLease(c).acquire(actor.session);
-      return c.json(lease, 201);
+      return c.json(classifierLeaseView(lease), 201);
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -162,7 +162,7 @@ export function projectsRoutes(): Hono {
     if (!actor.ok) return actor.response;
     try {
       const lease = getLease(c).heartbeat(body.leaseId, actor.session);
-      return c.json(lease);
+      return c.json(classifierLeaseView(lease));
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -182,7 +182,7 @@ export function projectsRoutes(): Hono {
         ifDead: body.ifDead,
         reason: body.reason,
       });
-      return c.json(lease);
+      return c.json(classifierLeaseView(lease));
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -254,14 +254,14 @@ export function projectsRoutes(): Hono {
     const ledger = getAttempts(c);
     if (!ledger) return attemptsUnavailable(c);
     try {
-      return c.json(ledger.begin({
+      return c.json(classificationAttemptView(ledger.begin({
         streamItemId: body.streamItemId as string,
         classifierVersion: body.classifierVersion as string,
         taxonomyVersion: body.taxonomyVersion as string,
         evidenceEpoch: body.evidenceEpoch as string,
         leaseId: body.leaseId as string,
         classifierSession: actor.session,
-      }), 201);
+      })), 201);
     } catch (err) {
       return errorResponse(c, err);
     }
@@ -284,7 +284,7 @@ export function projectsRoutes(): Hono {
           classifierSession: actor.session,
           reason: body.reason as string,
         };
-        return c.json(verb === "abstain" ? ledger.abstain(input) : ledger.fail(input));
+        return c.json(classificationAttemptView(verb === "abstain" ? ledger.abstain(input) : ledger.fail(input)));
       } catch (err) {
         return errorResponse(c, err);
       }
@@ -320,7 +320,7 @@ export function projectsRoutes(): Hono {
     }
     const lease = getLease(c).getActiveLease();
     if (!lease) return c.json({ error: "no_active_lease" }, 404);
-    return c.json(lease);
+    return c.json(classifierLeaseView(lease));
   });
 
   // GET /list — list classifications with filters.

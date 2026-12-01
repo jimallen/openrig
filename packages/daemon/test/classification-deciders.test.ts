@@ -10,6 +10,7 @@ import type {
   NewClassifierLease, ProjectClassifications, RecordDecision, RecordFacts, RecordOutcome, RecordRequest,
 } from "../src/domain/classification-ports.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -27,7 +28,7 @@ class FakeLeases implements ClassifierLeases {
     return [...this.rows.values()].filter((l) => !opts.classifierSession || l.classifierSession === opts.classifierSession).reverse().slice(0, opts.limit);
   }
   private put(lease: NewClassifierLease): void {
-    this.rows.set(lease.leaseId, { ...lease, lastHeartbeat: lease.acquiredAt, state: "active", reclaimedBySession: null, reclaimReason: null });
+    this.rows.set(lease.leaseId, { ...lease, acquiredAt: storedTimeOf(lease.acquiredAt), expiresAt: storedTimeOf(lease.expiresAt), lastHeartbeat: lease.acquiredAt, state: "active", reclaimedBySession: null, reclaimReason: null });
   }
   private log(event: RigEvent): PersistedEvent { this.events.push(event); return persisted(event, this.events.length); }
   issue(lease: NewClassifierLease, acquired: RigEvent): PersistedEvent { this.put(lease); return this.log(acquired); }
@@ -45,7 +46,7 @@ class FakeLeases implements ClassifierLeases {
   }
   extend(id: string, lastHeartbeat: string, expiresAt: string): void {
     const cur = this.rows.get(id);
-    if (cur) this.rows.set(id, { ...cur, lastHeartbeat, expiresAt });
+    if (cur) this.rows.set(id, { ...cur, lastHeartbeat, expiresAt: storedTimeOf(expiresAt) });
   }
   private setState(id: string, state: ClassifierLease["state"]): void {
     const cur = this.rows.get(id);
@@ -79,17 +80,17 @@ class FakeAttempts implements ClassificationAttempts {
       return { kind: "started", attempt: this.store({
         attemptId: a.attemptId, streamItemId: a.streamItemId, classifierVersion: a.classifierVersion, taxonomyVersion: a.taxonomyVersion, evidenceEpoch: a.evidenceEpoch,
         status: "in_flight", attemptCount: 1, executionId: a.executionId, leaseId: a.leaseId, classifierSession: a.classifierSession, retryAfter: null, reason: null,
-        createdAt: a.at, updatedAt: a.at,
+        createdAt: storedTimeOf(a.at), updatedAt: storedTimeOf(a.at),
       }) };
     }
     const cur = this.byId(decision.attemptId)!;
     if (decision.kind === "exhaust") {
-      this.store({ ...cur, status: "exhausted", retryAfter: null, updatedAt: decision.at, reason: cur.reason ?? decision.reasonIfNone });
+      this.store({ ...cur, status: "exhausted", retryAfter: null, updatedAt: storedTimeOf(decision.at), reason: cur.reason ?? decision.reasonIfNone });
       return { kind: "exhausted", attemptId: decision.attemptId };
     }
     return { kind: "started", attempt: this.store({
       ...cur, status: "in_flight", attemptCount: cur.attemptCount + 1, executionId: decision.executionId, leaseId: decision.leaseId,
-      classifierSession: decision.classifierSession, retryAfter: null, updatedAt: decision.at,
+      classifierSession: decision.classifierSession, retryAfter: null, updatedAt: storedTimeOf(decision.at),
     }) };
   }
   finish(attemptId: string, decide: (facts: FinishFacts) => FinishDecision): FinishOutcome {
@@ -97,7 +98,7 @@ class FakeAttempts implements ClassificationAttempts {
     const decision = decide({ activeLease: this.leases.findActive(), attempt: this.byId(attemptId) });
     if (decision.kind === "refuse") return { kind: "refused", error: decision.error };
     const cur = this.byId(attemptId)!;
-    return { kind: "finished", attempt: this.store({ ...cur, status: decision.status, reason: decision.reason, retryAfter: decision.retryAfter, updatedAt: decision.at }) };
+    return { kind: "finished", attempt: this.store({ ...cur, status: decision.status, reason: decision.reason, retryAfter: decision.retryAfter, updatedAt: storedTimeOf(decision.at) }) };
   }
   eligible(query: EligibleQuery): EligiblePage | { kind: "unknown_cursor" } {
     this.lastQuery = query;
@@ -159,7 +160,7 @@ describe("ClassifierLeaseManager over a fake ClassifierLeases", () => {
   it("acquire stores an active lease with its acquired event, notifies after the write, and is idempotent for the holder", () => {
     const w = world();
     const lease = w.manager.acquire("c@rig");
-    expect(lease).toMatchObject({ classifierSession: "c@rig", state: "active", acquiredAt: iso(T0), expiresAt: iso(T0 + 60_000), lastHeartbeat: iso(T0) });
+    expect(lease).toMatchObject({ classifierSession: "c@rig", state: "active", acquiredAt: storedTimeOf(iso(T0)), expiresAt: storedTimeOf(iso(T0 + 60_000)), lastHeartbeat: iso(T0) });
     expect(w.leasesStore.events.map((e) => e.type)).toEqual(["classifier.lease_acquired"]);
     expect(w.notified.map((e) => e.type)).toEqual(["classifier.lease_acquired"]);
     expect(w.manager.acquire("c@rig").leaseId).toBe(lease.leaseId);
@@ -188,7 +189,7 @@ describe("ClassifierLeaseManager over a fake ClassifierLeases", () => {
     const w = world({ ttlMs: 1_000 });
     const lease = w.manager.acquire("c@rig");
     w.tick(500);
-    expect(w.manager.heartbeat(lease.leaseId, "c@rig")).toMatchObject({ lastHeartbeat: iso(T0 + 500), expiresAt: iso(T0 + 1_500) });
+    expect(w.manager.heartbeat(lease.leaseId, "c@rig")).toMatchObject({ lastHeartbeat: iso(T0 + 500), expiresAt: storedTimeOf(iso(T0 + 1_500)) });
     expect(code(() => w.manager.heartbeat(lease.leaseId, "x@rig"))).toBe("lease_session_mismatch");
     expect(code(() => w.manager.heartbeat("nope", "c@rig"))).toBe("lease_not_found");
     w.tick(2_000);

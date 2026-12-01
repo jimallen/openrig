@@ -1,4 +1,5 @@
 import { ulid } from "ulid";
+import type { StoredTime } from "./time-values.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { BeginDecision, BeginFacts, ClassificationAttempts, FinishDecision, FinishFacts } from "./classification-ports.js";
 
@@ -71,8 +72,17 @@ export interface ClassificationAttempt extends AttemptIdentity {
   classifierSession: string;
   retryAfter: string | null;
   reason: string | null;
-  createdAt: string;
-  updatedAt: string;
+  /** workspaces-pocg.15: stored times, minted by the adapter's row mapping; every served form reads `text`. */
+  createdAt: StoredTime;
+  updatedAt: StoredTime;
+}
+
+/** workspaces-pocg.15: an attempt as it is served (every route response, and the worker's port over HTTP): each stored time is the text
+ *  the store holds, byte for byte, in the field's own position. */
+export type ClassificationAttemptView = Omit<ClassificationAttempt, "createdAt" | "updatedAt"> & { createdAt: string; updatedAt: string };
+
+export function classificationAttemptView(attempt: ClassificationAttempt): ClassificationAttemptView {
+  return { ...attempt, createdAt: attempt.createdAt.text, updatedAt: attempt.updatedAt.text };
 }
 
 export interface EligibleItem {
@@ -203,7 +213,7 @@ export class ClassificationAttemptLedger {
     if (status === "in_flight") {
       const abandoned =
         existing.leaseId !== input.leaseId ||
-        Date.parse(existing.updatedAt) + this.inFlightTimeoutMs <= this.now().getTime();
+        Date.parse(existing.updatedAt.text) + this.inFlightTimeoutMs <= this.now().getTime();
       if (!abandoned) {
         return {
           kind: "refuse",

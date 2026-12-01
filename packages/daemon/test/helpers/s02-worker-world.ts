@@ -14,7 +14,9 @@ import { StreamStore } from "../../src/domain/stream-store.js";
 import { ProjectClassifier } from "../../src/domain/project-classifier.js";
 import { ClassificationAttemptLedger } from "../../src/domain/classification-attempts.js";
 import { ClassifierLeaseManager } from "../../src/domain/classifier-lease-manager.js";
-import { StreamClassificationWorker, type ClassificationCandidates, type WorkerOptions } from "../../src/domain/stream-classification-worker.js";
+import {
+  StreamClassificationWorker, workerAttemptsOf, workerLeasesOf, type ClassificationCandidates, type WorkerOptions,
+} from "../../src/domain/stream-classification-worker.js";
 import { leasesOn, attemptsOn, classificationsOn } from "./classification-stores.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 
@@ -49,7 +51,7 @@ export function world(): WorkerWorld {
   const stream = new StreamStore(db,bus);
   const seed = (id: string) => stream.emit({streamItemId:id,sourceSession:"emitter@rig",body:"does this need a change?"});
   const worker = (overrides: Partial<WorkerOptions> = {}) => new StreamClassificationWorker({
-    ...V,session:"worker@rig",candidates:C,now,leases,attempts,classifier,stream,pageSize:3,leaseBackoffMs:1_000,
+    ...V,session:"worker@rig",candidates:C,now,leases:workerLeasesOf(leases),attempts:workerAttemptsOf(attempts),classifier,stream,pageSize:3,leaseBackoffMs:1_000,
     classify:async()=>({kind:"classify",labels:{classificationType:"question",needsHuman:null}}),...overrides,
   });
   return {db,clock,now,bus,leases,attempts,classifier,stream,seed,worker};

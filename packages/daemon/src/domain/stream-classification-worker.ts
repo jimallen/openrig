@@ -1,5 +1,7 @@
-import { ClassifierLeaseError, type ClassifierLeaseManager, type ClassifierLease } from "./classifier-lease-manager.js";
-import { ClassificationAttemptError, MAX_ELIGIBLE_PAGE, type ClassificationAttemptLedger, type ClassificationAttempt } from "./classification-attempts.js";
+import { ClassifierLeaseError, classifierLeaseView, type ClassifierLeaseManager, type ClassifierLeaseView } from "./classifier-lease-manager.js";
+import {
+  ClassificationAttemptError, MAX_ELIGIBLE_PAGE, classificationAttemptView, type ClassificationAttemptLedger, type ClassificationAttemptView,
+} from "./classification-attempts.js";
 import { ProjectClassifierError, type ProjectClassifier, type ProjectClassifyInput } from "./project-classifier.js";
 import type { EventBus } from "./event-bus.js";
 import type { StreamStore, StreamItem } from "./stream-store.js";
@@ -24,11 +26,43 @@ export interface ClassificationCandidates {
 }
 export interface ClassificationRequest {
   readonly item: Readonly<StreamItem>;
-  readonly attempt: Readonly<ClassificationAttempt>;
+  readonly attempt: Readonly<ClassificationAttemptView>;
   readonly candidates: Readonly<ClassificationCandidates>;
 }
 export type ClassificationDecision = { kind: "abstain"; reason: string } | { kind: "classify"; labels: WorkerLabels };
 type AsyncPort<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never };
+/** workspaces-pocg.15: the worker's lease port speaks the served form (the CLI reaches it over HTTP), never the stored times. */
+export interface WorkerLeases {
+  evaluateDeadness(): ClassifierLeaseView | null;
+  acquire(...args: Parameters<ClassifierLeaseManager["acquire"]>): ClassifierLeaseView;
+  requireActiveHolder(...args: Parameters<ClassifierLeaseManager["requireActiveHolder"]>): ClassifierLeaseView;
+  heartbeat(...args: Parameters<ClassifierLeaseManager["heartbeat"]>): ClassifierLeaseView;
+}
+/** workspaces-pocg.15: the worker's attempt port speaks the served form, as WorkerLeases does. */
+export interface WorkerAttempts {
+  eligible: ClassificationAttemptLedger["eligible"];
+  begin(...args: Parameters<ClassificationAttemptLedger["begin"]>): ClassificationAttemptView;
+  abstain(...args: Parameters<ClassificationAttemptLedger["abstain"]>): ClassificationAttemptView;
+  fail(...args: Parameters<ClassificationAttemptLedger["fail"]>): ClassificationAttemptView;
+}
+/** The in-process wiring of the worker's ports: each answer in its served form, as the HTTP wiring receives it. */
+export function workerLeasesOf(manager: ClassifierLeaseManager): WorkerLeases {
+  const view = (lease: Parameters<typeof classifierLeaseView>[0] | null) => (lease ? classifierLeaseView(lease) : null);
+  return {
+    evaluateDeadness: () => view(manager.evaluateDeadness()),
+    acquire: (...args) => classifierLeaseView(manager.acquire(...args)),
+    requireActiveHolder: (...args) => classifierLeaseView(manager.requireActiveHolder(...args)),
+    heartbeat: (...args) => classifierLeaseView(manager.heartbeat(...args)),
+  };
+}
+export function workerAttemptsOf(ledger: ClassificationAttemptLedger): WorkerAttempts {
+  return {
+    eligible: (...args) => ledger.eligible(...args),
+    begin: (...args) => classificationAttemptView(ledger.begin(...args)),
+    abstain: (...args) => classificationAttemptView(ledger.abstain(...args)),
+    fail: (...args) => classificationAttemptView(ledger.fail(...args)),
+  };
+}
 export interface WorkerOptions {
   session: string;
   classifierVersion: string;
@@ -37,8 +71,8 @@ export interface WorkerOptions {
   evidenceEpoch: string;
   candidates: ClassificationCandidates;
   classify: (request: ClassificationRequest, signal: AbortSignal) => Promise<ClassificationDecision>;
-  leases: AsyncPort<Pick<ClassifierLeaseManager, "evaluateDeadness" | "acquire" | "requireActiveHolder" | "heartbeat">>;
-  attempts: AsyncPort<Pick<ClassificationAttemptLedger, "eligible" | "begin" | "abstain" | "fail">>;
+  leases: AsyncPort<WorkerLeases>;
+  attempts: AsyncPort<WorkerAttempts>;
   classifier: AsyncPort<Pick<ProjectClassifier, "classify">>;
   stream: AsyncPort<Pick<StreamStore, "getById">>;
   now?: () => Date;
@@ -70,7 +104,7 @@ export class StreamClassificationWorker {
   private readonly pageSize: number;
   private readonly timeoutMs: number;
   private readonly backoffMs: number;
-  private lease: ClassifierLease | null = null;
+  private lease: ClassifierLeaseView | null = null;
   private heartbeatAt = 0;
   private acquireAfter = 0;
   private busy = false;
@@ -144,7 +178,7 @@ export class StreamClassificationWorker {
       for (const item of page.items) {
         if (this.stopped()) { result.state = "stopped"; result.moreEligible = true; break; }
         await this.maintainLease();
-        let attempt: ClassificationAttempt;
+        let attempt: ClassificationAttemptView;
         try {
           attempt = await o.attempts.begin({ streamItemId: item.streamItemId, classifierVersion: o.classifierVersion,
             taxonomyVersion: o.taxonomyVersion, evidenceEpoch: o.evidenceEpoch, leaseId: this.lease!.leaseId, classifierSession: o.session });
