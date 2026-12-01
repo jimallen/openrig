@@ -105,6 +105,7 @@ describe("the managed skill catalog's git directory is judged before anything is
     const { root, catalog, gitDir } = fixture();
     const outside = join(root, "elsewhere");
     mkdirSync(outside);
+    mkdirSync(join(gitDir, "info"), { recursive: true });
     const link = join(gitDir, "info", "exclude-link");
     symlinkSync(outside, link);
     refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), `${link} is a link`);
