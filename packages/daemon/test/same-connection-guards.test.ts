@@ -679,7 +679,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot", "sharesSnapshotWith"]);
+    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 
