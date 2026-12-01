@@ -134,13 +134,30 @@ describe("waiting face names the next action the existing ladder can actually ta
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), ladderHistoryAfter };
     const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
     const resolveOwner = vi.spyOn(recoveryOwner, "resolve").mockReturnValue("injected-lead@rig");
-    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, recoveryOwner, mintQitemId(id), openSettingsStore())).toMatchObject({
-      owner: "injected-lead@rig", mechanism: expect.stringContaining("queue-wake-ladder:exhausted"),
-    });
+    const backstop = readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, recoveryOwner, mintQitemId(id), openSettingsStore());
+    expect(backstop?.owner).toBe("injected-lead@rig");
+    expect(backstop?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(resolveOwner).toHaveBeenCalledWith("worker@rig");
     expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
     const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
     expect(() => readWakeLadderBackstop(db, failed, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
+  });
+
+  it("uses the recovery-owner port for the next orchestrator rung", async () => {
+    const id = await handoff();
+    const history = {
+      lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item),
+      pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
+      hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
+      transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix),
+      ladderHistoryAfter: () => Array.from({ length: 3 }, () => ({ ts: storedTimeOf("2026-09-08T00:00:00Z"), note: "wake-attempt: 1/3 outcome=failed" })),
+    };
+    const recoveryOwner = sqliteQueuePorts(db).recoveryOwner;
+    const resolveOwner = vi.spyOn(recoveryOwner, "resolve").mockReturnValue("injected-lead@rig");
+    const backstop = readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, recoveryOwner, mintQitemId(id), openSettingsStore());
+    expect(backstop?.owner).toBe("injected-lead@rig");
+    expect(backstop?.mechanism).toBe("queue-wake-ladder:orchestrator");
+    expect(resolveOwner).toHaveBeenCalledWith("worker@rig");
   });
 
   it("separates failed retry and verified unclaimed grace, and advances only after the actual attempt", async () => {

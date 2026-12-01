@@ -177,6 +177,19 @@ describe("rig edge add / list", () => {
       expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");
     });
 
+    it("chooses the newest parent session and breaks equal timestamps by descending id", () => {
+      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
+      const lead = nodes.find((node) => node.logicalId === "advisor.lead")!.id;
+      const worker = nodes.find((node) => node.logicalId === "queue.worker")!.id;
+      const bind = db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', ?)");
+      bind.run("worker-session", worker, "queue-worker@kernel", "2026-01-01T00:00:00Z");
+      bind.run("z-old", lead, "old@kernel", "2025-01-01T00:00:00Z");
+      bind.run("a-new", lead, "new-a@kernel", "2026-01-01T00:00:00Z");
+      bind.run("z-new", lead, "new-z@kernel", "2026-01-01T00:00:00Z");
+      add("advisor.lead", "queue.worker", "delegates_to");
+      expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBe("new-z@kernel");
+    });
+
     it("recovery owner reads the same transaction and observes rollback", () => {
       const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
       const lead = nodes.find((node) => node.logicalId === "advisor.lead")!.id;
