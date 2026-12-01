@@ -47,7 +47,8 @@ describe("DiscoveryRepository contract (real SQLite)", () => {
     db.prepare("UPDATE discovered_sessions SET first_seen_at = '2020-01-01 00:00:00' WHERE id = ?").run(first.id);
     const again = repo.upsertDiscoveredSession(scan({ cwd: "/work/b", runtimeHint: "pi", confidence: "low" }));
     expect(again.id).toBe(first.id);
-    expect(again.firstSeenAt).toBe("2020-01-01 00:00:00");
+    // workspaces-pocg.15: the stored text, kept as written, with its reading.
+    expect(again.firstSeenAt).toEqual({ at: "2020-01-01T00:00:00.000Z", text: "2020-01-01 00:00:00" });
     expect(again).toMatchObject({ cwd: "/work/b", runtimeHint: "pi", confidence: "low", pid: null, activeCommand: null });
     expect(repo.listDiscovered()).toHaveLength(1);
   });

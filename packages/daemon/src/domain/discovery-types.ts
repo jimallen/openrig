@@ -1,4 +1,5 @@
 import type { NodeId } from "./node-id.js";
+import type { StoredTime } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 /** Runtime hint from fingerprinting */
 import type { RuntimeHint } from "./runtime.js";
@@ -28,6 +29,7 @@ export interface DiscoveredSession {
   configJson: string | null;
   status: DiscoveryStatus;
   claimedNodeId: NodeId | null;
-  firstSeenAt: string;
-  lastSeenAt: string;
+  /** workspaces-pocg.15: stored times, minted by the adapter's row mapping. */
+  firstSeenAt: StoredTime;
+  lastSeenAt: StoredTime;
 }

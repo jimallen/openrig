@@ -33,6 +33,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { hasPendingFreshStartup, readFreshStartupPending } from "../src/domain/startup-orchestrator.js";
@@ -282,11 +283,11 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
     const q = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "x" });
     const log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const input = { actionVerb: "approve" as const, qitemId: q.qitemId, actorSession: "alice@r", beforeState: { a: 1 }, afterState: { a: 2 }, auditNotes: { n: 1 } };
-    log.record({ ...input, actedAt: "2026-05-04T03:00:00.000Z" });
-    const bad = log.record({ ...input, actedAt: "2026-05-04T03:01:00.000Z" });
+    log.record({ ...input, actedAt: parseInstant("2026-05-04T03:00:00.000Z") });
+    const bad = log.record({ ...input, actedAt: parseInstant("2026-05-04T03:01:00.000Z") });
     db.prepare("UPDATE mission_control_actions SET before_state_json = ?, after_state_json = ?, audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, NOT_JSON, NOT_JSON, bad.actionId);
     for (const rows of [log.listRecent(), new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db)).query({}).rows]) {
-      expect(rows.map((r) => [r.actedAt.slice(0, 19), r.beforeState, r.afterState, r.auditNotes])).toEqual([
+      expect(rows.map((r) => [r.actedAt.text.slice(0, 19), r.beforeState, r.afterState, r.auditNotes])).toEqual([
         ["2026-05-04T03:01:00", null, null, null],
         ["2026-05-04T03:00:00", { a: 1 }, { a: 2 }, { n: 1 }],
       ]);

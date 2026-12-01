@@ -10,6 +10,7 @@
 
 import { ulid } from "ulid";
 import type { QitemId } from "../qitem-id.js";
+import type { Instant, StoredTime } from "../time-values.js";
 
 export const MISSION_CONTROL_VERBS = [
   "approve",
@@ -31,7 +32,8 @@ export interface MissionControlActionRecordInput {
   actionVerb: MissionControlVerb;
   qitemId: QitemId | null;
   actorSession: string;
-  actedAt: string;
+  /** workspaces-pocg.15: the moment the domain took the action, off its own clock. */
+  actedAt: Instant;
   beforeState?: Record<string, unknown> | null;
   afterState?: Record<string, unknown> | null;
   reason?: string | null;
@@ -49,7 +51,7 @@ export interface MissionControlActionEntry {
   actionVerb: MissionControlVerb;
   qitemId: QitemId | null;
   actorSession: string;
-  actedAt: string;
+  actedAt: Instant;
   beforeState: Record<string, unknown> | null;
   afterState: Record<string, unknown> | null;
   reason: string | null;
@@ -58,6 +60,16 @@ export interface MissionControlActionEntry {
   notifyResult: string | null;
   auditNotes: Record<string, unknown> | null;
   identityProvenance: string | null;
+}
+
+/** workspaces-pocg.15: an action as the store reads it back. Its acted-at is the stored text, minted by the adapter's row mapping. */
+export type StoredMissionControlAction = Omit<MissionControlActionEntry, "actedAt"> & { actedAt: StoredTime };
+
+/** A stored action as it is served: its acted-at is the text the store holds, byte for byte, in the field's own position. */
+export type MissionControlActionView = Omit<MissionControlActionEntry, "actedAt"> & { actedAt: string };
+
+export function missionControlActionView(action: StoredMissionControlAction): MissionControlActionView {
+  return { ...action, actedAt: action.actedAt.text };
 }
 
 export class MissionControlActionLogError extends Error {
@@ -78,9 +90,9 @@ export class MissionControlActionLogError extends Error {
  */
 export interface MissionControlActionStore {
   append(entry: MissionControlActionEntry): void;
-  listRecent(limit: number): MissionControlActionEntry[];
-  listForQitem(qitemId: QitemId, limit: number): MissionControlActionEntry[];
-  listForActor(actorSession: string, limit: number): MissionControlActionEntry[];
+  listRecent(limit: number): StoredMissionControlAction[];
+  listForQitem(qitemId: QitemId, limit: number): StoredMissionControlAction[];
+  listForActor(actorSession: string, limit: number): StoredMissionControlAction[];
   countAll(): number;
   /**
    * TRANSITIONAL (pocg.9; deleted with pocg.18, which moves the transaction behind the store): true when this store writes through the same
@@ -140,15 +152,15 @@ export class MissionControlActionLog {
     return entry;
   }
 
-  listRecent(limit = 50): MissionControlActionEntry[] {
+  listRecent(limit = 50): StoredMissionControlAction[] {
     return this.store.listRecent(limit);
   }
 
-  listForQitem(qitemId: QitemId, limit = 50): MissionControlActionEntry[] {
+  listForQitem(qitemId: QitemId, limit = 50): StoredMissionControlAction[] {
     return this.store.listForQitem(qitemId, limit);
   }
 
-  listForActor(actorSession: string, limit = 50): MissionControlActionEntry[] {
+  listForActor(actorSession: string, limit = 50): StoredMissionControlAction[] {
     return this.store.listForActor(actorSession, limit);
   }
 

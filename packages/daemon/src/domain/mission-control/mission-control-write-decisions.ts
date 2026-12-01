@@ -115,7 +115,7 @@ export function decideClosure(facts: {
   /** Read after the refusals, as the contract read the clock after them. */
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
   evaluatedAt: Instant;
-}): MissionControlDecision<ClosurePlan & { evaluatedAt: string }> {
+}): MissionControlDecision<ClosurePlan & { evaluatedAt: Instant }> {
   const { input } = facts;
   const found = mutableSource(facts.source, input.qitemId);
   if (!found.ok) return found;
@@ -187,7 +187,7 @@ export function decideAnnotation(facts: {
   source: QueueItem | null;
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
   evaluatedAt: Instant;
-}): MissionControlDecision<AnnotationPlan & { evaluatedAt: string }> {
+}): MissionControlDecision<AnnotationPlan & { evaluatedAt: Instant }> {
   const { input } = facts;
   if (!input.annotation) return refuse("annotation_required", `verb=annotate requires annotation`, { verb: input.verb });
   const found = mutableSource(facts.source, input.qitemId);
@@ -219,7 +219,7 @@ export function decideResolution(facts: {
   source: QueueItem | null;
   /** The time the adapter read, once, inside its transaction: a value among the facts. A decision calls nothing. */
   evaluatedAt: Instant;
-}): MissionControlDecision<ResolutionPlan & { evaluatedAt: string; decision: string; source: QueueItem }> {
+}): MissionControlDecision<ResolutionPlan & { evaluatedAt: Instant; decision: string; source: QueueItem }> {
   const { input } = facts;
   const decision = input.decision?.trim();
   if (!decision) {

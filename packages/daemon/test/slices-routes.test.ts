@@ -206,6 +206,19 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       expect(body.decisions.rows[0]!.reason).toBe("looks good");
     });
 
+    it("serves a decision's and a story action's time as the text the action log holds (workspaces-pocg.15)", async () => {
+      writeSlice(slicesRoot, "mc-text-test", { "README.md": "---\nstatus: active\n---\n" });
+      insertQitem(db, { qitemId: "q-mc-t", body: "mc-text-test work" });
+      db.prepare(
+        `INSERT INTO mission_control_actions (action_id, action_verb, qitem_id, actor_session, acted_at, annotation)
+         VALUES ('01HXX0000000000000000TEXTA', 'annotate', 'q-mc-t', 'human@r', '2026-05-04 01:00:00', 'kept')`
+      ).run();
+      const res = await app.request("/api/slices/mc-text-test");
+      const body = (await res.json()) as { decisions: { rows: Array<{ ts: string }> }; story: { events: Array<{ kind: string; ts: string }> } };
+      expect(body.decisions.rows.map((r) => r.ts)).toEqual(["2026-05-04 01:00:00"]);
+      expect(body.story.events.filter((e) => e.kind.startsWith("mission_control.")).map((e) => e.ts)).toEqual(["2026-05-04 01:00:00"]);
+    });
+
     it("decisions tab lists the newest decision first, and an absent action log leaves the page composed with no decisions", async () => {
       writeSlice(slicesRoot, "mc-order-test", { "README.md": "---\nstatus: active\n---\n" });
       insertQitem(db, { qitemId: "q-mc-2", body: "mc-order-test work" });

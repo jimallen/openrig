@@ -23,6 +23,7 @@ import { derivePlanLockArtifacts, isContentlessPlanLockSet } from "./plan-lock-a
 import { sliceRelativeMediaPath } from "../review/compose.js";
 import { NODE_FILE_PRECEDENCE, resolveNodeFile } from "./node-file.js";
 import { decodeUtf8, type FileIo, type FileReader } from "../files/files-ports.js";
+import { instantOf } from "../time-values.js";
 
 export type ScopeTier = "slice" | "mission";
 export type ApprovalScope = "spec" | "delivery";
@@ -269,7 +270,7 @@ export class ScopeApproveService {
       : null;
     const priorCount = typeof frontmatter[fields.priors] === "number" ? (frontmatter[fields.priors] as number) : 0;
 
-    const approvedAt = (this.deps.now?.() ?? new Date()).toISOString();
+    const approvedAt = instantOf(this.deps.now?.() ?? new Date());
 
     // Stage-3 Lever A — plan-lock snapshot: ONLY a slice SPEC approval derives +
     // co-serializes the `locked-artifacts` set (mission/delivery NEVER create it;

@@ -28,6 +28,7 @@ import {
 import type { MissionControlFleetCliCapability } from "../domain/mission-control/mission-control-fleet-cli-capability.js";
 import {
   MissionControlAuditQueryError,
+  auditQueryView,
   type MissionControlAuditBrowse,
 } from "../domain/mission-control/audit-browse.js";
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
@@ -330,7 +331,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
     const approvalScope = c.req.query("approval_scope") || undefined;
     try {
       const result = audit.query({ qitemId, actionVerb, actorSession, since, until, limit, beforeId, scopeTier, scopeId, scopePath, approvalScope });
-      return c.json(result);
+      return c.json(auditQueryView(result));
     } catch (err) {
       if (err instanceof MissionControlAuditQueryError) {
         const status = err.code === "verb_unknown" ? 400 : 500;

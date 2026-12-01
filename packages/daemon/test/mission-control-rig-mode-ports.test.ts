@@ -28,7 +28,9 @@ import {
   MissionControlActionLogError,
   type MissionControlActionStore,
   type MissionControlVerb,
+  type StoredMissionControlAction,
 } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -52,10 +54,11 @@ class FakeActionStore implements MissionControlActionStore {
   readonly entries: MissionControlActionEntry[] = [];
   appends = 0;
   append(entry: MissionControlActionEntry): void { this.appends += 1; this.entries.push(entry); }
-  private newestFirst(): MissionControlActionEntry[] { return [...this.entries].reverse(); }
-  listRecent(limit: number): MissionControlActionEntry[] { return this.newestFirst().slice(0, limit); }
-  listForQitem(id: string, limit: number): MissionControlActionEntry[] { return this.newestFirst().filter((e) => e.qitemId === id).slice(0, limit); }
-  listForActor(actor: string, limit: number): MissionControlActionEntry[] { return this.newestFirst().filter((e) => e.actorSession === actor).slice(0, limit); }
+  /** Read back as the adapter reads a row: the acted-at minted as the stored text. */
+  private newestFirst(): StoredMissionControlAction[] { return [...this.entries].reverse().map((e) => ({ ...e, actedAt: storedTimeOf(e.actedAt) })); }
+  listRecent(limit: number): StoredMissionControlAction[] { return this.newestFirst().slice(0, limit); }
+  listForQitem(id: string, limit: number): StoredMissionControlAction[] { return this.newestFirst().filter((e) => e.qitemId === id).slice(0, limit); }
+  listForActor(actor: string, limit: number): StoredMissionControlAction[] { return this.newestFirst().filter((e) => e.actorSession === actor).slice(0, limit); }
   countAll(): number { return this.entries.length; }
   sharesConnectionWith(): boolean { return false; }
 }
@@ -78,7 +81,7 @@ const record = (scope: OperatorContextScope, overrides?: Partial<OperatorContext
   expiry_or_stale_rule: "re_confirm_on_long_gap", evidence_citation: "operator confirmed", ...overrides,
 });
 const input = (verb: Parameters<MissionControlActionLog["record"]>[0]["actionVerb"], extra: object = {}) =>
-  ({ actionVerb: verb, qitemId: mintQitemId("q-1"), actorSession: "human-operator@kernel", actedAt: "2026-05-04T01:00:00.000Z", ...extra });
+  ({ actionVerb: verb, qitemId: mintQitemId("q-1"), actorSession: "human-operator@kernel", actedAt: parseInstant("2026-05-04T01:00:00.000Z"), ...extra });
 
 describe("the mission-control action log over a fake store (domain rules, no SQL)", () => {
   it("refuses an unknown verb, an annotate with no annotation and a hold or drop with no reason, before anything is appended", () => {
@@ -184,8 +187,8 @@ describe("one contract table over the fake and the SQLite adapter", () => {
     it(`${name}: the action store appends, lists newest first by qitem and actor, and counts`, () => {
       const { actions } = make();
       const log = new MissionControlActionLog(actions);
-      const a = log.record(input("approve", { actorSession: "a@r", actedAt: "2026-05-04T01:00:00.000Z", beforeState: { s: 1 }, auditNotes: { k: "v" } }));
-      const b = log.record(input("annotate", { qitemId: mintQitemId("q-2"), actorSession: "b@r", annotation: "n", actedAt: "2026-05-04T02:00:00.000Z", notifyAttempted: true, notifyResult: "sent" }));
+      const a = log.record(input("approve", { actorSession: "a@r", actedAt: parseInstant("2026-05-04T01:00:00.000Z"), beforeState: { s: 1 }, auditNotes: { k: "v" } }));
+      const b = log.record(input("annotate", { qitemId: mintQitemId("q-2"), actorSession: "b@r", annotation: "n", actedAt: parseInstant("2026-05-04T02:00:00.000Z"), notifyAttempted: true, notifyResult: "sent" }));
       expect(log.listRecent().map((e) => e.actionId)).toEqual([b.actionId, a.actionId]);
       expect(log.listForQitem(mintQitemId("q-1")).map((e) => e.actionId)).toEqual([a.actionId]);
       expect(log.listForActor("b@r").map((e) => e.actionId)).toEqual([b.actionId]);
@@ -224,7 +227,7 @@ describe("one contract table over the fake and the SQLite adapter", () => {
     const { actions, search } = make("sqlite");
     const log = new MissionControlActionLog(actions);
     const verbs: MissionControlVerb[] = ["approve", "approve", "deny"];
-    const ids = verbs.map((verb) => log.record(input(verb, { reason: "r", actedAt: "2026-05-04T01:00:00.000Z" })).actionId);
+    const ids = verbs.map((verb) => log.record(input(verb, { reason: "r", actedAt: parseInstant("2026-05-04T01:00:00.000Z") })).actionId);
     const browse = new MissionControlAuditBrowse(search!);
     const first = browse.query({ limit: 2 });
     expect(first.hasMore).toBe(true);

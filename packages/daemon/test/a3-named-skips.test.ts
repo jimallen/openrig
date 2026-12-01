@@ -22,6 +22,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
@@ -50,7 +51,7 @@ describe("audit browse scope filters", () => {
   afterEach(() => db.close());
 
   const record = (actedAt: string, actorSession: string, auditNotes: Record<string, unknown>) =>
-    log.record({ actionVerb: "approve", qitemId: mintQitemId(qitemId), actorSession, beforeState: { a: 1 }, afterState: { a: 2 }, actedAt, auditNotes });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId(qitemId), actorSession, beforeState: { a: 1 }, afterState: { a: 2 }, actedAt: parseInstant(actedAt), auditNotes });
   const damage = (actionId: string) => db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, actionId);
   const NOTES = { scope_tier: "mission", scope_id: "m1", scope_path: "p/m1", approval_scope: "all" };
 

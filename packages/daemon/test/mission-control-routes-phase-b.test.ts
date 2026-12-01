@@ -19,6 +19,7 @@ import { StreamStore } from "../src/domain/stream-store.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { MissionControlReadLayer } from "../src/domain/mission-control/mission-control-read-layer.js";
 import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
@@ -200,6 +201,18 @@ describe("mission-control routes Phase B (PL-005)", () => {
   });
 
   describe("GET /audit", () => {
+    it("serves each row's acted-at as the text the store holds, in its own position (workspaces-pocg.15)", async () => {
+      const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
+      const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
+      const entry = actionLog.record({ actionVerb: "approve", qitemId: created.qitemId, actorSession: "alice@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
+      db.prepare("UPDATE mission_control_actions SET acted_at = ? WHERE action_id = ?").run("2026-05-04 05:00:00", entry.actionId);
+      const res = await app.request("/api/mission-control/audit");
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { rows: Array<Record<string, unknown>> };
+      expect(body.rows[0]!.actedAt).toBe("2026-05-04 05:00:00");
+      expect(Object.keys(body.rows[0]!)).toEqual(Object.keys(entry));
+    });
+
     it("returns rows + pagination metadata", async () => {
       const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
       // Seed an action.
@@ -208,7 +221,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
         actionVerb: "approve",
         qitemId: created.qitemId,
         actorSession: "alice@r",
-        actedAt: "2026-05-04T05:00:00.000Z",
+        actedAt: parseInstant("2026-05-04T05:00:00.000Z"),
       });
       const res = await app.request("/api/mission-control/audit");
       expect(res.status).toBe(200);
@@ -221,8 +234,8 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const { app, actionLog } = buildApp({ bus, queueRepo, bearerToken: null, withDispatcher: false });
       const a = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "a" });
       const b = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "b" });
-      actionLog.record({ actionVerb: "approve", qitemId: a.qitemId, actorSession: "x@r", actedAt: "2026-05-04T05:00:00Z" });
-      actionLog.record({ actionVerb: "approve", qitemId: b.qitemId, actorSession: "x@r", actedAt: "2026-05-04T05:01:00Z" });
+      actionLog.record({ actionVerb: "approve", qitemId: a.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
+      actionLog.record({ actionVerb: "approve", qitemId: b.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:01:00.000Z") });
       const res = await app.request(`/api/mission-control/audit?qitem_id=${a.qitemId}`);
       const body = (await res.json()) as { rows: Array<{ qitemId: string }> };
       expect(body.rows).toHaveLength(1);

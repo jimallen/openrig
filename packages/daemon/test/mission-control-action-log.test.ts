@@ -11,6 +11,7 @@ import {
   MISSION_CONTROL_VERBS,
 } from "../src/domain/mission-control/mission-control-action-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 
 describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
@@ -35,7 +36,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
         actionVerb: verb,
         qitemId: mintQitemId("q-1"),
         actorSession: "human-operator@kernel",
-        actedAt: "2026-05-04T01:00:00.000Z",
+        actedAt: parseInstant("2026-05-04T01:00:00.000Z"),
         annotation: verb === "annotate" ? "test annotation" : undefined,
         reason: verb === "hold" || verb === "drop" ? "test reason" : undefined,
       });
@@ -51,7 +52,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
         actionVerb: "annotate",
         qitemId: mintQitemId("q-1"),
         actorSession: "x@r",
-        actedAt: "2026-05-04T01:00:00.000Z",
+        actedAt: parseInstant("2026-05-04T01:00:00.000Z"),
       });
       throw new Error("should have thrown");
     } catch (err) {
@@ -67,7 +68,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
           actionVerb: verb,
           qitemId: mintQitemId("q-1"),
           actorSession: "x@r",
-          actedAt: "2026-05-04T01:00:00.000Z",
+          actedAt: parseInstant("2026-05-04T01:00:00.000Z"),
         });
         throw new Error("should have thrown");
       } catch (err) {
@@ -83,7 +84,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
         actionVerb: "totally-bogus" as never,
         qitemId: mintQitemId("q-1"),
         actorSession: "x@r",
-        actedAt: "2026-05-04T01:00:00.000Z",
+        actedAt: parseInstant("2026-05-04T01:00:00.000Z"),
       });
       throw new Error("should have thrown");
     } catch (err) {
@@ -97,7 +98,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
       actionVerb: "approve",
       qitemId: mintQitemId("q-1"),
       actorSession: "human@r",
-      actedAt: "2026-05-04T01:00:00.000Z",
+      actedAt: parseInstant("2026-05-04T01:00:00.000Z"),
       beforeState: { state: "pending" },
       afterState: { state: "done" },
       auditNotes: { evidence: "/path/x" },
@@ -109,16 +110,16 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   });
 
   it("listRecent returns DESC by acted_at", () => {
-    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: "2026-05-04T01:00:00.000Z" });
-    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: "2026-05-04T01:01:00.000Z" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: parseInstant("2026-05-04T01:00:00.000Z") });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: parseInstant("2026-05-04T01:01:00.000Z") });
     const list = log.listRecent();
-    expect(list[0]?.actedAt).toBe("2026-05-04T01:01:00.000Z");
-    expect(list[1]?.actedAt).toBe("2026-05-04T01:00:00.000Z");
+    expect(list[0]?.actedAt.text).toBe("2026-05-04T01:01:00.000Z");
+    expect(list[1]?.actedAt.text).toBe("2026-05-04T01:00:00.000Z");
   });
 
   it("listForQitem + listForActor filter correctly", () => {
-    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T01:00:00.000Z" });
-    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "bob@r", actedAt: "2026-05-04T01:01:00.000Z" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: parseInstant("2026-05-04T01:00:00.000Z") });
+    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "bob@r", actedAt: parseInstant("2026-05-04T01:01:00.000Z") });
     expect(log.listForQitem(mintQitemId("q-1"))).toHaveLength(2);
     expect(log.listForActor("alice@r")).toHaveLength(1);
     expect(log.listForActor("bob@r")).toHaveLength(1);

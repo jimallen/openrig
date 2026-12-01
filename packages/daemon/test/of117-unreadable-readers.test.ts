@@ -36,6 +36,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
@@ -576,8 +577,8 @@ describe("SQL filters over saved JSON columns skip a damaged row instead of endi
     const q = await item("audited");
     const log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const input = { actionVerb: "approve" as const, qitemId: q.qitemId, actorSession: "alice@r", beforeState: { a: 1 }, afterState: { a: 2 } };
-    const good = log.record({ ...input, actedAt: "2026-05-04T03:00:00.000Z", auditNotes: { scope_tier: "mission", scope_id: "m1", scope_path: "p/m1", approval_scope: "all" } });
-    const bad = log.record({ ...input, actedAt: "2026-05-04T03:01:00.000Z", auditNotes: { scope_tier: "mission" } });
+    const good = log.record({ ...input, actedAt: parseInstant("2026-05-04T03:00:00.000Z"), auditNotes: { scope_tier: "mission", scope_id: "m1", scope_path: "p/m1", approval_scope: "all" } });
+    const bad = log.record({ ...input, actedAt: parseInstant("2026-05-04T03:01:00.000Z"), auditNotes: { scope_tier: "mission" } });
     db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, bad.actionId);
     const browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     for (const filter of [{ scopeTier: "mission" }, { scopeId: "m1" }, { scopePath: "p/m1" }, { approvalScope: "all" }]) {

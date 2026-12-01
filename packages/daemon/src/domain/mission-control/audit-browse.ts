@@ -9,10 +9,13 @@
 
 import type { QitemId } from "../qitem-id.js";
 import {
-  type MissionControlActionEntry,
+  type MissionControlActionView,
   type MissionControlVerb,
+  type StoredMissionControlAction,
   MISSION_CONTROL_VERBS,
+  missionControlActionView,
 } from "./mission-control-action-log.js";
+import type { StoredTime } from "../time-values.js";
 
 export interface AuditQueryInput {
   qitemId?: string;
@@ -37,7 +40,7 @@ export interface AuditQueryInput {
 }
 
 export interface AuditQueryResult {
-  rows: MissionControlActionEntry[];
+  rows: StoredMissionControlAction[];
   hasMore: boolean;
   nextBeforeId: string | null;
   /** OF-168: present only when a scope filter was given AND rows matching every OTHER filter have an `audit_notes_json` that is not
@@ -98,7 +101,8 @@ export interface ApprovalRecordedQuestion {
 /** One operator action as the readers see it: the columns the timeline and the decisions need, in the domain's words. */
 export interface OperatorActionRecord {
   actionId: string;
-  actedAt: string; // plain string until pocg.15 lands Instant
+  /** workspaces-pocg.15: the stored text, minted by the adapter's row mapping; every served form reads `text`. */
+  actedAt: StoredTime;
   qitemId: QitemId;
   actionVerb: string;
   actorSession: string;
@@ -106,6 +110,13 @@ export interface OperatorActionRecord {
   afterStateJson: string | null;
   reason: string | null;
   annotation: string | null;
+}
+
+/** workspaces-pocg.15: an audit page as it is served: each row's acted-at is the text the store holds, in the field's own position. */
+export type AuditQueryView = Omit<AuditQueryResult, "rows"> & { rows: MissionControlActionView[] };
+
+export function auditQueryView(result: AuditQueryResult): AuditQueryView {
+  return { ...result, rows: result.rows.map(missionControlActionView) };
 }
 
 export class MissionControlAuditBrowse {

@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { NAMED_ROWS_LIMIT } from "../domain/named-rows.js";
 import type { ApprovalRecordedQuestion, AuditQueryResult, AuditSearch, MissionControlActionQuestions, MissionControlAuditSearch, OperatorActionRecord } from "../domain/mission-control/audit-browse.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { storedTimeOf } from "../domain/time-values.js";
 import { type ActionRow, actionRowToEntry } from "./sqlite-mission-control-action-store.js";
 
 export class SqliteMissionControlAuditSearch implements MissionControlAuditSearch, MissionControlActionQuestions {
@@ -139,7 +140,7 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
     }>;
     return rows.map((r) => ({
       actionId: r.action_id,
-      actedAt: r.acted_at,
+      actedAt: storedTimeOf(r.acted_at),
       qitemId: r.qitem_id,
       actionVerb: r.action_verb,
       actorSession: r.actor_session,

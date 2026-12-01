@@ -76,19 +76,19 @@ export interface ClosureApplied {
   createdQitemId: QitemId | null;
   createdDestination: string | undefined;
   createdNudge: boolean | undefined;
-  /** When the decision was taken (the audit row's acted-at). */
-  evaluatedAt: string;
+  /** When the decision was taken (the audit row's acted-at): the contract's clock, minted once per write (workspaces-pocg.15). */
+  evaluatedAt: Instant;
 }
 
 export interface AnnotationApplied {
   action: MissionControlActionEntry;
-  evaluatedAt: string;
+  evaluatedAt: Instant;
 }
 
 /** What a resolution left behind: the owner to nudge and the decision text, both as the transaction read and recorded them. */
 export interface ResolutionApplied {
   action: MissionControlActionEntry;
-  evaluatedAt: string;
+  evaluatedAt: Instant;
   decision: string;
   ownerSession: string;
 }

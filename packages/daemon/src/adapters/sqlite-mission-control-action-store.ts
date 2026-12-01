@@ -9,7 +9,9 @@ import type {
   MissionControlActionEntry,
   MissionControlActionStore,
   MissionControlVerb,
+  StoredMissionControlAction,
 } from "../domain/mission-control/mission-control-action-log.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 /** One row of mission_control_actions, as stored. Shared with the audit-browse adapter, which reads the same table. */
 export interface ActionRow {
@@ -28,13 +30,13 @@ export interface ActionRow {
   identity_provenance?: string | null;
 }
 
-export function actionRowToEntry(row: ActionRow): MissionControlActionEntry {
+export function actionRowToEntry(row: ActionRow): StoredMissionControlAction {
   return {
     actionId: row.action_id,
     actionVerb: row.action_verb as MissionControlVerb,
     qitemId: row.qitem_id,
     actorSession: row.actor_session,
-    actedAt: row.acted_at,
+    actedAt: storedTimeOf(row.acted_at),
     // OF-51: a damaged state column reads as no recorded state, never a 500 for the whole audit listing.
     beforeState: readStoredJsonObject(row.before_state_json),
     afterState: readStoredJsonObject(row.after_state_json),
@@ -102,7 +104,7 @@ export class SqliteMissionControlActionStore implements MissionControlActionStor
     }
   }
 
-  listRecent(limit: number): MissionControlActionEntry[] {
+  listRecent(limit: number): StoredMissionControlAction[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM mission_control_actions
@@ -112,7 +114,7 @@ export class SqliteMissionControlActionStore implements MissionControlActionStor
     return rows.map(actionRowToEntry);
   }
 
-  listForQitem(qitemId: QitemId, limit: number): MissionControlActionEntry[] {
+  listForQitem(qitemId: QitemId, limit: number): StoredMissionControlAction[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM mission_control_actions WHERE qitem_id = ?
@@ -122,7 +124,7 @@ export class SqliteMissionControlActionStore implements MissionControlActionStor
     return rows.map(actionRowToEntry);
   }
 
-  listForActor(actorSession: string, limit: number): MissionControlActionEntry[] {
+  listForActor(actorSession: string, limit: number): StoredMissionControlAction[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM mission_control_actions WHERE actor_session = ?

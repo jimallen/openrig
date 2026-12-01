@@ -8,6 +8,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 let db: Database.Database;
 let port: SqliteMissionControlAuditSearch;
@@ -47,7 +48,7 @@ describe("actions on queue items: oldest first and newest first", () => {
 
   it("each row carries the columns the readers use, in the domain's words, with absent fields as null", () => {
     const [first, second] = port.actionsOnQitemsOldestFirst(["q-1", "q-2"]);
-    expect(first).toEqual({ actionId: "a1", actedAt: "2026-07-01T00:00:00.000Z", qitemId: "q-1", actionVerb: "annotate", actorSession: "op@host", beforeStateJson: '{"s":"before"}', afterStateJson: '{"s":"after"}', reason: "r1", annotation: null });
+    expect(first).toEqual({ actionId: "a1", actedAt: storedTimeOf("2026-07-01T00:00:00.000Z"), qitemId: "q-1", actionVerb: "annotate", actorSession: "op@host", beforeStateJson: '{"s":"before"}', afterStateJson: '{"s":"after"}', reason: "r1", annotation: null });
     expect(second).toMatchObject({ actionId: "a3", reason: "ignored-here", annotation: "n2" });
   });
 

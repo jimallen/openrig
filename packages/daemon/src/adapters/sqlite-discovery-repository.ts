@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { DiscoveredSession, DiscoveryStatus, RuntimeHint, Confidence } from "../domain/discovery-types.js";
+import { storedTimeOf } from "../domain/time-values.js";
 import type { DiscoveryRepository, UpsertData } from "../domain/discovery-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -139,8 +140,8 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
       configJson: row.config_json,
       status: row.status as DiscoveryStatus,
       claimedNodeId: row.claimed_node_id,
-      firstSeenAt: row.first_seen_at,
-      lastSeenAt: row.last_seen_at,
+      firstSeenAt: storedTimeOf(row.first_seen_at),
+      lastSeenAt: storedTimeOf(row.last_seen_at),
     };
   }
 }

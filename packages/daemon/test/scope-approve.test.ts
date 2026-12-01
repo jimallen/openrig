@@ -18,6 +18,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 // Stage-3 Lever A (REV4 348f84f3 §4/§6) — gather+compose render-parity RED drives
@@ -112,7 +113,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       actionVerb: "annotate",
       qitemId: null,
       actorSession: "a@r",
-      actedAt: new Date().toISOString(),
+      actedAt: instantOf(new Date()),
       annotation: "n",
     });
     const rows = auditBrowse.query({

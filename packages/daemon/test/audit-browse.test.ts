@@ -6,6 +6,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import {
   MissionControlAuditBrowse,
   MissionControlAuditQueryError,
@@ -33,10 +34,10 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
     log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     audit = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
     // Seed varied actions across q-1 and q-2 with different verbs + actors + times.
-    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:00:00.000Z" });
-    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:01:00.000Z" });
-    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-2"), actorSession: "bob@r", actedAt: "2026-05-04T03:02:00.000Z" });
-    log.record({ actionVerb: "annotate", qitemId: mintQitemId("q-2"), actorSession: "alice@r", actedAt: "2026-05-04T03:03:00.000Z", annotation: "test" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: parseInstant("2026-05-04T03:00:00.000Z") });
+    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: parseInstant("2026-05-04T03:01:00.000Z") });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-2"), actorSession: "bob@r", actedAt: parseInstant("2026-05-04T03:02:00.000Z") });
+    log.record({ actionVerb: "annotate", qitemId: mintQitemId("q-2"), actorSession: "alice@r", actedAt: parseInstant("2026-05-04T03:03:00.000Z"), annotation: "test" });
   });
 
   afterEach(() => db.close());
@@ -44,8 +45,8 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   it("query without filters returns all rows DESC by acted_at", () => {
     const result = audit.query({});
     expect(result.rows).toHaveLength(4);
-    expect(result.rows[0]!.actedAt).toBe("2026-05-04T03:03:00.000Z");
-    expect(result.rows[3]!.actedAt).toBe("2026-05-04T03:00:00.000Z");
+    expect(result.rows[0]!.actedAt.text).toBe("2026-05-04T03:03:00.000Z");
+    expect(result.rows[3]!.actedAt.text).toBe("2026-05-04T03:00:00.000Z");
   });
 
   it("filter by qitem_id (exact)", () => {
@@ -69,13 +70,13 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   it("filter by since (acted_at >= since)", () => {
     const result = audit.query({ since: "2026-05-04T03:02:00.000Z" });
     expect(result.rows).toHaveLength(2);
-    expect(result.rows.every((r) => r.actedAt >= "2026-05-04T03:02:00.000Z")).toBe(true);
+    expect(result.rows.every((r) => r.actedAt.text >= "2026-05-04T03:02:00.000Z")).toBe(true);
   });
 
   it("filter by until (acted_at <= until)", () => {
     const result = audit.query({ until: "2026-05-04T03:01:00.000Z" });
     expect(result.rows).toHaveLength(2);
-    expect(result.rows.every((r) => r.actedAt <= "2026-05-04T03:01:00.000Z")).toBe(true);
+    expect(result.rows.every((r) => r.actedAt.text <= "2026-05-04T03:01:00.000Z")).toBe(true);
   });
 
   it("filter by since AND until (range)", () => {

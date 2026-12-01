@@ -431,7 +431,7 @@ export class SliceDetailProjector {
         for (const a of this.actionQuestions.actionsOnQitemsOldestFirst(slice.qitemIds)) {
           const note = a.annotation ?? a.reason;
           events.push({
-            ts: a.actedAt,
+            ts: a.actedAt.text,
             phase: phaseFor(a.qitemId),
             kind: `mission_control.${a.actionVerb}`,
             actorSession: a.actorSession,
@@ -675,7 +675,7 @@ export class SliceDetailProjector {
     // A failing action-log read throws; project() names it in `unavailable` (workspaces-pocg.9.16).
     return this.actionQuestions.actionsOnQitemsNewestFirst(slice.qitemIds).map((r) => ({
       actionId: r.actionId,
-      ts: r.actedAt,
+      ts: r.actedAt.text,
       actor: r.actorSession,
       verb: r.actionVerb,
       qitemId: r.qitemId,
