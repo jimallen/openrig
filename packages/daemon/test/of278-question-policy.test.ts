@@ -323,6 +323,26 @@ describe("SeatQuestionService", () => {
     expect(db.prepare("SELECT noted_at IS NOT NULL AS n FROM seat_questions").get()).toEqual({ n: 1 });
   });
 
+  // workspaces-pocg.15: the stored text is "2031-03-04T10:00:00Z" (no milliseconds), the same moment as T0, so the wait is unchanged and only
+  // a reader that re-writes the time (its parsed instant reads "...00.000Z") could tell the two apart.
+  it("an auto-answered question's event carries its asked time as the text the store holds (workspaces-pocg.15)", async () => {
+    dialogOpens();
+    const svc = build();
+    expect((await svc.wait(asked())).action).toBe("wait");
+    db.prepare("UPDATE seat_questions SET asked_at = ?").run("2031-03-04T10:00:00Z");
+    expect((await askUntilSettled(svc)).action).toBe("answer");
+    expect(events).toEqual([expect.objectContaining({ type: "seat.question_auto_answered", askedAt: "2031-03-04T10:00:00Z" })]);
+  });
+  it("a question held when the rig turned the policy off carries its asked time as the text the store holds (workspaces-pocg.15)", async () => {
+    dialogOpens();
+    const svc = build();
+    expect((await svc.wait(asked())).action).toBe("wait");
+    db.prepare("UPDATE seat_questions SET asked_at = ?").run("2031-03-04T10:00:00Z");
+    db.prepare("UPDATE rigs SET question_auto_answer_minutes = 0 WHERE id = ?").run(rigId);
+    await askUntilSettled(svc);
+    expect(events).toEqual([expect.objectContaining({ type: "seat.question_held", askedAt: "2031-03-04T10:00:00Z" })]);
+  });
+
   it("F2: a rig that turned the policy off while a question waited answers nothing: the question is held and named", async () => {
     dialogOpens();
     const svc = build();

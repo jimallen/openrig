@@ -26,13 +26,13 @@ function buildApp(opts: {
   classifier: ProjectClassifier;
   leaseMgr: ClassifierLeaseManager;
   attempts?: ClassificationAttemptLedger;
-}): Hono {
-  const app = new Hono();
+}): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("projectClassifier" as never, opts.classifier);
-    c.set("classifierLeaseManager" as never, opts.leaseMgr);
-    if (opts.attempts) c.set("classificationAttemptLedger" as never, opts.attempts);
+    c.set("eventBus", opts.eventBus);
+    c.set("projectClassifier", opts.classifier);
+    c.set("classifierLeaseManager", opts.leaseMgr);
+    if (opts.attempts) c.set("classificationAttemptLedger", opts.attempts);
     // workspaces-kzjz D1: these calls name the classifier in the body with no seat identity, so they act only with a bearer this daemon
     // holds; the app holds one and every call presents it (the plain-shell path). The no-bearer refusal is pinned in kzjz-absent-identity.test.ts.
     holdBearerTokens(c, { anyPeer: [SHELL_TOKEN] });
@@ -50,7 +50,7 @@ describe("projects routes (PL-004 Phase B)", () => {
   let leaseMgr: ClassifierLeaseManager;
   let classifier: ProjectClassifier;
   let streamStore: StreamStore;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
 
   // R1 fix (BLOCKER 1): tests now migrate streamItemsSchema (Phase A
   // migration 023) and seed real stream_items rows so the L1→L2 FK +
