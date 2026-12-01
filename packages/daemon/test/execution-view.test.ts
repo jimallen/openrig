@@ -332,6 +332,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
 
   it("uses injected active mission facts for the default mission", async () => {
     fs.mkdirSync(path.join(missionsRoot, "release-10.0", "slices"), { recursive: true });
+    fs.mkdirSync(path.join(missionsRoot, "release-11.0", "slices"), { recursive: true });
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "executionActiveMissionRows").mockReturnValue([{ tags: '["mission:release-10.0"]', body: null }]);
     const view = await buildExecutionView({ db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
