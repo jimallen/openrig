@@ -2641,6 +2641,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.reviewGatherer = new ReviewGatherer({
       files: nodeReviewFiles,
       db,
+      queueItems: queuePorts.items,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       gitRepoPath: process.env["OPENRIG_REVIEW_GIT_REPO"] ?? null,

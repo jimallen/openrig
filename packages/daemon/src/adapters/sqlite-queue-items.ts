@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -9,6 +9,22 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {
+    const row = this.db.prepare(`SELECT qitem_id, state, destination_session, ts_created, claimed_at, closure_required_at
+      FROM queue_items WHERE qitem_id = ?`).get(id) as { qitem_id: string; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null } | undefined;
+    return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, destinationSession: row.destination_session,
+      createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
+      closureRequiredAt: row.closure_required_at == null ? null : storedTimeOf(row.closure_required_at) } : null;
+  }
+
+  reviewWorkflowExceptionCandidates(instanceId: string): ReviewWorkflowExceptionCandidate[] {
+    const rows = this.db.prepare(`SELECT qitem_id, destination_session, tier, ts_created, summary FROM queue_items
+      WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? AND tags LIKE ? ORDER BY rowid`)
+      .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as Array<{ qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session,
+      tier: row.tier, createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), summary: row.summary }));
   }
 
   activeIdsForDestinations(sessionNames: readonly string[]): QitemId[] {

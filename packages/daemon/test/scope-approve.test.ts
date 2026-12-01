@@ -255,7 +255,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       new ScopeApproveService({ fileIo: createNodeFileIo(), missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)) })
         .approve({ scopeTier: "slice", scopePath: "release-y/slices/20-plan", approvalScope: "spec", actorSession: "pm-lead@openrig-pm" });
       const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(gdb), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db: gdb });
-      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db: gdb, actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
+      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), db: gdb, actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
       const composed = gatherer.composeSlice("20-plan");
       expect(composed).not.toBeNull();
       const locked = composed!.plan.lockedArtifacts;

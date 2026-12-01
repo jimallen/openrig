@@ -40,7 +40,8 @@ import { evaluateStepDeadline } from "../workflow-deadline.js";
 import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { QueueItems } from "../queue-items.js";
 import { instantOf, storedInstantMs } from "../time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../sqlite-time.js";
 
@@ -57,6 +58,7 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
 export interface ReviewGathererDeps {
   files: ReviewFiles;
   db: Database.Database;
+  queueItems: Pick<QueueItems, "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "sharesConnectionWith">;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
   actionQuestions: MissionControlActionQuestions;
@@ -118,6 +120,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
 export class ReviewGatherer {
   private readonly files: ReviewFiles;
   private readonly db: Database.Database;
+  private readonly queueItems: ReviewGathererDeps["queueItems"];
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly gitRepoPath: string | null;
@@ -126,6 +129,8 @@ export class ReviewGatherer {
   private readonly now: () => string;
 
   constructor(deps: ReviewGathererDeps) {
+    if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
+    this.queueItems = deps.queueItems;
     this.files = deps.files;
     this.db = deps.db;
     this.indexer = deps.indexer;
@@ -418,17 +423,7 @@ export class ReviewGatherer {
         } catch {
           frontierUnreadable = true;
         }
-        const packets = frontier.map(
-          (id) =>
-            this.db
-              .prepare(
-                `SELECT qitem_id, state, destination_session, ts_created, claimed_at, closure_required_at
-                 FROM queue_items WHERE qitem_id = ?`,
-              )
-              .get(id) as
-              | { qitem_id: QitemId; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }
-              | undefined,
-        );
+        const packets = frontier.map(id => this.queueItems.reviewFrontierPacketOf(mintQitemId(id)));
         const frontierRefsNonOpenPacket =
           (row.status === "active" || row.status === "waiting") &&
           packets.some((p) => p && !["pending", "in-progress", "blocked"].includes(p.state));
@@ -442,12 +437,12 @@ export class ReviewGatherer {
           packets.map((p) =>
             p
               ? {
-                  qitemId: p.qitem_id,
+                  qitemId: p.qitemId,
                   state: p.state,
-                  destinationSession: p.destination_session,
-                  tsCreated: p.ts_created,
-                  claimedAt: p.claimed_at,
-                  closureRequiredAt: p.closure_required_at,
+                  destinationSession: p.destinationSession,
+                  tsCreated: (p.createdAt?.text ?? null) as string,
+                  claimedAt: p.claimedAt?.text ?? null,
+                  closureRequiredAt: p.closureRequiredAt?.text ?? null,
                 }
               : null,
           ),
@@ -455,18 +450,8 @@ export class ReviewGatherer {
         );
         // The instance's newest open exception item, by Instant (hxz2 F001): ordering ts_created as text put a SQLite-text time
         // behind every ISO time on its day.
-        const items = this.db
-          .prepare(
-            `SELECT qitem_id, destination_session, tier, ts_created, summary
-             FROM queue_items
-             WHERE state IN ('pending','in-progress','blocked')
-               AND tags LIKE ? AND tags LIKE ?
-             ORDER BY rowid`,
-          )
-          .all(`%"instance:${row.instance_id}"%`, `%"workflow-exception"%`) as Array<
-          { qitem_id: QitemId; destination_session: string; tier: string | null; ts_created: string; summary: string | null }
-        >;
-        const item = items.reduce<(typeof items)[number] | undefined>((acc, r) => (!acc || storedLater(r.ts_created, acc.ts_created) ? r : acc), undefined);
+        const items = this.queueItems.reviewWorkflowExceptionCandidates(row.instance_id);
+        const item = items.reduce<(typeof items)[number] | undefined>((acc, r) => (!acc || storedLater(r.createdAt?.text, acc.createdAt?.text) ? r : acc), undefined);
         out.push({
           instanceId: row.instance_id,
           workflowName: row.workflow_name,
@@ -480,11 +465,11 @@ export class ReviewGatherer {
           ...(frontierUnreadable ? { unreadable: ["current_frontier_json"] } : {}),
           openItem: item
             ? {
-                qitemId: item.qitem_id,
-                destinationSession: item.destination_session,
+                qitemId: item.qitemId,
+                destinationSession: item.destinationSession,
                 humanRouted:
-                  item.tier === "human-gate" || /^human(?:-[A-Za-z0-9._-]+)?@(kernel|host)$/.test(item.destination_session),
-                createdAtIso: item.ts_created,
+                  item.tier === "human-gate" || /^human(?:-[A-Za-z0-9._-]+)?@(kernel|host)$/.test(item.destinationSession),
+                createdAtIso: item.createdAt?.text ?? null,
                 summary: item.summary,
               }
             : null,

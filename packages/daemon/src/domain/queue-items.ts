@@ -147,7 +147,19 @@ export interface SliceFallbackMembershipRow { qitemId: QitemId; body: string; ta
 
 export interface SliceMemberCreatedTime { qitemId: QitemId; createdAt: StoredTime | null }
 
+export interface ReviewFrontierPacket {
+  qitemId: QitemId; state: string; destinationSession: string; createdAt: StoredTime | null;
+  claimedAt: StoredTime | null; closureRequiredAt: StoredTime | null;
+}
+export interface ReviewWorkflowExceptionCandidate {
+  qitemId: QitemId; destinationSession: string; tier: string | null; createdAt: StoredTime | null; summary: string | null;
+}
+
 export interface QueueItems {
+  /** Recorded frontier packet, including terminal states, or null if absent. */
+  reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
+  /** Open exception candidates in physical row order for one workflow instance. */
+  reviewWorkflowExceptionCandidates(instanceId: string): ReviewWorkflowExceptionCandidate[];
   /** Active item IDs addressed to the given sessions, in ID order. */
   activeIdsForDestinations(sessionNames: readonly string[]): QitemId[];
   /** Stored creation times for selected member IDs, omitting missing rows. */

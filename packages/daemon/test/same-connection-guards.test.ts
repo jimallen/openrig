@@ -45,6 +45,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
@@ -290,6 +291,8 @@ const ROWS: Row[] = [
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue items must share the same db handle",
+    act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(other).items })) },
   { site: "domain/rig-edge-service.ts", text: "RigEdgeService: rigRecords must share the same db handle",
     act: (db, other) => new RigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
   ...(["sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({

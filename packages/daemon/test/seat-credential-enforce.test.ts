@@ -107,7 +107,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const fileIo = createNodeFileIo();
   const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
   const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
+  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, missionControlBearerToken: "operator-test-token", appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];

@@ -1,4 +1,5 @@
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -28,7 +29,7 @@ function database(upgrade = false): Database.Database {
 }
 function compose(db: Database.Database) {
   // Rig review uses queue/session projections, never the slice indexer.
-  return new ReviewGatherer({ files: nodeReviewFiles, repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
+  return new ReviewGatherer({ files: nodeReviewFiles, queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
 }
 function seed(db: Database.Database) {
   const insert = db.prepare(`INSERT INTO queue_items
