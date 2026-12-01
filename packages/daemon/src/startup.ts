@@ -1933,6 +1933,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     liveGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
+    reviewFiles: nodeReviewFiles,
     hostEnvironment,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,

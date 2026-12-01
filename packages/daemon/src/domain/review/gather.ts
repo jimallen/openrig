@@ -116,7 +116,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
 }
 
 export class ReviewGatherer {
-  readonly files: ReviewFiles;
+  private readonly files: ReviewFiles;
   private readonly db: Database.Database;
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;

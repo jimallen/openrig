@@ -74,7 +74,7 @@ describe("POST /api/review/freeze", () => {
       }
       await next();
     });
-    app.route("/api/review", reviewRoutes());
+    app.route("/api/review", reviewRoutes(nodeReviewFiles));
   });
 
   afterEach(() => {
@@ -305,7 +305,7 @@ describe("POST /api/review/freeze", () => {
       c.set("protectedPaths", NO_PROTECTED_PATHS);
       await next();
     });
-    narrowApp.route("/api/review", reviewRoutes());
+    narrowApp.route("/api/review", reviewRoutes(nodeReviewFiles));
     approvedSlice("35-outside");
     const res = await narrowApp.request("/api/review/freeze", {
       method: "POST",
@@ -317,6 +317,39 @@ describe("POST /api/review/freeze", () => {
     expect(body.error).toBe("allowlist_missing");
     expect(body.hint).toContain("OPENRIG_FILES_ALLOWLIST");
     fs.rmSync(otherRoot, { recursive: true, force: true });
+  });
+
+  it("uses the route's own file port for freeze containment", async () => {
+    const dir = approvedSlice("route-port");
+    const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
+    const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
+    const routeApp = new Hono<Vars>();
+    routeApp.use("*", async (c, next) => {
+      c.set("reviewGatherer", gatherer);
+      c.set("fileWriteService", writeService);
+      c.set("filesAllowlist", allowlist);
+      await next();
+    });
+    routeApp.route("/api/review", reviewRoutes({ ...nodeReviewFiles, realPath: () => { throw new Error("refused by route port"); } }));
+    const res = await routeApp.request("/api/review/freeze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "slice", name: "route-port", actor: "approver@host" }),
+    });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("allowlist_missing");
+    expect(fs.readdirSync(dir).filter((name) => name.startsWith("REVIEW-"))).toEqual([]);
+  });
+
+  it("refuses freeze if the route file port was not supplied", async () => {
+    const routeApp = new Hono<Vars>();
+    routeApp.use("*", async (c, next) => { c.set("reviewGatherer", gatherer); await next(); });
+    routeApp.route("/api/review", reviewRoutes());
+    const res = await routeApp.request("/api/review/freeze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope: "slice", name: "any", actor: "approver@host" }),
+    });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("review_files_unavailable");
   });
 
   // rev1 fixback at d6135921 — the slice-19 path-containment class: the frozen

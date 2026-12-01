@@ -1,4 +1,3 @@
-import type { ReviewFiles } from "../review/review-files.js";
 // Slice Story View v0 + v1 — per-tab payload projector.
 //
 // Given a SliceRecord (from SliceIndexer), this assembles the full
@@ -20,6 +19,7 @@ import type { ReviewFiles } from "../review/review-files.js";
 // when bound to a workflow_instance, the value is the spec-defined
 // step.id; otherwise null (UI groups under "Untagged").
 
+import type { ReviewFiles } from "../review/review-files.js";
 import * as fs from "node:fs";
 import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
