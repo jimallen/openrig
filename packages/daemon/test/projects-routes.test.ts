@@ -320,6 +320,8 @@ describe("projects routes (PL-004 Phase B)", () => {
     const abstained = await (await post(`/api/projects/attempts/${begun.attemptId as string}/abstain`, finish)).json() as Record<string, unknown>;
     expect(abstained.createdAt).toBe(stored);
     expect(abstained.updatedAt).not.toBe(stored);
+    const updatedText = (id: unknown) => (db.prepare("SELECT updated_at FROM classification_attempts WHERE attempt_id = ?").get(id) as { updated_at: string }).updated_at;
+    expect(abstained.updatedAt).toBe(updatedText(begun.attemptId));
 
     const second = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
       Record<string, unknown>;
@@ -327,9 +329,10 @@ describe("projects routes (PL-004 Phase B)", () => {
     const failed = await (await post(`/api/projects/attempts/${second.attemptId as string}/fail`,
       { ...finish, executionId: second.executionId })).json() as Record<string, unknown>;
     expect(failed.createdAt).toBe(stored);
+    expect(failed.updatedAt).toBe(updatedText(second.attemptId));
     db.prepare("UPDATE classification_attempts SET updated_at = ?, retry_after = ? WHERE attempt_id = ?").run(stored, "2000-01-01T00:00:00.000Z", second.attemptId);
     const reissued = await (await post("/api/projects/attempts/begin", { ...identity("item-2"), leaseId: lease.leaseId, classifierSession: "alice@rig" })).json() as
       Record<string, unknown>;
-    expect(reissued).toMatchObject({ attemptId: second.attemptId, createdAt: stored });
+    expect(reissued).toMatchObject({ attemptId: second.attemptId, createdAt: stored, updatedAt: updatedText(second.attemptId) });
   });
 });
