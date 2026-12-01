@@ -92,6 +92,9 @@ describe("session-name lookup port parity", () => {
     }
     expect(lookup.composedSeats("same", "dev-impl")).toEqual(findComposedSeatNodes(db, "same", "dev-impl").map((x) => ({ nodeId: x.node_id, archived: x.archived })));
     for (const id of ["n1", "n3", "missing"]) expect(lookup.isNodeArchived(nodeId(id))).toBe(isNodeInArchivedRig(db, nodeId(id)));
+    db.prepare("UPDATE rigs SET archived_at = '2026-02-01' WHERE id IN ('r1','r2')").run();
+    expect(lookup.bindingNode("dev@same")).toBe(findBindingNodeLiveFirst(db, "dev@same"));
+    expect(lookup.bindingNode("dev@same")).toBe("n3");
   });
 
   it("keeps ambiguity text exactly, including missing and archived rigs", () => {
