@@ -1019,6 +1019,11 @@ export class MessageStore implements SeatMessages {
     this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0 WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
   }
 
+  /** One atomic commit records the inline cut and clears its wait, before any part is pasted. */
+  markInlineParts(id: MessageId, parts: number): void {
+    this.db.prepare(`UPDATE outbox_entries SET message_parts = ?, message_parts_done = 0, message_no_socket_since_ms = NULL WHERE outbox_id = ? AND ${OPEN}`).run(parts, id);
+  }
+
   partsOf(id: MessageId): number | null {
     return (this.db.prepare("SELECT message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(id) as { parts: number | null } | undefined)?.parts ?? null;
   }

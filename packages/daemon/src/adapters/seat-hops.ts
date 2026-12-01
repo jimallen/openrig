@@ -30,6 +30,7 @@ export interface HopRows {
   clearNoSocketWait(id: MessageId): void;
   partsOf(id: MessageId): number | null;
   markParts(id: MessageId, parts: number): void;
+  markInlineParts(id: MessageId, parts: number): void;
 }
 
 /** Where a long message's text waits for the seat's gate hook. */
@@ -376,15 +377,14 @@ export class ClaudeSeatHop implements LastHop {
     // (a `rig seat launch --fresh --stop`, a handover, a restore) is replacing: that session is about to die with the text. The decision and the
     // write are made under the guard's lifecycle exclusion, so a lease taken while eligibility is read stops the write. It pauses as a paste does.
     const socket = await this.trySocket(message, text);
-    if (typeof socket !== "string") { this.deps.rows.clearNoSocketWait(message.ids[0]); return socket; }
+    if (typeof socket !== "string") return socket;
     // The paste stays outside the exclusion: it queues on the guard's serial lease, which a lifecycle holds while it waits for socket writes to end.
     const pasted = this.pasteable(message);
     if (pasted === null) {
       // workspaces-7w59 (a): past the wait, the row goes in parts pasted whole, body in the prompt. The cut is recorded before the first byte.
       const cut = this.inlineDue(message);
       if (cut === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
-      this.deps.rows.markParts(cut.row.ids[0], cut.parts.length);
-      this.deps.rows.clearNoSocketWait(cut.row.ids[0]);
+      this.deps.rows.markInlineParts(cut.row.ids[0], cut.parts.length);
       return carrying(await this.paste(cut.row, inlinePartText(cut, 1, this.deps.rows)), cut.row, message);
     }
     return carrying(await this.paste(pasted, markedText(pasted, this.deps.rows)!), pasted, message);
@@ -411,7 +411,9 @@ export class ClaudeSeatHop implements LastHop {
     }
     this.deps.rows.recordSocketWrite(id, this.now());
     const written = await this.deps.writeToSeat(eligible.endpoint, this.deps.rows.senderOf(id) ?? "unknown", text);
-    return written !== "none" ? { kind: "sent" } : "socket_wrote_nothing";
+    if (written === "none") return "socket_wrote_nothing";
+    this.deps.rows.clearNoSocketWait(id);
+    return { kind: "sent" };
   }
 
   /** True only when the daemon's hook record shows the seat has not passed an input point since `sinceMs` AND its terminal does not read at rest.

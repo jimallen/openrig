@@ -636,7 +636,7 @@
     "daemon/test/seat-handover-service.test.ts": 3,
     "daemon/test/seat-handover-sources-e2e.test.ts": 1,
     "daemon/test/seat-handover-sources.test.ts": 2,
-    "daemon/test/seat-hops.test.ts": 1,
+    "daemon/test/seat-hops.test.ts": 2,
     "daemon/test/seat-launch-environment-regression.test.ts": 1,
     "daemon/test/seat-launch-environment.test.ts": 1,
     "daemon/test/seat-lost-health.test.ts": 1,

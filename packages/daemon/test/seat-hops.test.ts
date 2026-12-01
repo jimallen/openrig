@@ -655,6 +655,64 @@ describe("the hops", () => {
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
           expect(pasted()).toHaveLength(1);
         });
+        it.each(["fallback", "outsideLifecycle"] as const)("umcb: %s lifecycle busy preserves the first wait", async (variant) => {
+          eligible = false;
+          const lifecycleGuard: HopGuard = variant === "fallback"
+            ? { ...guard, heldByAnotherLifecycle: () => held }
+            : { ...guard, outsideLifecycle: async (_seat, fn, onHeld) => held ? onHeld() : fn(() => true) };
+          const h = () => new ClaudeSeatHop({ rows: store, guard: lifecycleGuard, client, input, now: () => now, spoolRoute: false,
+            eligibility: async () => ({ ok: false, reason: "socket_missing" }), writeToSeat: async () => "none" });
+          await expect(h().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          now += 4 * 60_000;
+          held = true;
+          await expect(h().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "busy" });
+          expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
+          now = T0 + LONG_INLINE_AFTER_MS + 1000;
+          held = false;
+          await expect(h().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+        });
+        it("umcb: lifecycle exclusion lost after eligibility preserves the wait without a write", async () => {
+          eligible = false;
+          await hop().attempt({ ...message, body: BIG });
+          now += 4 * 60_000;
+          eligible = true;
+          const lifecycleGuard: HopGuard = { ...guard, outsideLifecycle: async (_seat, fn) => fn(() => false) };
+          const h = new ClaudeSeatHop({ rows: store, guard: lifecycleGuard, client, input, now: () => now,
+            eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }), writeToSeat: async () => { throw new Error("must not write"); } });
+          await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "busy" });
+          expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
+          now = T0 + LONG_INLINE_AFTER_MS + 1000;
+          eligible = false;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+        });
+        it("umcb: a committed cut and cleared wait survive interruption together", async () => {
+          const dir = mkdtempSync(join(tmpdir(), "umcb-cut-"));
+          const path = join(dir, "messages.db");
+          db.close();
+          try {
+            db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
+            store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
+            store.claimAttempt(store.headOf(SEAT)!, 0);
+            eligible = false;
+            await hop().attempt({ ...message, body: BIG });
+            now += LONG_INLINE_AFTER_MS;
+            db.exec("CREATE TRIGGER umcb_abort_cut BEFORE UPDATE OF message_no_socket_since_ms ON outbox_entries WHEN NEW.message_parts IS NOT NULL BEGIN SELECT RAISE(ABORT, 'cut failed'); END");
+            await expect(hop().attempt({ ...message, body: BIG })).rejects.toThrow("cut failed");
+            expect(db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0, parts: null });
+            db.exec("DROP TRIGGER umcb_abort_cut");
+            const commit = store.markInlineParts.bind(store);
+            vi.spyOn(store, "markInlineParts").mockImplementation((id, parts) => { commit(id, parts); throw new Error("interrupted after cut"); });
+            await expect(hop().attempt({ ...message, body: BIG })).rejects.toThrow("interrupted after cut");
+            db.close(); db = createDb(path); store = new MessageStore(db);
+            const row = db.prepare("SELECT message_no_socket_since_ms AS t, message_parts AS parts FROM outbox_entries WHERE outbox_id = ?").get(ID);
+            expect(row).toEqual({ t: null, parts: expect.any(Number) });
+            expect(store.partsOf(ID)).toBeGreaterThan(1);
+            await expect(hop().attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
+          } finally {
+            db.close();
+            rmSync(dir, { recursive: true, force: true });
+          }
+        });
         it("the wait is five minutes", () => {
           expect(LONG_INLINE_AFTER_MS).toBe(5 * 60_000);
         });
