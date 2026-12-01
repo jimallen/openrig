@@ -140,3 +140,61 @@ describe("rig agent-image create — --image-version flag", () => {
     expect(optionNames).not.toContain("--version");
   });
 });
+
+// workspaces-p646: the daemon refuses to pin or unpin an id two library roots share (409 image_ambiguous). The CLI says why,
+// in the daemon's words, instead of a bare status.
+describe("rig agent-image pin/unpin — a refused id prints the daemon's reason", () => {
+  const SHARED = "agent-image:shared:1";
+  const REASON = "agent image 'agent-image:shared:1' is held by 2 library roots (/u/shared, /w/shared); nothing was changed.";
+  let server: http.Server;
+  let port: number;
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const url = new URL(req.url!, "http://localhost");
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(body));
+      };
+      if (url.pathname === "/healthz") return json(200, { status: "ok" });
+      if (req.method === "GET" && url.pathname === `/api/agent-images/library/${encodeURIComponent(SHARED)}`) {
+        return json(200, { id: SHARED, name: "shared", version: "1" });
+      }
+      if (req.method === "POST" && (url.pathname.endsWith("/pin") || url.pathname.endsWith("/unpin"))) {
+        return json(409, { error: "image_ambiguous", message: REASON });
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    port = await new Promise<number>((r) => {
+      server.listen(0, "127.0.0.1", () => {
+        const addr = server.address();
+        r(typeof addr === "object" && addr ? addr.port : 0);
+      });
+    });
+  });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+
+  for (const verb of ["pin", "unpin"]) {
+    it(`${verb} prints the refusal message and exits 1`, async () => {
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(agentImageCommand({
+        lifecycleDeps: runningLifecycleDeps(port),
+        clientFactory: (url) => new DaemonClient(url),
+      }));
+      const errors: string[] = [];
+      const origError = console.error;
+      const origExit = process.exitCode;
+      console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); };
+      try {
+        await program.parseAsync(["node", "rig", "agent-image", verb, SHARED]);
+        expect(process.exitCode).toBe(1);
+      } finally {
+        console.error = origError;
+        process.exitCode = origExit;
+      }
+      expect(errors).toEqual([REASON]);
+    });
+  }
+});

@@ -306,7 +306,10 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId);
         const res = await client.post(`/api/agent-images/library/${encodeURIComponent(entry.id)}/pin`);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) {
+          const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+        }
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Pinned ${entry.id}.`);
       } catch (err) {
@@ -324,7 +327,10 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId);
         const res = await client.post(`/api/agent-images/library/${encodeURIComponent(entry.id)}/unpin`);
-        if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+        if (res.status !== 200) {
+          const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
+          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
+        }
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Unpinned ${entry.id}.`);
       } catch (err) {

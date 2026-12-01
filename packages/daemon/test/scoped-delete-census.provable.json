@@ -167,6 +167,7 @@
     "daemon/test/agent-image-manifest-roundtrip.test.ts": 1,
     "daemon/test/agent-image-ports-contract.test.ts": 1,
     "daemon/test/agent-image-routes.test.ts": 1,
+    "daemon/test/agent-image-shared-id.test.ts": 1,
     "daemon/test/agent-image-source-cwd.test.ts": 1,
     "daemon/test/agent-ref-guard.test.ts": 2,
     "daemon/test/agent-starter-adapter-claude.test.ts": 1,

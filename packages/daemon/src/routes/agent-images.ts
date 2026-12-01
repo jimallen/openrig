@@ -17,7 +17,6 @@
 // the token directly.
 
 import { Hono } from "hono";
-import { rmSync } from "node:fs";
 import type { AgentImageLibraryService } from "../domain/agent-images/agent-image-library-service.js";
 import type { SnapshotCapturer } from "../domain/agent-images/snapshot-capturer.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
@@ -410,13 +409,12 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const deleted: string[] = [];
     const errors: Array<{ imageId: string; error: string }> = [];
     for (const t of targets) {
-      const entry = lib.get(t.imageId);
-      if (!entry) continue;
+      if (!lib.get(t.imageId)) continue;
       try {
-        rmSync(entry.sourcePath, { recursive: true, force: true });
+        lib.discard(t.imageId);
         deleted.push(t.imageId);
       } catch (err) {
-        errors.push({ imageId: t.imageId, error: (err as Error).message });
+        errors.push({ imageId: t.imageId, error: err instanceof AgentImageError ? err.code : (err as Error).message });
       }
     }
     lib.scan();
@@ -473,6 +471,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       if (err instanceof AgentImageError && err.code === "image_not_found") {
         return c.json({ error: err.code, message: err.message }, 404);
       }
+      if (err instanceof AgentImageError && err.code === "image_ambiguous") {
+        return c.json({ error: err.code, message: err.message }, 409);
+      }
       return c.json({ error: "pin_failed", message: (err as Error).message }, 500);
     }
   });
@@ -487,6 +488,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     } catch (err) {
       if (err instanceof AgentImageError && err.code === "image_not_found") {
         return c.json({ error: err.code, message: err.message }, 404);
+      }
+      if (err instanceof AgentImageError && err.code === "image_ambiguous") {
+        return c.json({ error: err.code, message: err.message }, 409);
       }
       return c.json({ error: "unpin_failed", message: (err as Error).message }, 500);
     }
@@ -517,10 +521,12 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       }
     }
     try {
-      rmSync(entry.sourcePath, { recursive: true, force: true });
-      lib.scan();
+      lib.discard(id);
       return c.json({ ok: true, id, forced: force });
     } catch (err) {
+      if (err instanceof AgentImageError && err.code === "image_ambiguous") {
+        return c.json({ error: err.code, message: err.message }, 409);
+      }
       return c.json({ error: "delete_failed", message: (err as Error).message }, 500);
     }
   });

@@ -44,7 +44,7 @@ export interface AgentImageShelf {
   /** Create the directory exclusively and publish the plan into it; own failure leaves nothing behind. */
   install(imageDir: string, plan: ImageInstallPlan): ImageInstallResult;
   /** Remove an image directory and everything in it; an absent one is fine, anything else the disk refuses is thrown. Which directory is
-   *  the library's decision (AgentImageLibraryService.discardInstalled), never the shelf's. */
+   *  the library's decision (AgentImageLibraryService.discardInstalled, and discard for an id exactly one root holds), never the shelf's. */
   discard(imageDir: string): void;
 }
 

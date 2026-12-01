@@ -274,8 +274,6 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
   "daemon/src/adapters/node-context-pack-shelf.ts|NodeContextPackShelf.placePack|dir": { count: 1, why: "the pack directory is created by an exclusive mkdirSync in this call (`created`) and removed only when that placement failed" },
   "daemon/src/adapters/node-context-pack-shelf.ts|NodeContextPackShelf.removePack|dir": { count: 1, why: JIM_WORKSPACE },
   "daemon/src/domain/skill-catalog.ts|removeTree|path": { count: 1, why: "the projection file port's removeTree (workspaces-je62; the reconcile used to delete here directly): the reconcile hands it only paths this call made: the mkdtemp staging root, and in the rollback each action.target that this call wrote (its original moved to the staging root first and is restored from that backup)" },
-  "daemon/src/routes/agent-images.ts|delete(callback)|entry.sourcePath": { count: 1, why: JIM_WORKSPACE },
-  "daemon/src/routes/agent-images.ts|post(callback)|entry.sourcePath": { count: 1, why: `${JIM_WORKSPACE} (prune)` },
   // child_process sites whose command word is not a literal, or child_process functions used as values (CoS rulings 1-2, 2026-11-19)
   "cli/src/ask-wake.ts|<anonymous>|cmd": { count: 1, why: "runs the wake command buildWakeCommand makes (`codex exec resume ...` or `claude -p --resume ...`); its command word is not a literal, so it is listed (CoS ruling 2)" },
   "cli/src/bin-wrapper.ts|canLoadInstalledNative|node": { count: 1, why: "re-runs or probes the CLI under a node binary it found; its command word is not a literal, so it is listed (CoS ruling 2)" },

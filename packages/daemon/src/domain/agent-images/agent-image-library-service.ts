@@ -65,6 +65,8 @@ const DEFAULT_STATS: AgentImageStats = {
 
 export class AgentImageLibraryService {
   private entries = new Map<string, AgentImageEntry>();
+  /** workspaces-p646: ids that more than one root holds, with every image directory holding each. Such an id names no one image. */
+  private shared = new Map<string, string[]>();
   private readonly roots: AgentImageLibraryRoot[];
   private readonly shelf: AgentImageShelf;
 
@@ -79,6 +81,7 @@ export class AgentImageLibraryService {
 
   scan(): { count: number; errors: Array<{ source: string; error: string }> } {
     const next = new Map<string, AgentImageEntry>();
+    const holders = new Map<string, string[]>();
     const errors: Array<{ source: string; error: string }> = [];
     for (const root of this.roots) {
       for (const name of this.shelf.imageDirectoryNames(root.path)) {
@@ -89,6 +92,7 @@ export class AgentImageLibraryService {
           // Last-wins on collision (workspace > user_file > builtin in
           // discovery order configured at startup).
           next.set(entry.id, entry);
+          holders.set(entry.id, [...(holders.get(entry.id) ?? []), imageDir]);
         } catch (err) {
           errors.push({
             source: imageDir,
@@ -98,6 +102,7 @@ export class AgentImageLibraryService {
       }
     }
     this.entries = next;
+    this.shared = new Map([...holders].filter(([, dirs]) => dirs.length > 1));
     return { count: next.size, errors };
   }
 
@@ -181,20 +186,42 @@ export class AgentImageLibraryService {
     entry.stats = next;
   }
 
-  /** Pin an image — creates a `.pinned` sentinel file inside the image directory. */
-  pin(id: string): void {
+  /**
+   * workspaces-p646: the one image an id names, for an operation that changes it. Entries are last-wins across roots, so an id more than
+   * one root holds would name whichever root scanned last; such an id is refused (image_ambiguous) and nothing is touched.
+   */
+  private exactEntry(id: string): AgentImageEntry {
+    const dirs = this.shared.get(id);
+    if (dirs) {
+      throw new AgentImageError(
+        "image_ambiguous",
+        `agent image '${id}' is held by ${dirs.length} library roots (${dirs.join(", ")}); nothing was changed. Remove or rename all but one copy.`,
+        { id, imageDirs: dirs },
+      );
+    }
     const entry = this.entries.get(id);
     if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
+    return entry;
+  }
+
+  /** Pin an image — creates a `.pinned` sentinel file inside the image directory. */
+  pin(id: string): void {
+    const entry = this.exactEntry(id);
     this.shelf.pin(entry.sourcePath, new Date().toISOString() + "\n");
     entry.pinned = true;
   }
 
   /** Unpin — removes the `.pinned` sentinel. */
   unpin(id: string): void {
-    const entry = this.entries.get(id);
-    if (!entry) throw new AgentImageError("image_not_found", `agent image '${id}' not found`);
+    const entry = this.exactEntry(id);
     this.shelf.unpin(entry.sourcePath);
     entry.pinned = false;
+  }
+
+  /** Remove the image an id names and everything in it, then rescan (see exactEntry). */
+  discard(id: string): void {
+    this.shelf.discard(this.exactEntry(id).sourcePath);
+    this.scan();
   }
 
   /**

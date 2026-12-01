@@ -133,6 +133,7 @@ export class AgentImageError extends Error {
       | "manifest_parse_error"
       | "manifest_invalid"
       | "image_not_found"
+      | "image_ambiguous"
       | "image_referenced"
       | "image_pinned"
       | "runtime_mismatch"
