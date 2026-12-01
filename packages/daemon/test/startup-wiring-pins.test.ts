@@ -18,6 +18,7 @@ import { createDaemon } from "../src/startup.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import type { AppDeps } from "../src/server.js";
 import type { ExecFn } from "../src/domain/tmux-adapter.js";
 import type Database from "better-sqlite3";
@@ -211,6 +212,35 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     reader!(NAME);
     expect(spy).toHaveBeenCalledWith(liveNodeId);
     spy.mockRestore();
+  });
+
+  it("routes the composed rollout and liveness lookups through the SQLite lookup", () => {
+    seedLiveAndArchived();
+    const latest = vi.spyOn(SqliteSessionNameLookup.prototype, "latest");
+    const running = vi.spyOn(SqliteSessionNameLookup.prototype, "running");
+    try {
+      const rolloutOf = priv<(name: string) => string | null>(deps.codexOpenCalls, "rolloutOf");
+      rolloutOf(NAME);
+      expect(latest).toHaveBeenCalledWith(NAME);
+      const isAlive = priv<(name: string) => boolean>(deps.classifierLeaseManager, "isAlive");
+      isAlive(NAME);
+      expect(running).toHaveBeenCalledWith(NAME);
+    } finally {
+      latest.mockRestore();
+      running.mockRestore();
+    }
+  });
+
+  it("routes the oversight target through the composed running-seat lookup", () => {
+    expect(deps.modelDivergenceMonitor).toBeDefined();
+    const runningSeat = vi.spyOn(SqliteSessionNameLookup.prototype, "runningSeat");
+    try {
+      const monitorDeps = priv<{ resolveOversightSeat: () => string | null }>(deps.modelDivergenceMonitor, "deps");
+      expect(monitorDeps.resolveOversightSeat()).toBeNull();
+      expect(runningSeat).toHaveBeenCalledWith("watch-lead@oversight");
+    } finally {
+      runningSeat.mockRestore();
+    }
   });
 
   it("the classifier lease's liveness probe judges the live seat, not a stale running archived row", () => {

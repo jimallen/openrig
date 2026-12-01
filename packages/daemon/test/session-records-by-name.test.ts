@@ -1,11 +1,12 @@
 // workspaces-pocg.9.7 U12c-5b: SessionRecords.sessionByName answers the one resolution `rig send`, whoami and transcripts share (latest-session-name-match.ts): the newest
 // row of a LIVE rig that has the name, and only when no live rig has it, the newest row of an ARCHIVED one. A recreated rig with the same seat names must never resolve to
 // its archived predecessor, even when the predecessor's row has the larger id.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
@@ -41,6 +42,23 @@ describe("sessionByName", () => {
   it("an archived rig answers only when no live rig has the name, newest row first", () => {
     const w = world();
     expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", node_id: w.oldSeat, session_name: "only-old", rig_id: w.old });
+  });
+
+  it("uses the lookup on the records connection and sees uncommitted changes", () => {
+    const w = world();
+    const lookup = vi.spyOn(SqliteSessionNameLookup.prototype, "latest");
+    try {
+      const rollback = new Error("rollback");
+      expect(() => w.db.transaction(() => {
+        w.db.prepare("UPDATE rigs SET archived_at = NULL WHERE id = ?").run(w.old);
+        expect(w.records.sessionByName("shared")?.id).toBe("z9");
+        expect(lookup).toHaveBeenCalledWith("shared");
+        throw rollback;
+      })()).toThrow(rollback);
+      expect(w.records.sessionByName("shared")?.id).toBe("l2");
+    } finally {
+      lookup.mockRestore();
+    }
   });
 
   it("an unknown name is null", () => {

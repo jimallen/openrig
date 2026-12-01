@@ -24,7 +24,7 @@ import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.
 import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { switchedOnNames } from "../domain/seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
-import { findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig } from "../domain/latest-session-name-match.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { registerStoredInstantMs } from "../domain/sqlite-time.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
 
@@ -231,12 +231,13 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
         const anySeat = this.db.prepare("SELECT 1 FROM sessions LIMIT 1").get() ?? this.db.prepare("SELECT 1 FROM nodes LIMIT 1").get();
         if (!anySeat) return { kind: "no-seats" };
         const nodes: Array<{ nodeId: NodeId; archived: boolean }> = [];
-        const bySession = findLatestSessionNameMatch(this.db, name);
-        if (bySession) nodes.push({ nodeId: bySession.node_id, archived: isNodeInArchivedRig(this.db, bySession.node_id) });
+        const lookup = new SqliteSessionNameLookup(this.db);
+        const bySession = lookup.latest(name);
+        if (bySession) nodes.push({ nodeId: bySession.nodeId, archived: lookup.isNodeArchived(bySession.nodeId) });
         const at = name.lastIndexOf("@");
         if (at > 0) {
-          for (const composed of findComposedSeatNodes(this.db, name.slice(at + 1), name.slice(0, at))) {
-            nodes.push({ nodeId: composed.node_id, archived: composed.archived });
+          for (const composed of lookup.composedSeats(name.slice(at + 1), name.slice(0, at))) {
+            nodes.push({ nodeId: composed.nodeId, archived: composed.archived });
           }
         }
         const paneBinding = this.db.prepare(

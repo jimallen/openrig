@@ -5,7 +5,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { EligibleSession, SeatStartupFacts, SessionStartupRow } from "../domain/seat-startup-facts.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import { registeredPaneSql } from "../domain/binding-pane.js";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 
 export class SqliteSeatStartupFacts implements SeatStartupFacts {
   constructor(private readonly db: Database.Database) {}
@@ -55,7 +55,7 @@ export class SqliteSeatStartupFacts implements SeatStartupFacts {
     `).all(...(nodeId === undefined ? [] : [nodeId])) as EligibleSession[];
   }
   latestSessionNamed(sessionName: string): SessionStartupRow | undefined {
-    const latest = findLatestSessionNameMatch(this.db, sessionName);
+    const latest = new SqliteSessionNameLookup(this.db).latest(sessionName);
     return latest ? this.db.prepare(
       `SELECT s.id, s.node_id, n.rig_id, n.logical_id, n.runtime, s.resume_token, ${registeredPaneSql(this.db)} AS tmux_pane, s.startup_status, s.status,
               (SELECT e.payload FROM events e WHERE e.node_id = s.node_id AND e.type IN ('node.startup_attention_required','node.startup_failed') ORDER BY e.seq DESC LIMIT 1) as latest_error_payload

@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
-import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "../domain/session-name-matches.js";
+import { sessionNameRigIds, renderSessionNameAmbiguity } from "../domain/session-name-lookup.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -9,11 +10,12 @@ import type { TranscriptSessionResolution, TranscriptSessions } from "../domain/
 export class SqliteTranscriptSessions implements TranscriptSessions {
   constructor(private readonly db: Database.Database, private readonly rigs: RigRepository) {}
   resolve(sessionName: string): TranscriptSessionResolution {
-    const rows = findSessionNameMatches(this.db, sessionName);
+    const lookup = new SqliteSessionNameLookup(this.db);
+    const rows = lookup.matches(sessionName);
     const missing = () => ({ error: `Session '${sessionName}' not found. Check session names with: rig ps --nodes`, status: 404 });
     if (rows.length === 0) return missing();
-    if (distinctRigIds(rows).length > 1) return { error: describeAmbiguousSessionName(this.db, sessionName, rows), status: 409 };
-    const nodeId = rows[0]!.node_id;
+    if (sessionNameRigIds(rows).length > 1) return { error: renderSessionNameAmbiguity(sessionName, rows, lookup.rigFacts(rows)), status: 409 };
+    const nodeId = rows[0]!.nodeId;
     const node = this.db.prepare("SELECT rig_id, runtime FROM nodes WHERE id = ?").get(nodeId) as { rig_id: RigId; runtime: string | null } | undefined;
     const rig = node ? this.rigs.getRig(node.rig_id) : null;
     return node && rig ? { rigName: rig.rig.name, nodeId, runtime: node.runtime } : missing();

@@ -2,7 +2,7 @@
 // the binding read and write (U12c-2, over its own connection only) and (U12c-6a) the session status writes, supersede and clear-binding SQL, moved verbatim from the SessionRegistry, whose copies stay until U12c-6b; the registry's remaining
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type { SessionNameMatch } from "../domain/session-name-matches.js";
 import type Database from "better-sqlite3";
 import { mintSessionRowId } from "../domain/session-row-id.js";
@@ -634,7 +634,8 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   sessionByName(sessionName: string): SessionNameMatch | null {
-    return findLatestSessionNameMatch(this.db, sessionName);
+    const row = new SqliteSessionNameLookup(this.db).latest(sessionName);
+    return row ? { id: row.id, node_id: row.nodeId, session_name: row.sessionName, rig_id: row.rigId } : null;
   }
 
   sessionCodeModeOf(session: string): boolean {
@@ -720,9 +721,9 @@ export class SqliteSessionRecords implements SessionRecords {
 
   currentGenerationOfSessionName(sessionName: string): string | null {
     try {
-      const row = findLatestSessionNameMatch(this.db, sessionName);
+      const row = new SqliteSessionNameLookup(this.db).latest(sessionName);
       if (!row) return null;
-      return this.currentTenureOf(row.node_id)?.generationUuid ?? null;
+      return this.currentTenureOf(row.nodeId)?.generationUuid ?? null;
     } catch {
       return null; // UNKNOWN on any lookup failure (e.g. a db without the tenure ledger)
     }
@@ -811,7 +812,7 @@ export class SqliteSessionRecords implements SessionRecords {
     runtime: string | null;
     currentProvenance: string | null;
   } | null {
-    const latest = findLatestSessionNameMatch(this.db, sessionName);
+    const latest = new SqliteSessionNameLookup(this.db).latest(sessionName);
     const row = latest ? this.db.prepare(
       `SELECT s.id as session_id, s.node_id, n.rig_id, n.runtime, s.resume_provenance
        FROM sessions s

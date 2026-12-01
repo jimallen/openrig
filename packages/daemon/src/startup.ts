@@ -36,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import { CodexRolloutOpenCalls } from "./adapters/codex-rollout-open-calls.js";
 import { wirePostRestartPrompt, type PostRestartWiringOptions } from "./domain/post-restart-wiring.js";
 import { resolveSessionNodeId } from "./domain/queue-owner.js";
-import { findLatestSessionNameMatch, isSessionNameRunning, resolveRunningSeat } from "./domain/latest-session-name-match.js";
+import { SqliteSessionNameLookup } from "./adapters/sqlite-session-name-lookup.js";
 import { listWakeSessionsBySeat } from "./domain/wake-resolve-service.js";
 import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
@@ -482,6 +482,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The daemon's writable connection reports a busy lock to the request it ran for (middleware/sqlite-busy.ts answers it).
   const sqliteBusyCounter = new SqliteBusyCounter();
   const db = createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter });
+  const sessionNameLookup = new SqliteSessionNameLookup(db);
   migrate(db, ALL_MIGRATIONS);
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
@@ -1563,7 +1564,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
    *  falls back to the gate.json its current occupant declared, and for its open-call read. */
   const currentSessionCodexRollout = (seat: string): string | null => {
     // The current row is the live-first one (o9o.87 review F1): a later archived rig that reused the name must not answer for the live seat.
-    const current = findLatestSessionNameMatch(db, seat);
+    const current = sessionNameLookup.latest(seat);
     if (!current) return null;
     const row = db.prepare("SELECT resume_token AS token FROM sessions WHERE id = ?").get(current.id) as { token: string | null } | undefined;
     return row?.token ? contextUsageStore.readCodexTranscriptPath(row.token) : null;
@@ -2090,7 +2091,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // status == 'running'.
       classifierLeaseManagerInstance.attachIsAlive((classifierSession: string): boolean => {
         try {
-          return isSessionNameRunning(db, classifierSession);
+          return sessionNameLookup.running(classifierSession);
         } catch {
           // Conservative: on lookup error, treat as alive (do not falsely
           // trigger deadness-based lease expiry).
@@ -3229,7 +3230,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
         },
         resolveOversightSeat: () => {
-          return resolveRunningSeat(db, OVERSIGHT_SEAT);
+          return sessionNameLookup.runningSeat(OVERSIGHT_SEAT);
         },
         recordProclamation: (proclamation) => {
           eventBus.emit({

@@ -10,7 +10,7 @@ import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
-import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
@@ -984,7 +984,8 @@ export class MessageStore implements SeatMessages {
   sharesConnectionWith(handle: object): boolean { return handle === this.db; }
 
   actorSharesRigWith(actor: string, seat: string): boolean {
-    return seatsShareRig(findLatestSessionNameMatch(this.db, actor)?.rig_id ?? null, findLatestSessionNameMatch(this.db, seat)?.rig_id ?? null);
+    const lookup = new SqliteSessionNameLookup(this.db);
+    return seatsShareRig(lookup.latest(actor)?.rigId ?? null, lookup.latest(seat)?.rigId ?? null);
   }
 
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
