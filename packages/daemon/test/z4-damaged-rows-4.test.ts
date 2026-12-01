@@ -35,7 +35,6 @@ import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-e
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
-import { findDamagedTagRows } from "../src/domain/damaged-tag-rows.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -75,7 +74,7 @@ describe("findDamagedTagRows", () => {
     const readable = await make("readable", ["a", "instance:i1"]);
     for (const row of [hit, prefix, missing]) truncate(db, row.qitemId);
     expect(readable.qitemId).toBe("readable");
-    expect(findDamagedTagRows(db, { tags: ["a", "instance:i1"] }).map((r) => r.qitemId)).toEqual(["hit"]);
+    expect(sqliteQueuePorts(db).items.damagedTaggedItems({ tags: ["a", "instance:i1"] }).map((r) => r.qitemId)).toEqual(["hit"]);
   });
 
   it("honours `without` and `states`", async () => {
@@ -84,8 +83,8 @@ describe("findDamagedTagRows", () => {
     const closed = await make("closed", ["a"]);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(closed.qitemId);
     for (const row of [plain, linked, closed]) truncate(db, row.qitemId);
-    expect(findDamagedTagRows(db, { tags: ["a"], without: "recovery-for:x" }).map((r) => r.qitemId).sort()).toEqual(["closed", "plain"]);
-    expect(findDamagedTagRows(db, { tags: ["a"], states: ["pending"] }).map((r) => r.qitemId).sort()).toEqual(["linked", "plain"]);
+    expect(sqliteQueuePorts(db).items.damagedTaggedItems({ tags: ["a"], without: "recovery-for:x" }).map((r) => r.qitemId).sort()).toEqual(["closed", "plain"]);
+    expect(sqliteQueuePorts(db).items.damagedTaggedItems({ tags: ["a"], states: ["pending"] }).map((r) => r.qitemId).sort()).toEqual(["linked", "plain"]);
   });
 });
 

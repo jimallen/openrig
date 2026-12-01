@@ -62,7 +62,6 @@ import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { disarmAllWorkflowKeepalives, disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "./workflow-keepalive-arming.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import { isUnreadableRowError, UnreadableRowError } from "./unreadable-row.js";
-import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import {
   rigDeclaresRole,
   rigMemberExists,
@@ -314,8 +313,8 @@ export class WorkflowRuntime {
         entries.push({ tsCreated: row.ts_created, qitemId: row.qitem_id, entry: { qitemId: row.qitem_id, unreadable: [...err.columns], inspectCommand: inspectCommand(row.qitem_id) } });
       }
     }
-    for (const damaged of findDamagedTagRows(this.db, { tags: ["workflow-exception", instanceTag] })) {
-      entries.push({ tsCreated: damaged.tsCreated, qitemId: damaged.qitemId, entry: { qitemId: damaged.qitemId, unreadable: ["tags"], inspectCommand: inspectCommand(damaged.qitemId) } });
+    for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", instanceTag] })) {
+      entries.push({ tsCreated: damaged.tsCreated.text, qitemId: damaged.qitemId, entry: { qitemId: damaged.qitemId, unreadable: ["tags"], inspectCommand: inspectCommand(damaged.qitemId) } });
     }
     return entries
       .sort((a, b) => (compareStoredInstants(a.tsCreated, b.tsCreated, "asc") || a.qitemId.localeCompare(b.qitemId)))
@@ -957,7 +956,7 @@ export class WorkflowRuntime {
       ).all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: QitemId; tags: string }>;
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
-      for (const damaged of findDamagedTagRows(this.db, { tags: ["workflow-exception", "exception:stuck_overdue", ...(instanceId ? [`instance:${instanceId}`] : [])], states: OPEN_QUEUE_STATES })) {
+      for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", "exception:stuck_overdue", ...(instanceId ? [`instance:${instanceId}`] : [])], states: OPEN_QUEUE_STATES })) {
         console.error(`[workflow-runtime] stuck exception ${damaged.qitemId} left open: its saved tags are not readable JSON (repair or remove the row)`);
       }
       for (const row of rows) {
@@ -1412,7 +1411,7 @@ export class WorkflowRuntime {
     ).all(`instance:${instanceId}`, `occurrence:${failedPacketId}`) as Array<{ qitem_id: QitemId }>;
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.
-    for (const damaged of findDamagedTagRows(this.db, { tags: ["workflow-exception", `instance:${instanceId}`, `occurrence:${failedPacketId}`], states: OPEN_QUEUE_STATES })) {
+    for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", `instance:${instanceId}`, `occurrence:${failedPacketId}`], states: OPEN_QUEUE_STATES })) {
       console.error(`[workflow-runtime] exception item ${damaged.qitemId} for occurrence ${failedPacketId} left open: its saved tags are not readable JSON (repair or remove the row)`);
     }
     for (const row of openItems) {

@@ -11,7 +11,6 @@ import { MissionControlFleetCliCapability } from "../src/domain/mission-control/
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { storedInstantOf } from "../src/domain/time-values.js";
-import { findDamagedTagRows } from "../src/domain/damaged-tag-rows.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
@@ -101,7 +100,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   });
   it("damaged-tag lookup selects oldest matching row by instant", () => {
     row("qitem-old", older, '["workflow-exception",'); row("qitem-new", newer, '["workflow-exception",');
-    expect(findDamagedTagRows(db, { tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-old");
+    expect(sqliteQueuePorts(db).items.damagedTaggedItems({ tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-old");
   });
   it("idle-gate wake identifies the oldest pending gate by instant", async () => {
     row("qitem-old", older, JSON.stringify(["gate:guard"])); row("qitem-new", newer, JSON.stringify(["gate:guard"]));
@@ -134,7 +133,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   });
   it("unreadable first: the damaged-tag lookup names the row whose time is unreadable", () => {
     row("qitem-readable", older, '["workflow-exception",'); row("qitem-damaged", damaged, '["workflow-exception",');
-    expect(findDamagedTagRows(db, { tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-damaged");
+    expect(sqliteQueuePorts(db).items.damagedTaggedItems({ tags: ["workflow-exception"] })[0]?.qitemId).toBe("qitem-damaged");
   });
   it("unreadable first: the idle-gate wake names the gate whose time is unreadable", async () => {
     row("qitem-readable", older, JSON.stringify(["gate:guard"])); row("qitem-damaged", damaged, JSON.stringify(["gate:guard"]));

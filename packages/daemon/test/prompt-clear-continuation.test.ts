@@ -14,6 +14,7 @@ import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX } from "../src/domain/qu
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -163,6 +164,53 @@ describe("original wake continuation after prompt clearing", () => {
     else expect(f.wakes).toEqual(kind === "claimed-normal"
       ? [{ via: "policy", qitemId, second: 20 }]
       : [60, 120, 180].map(second => ({ via: "ladder", qitemId, second })));
+  });
+
+  it("uses injected damaged closed prompt facts and keeps the prompt-pass failure boundary", async () => {
+    const f = await fixture("pending-failed");
+    const read = vi.fn((query: { tags: readonly string[]; states?: readonly string[] }) => query.states ? [] : [{ qitemId: mintQitemId("injected-closed"), state: "done", tsCreated: { text: "bad", at: null } }]);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { damagedTaggedItems: read }));
+    read.mockImplementation(() => { throw new Error("closed damaged lookup failed"); });
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(19), log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("closed damaged lookup failed"))).toBe(true);
+    read.mockImplementation(query => query.states ? [] : [{ qitemId: mintQitemId("injected-closed"), state: "done", tsCreated: { text: "bad", at: null } }]);
+    f.observe("unknown", 20); await f.tick(20);
+    expect(read).toHaveBeenCalled();
+    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+  });
+
+  it("uses injected damaged open prompt facts and keeps the prompt-pass failure boundary", async () => {
+    await fixture("pending-failed");
+    const read = vi.fn((query: { tags: readonly string[]; states?: readonly string[] }) => query.states ? [{ qitemId: mintQitemId("injected-open"), state: "pending", tsCreated: { text: "bad", at: null } }] : []);
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { damagedTaggedItems: read }));
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "unknown", log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(logs.some(line => line.includes("injected-open") && line.includes("tags")), logs.join("\n")).toBe(true);
+    read.mockImplementation(query => { if (query.states) throw new Error("damaged lookup failed"); return []; });
+    const errors: string[] = [];
+    const after = await runWakeLadderTick({ db, queueRepo: repo, now: at(30), log: line => errors.push(line) });
+    expect(after.outcome).not.toBe("failed");
+    expect(errors.some(line => line.includes("prompt refusal pass failed") && line.includes("damaged lookup failed"))).toBe(true);
+  });
+
+  it("routes prompt episode tag writes through the injected writer", async () => {
+    const f = await fixture("pending-failed");
+    const key = `${seat}|fixture#2`;
+    for (const transitionNote of [`parked-owner wake reserved: ${key}; obligations ${f.id}`, `${REFUSED_PREFIX} ${key}; Refused: interactive prompt`]) {
+      repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "watchdog@system", transitionNote });
+    }
+    const write = vi.fn(() => { throw new Error("prompt tag write failed"); });
+    Reflect.set(repo, "itemWrites", { replaceWakeAggregateTags: write });
+    const before = repo.getById(f.alert!.qitemId)!.tags;
+    const logs: string[] = [];
+    const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "blocked", resolveOrchestrator: () => null, log: line => logs.push(line) });
+    expect(result.outcome).not.toBe("failed");
+    expect(repo.getById(f.alert!.qitemId)?.tags).toEqual(before);
+    expect(write).toHaveBeenCalled();
+    expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("prompt tag write failed"))).toBe(true);
   });
 
   it("uses injected prompt candidates and preserves the caught prompt-pass failure", async () => {

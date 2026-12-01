@@ -16,7 +16,7 @@ export interface WaitingItem {
 }
 
 /**
- * The Queue aggregate's item reads (workspaces-m0u9, DDD review F001): the questions asked of one queue item that the
+ * The Queue aggregate's item port (workspaces-m0u9, DDD review F001): item facts and narrow wake-aggregate writes that the
  * transition and wake ports do not answer. Implemented over the repository's own connection (assertQueuePortsShare).
  */
 /** Queue-owned facts for a destination's currently active work. */
@@ -96,7 +96,15 @@ export interface OpenWakeEscalation {
 /** Queue identity and destination for a persisted prompt refusal candidate. */
 export interface PromptRefusalCandidate { qitemId: QitemId; destinationSession: string }
 
+/** A damaged tag list whose quoted text still identifies the row. */
+export interface DamagedTaggedItem { qitemId: QitemId; state: string; tsCreated: StoredTime }
+export interface DamagedTagQuery { tags: readonly string[]; without?: string; states?: readonly string[] }
+
 export interface QueueItems {
+  /** Damaged tag lists matching all quoted tags, optionally excluding a tag and limiting states. */
+  damagedTaggedItems(query: DamagedTagQuery): DamagedTaggedItem[];
+  /** Replace the saved tags of a wake aggregate on the Queue connection. */
+  replaceWakeAggregateTags(qitemId: QitemId, tags: readonly string[]): void;
   /** Distinct refused work with open obligations or an open prompt recovery, in store order. */
   promptRefusalCandidates(refusedPrefix: string, alertTag: string): PromptRefusalCandidate[];
   /** Whether a terminal prompt disposition carries both exact tags. */

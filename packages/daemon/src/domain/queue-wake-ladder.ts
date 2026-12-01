@@ -5,7 +5,6 @@ import type { AgentActivity } from "./agent-activity.js";
 import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.js";
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
 import { findQueueRecovery, recoveryTag } from "./queue-recovery.js";
-import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import type { WaitingView } from "./queue-waiting.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
@@ -1042,7 +1041,7 @@ async function advancePromptRefusals(
       if (deps.queueRepo.itemReads.hasClosedPromptDisposition(PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`)) continue;
       // OF-159: the same, for a closed disposition whose saved tags are damaged (the lookup above parses tags, so it cannot see
       // it). It is not "no disposition": reading it as absent would open the alert again for an episode already closed. Named, final.
-      const damagedClosed = findDamagedTagRows(deps.db, { tags: [PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`] })
+      const damagedClosed = deps.queueRepo.itemReads.damagedTaggedItems({ tags: [PROMPT_ALERT_TAG, `${PROMPT_EPISODE_TAG}${episode.key}`] })
         .find(row => !["pending", "in-progress", "blocked"].includes(row.state));
       if (damagedClosed) {
         (deps.log ?? console.error)(`[wake-ladder] ${damagedClosed.qitemId} skipped: its saved tags are not readable JSON, so its closed prompt disposition is treated as final for this episode (repair or remove the row)`);
@@ -1067,7 +1066,7 @@ async function advancePromptRefusals(
   const aggregates = deps.queueRepo.itemReads.openPromptAggregateIds(PROMPT_ALERT_TAG);
   // OF-159: an open prompt aggregate whose saved tags are damaged is not in the list above (it parses tags). It is named every
   // tick, not silently skipped; a destination's ladder leaves it alone through ensureEscalationRow, which finds it by tag text.
-  for (const damaged of findDamagedTagRows(deps.db, { tags: [PROMPT_ALERT_TAG], states: ["pending", "in-progress", "blocked"] })) {
+  for (const damaged of deps.queueRepo.itemReads.damagedTaggedItems({ tags: [PROMPT_ALERT_TAG], states: ["pending", "in-progress", "blocked"] })) {
     (deps.log ?? console.error)(`[wake-ladder] ${damaged.qitemId} skipped: its saved tags are not readable JSON (repair or remove the row)`);
   }
   for (const qitemId of aggregates) {
@@ -1133,8 +1132,7 @@ async function advancePromptRefusals(
     if (!row || row === UNREADABLE) continue;
     const addedKeys = group.keys.filter(key => !row.tags?.includes(key));
     if (addedKeys.length) {
-      deps.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?")
-        .run(JSON.stringify([...(row.tags ?? []), ...addedKeys]), row.qitemId);
+      deps.queueRepo.itemWrites.replaceWakeAggregateTags(row.qitemId, [...(row.tags ?? []), ...addedKeys]);
     }
     // The aggregate ID is the episode. Claiming it does not start a second
     // delivery episode or erase its accepted dispatch/receipt history.
@@ -1282,7 +1280,7 @@ async function refreshEscalationRowIfExists(
   const added = members.map(m => recoveryTag(m.row.qitemId)).filter(tag => !tags.includes(tag));
   if (!added.length) return true;
   deps.db.transaction(() => {
-    deps.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify([...tags, ...added]), existing);
+    deps.queueRepo.itemWrites.replaceWakeAggregateTags(existing, [...tags, ...added]);
     deps.queueRepo.transitionLog.append({ qitemId: existing, state: row.state, actorSession: LADDER_ACTOR,
       transitionNote: `wake-escalation members added: ${added.join(", ")}`,
       closureTarget: row.state === "in-progress" ? deps.queueRepo.retainedClaimBlocker(existing) : undefined });

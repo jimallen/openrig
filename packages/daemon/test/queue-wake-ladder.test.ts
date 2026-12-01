@@ -242,6 +242,30 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(lookup).toHaveBeenCalledTimes(3);
   });
 
+  it("routes aggregate member tag writes through the injected writer", async () => {
+    const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:fixture", 10);
+    await repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "existing", tags: ["wake-escalation:worker@r"], nudge: false });
+    const write = vi.fn(() => { throw new Error("aggregate tag write failed"); });
+    Reflect.set(repo, "itemWrites", { replaceWakeAggregateTags: write });
+    expect(await tick({ retryCap: 0 })).toMatchObject({ outcome: "failed", error: "aggregate tag write failed" });
+    expect(write).toHaveBeenCalled();
+  });
+
+  it("rolls back aggregate tag changes if the member transition fails", async () => {
+    const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:fixture", 10);
+    const aggregate = await repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "existing", tags: ["wake-escalation:worker@r"], nudge: false });
+    const original = repo.transitionLog.append.bind(repo.transitionLog);
+    const append = vi.spyOn(repo.transitionLog, "append").mockImplementation(input => {
+      if (input.transitionNote?.startsWith("wake-escalation members added:")) throw new Error("member transition failed");
+      return original(input);
+    });
+    const before = repo.getById(aggregate.qitemId)!.tags;
+    try {
+      expect(await tick({ retryCap: 0 })).toMatchObject({ outcome: "failed", error: "member transition failed" });
+      expect(repo.getById(aggregate.qitemId)!.tags).toEqual(before);
+    } finally { append.mockRestore(); }
+  });
+
   // ── G1: RETRY RECORDED, RED-FIRST ────────────────────────────────────────────
 
   it("RETRY RECORDED: a failed baton wake re-attempts on schedule; every attempt lands as a transition marker with its outcome", async () => {

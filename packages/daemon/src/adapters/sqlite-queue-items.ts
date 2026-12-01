@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -24,6 +24,21 @@ export class SqliteQueueItems implements QueueItems {
   failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
     const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
     return row?.at == null ? null : storedTimeOf(row.at);
+  }
+
+  damagedTaggedItems(query: DamagedTagQuery): DamagedTaggedItem[] {
+    const where: string[] = [];
+    const args: string[] = [];
+    for (const tag of query.tags) { where.push(`instr(tags, '"' || ? || '"') > 0`); args.push(tag); }
+    if (query.without !== undefined) { where.push(`instr(tags, '"' || ? || '"') = 0`); args.push(query.without); }
+    if (query.states?.length) { where.push(`state IN (${query.states.map(() => "?").join(", ")})`); args.push(...query.states); }
+    const rows = this.db.prepare(`SELECT qitem_id, state, ts_created FROM queue_items WHERE ${where.join(" AND ")} AND NOT json_valid(tags)
+    ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id`).all(...args) as Array<{ qitem_id: string; state: string; ts_created: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, tsCreated: storedTimeOf(row.ts_created) }));
+  }
+
+  replaceWakeAggregateTags(qitemId: QitemId, tags: readonly string[]): void {
+    this.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(tags), qitemId);
   }
 
   promptRefusalCandidates(refusedPrefix: string, alertTag: string): PromptRefusalCandidate[] {

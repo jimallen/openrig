@@ -35,7 +35,6 @@ src/domain/crash/crash-cart-discovery.ts better-sqlite3 value upstream
 src/domain/current-work.ts node:fs value upstream
 src/domain/cwd-resolution.ts node:fs value upstream
 src/domain/daemon-version.ts node:fs value upstream
-src/domain/damaged-tag-rows.ts better-sqlite3 type fork
 src/domain/event-bus.ts better-sqlite3 type upstream
 src/domain/execution-view.ts better-sqlite3 type upstream
 src/domain/execution-view.ts node:fs value upstream

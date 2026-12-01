@@ -43,7 +43,6 @@ import {
 } from "./queue-wake-repository.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
-import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
 import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
@@ -797,7 +796,9 @@ export class QueueRepository {
   private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
   /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
-  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "pendingHandedOffWakeCandidates" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery" | "promptRefusalCandidates" | "hasClosedPromptDisposition" | "openPromptAggregateIds" | "usageLimitBlockerId" | "openWakeEscalationAggregates" | "openWakeEscalationCount" | "openWakeEscalationId" | "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">;
+  /** Narrow wake-aggregate writes on this repository's guarded connection. */
+  readonly itemWrites: Pick<QueueItems, "replaceWakeAggregateTags">;
+  readonly itemReads: Pick<QueueItems, "damagedTaggedItems" | "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "pendingHandedOffWakeCandidates" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery" | "promptRefusalCandidates" | "hasClosedPromptDisposition" | "openPromptAggregateIds" | "usageLimitBlockerId" | "openWakeEscalationAggregates" | "openWakeEscalationCount" | "openWakeEscalationId" | "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the
@@ -876,6 +877,7 @@ export class QueueRepository {
     this.wakeReads = queuePorts.wakes;
     this.items = queuePorts.items;
     this.itemReads = queuePorts.items;
+    this.itemWrites = queuePorts.items;
     this.seats = queuePorts.seats;
     this.validateRig = opts?.validateRig ?? (() => true);
     this.destinationAdvisory = opts?.destinationAdvisory ?? (() => null);
@@ -3709,7 +3711,7 @@ export class QueueRepository {
       params.push(opts.tag);
       // OF-168: a row whose tags are damaged cannot say whether it carries this tag, so the listing cannot match it. Which rows match
       // is unchanged; the rows whose tag text names the tag are NAMED in the log so the listing does not read as complete.
-      const unreadable = findDamagedTagRows(this.db, { tags: [opts.tag] }).map((row) => row.qitemId);
+      const unreadable = this.items.damagedTaggedItems({ tags: [opts.tag] }).map((row) => row.qitemId);
       const tag = opts.tag;
       nameRowsThrottled(`queue-list:${tag}`, unreadable, (due, total) => {
         console.error(`[queue] list --tag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
