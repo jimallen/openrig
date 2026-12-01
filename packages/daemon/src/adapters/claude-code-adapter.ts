@@ -28,7 +28,7 @@ interface ManagedBootstrapOutcome {
   refusals: Array<{ path: string; message: string }>;
   warnings: string[];
 }
-import { observeClaudePaneProcess, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { launchedProcessOf, observeClaudePaneProcess, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { mergeManagedBlock, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE, type ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import { claudeResumeLaunchEnv, claudeResumeLaunchPrefix } from "./claude-resume-launch.js";
 import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNameMissing } from "./claude-remote-control.js";
@@ -537,7 +537,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       // the launch's record of the process it started (#1077).
       if (!launch.fingerprint) {
         launch.fingerprint = first.fingerprint;
-        if (first.process.startedAt) launch.process = { pid: first.process.pid, startedAt: first.process.startedAt };
+        const launched = launchedProcessOf(first.process);
+        if (launched) launch.process = launched;
       }
       if (first.fingerprint !== launch.fingerprint) return probe;
       const native = await observeClaudePaneProcess(observation);

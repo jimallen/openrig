@@ -74,6 +74,7 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -5245,8 +5246,8 @@ describe("RestoreOrchestrator", () => {
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
       const session = db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seeded.nodeId) as { id: string };
       sessionRegistry.recordResumeLaunch(session.id, "tok-abc-123");
-      sessionRegistry.recordResumeLaunchProcess(session.id, "tok-abc-123", { pid: 1236, startedAt: "Sat Jan  1 12:00:00 2000" });
-      recordClaudeHookIdentity(sessionRegistry.sessionRecords, mintNodeId(seeded.nodeId), session.id, "claude_id", "tok-rotated-456", { source, currentGeneration: true, resumeLaunch, launchedProcess: { pid: 1236, startedAt: "Sat Jan  1 12:00:00 2000" } });
+      sessionRegistry.recordResumeLaunchProcess(session.id, "tok-abc-123", { pid: 1236, startedAt: processStart("Sat Jan  1 12:00:00 2000") });
+      recordClaudeHookIdentity(sessionRegistry.sessionRecords, mintNodeId(seeded.nodeId), session.id, "claude_id", "tok-rotated-456", { source, currentGeneration: true, resumeLaunch, launchedProcess: { pid: 1236, startedAt: processStart("Sat Jan  1 12:00:00 2000") } });
       const result = await createOrchestrator({ tmux, listProcesses: async () => managedClaudeRows(argvToken) }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       expect(result.ok).toBe(accepted);
       if (!result.ok) expect(result.code).toBe("process_lineage_mismatch");

@@ -3,7 +3,7 @@ import type Database from "better-sqlite3";
 import type { OutboxRecordInput } from "../outbox-handler.js";
 import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
-import type { Instant } from "../time-values.js";
+import type { Instant, StoredTime } from "../time-values.js";
 import type { TargetNode } from "./target-node.js";
 
 /**
@@ -122,7 +122,7 @@ export const OPEN = "message_state IN ('accepted', 'attempting') AND (delivery_s
 /** workspaces-o9o.7: what a fresh launch handed from the occupant it stopped to the fresh one. */
 export interface RetiringOccupantHandOver {
   /** New rows, one per message the old occupant received from the hand-over time on. */
-  readonly carried: ReadonlyArray<{ readonly id: MessageId; readonly original: MessageId; readonly gateRecordedAt: string }>;
+  readonly carried: ReadonlyArray<{ readonly id: MessageId; readonly original: MessageId; readonly gateRecordedAt: StoredTime }>;
   /** Open rows already attempted on the old occupant: each goes again under a new nonce. */
   readonly reissued: readonly MessageId[];
 }

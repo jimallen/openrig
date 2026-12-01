@@ -47,8 +47,6 @@ const PENDING: readonly string[] = [
   "mission-control/mission-control-write-contract.ts#AnnotationApplied.evaluatedAt",
   "mission-control/mission-control-write-contract.ts#ClosureApplied.evaluatedAt",
   "mission-control/mission-control-write-contract.ts#ResolutionApplied.evaluatedAt",
-  "native-permission-store.ts#StoredNativePermissionSelection.updatedAt", // base debt, made a port type by pocg.9.25b2 (SeatWriter.selectPermissions returns it); field unchanged; CoS ruling 2026-11-30 07:31Z
-  "native-process-lineage.ts#ClaudeLaunchedProcess.startedAt", // base debt, made a port type by pocg.9.7 U12c-4a (recordResumeLaunchProcess); field unchanged; CoS ruling 2026-11-24 18:56Z; converted by workspaces-pocg.15.1
   "openrouter-charge.ts#PiProviderCharge.generationCreatedAt",
   "pda-usage-ledger.ts#PdaUsageEntry.entryTimestamp",
   "pi-usage-facts.ts#PiUsageFact.entryTimestamp",
@@ -59,24 +57,17 @@ const PENDING: readonly string[] = [
   "provider/claude-usage-windows.ts#DisagreeingSeat.resetsAt",
   "provider/claude-usage-windows.ts#Pick.observedAt",
   "provider/claude-usage-windows.ts#Pick.resetsAt",
-  "resume-identity.ts#ResumeLaunchPlan.startedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
-  "rig-event-log.ts#RigEventLog.createdAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "rig-event-log.ts#StoredEvent.createdAt",
-  "rig-mode/rig-mode-store.ts#RigModeBindingStore.setAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "rig-mode/rig-mode-types.ts#OperatorContextModeBinding.setAt",
   "runner-vocabulary.ts#PdaUsageFact.entryTimestamp",
-  "seat-mcp-servers.ts#StoredSeatMcpServer.switchedOnAt", // base debt, made a port type by pocg.9.25b2 (SeatWriter.changeMcpServer takes it); field unchanged; CoS ruling 2026-11-30 07:31Z
-  "seat-messaging/message-store.ts#RetiringOccupantHandOver.gateRecordedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "seat-messaging/queued-messages.ts#QueuedRow.nextAttemptAt",
   "seat-messaging/queued-messages.ts#QueuedRow.recordedAt",
-  "seat-question-policy.ts#SeatQuestionRepository.askedAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
-  "seat-question-policy.ts#SeatQuestionRepository.dueAt", // base debt, found by 6a F1 inline reach (anonymous type literals inside a port member), unchanged from base; CoS ruling 2026-11-25 ~10:13Z (pocg.9.7.2 review F1); converted by workspaces-pocg.15
   "seat-question-policy.ts#SeatQuestionRow.askedAt",
   "seat-question-policy.ts#SeatQuestionRow.dueAt",
   "seat-question-policy.ts#SeatQuestionRow.loggedAt",
   "seat-question-policy.ts#SeatQuestionRow.notedAt",
   "seat-question-policy.ts#SeatQuestionRow.settledAt",
-  "session-registry.ts#OccupantTenure.bootAt", // base debt, made a port type by pocg.9.7 U12c-3 (currentTenureOf, mintTenure); field unchanged; CoS ruling 2026-11-24 17:44Z; converted by workspaces-pocg.15.1
+  "session-registry.ts#OccupantTenure.bootAt", // base debt, made a port type by pocg.9.7 U12c-3 (currentTenureOf, mintTenure); field unchanged; CoS ruling 2026-11-24 17:44Z
   "slices/slice-indexer.ts#SliceRecord.lastActivityAt", // base debt unchanged at 9f3b0bba0 and 4e8d3c016, newly reachable through SliceIndex; CoS ruling 2026-11-30 02:19Z; workspaces-pocg.15 converts it
   "snapshot-repository.ts#Snapshot.createdAt",
   "snapshot-repository.ts#UnreadableSnapshot.createdAt",

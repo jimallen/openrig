@@ -130,6 +130,10 @@ describe("S03 future native permission selections (offline; no native effect cla
     await f.service.setPermissions(input("floor"));
     const status = new SeatStatusService({ eventLog: new SqliteRigEventLog(f.rigRepo.db), rigRepo: f.rigRepo, inventory: inventoryOver(f.rigRepo.db) }).getStatus(input("").seatRef);
     expect(status).toMatchObject({ ok: true, status: { permissions: { desired: { mode: "floor" }, lastLaunchArguments: { value: "danger-full-access", approvalPolicy: "never" }, nativeEffect: "unverified" } } });
+    // workspaces-pocg.15: the store reads its time as a StoredTime; the status still reports the text the store holds, byte for byte.
+    const stored = (f.db.prepare("SELECT updated_at FROM node_permission_selections WHERE node_id = ?").get(f.node.id) as { updated_at: string }).updated_at;
+    expect(status.ok && status.status.permissions.desired?.updatedAt).toBe(stored);
+    expect(stored).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
     f.registry.mintOccupantTenure(f.node.id, "handover");
     expect(observations.readCurrent(f.node.id)).toBeNull();
   });

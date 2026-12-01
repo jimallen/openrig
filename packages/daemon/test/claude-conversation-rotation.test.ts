@@ -25,6 +25,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -62,7 +63,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     // OpenRig launched this seat with `--resume original`.
     registry.recordResumeLaunch(session.id, original);
     // ... and observed the process it started (102 below) right after the launch.
-    registry.recordResumeLaunchProcess(session.id, original, { pid: 102, startedAt: "Sat Oct  3 01:00:00 2026" });
+    registry.recordResumeLaunchProcess(session.id, original, { pid: 102, startedAt: processStart("Sat Oct  3 01:00:00 2026") });
     const store = new AgentActivityStore({ db, eventBus });
     const app = new Hono();
     // The process table while a SessionStart hook runs: the pane's launched Claude (102) ran the

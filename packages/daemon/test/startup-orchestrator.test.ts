@@ -35,6 +35,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -2486,7 +2487,7 @@ describe("StartupOrchestrator", () => {
     const LIVE_TREE: NativeProcessRow[] = [PANE_SHELL, LAUNCHER, CLAUDE_PROC];
     const threeActions = [makeAction(), makeAction({ value: "/b" }), makeAction({ value: "/c" })];
     const launchedAdapter = () => mockAdapter({ launchHarness: vi.fn(async (_binding, opts): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id",
-      launchedProcess: { pid: 102, startedAt: T0 } })) });
+      launchedProcess: { pid: 102, startedAt: processStart(T0) } })) });
     async function guardedSends(actions: StartupAction[], o: { foreground?: string; now?: () => number; lists?: (call: number) => Promise<NativeProcessRow[]>; twice?: boolean } = {}) {
       const seed = seedSession();
       let calls = 0;

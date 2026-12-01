@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { sameProcessIdentity } from "./process-start-clock.js";
+import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
 import type { Session, Binding, BindingFields } from "./types.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionRecords } from "./session-records.js";
@@ -65,9 +65,9 @@ export const CLAUDE_RESUME_ROTATION_COLUMNS = "resume_token, resume_provenance, 
 
 function launchedProcess(json: string | null | undefined): (ClaudeLaunchedProcess & { token?: unknown }) | null {
   try {
-    const process = JSON.parse(json ?? "null") as (Partial<ClaudeLaunchedProcess> & { token?: unknown }) | null;
-    return process && Number.isInteger(process.pid) && typeof process.startedAt === "string" && process.startedAt
-      ? { pid: process.pid!, startedAt: process.startedAt, token: process.token } : null;
+    const process = JSON.parse(json ?? "null") as ({ pid?: number; startedAt?: string; token?: unknown }) | null;
+    const startedAt = processStartStampOrNull(process?.startedAt);
+    return process && Number.isInteger(process.pid) && startedAt ? { pid: process.pid!, startedAt, token: process.token } : null;
   } catch { return null; }
 }
 

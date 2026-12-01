@@ -3,7 +3,7 @@ export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLarge
 import { isShellForeground } from "./shell-classifier.js";
 import type { PanePidReads } from "./seat-terminal.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
-import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
+import { processStartStampOrNull, sameProcessIdentity, withTrueStartTimes, type ProcessStartStamp } from "./process-start-clock.js";
 import { type NativeRuntime, programOfNative, vendorOf } from "./runtime.js";
 
 const unreadableProcessTable = new Map<string, string>();
@@ -471,7 +471,14 @@ export async function listNativeProcessesBestEffort(table: ProcessTable): Promis
 }
 
 /** One OS process, by pid and `ps` start time: a reused pid has another start time. */
-export interface ClaudeLaunchedProcess { pid: number; startedAt: string }
+export interface ClaudeLaunchedProcess { pid: number; startedAt: ProcessStartStamp }
+
+/** The launched process a process-table row names: its pid and its start as a ProcessStartStamp, or null when the row has no readable
+ *  start (workspaces-pocg.15). The one place a row becomes a ClaudeLaunchedProcess. */
+export function launchedProcessOf(row: { pid: number; startedAt?: string }): ClaudeLaunchedProcess | null {
+  const startedAt = processStartStampOrNull(row.startedAt);
+  return startedAt ? { pid: row.pid, startedAt } : null;
+}
 
 /** A recorded Claude resume rotation (#1077): OpenRig launched `process` to resume `token`, and that
  *  process's first hook said the conversation continued as the stored token. argv may name `token`
@@ -592,8 +599,8 @@ export async function claudeHookFromLaunchedProcess(input: {
       current = byPid.get(current.ppid);
       if (!current) return null;
       if (current.pid === launched.process.pid) {
-        return current.startedAt && current.startedAt === launched.process.startedAt
-          ? { pid: current.pid, startedAt: current.startedAt } : null;
+        const hooked = launchedProcessOf(current);
+        return hooked && hooked.startedAt === launched.process.startedAt ? hooked : null;
       }
       if (claudeExecutable(tokens(current.command)[0] ?? "") || /claude/i.test(current.executableName ?? "")) return null;
     }
@@ -612,7 +619,7 @@ export async function observeClaudeResumeLaunch(input: {
 }): Promise<ClaudeLaunchedProcess | null> {
   const native = await verifyClaudePaneProcess({ target: input.target, tmux: input.tmux, listProcesses: input.listProcesses,
     expectedToken: input.token });
-  return native?.process.startedAt ? { pid: native.process.pid, startedAt: native.process.startedAt } : null;
+  return native ? launchedProcessOf(native.process) : null;
 }
 
 export async function observeClaudePaneProcess(input: Parameters<typeof observeNativePaneProcess>[0]): Promise<NativeProcessObservation | null> {

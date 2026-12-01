@@ -651,7 +651,7 @@ export class SeatLifecycleService {
         recordedExactDepthRoot: mcpTrust.exactDepthRoot,
         ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
-        now: () => new Date().toISOString(),
+        now: () => instantOf(new Date()),
       });
       if (!read.ok) return { ok: false, code: read.code, message: read.message };
       entry = read.entry;
@@ -2027,7 +2027,7 @@ export class SeatLifecycleService {
       ? { staleHandoverFile: { path: handoverFile.path, writtenAt: handoverFile.modifiedAt, wouldCarry: handOff.countHandOverSince(seat, handoverFile.modifiedAt), command: relaunchCommand(handoverFile.modifiedAt) } }
       : {};
     const handed = handOff.handOverFromRetiringOccupant(seat, since, (retiringGeneration ?? "unknown").slice(0, 8));
-    return { ...base, carried: handed.carried.map((c) => ({ id: c.id, original: c.original, gateRecordedAt: c.gateRecordedAt })), reissued: [...handed.reissued], notHandedOver: [...handed.notHandedOver], ...staleHandoverFile };
+    return { ...base, carried: handed.carried.map((c) => ({ id: c.id, original: c.original, gateRecordedAt: c.gateRecordedAt.text })), reissued: [...handed.reissued], notHandedOver: [...handed.notHandedOver], ...staleHandoverFile };
   }
 
   /**

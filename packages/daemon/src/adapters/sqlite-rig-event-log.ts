@@ -5,6 +5,7 @@ import type { RigEvent, PersistedEvent } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
+import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 interface EventRow {
   seq: number;
@@ -98,9 +99,10 @@ export class SqliteRigEventLog implements RigEventLog {
     return rows.map((row) => row.payload);
   }
 
-  latestSeatSkillsDriftObservation(nodeId: NodeId): { payload: string; createdAt: string } | undefined {
-    return this.db.prepare("SELECT payload, created_at AS createdAt FROM events WHERE node_id = ? AND type = 'seat.skills_drift_observed' ORDER BY seq DESC LIMIT 1")
+  latestSeatSkillsDriftObservation(nodeId: NodeId): { payload: string; createdAt: StoredTime } | undefined {
+    const row = this.db.prepare("SELECT payload, created_at AS createdAt FROM events WHERE node_id = ? AND type = 'seat.skills_drift_observed' ORDER BY seq DESC LIMIT 1")
       .get(nodeId) as { payload: string; createdAt: string } | undefined;
+    return row ? { payload: row.payload, createdAt: storedTimeOf(row.createdAt) } : undefined;
   }
 
   freshLaunchEvents(rigId: RigId): Array<{ nodeId: NodeId | null; payload: string }> {

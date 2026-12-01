@@ -37,6 +37,7 @@ import {
   missionModeQualifier,
 } from "./rig-mode-types.js";
 import { validateModeName, validateRecord } from "./rig-mode-validator.js";
+import { instantOf, type Instant } from "../time-values.js";
 
 export function bindingId(scope: OperatorContextScope, qualifier: string | null): string {
   return `${scope}:${qualifier ?? "host"}`;
@@ -60,7 +61,7 @@ export interface SetBindingError {
  */
 export interface RigModeBindingStore {
   /** Insert or replace the binding with this id; set_by is always 'operator'. */
-  upsert(binding: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: string }): void;
+  upsert(binding: { id: string; scope: OperatorContextScope; qualifier: string | null; mode: OperatorContextMode; record: OperatorContextModeRecord; setAt: Instant }): void;
   get(id: string): OperatorContextModeBinding | null;
   /** Every binding, ordered by scope, then qualifier (host first), then id. */
   list(): OperatorContextModeBinding[];
@@ -126,7 +127,7 @@ export class RigModeStore {
     }
 
     const id = bindingId(scope, qualifier);
-    const setAt = this.now().toISOString();
+    const setAt = instantOf(this.now());
     this.bindings.upsert({ id, scope, qualifier, mode: modeCheck.mode, record, setAt });
 
     return {

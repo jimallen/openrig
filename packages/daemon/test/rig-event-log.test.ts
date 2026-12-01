@@ -19,6 +19,7 @@ import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
+import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
 
 const sqliteDb = (): Database.Database => { const db = createDb(); migrate(db, [coreSchema, eventsSchema]); return db; };
 const RIG = mintRigId("rig-1");
@@ -50,9 +51,9 @@ class FakeLog implements RigEventLog {
     return this.activity(nodeId).some(({ activity }) => rawEvents.includes(activity.rawEvent ?? "") && (activity.eventAt ?? "") > since);
   }
   recentAgentActivityPayloads(nodeId: string, limit: number): string[] { return this.activity(nodeId).map(({ row }) => row.payload).reverse().slice(0, limit); }
-  latestSeatSkillsDriftObservation(nodeId: string): { payload: string; createdAt: string } | undefined {
+  latestSeatSkillsDriftObservation(nodeId: string): { payload: string; createdAt: StoredTime } | undefined {
     const row = this.ofType("seat.skills_drift_observed").filter((r) => r.nodeId === nodeId).at(-1);
-    return row ? { payload: row.payload, createdAt: row.createdAt } : undefined;
+    return row ? { payload: row.payload, createdAt: storedTimeOf(row.createdAt) } : undefined;
   }
   freshLaunchEvents(rigId: typeof RIG): Array<{ nodeId: NodeId | null; payload: string }> { return this.ofType("seat.fresh_launched").filter((r) => r.rigId === rigId).map((r) => ({ nodeId: r.nodeId, payload: r.payload })); }
   restoreStartedEvent(seq: number): StoredEvent | undefined { return this.ofType("restore.started").find((r) => r.seq === seq); }
@@ -194,7 +195,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
       const { log, seed } = make();
       seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload: '{"first":true}', createdAt: "2026-05-04T10:00:00.000Z" });
       seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload: '{"second":true}', createdAt: "2026-05-04T11:00:00.000Z" });
-      expect(log.latestSeatSkillsDriftObservation(N1)).toEqual({ payload: '{"second":true}', createdAt: "2026-05-04T11:00:00.000Z" });
+      expect(log.latestSeatSkillsDriftObservation(N1)).toEqual({ payload: '{"second":true}', createdAt: { at: "2026-05-04T11:00:00.000Z", text: "2026-05-04T11:00:00.000Z" } });
       expect(log.latestSeatSkillsDriftObservation(N2)).toBeUndefined();
     });
     it(`${name}: the fresh launches of a rig, oldest first, with the node column and the payload as stored`, () => {

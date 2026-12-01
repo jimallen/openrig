@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { findExactNativeResumeProcess, observeClaudePaneStartedAt, observeClaudeDelivery, verifyClaudePaneProcess, verifyCodexPaneProcess, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 
 import { operationalLaunchArgs } from "../src/adapters/kernel-authority.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 
 const token = "00000000-0000-7000-8000-000000000001";
 const parent = "00000000-0000-7000-8000-0000000000fa";
@@ -94,7 +95,7 @@ describe("joined native Codex identity", () => {
   it("refuses a recorded rotation with any shape of Claude beneath it in the foreground", () => {
     const rotated = "00000000-0000-4000-8000-000000001077";
     const startedAt = "Thu Oct  1 05:53:16 2026";
-    const rotation = { token, process: { pid: 10, startedAt } };
+    const rotation = { token, process: { pid: 10, startedAt: processStart(startedAt) } };
     const top = { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "claude", command: `claude --resume ${token}`, startedAt };
     const find = (child?: NativeProcessRow) => findExactNativeResumeProcess(child ? [top, child] : [top], 10, "claude-code", rotated, rotation)?.pid ?? null;
     expect(find()).toBe(10);
@@ -124,7 +125,7 @@ describe("joined native Codex identity", () => {
   it("refuses a recorded rotation over a Claude child when the launched process's foreground group reads -1 or 0", () => {
     const rotated = "00000000-0000-4000-8000-000000001077";
     const startedAt = "Thu Oct  1 05:53:16 2026";
-    const rotation = { token, process: { pid: 10, startedAt } };
+    const rotation = { token, process: { pid: 10, startedAt: processStart(startedAt) } };
     const child = { pid: 11, ppid: 10, pgid: 11, tpgid: 11, executableName: "claude", command: "claude --resume other", startedAt };
     for (const tpgid of [-1, 0]) {
       const top = { pid: 10, ppid: 1, pgid: 10, tpgid, executableName: "claude", command: `claude --resume ${token}`, startedAt };

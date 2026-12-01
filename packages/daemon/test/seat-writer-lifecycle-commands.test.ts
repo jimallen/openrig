@@ -14,7 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { RigEvent } from "../src/domain/types.js";
-import type { Instant } from "../src/domain/time-values.js";
+import { parseInstant, type Instant } from "../src/domain/time-values.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); });
@@ -154,7 +154,7 @@ describe("MCP and fresh launch audit failures roll back their seat writes", () =
   it("keeps the previous MCP selection when audit storage fails", () => {
     const w = world();
     failEventAppends(w.raw);
-    const entry = { declaration: { command: "server" }, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: "2001-01-01T00:00:00.000Z",
+    const entry = { declaration: { command: "server" }, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: parseInstant("2001-01-01T00:00:00.000Z"),
       commandPath: "/bin/server", commandSha256: "hash", argFiles: [], specSource: "recorded" as const, specSha256: "spec-hash" };
     expect(() => w.writer.changeMcpServer(w.id, "srv", entry, ev(w, "mcp"))).toThrow("injected audit failure");
     expect(nodeRow(w.raw, w.node.id).codex_mcp_servers).toBeNull();

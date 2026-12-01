@@ -10,7 +10,7 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
-import { verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { launchedProcessOf, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
@@ -251,8 +251,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         if (verifiedProbe.status === "resumed") {
           // The process this check proved is the launch's record of what it started; the caller
           // keeps it rather than reading the pane again.
-          return { ok: true, ...(identity.process.startedAt
-            ? { launchedProcess: { pid: identity.process.pid, startedAt: identity.process.startedAt } } : {}) };
+          const launchedProcess = launchedProcessOf(identity.process);
+          return { ok: true, ...(launchedProcess ? { launchedProcess } : {}) };
         }
       }
     }

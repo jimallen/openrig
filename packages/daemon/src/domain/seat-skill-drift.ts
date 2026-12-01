@@ -105,7 +105,7 @@ export function readSeatSkillDrift(events: RigEventLog, nodeId: NodeId): SeatSki
   if (event.startupSource === "spec" || !event.fix || (event.extra.length === 0 && event.missing.length === 0)) return null;
   return {
     extra: event.extra, missing: event.missing, specSource: event.specSource, startupSource: event.startupSource,
-    ...(event.snapshotId ? { snapshotId: event.snapshotId } : {}), fix: event.fix, observedAt: row.createdAt,
+    ...(event.snapshotId ? { snapshotId: event.snapshotId } : {}), fix: event.fix, observedAt: row.createdAt.text,
   };
 }
 

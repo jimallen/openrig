@@ -9,7 +9,7 @@ import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatM
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
-import type { Instant } from "../domain/time-values.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
@@ -1162,7 +1162,7 @@ export class MessageStore implements SeatMessages {
         }, target);
         // workspaces-ulss: the one writer of message_redelivery_of (migration 134): what this row re-delivers, daemon-owned.
         this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(row.id, id);
-        carried.push({ id, original: messageId(row.id), gateRecordedAt: row.gateAt });
+        carried.push({ id, original: messageId(row.id), gateRecordedAt: storedTimeOf(row.gateAt) });
       }
       const attempted = (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL
           AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`).all(seat) as Array<{ id: string }>).map((r) => messageId(r.id));

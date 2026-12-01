@@ -9,6 +9,7 @@ import {
 } from "../src/domain/resume-identity.js";
 import type { HookResumeIdentity } from "../src/domain/session-registry.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 
 const SEAT = "seat-1" as NodeId;
 const CURRENT = "gen-current";
@@ -121,13 +122,13 @@ describe("the fork-only rule, under either policy", () => {
 });
 
 describe("planClaudeLaunch: the launch a Claude write settles", () => {
-  const ev = (over: Partial<Parameters<typeof planClaudeLaunch>[2]> = {}): Parameters<typeof planClaudeLaunch>[2] => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: "t0" }, ...over });
+  const ev = (over: Partial<Parameters<typeof planClaudeLaunch>[2]> = {}): Parameters<typeof planClaudeLaunch>[2] => ({ source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") }, ...over });
   const none: ResumeLaunchPlan = { consumeLaunch: false, rotation: null };
   it("nothing armed: nothing consumed, no rotation", () => {
     expect(planClaudeLaunch(null, "T2", ev())).toEqual(none);
   });
   it("armed, the current generation, the marker and the process agree, a different id: consumed, the rotation proven with the process", () => {
-    expect(planClaudeLaunch("T1", "T2", ev())).toEqual({ consumeLaunch: true, rotation: { from: "T1", process: { pid: 7, startedAt: "t0" } } });
+    expect(planClaudeLaunch("T1", "T2", ev())).toEqual({ consumeLaunch: true, rotation: { from: "T1", process: { pid: 7, startedAt: "Sat Jan  1 12:00:00 2000" } } });
   });
   it("a hook of another generation consumes nothing (o9o.72)", () => {
     expect(planClaudeLaunch("T1", "T2", ev({ currentGeneration: false }))).toEqual(none);
@@ -186,8 +187,8 @@ describe("attributeResumeIdentity: read the snapshot, decide, apply", () => {
   });
   it("the Claude launch plan is carried into the write", () => {
     const x = fixture(facts({ armedLaunch: "T1" }));
-    attributeResumeIdentity(x.records, x.launches, report({ runtime: "claude-code", type: "claude_id", token: "T2", claude: { source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: "t0" } } }));
-    expect(x.calls.writes).toEqual(['s1:claude_id:T2:{"consumeLaunch":true,"rotation":{"from":"T1","process":{"pid":7,"startedAt":"t0"}}}']);
+    attributeResumeIdentity(x.records, x.launches, report({ runtime: "claude-code", type: "claude_id", token: "T2", claude: { source: "resume", currentGeneration: true, resumeLaunch: "T1", launchedProcess: { pid: 7, startedAt: processStart("Sat Jan  1 12:00:00 2000") } } }));
+    expect(x.calls.writes).toEqual(['s1:claude_id:T2:{"consumeLaunch":true,"rotation":{"from":"T1","process":{"pid":7,"startedAt":"Sat Jan  1 12:00:00 2000"}}}']);
   });
 });
 

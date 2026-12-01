@@ -108,6 +108,21 @@ export function parsePsLstartMs(lstart: string): number {
 }
 
 /**
+ * workspaces-pocg.15 (ruling 2026-12-01 16:36Z, option a): the start half of a process's identity (`pid` + start), as `ps` writes lstart
+ * in the C locale, or as formatPsLstart re-dates it ("Wed Nov  4 16:48:27 2026", local time). It is a value object, not a moment: it is
+ * compared as text (sameProcessIdentity), never ordered as an Instant, so an Instant, an id or a free string cannot stand in for it.
+ * A pure brand: born only in processStartStampOrNull, where a process-table row or a stored identity becomes a launched process.
+ */
+export type ProcessStartStamp = string & { readonly __processStartStamp: unique symbol };
+
+/** The stamp of a start string, or null when it is not one: blank, surrounded by space, or not a date in lstart's shape. The text is
+ *  kept as written (a stored identity compares byte for byte), so this validates and never rewrites. */
+export function processStartStampOrNull(text: string | null | undefined): ProcessStartStamp | null {
+  if (typeof text !== "string" || text === "" || text !== text.trim()) return null;
+  return Number.isFinite(parsePsLstartMs(text)) ? text as ProcessStartStamp : null;
+}
+
+/**
  * The same rows with each `startedAt` re-dated by the installed clock where it names the same process. Rows the clock cannot
  * date, and every row when no clock is installed or it fails, keep the `ps` string. Never throws.
  */

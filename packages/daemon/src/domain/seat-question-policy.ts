@@ -15,6 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import { instantOf, type Instant } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
@@ -123,7 +124,7 @@ export interface SeatQuestionRow {
 export interface SeatQuestionRepository {
   get(id: string): SeatQuestionRow | null;
   /** False when a row with this id exists already (the first writer's row stands). */
-  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean;
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: Instant; dueAt: Instant | null; note: string | null }): boolean;
   /** waiting -> answered_auto, once. The single writer of the answer: a second caller gets false and answers nothing. */
   claimAutoAnswer(id: string, atIso: string, answers: Record<string, string>): boolean;
   /** Moves a question that is still in one of `from` to `to`. Returns whether it moved. */
@@ -236,7 +237,7 @@ export class SeatQuestionService {
     let row = store.get(id);
     if (!row) {
       const waitMs = autoAnswerWaitMs(store.rigWaitMinutes(seat.rigId));
-      const askedAt = new Date(Math.min(req.askedAtMs, now().getTime())).toISOString();
+      const askedAt = instantOf(new Date(Math.min(req.askedAtMs, now().getTime())));
       const plan = planAnswer(req.toolInput);
       if (waitMs === 0) return { action: "none", why: "this rig does not auto-answer" };
       if (!this.deps.stillAsking(seat.nodeId, req.generation)) this.deps.recordAsking(seat, req.generation, askedAt, questionKeyOf(req.toolInput));
@@ -246,7 +247,7 @@ export class SeatQuestionService {
         }
         return { action: "none", why: plan.reason };
       }
-      store.insert({ id, rigId: seat.rigId, nodeId: seat.nodeId, sessionName: seat.sessionName, generation: req.generation, state: "waiting", toolInput: req.toolInput, askedAt, dueAt: new Date(Date.parse(askedAt) + waitMs).toISOString(), note: null });
+      store.insert({ id, rigId: seat.rigId, nodeId: seat.nodeId, sessionName: seat.sessionName, generation: req.generation, state: "waiting", toolInput: req.toolInput, askedAt, dueAt: instantOf(new Date(Date.parse(askedAt) + waitMs)), note: null });
       row = store.get(id);
     }
     if (!row) return { action: "none", why: "the question could not be recorded" };

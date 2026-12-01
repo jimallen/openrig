@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { processStart } from "./helpers/process-start-stamp.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildSessionIdentityPayload(payload: Record<string, unknown>, env: Record<string, string>): Record<string, unknown> | null;
@@ -34,7 +35,7 @@ const T1 = "00000000-0000-4000-8000-000000001077";
 const T2 = "00000000-0000-4000-8000-000000001078";
 const T3 = "00000000-0000-4000-8000-000000001079";
 
-const launchedClaude = { pid: 4242, startedAt: "Fri Oct  9 01:00:00 2026" };
+const launchedClaude = { pid: 4242, startedAt: processStart("Fri Oct  9 01:00:00 2026") };
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -73,7 +74,7 @@ describe("the first hook after OpenRig's --resume launch", () => {
   // replacement's own hook counts as first. Only the launch path's record of its process tells them apart.
   it.each([
     ["the launch observed another process (a replacement sent the hook)", { pid: 4243, startedAt: launchedClaude.startedAt }],
-    ["the launch observed a reused pid with another start time", { pid: launchedClaude.pid, startedAt: "Fri Oct  9 00:59:00 2026" }],
+    ["the launch observed a reused pid with another start time", { pid: launchedClaude.pid, startedAt: processStart("Fri Oct  9 00:59:00 2026") }],
     ["the launch could not observe its process", null],
   ] as const)("no rotation when %s", (_label, launchObserved) => {
     const s = seat({ launchObserved });
@@ -249,7 +250,7 @@ describe("the identity proof", () => {
   // The rotation names the process that qualified it: 101 at its start time.
   const proof = (argvToken: string, rotatedFrom: string | null, qualified = { pid: 101, startedAt }) => ({
     target: "%1", tmux, listProcesses: async () => rows(argvToken), expectedToken: T2,
-    rotation: rotatedFrom ? { token: rotatedFrom, process: qualified } : null,
+    rotation: rotatedFrom ? { token: rotatedFrom, process: { pid: qualified.pid, startedAt: processStart(qualified.startedAt) } } : null,
   });
 
   it("accepts the launch token a resume replaced", async () => {
@@ -295,7 +296,7 @@ describe("a stored rotation process tolerates one second for the same pid", () =
     { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "claude", command: `claude --resume ${T1}`, startedAt: sec(5) },
   ];
   const prove = (stored: { pid: number; startedAt: string }) => verifyClaudePaneProcess({
-    target: "%1", tmux, listProcesses: async () => rows(), expectedToken: T2, rotation: { token: T1, process: stored },
+    target: "%1", tmux, listProcesses: async () => rows(), expectedToken: T2, rotation: { token: T1, process: { pid: stored.pid, startedAt: processStart(stored.startedAt) } },
   });
   afterEach(() => installProcessStartClock(null));
 
@@ -318,7 +319,7 @@ describe("a stored rotation process tolerates one second for the same pid", () =
 
   describe("the two stored values compared with each other (resume_launch_process / resume_rotated_process)", () => {
     function rotationFor(launchAt: string, hookedAt: string, hookedPid = 4242) {
-      const s = seat({ launchObserved: { pid: 4242, startedAt: launchAt } });
+      const s = seat({ launchObserved: { pid: 4242, startedAt: processStart(launchAt) } });
       s.hook(T2, "resume");
       s.db.prepare("UPDATE sessions SET resume_rotated_process = ? WHERE id = ?")
         .run(JSON.stringify({ pid: hookedPid, startedAt: hookedAt, token: T1 }), s.session.id);

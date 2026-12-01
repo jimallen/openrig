@@ -15,6 +15,7 @@ import {
 } from "./codex-mcp-servers.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
+import type { Instant } from "./time-values.js";
 
 /**
  * One seat instance's switched-on Codex MCP servers (`nodes.codex_mcp_servers`, JSON).
@@ -32,7 +33,7 @@ export interface StoredSeatMcpServer {
   specDir: string;
   /** The spec file it was read from, after links. */
   declaredIn: string;
-  switchedOnAt: string;
+  switchedOnAt: Instant;
   /** The file the command resolved to at switch-on, and its sha256; every launch recomputes the hash. */
   commandPath: string;
   commandSha256: string;
@@ -255,7 +256,7 @@ export function readDeclaredMcpServer(input: {
   rigName: string;
   server: string;
   node: { logicalId: LogicalId; runtime: string | null; agentRef: string | null; profile: string | null; cwd: string | null };
-  now: () => string;
+  now: () => Instant;
   /** Roots an operator-named spec must lie under (released copies, spec library); the recorded spec directory
    *  is added here. Empty: no --spec file is accepted. */
   trustedSpecRoots?: string[];

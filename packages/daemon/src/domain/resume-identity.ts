@@ -76,7 +76,7 @@ export interface ResumeLaunchPlan {
   /** Clear the armed launch: this hook is the first of the current generation and the launching process is not unknown. */
   consumeLaunch: boolean;
   /** The rotation this hook proves (the armed id, and the process that made it); the adapter records it only when the token was actually written. */
-  rotation: { from: string; process: { pid: number; startedAt: string } } | null;
+  rotation: { from: string; process: ClaudeLaunchedProcess } | null;
 }
 
 export type ResumeIdentityPlan =
