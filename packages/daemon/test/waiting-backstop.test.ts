@@ -60,13 +60,13 @@ describe("waiting face names the next action the existing ladder can actually ta
     const row = queue.getById(mintQitemId(id));
     expect(row).not.toBeNull();
     const before = sqliteQueuePorts(db).transitions;
-    expect(queueRecoveryOwnsWake(db, before, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, before, mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(queueRecoveryOwnsWake(db, before, sqliteQueuePorts(db).items, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, before, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).toBeNull();
     db.exec("DROP TABLE queue_transitions");
     const transitions = order === "missing at construction" ? sqliteQueuePorts(db).transitions : before;
     const read = consumer === "ownership"
-      ? () => queueRecoveryOwnsWake(db, transitions, row)
-      : () => readWakeLadderBackstop(db, transitions, mintQitemId(id), openSettingsStore());
+      ? () => queueRecoveryOwnsWake(db, transitions, sqliteQueuePorts(db).items, row)
+      : () => readWakeLadderBackstop(db, transitions, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore());
     expect(read).toThrow(/no such table: queue_transitions/);
   });
 
@@ -80,15 +80,15 @@ describe("waiting face names the next action the existing ladder can actually ta
       pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item),
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), hasParkedOwnerWakeFailure };
-    expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
-    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     expect(hasParkedOwnerWakeFailure).toHaveBeenCalledWith(id);
     hasParkedOwnerWakeFailure.mockReturnValue(false);
-    expect(queueRecoveryOwnsWake(db, history, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).toBeNull();
     hasParkedOwnerWakeFailure.mockImplementation(() => { throw new Error("park failure read failed"); });
-    expect(() => queueRecoveryOwnsWake(db, history, row)).toThrow("park failure read failed");
-    expect(() => readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).toThrow("park failure read failed");
+    expect(() => queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toThrow("park failure read failed");
+    expect(() => readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).toThrow("park failure read failed");
   });
 
   it("uses injected pickup notes for ownership and backstop and propagates a failed read", async () => {
@@ -100,24 +100,24 @@ describe("waiting face names the next action the existing ladder can actually ta
       ladderHistoryAfter: (item: ReturnType<typeof mintQitemId>, after: number) => queue.transitionLog.ladderHistoryAfter(item, after),
       hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item),
       transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), pickupNotesOf };
-    expect(queueRecoveryOwnsWake(db, history, row)).toBe(true);
-    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).not.toBeNull();
+    expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(true);
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).not.toBeNull();
     expect(pickupNotesOf).toHaveBeenCalledWith(id);
     pickupNotesOf.mockReturnValue([""]);
-    expect(queueRecoveryOwnsWake(db, history, row)).toBe(false);
-    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())).toBeNull();
+    expect(queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toBe(false);
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).toBeNull();
     pickupNotesOf.mockImplementation(() => { throw new Error("pickup notes failed"); });
-    expect(() => queueRecoveryOwnsWake(db, history, row)).toThrow("pickup notes failed");
+    expect(() => queueRecoveryOwnsWake(db, history, sqliteQueuePorts(db).items, row)).toThrow("pickup notes failed");
   });
 
   it("uses injected ladder history and propagates a failed read", async () => {
     const id = await handoff();
     const ladderHistoryAfter = vi.fn((item: ReturnType<typeof mintQitemId>, after: number) => item === id && after >= 0 ? [{ ts: { at: null, text: "bad" }, note: "ladder-exhausted: test" }] : []);
     const history = { lastMeaningfulOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.lastMeaningfulOf(item), pickupNotesOf: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.pickupNotesOf(item), hasParkedOwnerWakeFailure: (item: ReturnType<typeof mintQitemId>) => queue.transitionLog.hasParkedOwnerWakeFailure(item), transitionTimesForDestination: (destination: string, prefix: string) => queue.transitionLog.transitionTimesForDestination(destination, prefix), ladderHistoryAfter };
-    expect(readWakeLadderBackstop(db, history, mintQitemId(id), openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
+    expect(readWakeLadderBackstop(db, history, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(ladderHistoryAfter).toHaveBeenCalledWith(id, expect.any(Number));
     const failed = { ...history, ladderHistoryAfter: () => { throw new Error("ladder history failed"); } };
-    expect(() => readWakeLadderBackstop(db, failed, mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
+    expect(() => readWakeLadderBackstop(db, failed, sqliteQueuePorts(db).items, mintQitemId(id), openSettingsStore())).toThrow("ladder history failed");
   });
 
   it("separates failed retry and verified unclaimed grace, and advances only after the actual attempt", async () => {
@@ -285,7 +285,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     const row = queue["getByIdOrThrow"](id);
     expect(row.state).toBe("in-progress");
     expect(row.claimedAt).not.toBeNull();
-    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, row)).toBe(false);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, row)).toBe(false);
     expect((await tick()).actions).not.toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
   });
 

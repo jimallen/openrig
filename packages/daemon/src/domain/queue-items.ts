@@ -65,7 +65,11 @@ export interface QueuePostureContext {
   tags: string | null;
 }
 
+export interface QueueRecoveryCandidate { qitemId: QitemId; state: string; updatedAt: StoredTime }
+
 export interface QueueItems {
+  recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[];
+  failedWakeAttemptOf(qitemId: QitemId): StoredTime | null;
   /** Claimed in-progress items with failed parked-owner wake delivery, in store order. */
   parkedOwnerWakeFailureCandidates(): QitemId[];
   /** Context facts for an item, or null when it does not exist. */

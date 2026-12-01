@@ -3004,7 +3004,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           // the obligation row (reserve-before-deliver); failures land in the
           // ladder's native last_nudge_result vocabulary.
           rows: {
-            recoveryOwnsWake: (qitemId) => queueRecoveryOwnsWake(db, queueRepoInstance.transitionLog, queueRepoInstance.getById(qitemId)),
+            recoveryOwnsWake: (qitemId) => queueRecoveryOwnsWake(db, queueRepoInstance.transitionLog, queueRepoInstance.itemReads, queueRepoInstance.getById(qitemId)),
             listTransitions: (qitemId: QitemId) =>
               queueRepoInstance
                 .listTransitions(qitemId)

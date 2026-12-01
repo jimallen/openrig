@@ -689,7 +689,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const liveDedupTags = new Set<string>();
     for (const c of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);
-      const shared = findQueueRecovery(deps.db, deps.queueRepo.transitionLog, c.row.qitemId);
+      const shared = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId);
       if (shared) {
         const sharedRow = readRow(shared.qitemId);
         for (const tag of sharedRow?.tags ?? []) if (tag.startsWith("stuck-sweep:")) liveDedupTags.add(tag);
@@ -718,7 +718,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: existing.qitem_id, action: "refreshed" });
       } else if (!existing || evidenceIsNewer(c.evidenceMs, existing.ts_updated)) {
         const created = await deps.queueRepo.create({
-          qitemId: recoveryId(deps.db, deps.queueRepo.transitionLog, c.row.qitemId),
+          qitemId: recoveryId(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId),
           // The detector is machinery, not a seat: the obligation's own creator is the
           // finding's source (the workflow-exception precedent).
           sourceSession: c.row.sourceSession,

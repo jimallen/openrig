@@ -51,8 +51,8 @@ describe("recovery lookup work and fresh disposition", () => {
     row("substring", "pending", JSON.stringify([recoveryTag(mintQitemId(id)) + "suffix"]));
     row("unrelated", "pending", JSON.stringify([recoveryTag(mintQitemId("other"))]));
     row("not-generated", "blocked", encode(recoveryTag(mintQitemId(id))));
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual({ qitemId: "not-generated", state: "blocked" });
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("missing"))).toBeNull();
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual({ qitemId: "not-generated", state: "blocked" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("missing"))).toBeNull();
   });
 
   it("prefers any active recovery, then updated time, then ID; shared membership stays exact", () => {
@@ -60,36 +60,36 @@ describe("recovery lookup work and fresh disposition", () => {
     const tags = JSON.stringify([recoveryTag(mintQitemId("source")), recoveryTag(mintQitemId("other"))]);
     row("z-terminal", "done", tags, "2026-09-11T12:00:00Z");
     row("a", "pending", tags); row("b", "blocked", tags);
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b", state: "blocked" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b", state: "blocked" });
     db.prepare("UPDATE queue_items SET ts_updated='2026-09-11T11:00:00Z',state='in-progress' WHERE qitem_id='a'").run();
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("other"))).toEqual({ qitemId: "a", state: "in-progress" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("other"))).toEqual({ qitemId: "a", state: "in-progress" });
   });
 
   it.each(["transition-id", "transition-time", "failed-attempt"])("invalidates terminal disposition on later %s without caching across reads", (reason) => {
     row("source"); row("disposition", "done", JSON.stringify([recoveryTag(mintQitemId("source"))]));
     transition("source", "2026-09-11T09:00:00.000Z"); transition("disposition");
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "disposition", state: "done" });
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.mechanism).toBe("queue-recovery:resolved");
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "disposition", state: "done" });
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, mintQitemId("source"))?.mechanism).toBe("queue-recovery:resolved");
     if (reason === "transition-id") transition("source", "2026-09-11T09:00:00.000Z");
     if (reason === "transition-time") {
       db.prepare("DELETE FROM queue_transitions WHERE qitem_id='disposition'").run();
       db.prepare("UPDATE queue_transitions SET ts='2026-09-11T11:00:00.000Z' WHERE qitem_id='source'").run();
     }
     if (reason === "failed-attempt") db.prepare("UPDATE queue_items SET last_nudge_result='failed:fixture',last_nudge_attempt='2026-09-11T11:00:00.000Z' WHERE qitem_id='source'").run();
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, mintQitemId("source"))).toBeNull();
     db.prepare("UPDATE queue_items SET state='blocked' WHERE qitem_id='disposition'").run();
     expect(repo.getById(mintQitemId("source"))?.waiting?.nextBackstop.recovery).toEqual({ qitemId: "disposition", state: "blocked" });
-    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, repo.getById(mintQitemId("source")))).toBe(true);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId("source")))).toBe(true);
     db.prepare("UPDATE queue_items SET tags='[]' WHERE qitem_id='disposition'").run();
-    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, repo.getById(mintQitemId("source")))).toBe(false);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId("source")))).toBe(false);
   });
 
   it("keeps independent handles fresh and propagates lookup errors through the queue face", () => {
     row("source"); row("disposition", "pending", JSON.stringify([recoveryTag(mintQitemId("source"))]));
     const other = createDb();
-    try { migrate(other, ALL_MIGRATIONS); expect(findQueueRecovery(other, sqliteQueuePorts(other).transitions, mintQitemId("source"))).toBeNull(); } finally { other.close(); }
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.qitemId).toBe("disposition");
+    try { migrate(other, ALL_MIGRATIONS); expect(findQueueRecovery(sqliteQueuePorts(other).items, sqliteQueuePorts(other).transitions, mintQitemId("source"))).toBeNull(); } finally { other.close(); }
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))?.qitemId).toBe("disposition");
     const prepare = db.prepare.bind(db);
     vi.spyOn(db, "prepare").mockImplementation(sql => {
       if (sql.includes("json_each(tags)") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items")) throw new Error("fixture lookup unavailable");

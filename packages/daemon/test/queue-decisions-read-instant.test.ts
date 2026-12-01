@@ -357,7 +357,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         .run(opts.created, opts.result, opts.attempt, created.qitemId);
       return created.qitemId;
     }
-    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, toQitemId(id))!.dueAt!);
+    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, toQitemId(id))!.dueAt!);
 
     it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
       const last = ago(2);
@@ -532,7 +532,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       const t = db.prepare("INSERT INTO queue_transitions(qitem_id, ts, state, actor_session, transition_note) VALUES (?, ?, 'pending', 'owner@r', 'owner change')");
       t.run("source", changedAt);
       t.run("disposition", closedAt);
-      return findQueueRecovery(db, sqliteQueuePorts(db).transitions, toQitemId("source"))?.qitemId ?? null;
+      return findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, toQitemId("source"))?.qitemId ?? null;
     }
 
     it("S16: an original changed after a disposition closed at a time stored as SQLite text is no longer covered by it", () => {

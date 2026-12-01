@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueSessionPair, QueueStorySnapshot, WaitingItem } from "../domain/queue-items.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import type { CurrentQueueItem, OpenQueueDependent, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueSessionPair, QueueStorySnapshot, WaitingItem } from "../domain/queue-items.js";
+import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
@@ -9,6 +9,21 @@ export class SqliteQueueItems implements QueueItems {
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[] {
+    // Repeat migration 099's predicate exactly so SQLite can use the partial index.
+    const candidates = `(tags LIKE '%"recovery-for:%' OR tags LIKE '%\\%')`;
+    const predicate = readable ? "json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)" : `NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`;
+    const rows = this.db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
+    WHERE ${candidates} AND ${predicate}
+    `).all(tag) as Array<{ qitem_id: string; state: string; ts_updated: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) }));
+  }
+
+  failedWakeAttemptOf(qitemId: QitemId): StoredTime | null {
+    const row = this.db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined;
+    return row?.at == null ? null : storedTimeOf(row.at);
   }
 
   parkedOwnerWakeFailureCandidates(): QitemId[] {

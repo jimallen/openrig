@@ -17,7 +17,7 @@ describe("workspaces-8j53 recovery order", () => {
       add.run("old-iso", "2026-11-27T10:00:00.000Z", tags);
       add.run("new-sqlite", "2026-11-27 11:00:00", tags);
       expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "new-sqlite", state: "pending" });
+      expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "new-sqlite", state: "pending" });
     } finally { db.close(); }
   });
   it.each(["readable", "damaged"])("orders %s candidates by instant, puts unreadable times last and breaks ties by ID", (kind) => {
@@ -34,9 +34,9 @@ describe("workspaces-8j53 recovery order", () => {
       add.run("c-tied", "2026-11-27T11:00:00.000Z", "blocked", tags);
       add.run("z-closed", "2026-11-27T12:00:00.000Z", "done", tags);
       const expected = { qitemId: "c-tied", state: "blocked", ...(kind === "damaged" ? { unreadable: true } : {}) };
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual(expected);
+      expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual(expected);
       db.prepare("DELETE FROM queue_items WHERE qitem_id IN ('a-old', 'b-new', 'c-tied')").run();
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "z-unreadable", state: "pending", ...(kind === "damaged" ? { unreadable: true } : {}) });
+      expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "z-unreadable", state: "pending", ...(kind === "damaged" ? { unreadable: true } : {}) });
     } finally { db.close(); }
   });
 
@@ -49,7 +49,7 @@ describe("workspaces-8j53 recovery order", () => {
         VALUES (?, '2026-11-27 09:00:00', ?, 'sender@r', 'worker@r', 'pending', ?, 'work')`);
       add.run("z-old", "2026-11-27T10:00:00Z", tags);
       add.run("a-new", "2026-11-27T11:00:00Z", tags);
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "a-new", state: "pending" });
+      expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, qitemId("source"))).toEqual({ qitemId: "a-new", state: "pending" });
     } finally { db.close(); }
   });
 

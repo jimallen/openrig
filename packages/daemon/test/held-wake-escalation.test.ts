@@ -94,7 +94,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     rows: { listTransitions: (id) => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
       appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
       recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result), listOpenIds: () => [row.qitemId],
-      recoveryOwnsWake: (id) => queueRecoveryOwnsWake(f.db, sqliteQueuePorts(f.db).transitions, repo.getById(id)),
+      recoveryOwnsWake: (id) => queueRecoveryOwnsWake(f.db, sqliteQueuePorts(f.db).transitions, sqliteQueuePorts(f.db).items, repo.getById(id)),
     },
   });
   const job = { jobId: "fixture-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("r1001") }, context: {} };

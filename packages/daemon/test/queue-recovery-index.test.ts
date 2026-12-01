@@ -47,7 +47,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   it("findQueueRecovery's statement reads the index rather than scanning queue_items", () => {
     row("source", "pending");
-    const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source")));
+    const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source")));
     expect(sql).toBeDefined();
     expect(plan(sql!, recoveryTag(mintQitemId("source")))).toContain(INDEX);
     expect(plan(sql!, recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN queue_items(?! USING)/);
@@ -74,16 +74,16 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   it("finds a recovery tag the wake ladder appends to an existing row", () => {
     row("source", "pending"); row("aggregate", "pending", JSON.stringify(["wake-escalation", "wake-escalation:dest"]));
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toBeNull();
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'aggregate'")
       .run(JSON.stringify(["wake-escalation", "wake-escalation:dest", recoveryTag(mintQitemId("source"))]));
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "aggregate", state: "pending" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "aggregate", state: "pending" });
   });
 
   it("finds a user-created row carrying the tag, whatever its id", async () => {
     row("source", "pending");
     const created = await repo.create({ sourceSession: "person@r", destinationSession: "worker@r", body: "by hand", tags: ["note", recoveryTag(mintQitemId("source"))], nudge: false });
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: created.qitemId, state: "pending" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: created.qitemId, state: "pending" });
   });
 
   it.each([
@@ -96,7 +96,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     row("substring", "pending", JSON.stringify([recoveryTag(mintQitemId(id)) + "suffix"]));
     row("malformed", "pending", "{"); row("null-tags", "pending", null);
     row("holder", "blocked", encode(recoveryTag(mintQitemId(id))));
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual({ qitemId: "holder", state: "blocked" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual({ qitemId: "holder", state: "blocked" });
     expect(db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id)))).toMatchObject({ qitem_id: "holder" });
   });
 
@@ -106,9 +106,9 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     row("z-closed-newest", "done", tags, "2026-10-09T12:00:00.000Z");
     row("a-open", "pending", tags, "2026-10-09T10:00:00.000Z");
     row("b-open", "blocked", tags, "2026-10-09T10:00:00.000Z");
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b-open", state: "blocked" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "b-open", state: "blocked" });
     db.prepare("UPDATE queue_items SET ts_updated = '2026-10-09T11:00:00.000Z' WHERE qitem_id = 'a-open'").run();
-    expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "a-open", state: "pending" });
+    expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source"))).toEqual({ qitemId: "a-open", state: "pending" });
   });
 
   it("chooses the same row as the unindexed query across mixed encodings, states and times", () => {
@@ -122,7 +122,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
       const encode = encodings[Math.floor(rnd() * encodings.length)]!;
       row(`r-${i}`, states[Math.floor(rnd() * states.length)]!, encode(tags), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
     }
-    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(ids[1]!)));
+    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(ids[1]!)));
     let compared = 0;
     for (const id of [...ids, "absent"]) {
       const reference = db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id))) as { qitem_id: string; state: string } | undefined;
@@ -130,7 +130,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
       const candidates = db.prepare(indexed!).all(recoveryTag(mintQitemId(id)));
       if (reference) expect(candidates).toContainEqual(reference);
       else expect(candidates).toEqual([]);
-      expect(findQueueRecovery(db, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual(
+      expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual(
         reference ? { qitemId: reference.qitem_id, state: reference.state } : null,
       );
       compared++;

@@ -1,3 +1,4 @@
+import type { QueueItems } from "./queue-items.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { latestHookMovedOn, latestHookWaitsOnPerson } from "./agent-activity-store.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -407,8 +408,8 @@ function unclaimedWakeMode(row: Pick<QueueItem, "state" | "claimedAt" | "handedO
 /** A producer-retired prompt alert no longer owns wake continuation. Keep this
  * exception identical for the consumer, executing ladder and waiting readback;
  * other terminal dispositions (including manual closure) retain ownership. */
-function findWakeRecovery(db: Database.Database, transitions: TransitionHistory, qitemId: QitemId) {
-  const recovery = findQueueRecovery(db, transitions, qitemId);
+function findWakeRecovery(db: Database.Database, transitions: TransitionHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">, qitemId: QitemId) {
+  const recovery = findQueueRecovery(items, transitions, qitemId);
   if (!recovery || ["pending", "in-progress", "blocked"].includes(recovery.state)) return recovery;
   const endedPrompt = Boolean(db.prepare(`SELECT 1 FROM queue_items q WHERE q.qitem_id = ?
         AND json_valid(q.tags) AND EXISTS (SELECT 1 FROM json_each(q.tags) WHERE value = ?)
@@ -421,9 +422,10 @@ function findWakeRecovery(db: Database.Database, transitions: TransitionHistory,
 /** Another consumer may diagnose the same parked seat, but the existing
  * delivery ladder/disposition already owns these obligations' next wake.
  * Diagnosis remains visible; only duplicate delivery is suppressed. */
-export function queueRecoveryOwnsWake(db: Database.Database, transitions: TransitionHistory, row: QueueItem | null): boolean {
+export function queueRecoveryOwnsWake(db: Database.Database, transitions: TransitionHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">, row: QueueItem | null): boolean {
+  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   if (!row || !["pending", "in-progress", "blocked"].includes(row.state)) return false;
-  if (findWakeRecovery(db, transitions, row.qitemId)) return true;
+  if (findWakeRecovery(db, transitions, items, row.qitemId)) return true;
   const mode = unclaimedWakeMode(row);
   if (!mode) return false;
   if (row.state === "pending" && !row.claimedAt && row.handedOffFrom) {
@@ -479,14 +481,15 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   const row = db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
     destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
     last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
     last_nudge_attempt AS lastNudgeAttempt, ts_created AS tsCreated FROM queue_items WHERE qitem_id = ?`)
     .get(qitemId) as Pick<QueueItem, "qitemId" | "state" | "sourceSession" | "destinationSession" | "claimedAt" | "handedOffFrom" | "lastHeartbeat" | "lastNudgeResult" | "lastNudgeAttempt" | "tsCreated"> | undefined;
   if (!row || !["pending", "in-progress"].includes(row.state)) return null;
-  const recovery = findWakeRecovery(db, transitions, qitemId);
+  const recovery = findWakeRecovery(db, transitions, items, qitemId);
   const disposition = recovery ? db.prepare("SELECT destination_session, tags FROM queue_items WHERE qitem_id = ?")
     .get(recovery.qitemId) as { destination_session: string; tags: string | null } : null;
   const recoveryBackstop = (): WaitingView["nextBackstop"] => ({
@@ -802,7 +805,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       if (pumped?.kind === "open" && !noticeDue) continue;
       const mode = noticeDue ? "pumped" : unclaimedWakeMode(row);
       if (!mode) continue;
-      const disposition = findWakeRecovery(deps.db, deps.queueRepo.transitionLog, row.qitemId);
+      const disposition = findWakeRecovery(deps.db, deps.queueRepo.transitionLog, deps.queueRepo.itemReads, row.qitemId);
       if (disposition && !["pending", "in-progress", "blocked"].includes(disposition.state)) {
         // OF-143: a closed recovery whose tags are damaged still holds the disposition; name it, and leave the original alone.
         if (disposition.unreadable) readRow(disposition.qitemId);
@@ -1144,7 +1147,7 @@ async function advancePromptRefusals(
     // retaining its original body/custody, rather than treating it as delivery.
     const selfRecoveries = new Map<string, QueueItem>();
     const ownedElsewhere = members.some(({ row }) => {
-      const recovery = findQueueRecovery(deps.db, deps.queueRepo.transitionLog, row.qitemId);
+      const recovery = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, row.qitemId);
       if (!recovery || !["pending", "in-progress", "blocked"].includes(recovery.state)) return false;
       const held = readOrName(deps, recovery.qitemId);
       // OF-140: a recovery that exists but cannot be read is not an absent recovery; its tags decide who owns the

@@ -106,7 +106,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
         appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
         recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result),
         listOpenIds: () => episodeRows,
-        recoveryOwnsWake: id => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, repo.getById(id)),
+        recoveryOwnsWake: id => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(id)),
       },
     });
     const job = { jobId: "fixture-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("fixture") }, context: {} } as PolicyJob;
@@ -483,7 +483,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await tick(port); await tick(port);
     expect(alerts()).toHaveLength(0); expect(posts).toEqual([]);
     expect(repo.list({ limit: 1000 }).filter(row => row.tags?.includes("wake-prompt-refusal"))).toHaveLength(1);
-    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, repo.getById(mintQitemId(episodeRows[0]!)))).toBe(true);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId(episodeRows[0]!)))).toBe(true);
   });
 
   it("a new refusal after positive clearing gets a new episode, without reopening the old alert", async () => {

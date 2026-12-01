@@ -797,7 +797,7 @@ export class QueueRepository {
   private readonly seats: SeatAttachmentQuery;
   private readonly items: QueueItems;
   /** Narrow queue item reads for route compositions; backed by this repository's guarded connection. */
-  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates">;
+  readonly itemReads: Pick<QueueItems, "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
   /** PL-007 Workspace Primitive — true when migration 038 has applied the
    *  queue_items.target_repo column. Older test fixtures that bypass the
@@ -4342,7 +4342,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;
