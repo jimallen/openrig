@@ -152,7 +152,7 @@ function transportFixture() {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: {} as never, sleep: async () => {} });
+  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(), db: f.db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
