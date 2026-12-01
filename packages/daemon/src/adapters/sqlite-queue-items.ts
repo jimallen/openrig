@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
-import { instantOf, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import type { FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
@@ -81,6 +81,28 @@ export class SqliteQueueItems implements QueueItems {
         AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
       .all(`instance:${instanceId}`, `occurrence:${occurrenceId}`) as Array<{ qitem_id: string }>;
     return rows.map(r => mintQitemId(r.qitem_id));
+  }
+
+  fleetRigQueueRows(rigName: string, limit: number): FleetRigQueueRow[] {
+    const like = `%@${rigName}`;
+    const where = "(destination_session LIKE @like OR source_session LIKE @like)";
+    const order = "ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT @limit";
+    // The text window narrows the instant ordering to the relevant UTC day. When a full window contains unreadable
+    // times, it may hide readable older rows, so retain the original full-order fallback.
+    const bounded = this.db.prepare(`WITH text_window AS (
+        SELECT ts_updated FROM queue_items WHERE ${where} ORDER BY ts_updated DESC LIMIT @limit),
+      floor AS (SELECT substr(min(ts_updated), 1, 10) AS day, count(*) AS text_rows FROM text_window)
+      SELECT destination_session, state, ts_updated, blocked_on, (SELECT text_rows FROM floor) AS text_rows FROM queue_items
+       WHERE ${where} AND (ts_updated >= (SELECT day FROM floor) OR ts_updated < '0') ${order}`)
+      .all({ like, limit }) as Array<{ destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null; text_rows: number }>;
+    const missable = bounded.length > 0 && bounded[0]!.text_rows === limit
+      && bounded.filter(row => storedInstantMs(row.ts_updated) !== null).length < limit;
+    const rows = missable
+      ? this.db.prepare(`SELECT destination_session, state, ts_updated, blocked_on FROM queue_items WHERE ${where} ${order}`)
+        .all({ like, limit }) as Array<{ destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null }>
+      : bounded;
+    return rows.map(r => ({ destinationSession: r.destination_session, state: r.state,
+      updatedAt: r.ts_updated == null ? null : storedTimeOf(r.ts_updated), blockedOn: r.blocked_on }));
   }
 
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {

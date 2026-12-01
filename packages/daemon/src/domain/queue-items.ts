@@ -155,6 +155,9 @@ export interface ReviewAttentionCandidate {
 }
 export interface WorkflowExceptionObligationCandidate { qitemId: QitemId; createdAt: StoredTime | null }
 export interface WorkflowStuckExceptionCandidate { qitemId: QitemId; tags: string }
+export interface FleetRigQueueRow {
+  destinationSession: string; state: string; updatedAt: StoredTime | null; blockedOn: string | null;
+}
 
 export interface ReviewFrontierPacket {
   qitemId: QitemId; state: string; destinationSession: string; createdAt: StoredTime | null;
@@ -175,6 +178,8 @@ export interface QueueItems {
   workflowStuckExceptionCandidates(instanceId?: string): WorkflowStuckExceptionCandidate[];
   /** Open readable exception identities for one failed occurrence. */
   workflowFailureExceptionIds(instanceId: string, occurrenceId: QitemId): QitemId[];
+  /** Newest rig-associated queue facts by stored instant, up to limit. */
+  fleetRigQueueRows(rigName: string, limit: number): FleetRigQueueRow[];
   /** Recorded frontier packet, including terminal states, or null if absent. */
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
   /** Open exception candidates in physical row order for one workflow instance. */

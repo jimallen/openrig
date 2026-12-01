@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -54,7 +55,7 @@ function buildApp(opts: {
   const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, opts.bus);
   const streamStore = new StreamStore(db, opts.bus);
   const rigRepo = new RigRepository(db);
-  const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: opts.bus, rigRepo });
+  const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
     db,

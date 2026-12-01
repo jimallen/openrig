@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -33,7 +34,7 @@ describe("workspaces-3gvk: fleet rollup reads the newest rows through a bound on
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body, priority)
     VALUES (?, ?, ?, 'sender@rig', 'worker@rig', ?, '[]', 'body', 'routine')`).run(id, at, at, state);
   const rollup = async () => {
-    const service = new MissionControlFleetCliCapability({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
+    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
     return (await service.rollupFleet()).rows.find((r) => r.rigName === "rig");
   };
   const tipIds = () => (db.prepare(TIP).all({ like }) as Array<{ qitem_id: string }>).map((r) => r.qitem_id);

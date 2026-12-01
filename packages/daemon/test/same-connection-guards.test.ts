@@ -35,6 +35,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
+import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -296,6 +297,8 @@ const ROWS: Row[] = [
   })),
   { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue items must share the same db handle",
     act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(other).items })) },
+  { site: "domain/mission-control/mission-control-fleet-cli-capability.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
+    act: (db, other) => new MissionControlFleetCliCapability(partial<ConstructorParameters<typeof MissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
   { site: "domain/rig-edge-service.ts", text: "RigEdgeService: rigRecords must share the same db handle",
     act: (db, other) => new RigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
   ...(["sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({

@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
@@ -94,7 +95,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
     row("qitem-old", older); row("qitem-new", newer);
     db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = 'qitem-new'").run();
-    const service = new MissionControlFleetCliCapability({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
+    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
     const result = await service.rollupFleet();
     expect(result.rows.find((r) => r.rigName === "rig")).toMatchObject({ lifecycleState: "blocked", lastUpdate: newer });
   });

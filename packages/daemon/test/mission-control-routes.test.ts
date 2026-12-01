@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -68,7 +69,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     const streamStore = new StreamStore(db, bus);
     const rigRepo = new RigRepository(db);
-    const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo });
+    const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     const readLayer = new MissionControlReadLayer({
@@ -273,6 +274,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     },
   ])("CLI capabilities and fleet view agree for $name", async (testCase) => {
     const fleetCli = new MissionControlFleetCliCapability({
+      queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo: new RigRepository(db),

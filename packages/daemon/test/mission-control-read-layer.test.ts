@@ -1,3 +1,4 @@
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -43,7 +44,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     streamStore = new StreamStore(db, bus);
     const rigRepo = new RigRepository(db);
-    const fleetCli = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo });
+    const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     readLayer = new MissionControlReadLayer({
       db,
       queueRepo,

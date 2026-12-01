@@ -2420,6 +2420,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     }), queueRepo: deps.queueRepo });
     const mcFleetCliCapability = new MissionControlFleetCliCapability({
       db,
+      queueItems: queuePorts.items,
       eventBus,
       rigRepo,
       // This projection observes the daemon registry and queue, not a CLI.
