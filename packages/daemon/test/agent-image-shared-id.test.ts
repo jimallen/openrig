@@ -133,10 +133,16 @@ describe("an image id two library roots share (workspaces-p646)", () => {
     expect(existsSync(join(workspaceImage, "manifest.yaml"))).toBe(true);
     expect(existsSync(join(userImage, "manifest.yaml"))).toBe(true);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { dryRun: boolean; deleted: string[]; errors: Array<{ imageId: string; error: string }> };
+    const body = (await res.json()) as { dryRun: boolean; deleted: string[]; errors: Array<{ imageId: string; error: string; message: string; details: unknown }> };
     expect(body.dryRun).toBe(false);
     expect(body.deleted).not.toContain(SHARED_ID);
-    expect(body.errors).toEqual([{ imageId: SHARED_ID, error: "image_ambiguous" }]); // tried once, though list() holds both copies
+    // Tried once, though list() holds both copies; the error names both roots, as every other refusal does (p646 fix re-review).
+    expect(body.errors).toEqual([{
+      imageId: SHARED_ID,
+      error: "image_ambiguous",
+      message: `agent image '${SHARED_ID}' is held by 2 library roots (${userRoot}, ${workspaceRoot}); nothing was changed. Name the root, or remove or rename all but one copy.`,
+      details: { id: SHARED_ID, roots: [userRoot, workspaceRoot], imageDirs: [userImage, workspaceImage] },
+    }]);
   });
 
   it("once one copy leaves the library and it rescans, the id names one image again and pins it", () => {

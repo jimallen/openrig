@@ -417,7 +417,8 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     // force; surface it visibly in the response.
     const targets = force ? protections : evictable;
     const deleted: string[] = [];
-    const errors: Array<{ imageId: string; error: string }> = [];
+    // workspaces-p646: each error carries the refusal's message and details, as the single-image routes do, so a shared id's error names its roots.
+    const errors: Array<{ imageId: string; error: string; message: string; details: Record<string, unknown> | null }> = [];
     // workspaces-p646: list() holds every copy, so an id two roots hold appears twice; it is tried once, and discard refuses it.
     const tried = new Set<string>();
     for (const t of targets) {
@@ -428,7 +429,9 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
         deleted.push(t.imageId);
       } catch (err) {
         if (err instanceof AgentImageError && err.code === "image_not_found") continue;
-        errors.push({ imageId: t.imageId, error: err instanceof AgentImageError ? err.code : (err as Error).message });
+        errors.push(err instanceof AgentImageError
+          ? { imageId: t.imageId, error: err.code, message: err.message, details: err.details ?? null }
+          : { imageId: t.imageId, error: (err as Error).message, message: (err as Error).message, details: null });
       }
     }
     lib.scan();

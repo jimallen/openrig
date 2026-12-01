@@ -220,6 +220,8 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
       if (url.pathname === "/healthz") return json(200, { status: "ok" });
       requests.push(`${req.method} ${url.pathname}${url.search}`);
       if (req.method === "GET" && url.pathname === "/api/agent-images/library") return json(200, [copy("/u"), copy("/w")]);
+      if (req.method === "POST" && url.pathname === "/api/agent-images/prune") return json(200, { dryRun: false, forced: true, deleted: [], protected: [],
+        errors: [{ imageId: SHARED, error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.`, details: { roots: ["/u", "/w"] } }] });
       const root = url.searchParams.get("root");
       if (root === null) return json(409, { error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.` });
       if (url.pathname.endsWith("/preview")) return json(200, { ...copy(root), starterSnippet: "snippet" });
@@ -235,7 +237,7 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
   });
   afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
 
-  async function run(args: string[]): Promise<{ exitCode: typeof process.exitCode; errors: string[] }> {
+  async function run(args: string[]): Promise<{ exitCode: typeof process.exitCode; errors: string[]; logs: string[] }> {
     requests.length = 0;
     const program = new Command();
     program.exitOverride();
@@ -245,10 +247,11 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
     const origLog = console.log;
     const origExit = process.exitCode;
     console.error = (...a: unknown[]) => { errors.push(a.map(String).join(" ")); };
-    console.log = () => {};
+    const logs: string[] = [];
+    console.log = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
     try {
       await program.parseAsync(["node", "rig", "agent-image", ...args]);
-      return { exitCode: process.exitCode, errors };
+      return { exitCode: process.exitCode, errors, logs };
     } finally {
       console.error = origError;
       console.log = origLog;
@@ -264,6 +267,11 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
       expect(requests).toEqual(["GET /api/agent-images/library"]);
     });
   }
+
+  it("a forced prune prints the daemon's refusal of the shared id, naming both roots", async () => {
+    const { logs } = await run(["prune", "--force"]);
+    expect(logs).toContain(`  error: ${SHARED}: agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.`);
+  });
 
   it("show by id prints the daemon's refusal", async () => {
     const { exitCode, errors } = await run(["show", SHARED]);

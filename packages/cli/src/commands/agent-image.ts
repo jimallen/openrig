@@ -73,7 +73,7 @@ interface PruneWire {
   }>;
   evictable?: Array<{ imageId: string; imageName: string; imageVersion: string }>;
   deleted?: string[];
-  errors?: Array<{ imageId: string; error: string }>;
+  errors?: Array<{ imageId: string; error: string; message?: string }>;
 }
 
 /** workspaces-p646: the `?root=` query naming which library root's copy an id means, or "" when none was given. */
@@ -405,7 +405,7 @@ Examples:
           }
         } else {
           console.log(`Deleted ${(r.deleted ?? []).length} image(s).${r.forced ? " (forced)" : ""}`);
-          for (const err of r.errors ?? []) console.log(`  error: ${err.imageId}: ${err.error}`);
+          for (const err of r.errors ?? []) console.log(`  error: ${err.imageId}: ${err.message ?? err.error}`);
         }
       } catch (err) {
         console.error((err as Error).message);
