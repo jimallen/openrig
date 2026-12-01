@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
@@ -116,13 +117,77 @@ const READERS: Record<string, { lines: number; does: string }> = {
   "packages/daemon/src/routes/terminal-ws.ts": { lines: 1, does: "compares the bearer with the terminal token before the upgrade" },
 };
 
+const READ = /\.header\(\s*["'`]authorization["'`]\s*\)|\.get\(\s*["'`]authorization["'`]\s*\)/i;
+
+/** Count access to whole header collections, including Node's raw and distinct forms. This deliberately includes outbound and
+ *  response headers too: each site is classified, so a new raw read cannot hide behind an assumption about the receiver. */
+function headerCollectionReads(source: string): number {
+  const tree = ts.createSourceFile("header-census.ts", source, ts.ScriptTarget.Latest, true);
+  const names = new Set(["headers", "rawHeaders", "headersDistinct"]);
+  const isRequestName = (node: ts.Node): boolean => ts.isIdentifier(node) && /^(req|request|incoming)$/.test(node.text);
+  const staticName = (node: ts.Node): string | undefined => {
+    if (ts.isStringLiteralLike(node)) return node.text;
+    if (ts.isComputedPropertyName(node)) return staticName(node.expression);
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = staticName(node.left), right = staticName(node.right);
+      return left === undefined || right === undefined ? undefined : left + right;
+    }
+    return undefined;
+  };
+  let count = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && names.has(node.name.text)) count++;
+    if (ts.isElementAccessExpression(node) && node.argumentExpression) {
+      const key = staticName(node.argumentExpression);
+      if ((key !== undefined && names.has(key)) ||
+        (key === undefined && isRequestName(node.expression))) count++;
+    }
+    if (ts.isBindingElement(node)) {
+      const property = node.propertyName ?? node.name;
+      const key = ts.isIdentifier(property) ? property.text : staticName(property);
+      if (key !== undefined && names.has(key)) count++;
+      if (node.propertyName && ts.isComputedPropertyName(node.propertyName) && key === undefined) count++;
+    }
+    if ((ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) && isRequestName(node.expression)) count++;
+    if (ts.isCallExpression(node) && node.expression.getText(tree) === "Object.assign" && node.arguments.some(isRequestName)) count++;
+    if (ts.isCallExpression(node) && ["Reflect.get", "Object.getOwnPropertyDescriptor"].includes(node.expression.getText(tree))) {
+      const target = node.arguments[0], property = node.arguments[1];
+      const key = property ? staticName(property) : undefined;
+      if ((key !== undefined && names.has(key)) || (key === undefined && target && isRequestName(target))) count++;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return count;
+}
+
+const HEADER_COLLECTIONS: Record<string, { count: number; does: string }> = {
+  "packages/daemon/src/adapters/node-request-arrival.ts": { count: 2, does: "reads Node raw headers only to retain diagnostic-attempt pairs" },
+  "packages/daemon/src/adapters/node-websocket.ts": { count: 2, does: "reads upgrade host from raw headers and an outbound response content type" },
+  "packages/daemon/src/adapters/pi-openrouter-charge.ts": { count: 1, does: "reads outbound response content length" },
+  "packages/daemon/src/adapters/pi-readiness.ts": { count: 1, does: "checks whether model configuration includes headers" },
+  "packages/daemon/src/adapters/remote-daemon-http.ts": { count: 5, does: "copies outbound requests, forwards caller-provided headers and reads response metadata" },
+  "packages/daemon/src/adapters/verified-credential-fetch.ts": { count: 7, does: "constructs and validates outbound request headers and response metadata" },
+  "packages/daemon/src/domain/gateway/slack/slack-api.ts": { count: 3, does: "reads Slack response metadata" },
+  "packages/daemon/src/domain/claude-managed-launch.ts": { count: 1, does: "copies a Claude launch request, not HTTP headers" },
+  "packages/daemon/src/domain/request-phase-observer.ts": { count: 1, does: "reads the arrival port's diagnostic-only headers" },
+  "packages/daemon/src/middleware/browser-boundary.ts": { count: 1, does: "reads Node raw headers to enforce the browser boundary" },
+  "packages/daemon/src/middleware/native-nonce-redaction.ts": { count: 2, does: "reads and copies response headers while redacting the native nonce" },
+};
+
 describe("workspaces-1tob census: every daemon src line that reads the Authorization header is classified", () => {
+  it("the reader census recognizes raw Node header reads", () => {
+    for (const source of ["request.rawHeaders", "req['headers']", "incoming.headersDistinct", "const {rawHeaders: h} = req", "const {headers} = req", "req['raw' + 'Headers']", "request[key]", "const {[key]: h} = req", "const copy = {...request}", "Object.assign({}, request)", "Reflect.get(req, 'rawHeaders')", "Object.getOwnPropertyDescriptor(req, 'headers')"]) {
+      expect(headerCollectionReads(source), source).toBe(1);
+    }
+    expect(headerCollectionReads("const header = 'rawHeaders'; // req.headers")).toBe(0);
+  });
   it("the readers are exactly the classified ones (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const files = execFileSync("git", ["ls-files", "--", "packages/daemon/src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.(ts|js|mjs)$/.test(f));
     // A request's Authorization header, read by name (Hono's c.req.header, or a Headers get). Outbound requests the daemon makes SET
     // the header (`authorization: \`Bearer ...\``, headers.Authorization = ...) and are not reads.
-    const READ = /\.header\(\s*["'`]authorization["'`]\s*\)|\.get\(\s*["'`]authorization["'`]\s*\)/i;
+
     const found: Record<string, number> = {};
     for (const file of files) {
       const n = fs.readFileSync(path.join(root, file), "utf8").split("\n").filter((line) => READ.test(line)).length;
@@ -131,5 +196,17 @@ describe("workspaces-1tob census: every daemon src line that reads the Authoriza
     process.stdout.write(`1tob authorization census: ${files.length} daemon src files, ${Object.values(found).reduce((a, b) => a + b, 0)} reading lines in ${Object.keys(found).length} files\n`);
     expect(files.length).toBeGreaterThan(500);
     expect(found).toEqual(Object.fromEntries(Object.entries(READERS).map(([file, r]) => [file, r.lines])));
+  });
+
+  it("every whole-header collection access is classified", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const files = execFileSync("git", ["ls-files", "--", "packages/daemon/src"], { cwd: root, encoding: "utf8" }).split("\n").filter((f) => /\.(ts|js|mjs)$/.test(f));
+    const found: Record<string, number> = {};
+    for (const file of files) {
+      const count = headerCollectionReads(fs.readFileSync(path.join(root, file), "utf8"));
+      if (count > 0) found[file] = count;
+    }
+    expect(files.length).toBeGreaterThan(500);
+    expect(found).toEqual(Object.fromEntries(Object.entries(HEADER_COLLECTIONS).map(([file, r]) => [file, r.count])));
   });
 });

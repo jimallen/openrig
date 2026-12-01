@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { getRequestListener } from "@hono/node-server";
 import Database from "better-sqlite3";
 import { RequestPhaseObserver } from "../src/domain/request-phase-observer.js";
-import { arrivalOfNodeRequest, nodeRequestListener } from "../src/adapters/node-request-arrival.js";
+import { arrivalOfNodeRequest, nodeRequestListener, requestPhaseHandleFor } from "../src/adapters/node-request-arrival.js";
 import { observeInventoryHandler, requestPhaseMiddleware } from "../src/middleware/request-phase.js";
 import { trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
@@ -136,8 +136,9 @@ it("the Node edge reads Node's request and response into the observer's own word
   const req = Object.assign(new EventEmitter(), { method: "GET", url: "/api/rigs", rawHeaders: [header, token, "Host", "x"] });
   const res = Object.assign(new EventEmitter(), { statusCode: 202, headersSent: false, writableFinished: true });
   const arrival = arrivalOfNodeRequest(req, res)!;
-  expect(arrival.method).toBe("GET"); expect(arrival.url).toBe("/api/rigs"); expect(arrival.handle).toBe(req);
-  expect(arrival.headers).toEqual([[header, token], ["Host", "x"]]);
+  expect(arrival.method).toBe("GET"); expect(arrival.url).toBe("/api/rigs"); expect(arrival.handle).not.toBe(req);
+  expect(requestPhaseHandleFor(req)).toBe(arrival.handle);
+  expect(arrival.headers).toEqual([[header, token]]);
   expect(arrival.responseState()).toEqual({ status: 202, headSent: false, fullyWritten: true });
   const seen: string[] = [];
   const stop = arrival.watch({ abandoned: () => seen.push("abandoned"), responseCompleted: () => seen.push("completed"), responseEnded: () => seen.push("ended") });
@@ -157,4 +158,19 @@ it("the Node edge's unsubscribe removes every listener it added, before any even
   expect([res.listenerCount("finish"), res.listenerCount("close"), req.listenerCount("aborted")]).toEqual([0, 0, 0]);
   req.emit("aborted"); res.emit("finish"); res.emit("close");
   expect(seen).toEqual([]);
+});
+
+it("keeps duplicate diagnostic headers, filters other headers, and gives each request its own opaque identity", () => {
+  const res = Object.assign(new EventEmitter(), { statusCode: 200, headersSent: false, writableFinished: false });
+  const request = () => Object.assign(new EventEmitter(), { method: "GET", url: "/api/rigs", rawHeaders: [
+    "Authorization", "Bearer private", header, token, "Cookie", "private", header.toLowerCase(), token,
+  ] });
+  const first = request(), second = request();
+  const a = arrivalOfNodeRequest(first, res)!, b = arrivalOfNodeRequest(second, res)!;
+  expect(a.headers).toEqual([[header, token], [header.toLowerCase(), token]]);
+  expect(a.handle).not.toBe(first);
+  expect(a.handle).not.toBe(b.handle);
+  expect(requestPhaseHandleFor(first)).toBe(a.handle);
+  expect(requestPhaseHandleFor(second)).toBe(b.handle);
+  expect(requestPhaseHandleFor({})).toBeUndefined();
 });

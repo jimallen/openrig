@@ -1,5 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import type { InventoryRequestObservation, QueryObservation, RequestPhaseObserver } from "../domain/request-phase-observer.js";
+import { requestPhaseHandleFor } from "../adapters/node-request-arrival.js";
 
 // The HTTP edge of RequestPhaseObserver (workspaces-egy6.2: moved out of the domain, where it named Hono's Context and MiddlewareHandler).
 // The observer owns the trace and the phases; this file only reads Hono's request into them and carries the observation to the handlers.
@@ -8,7 +9,8 @@ import type { InventoryRequestObservation, QueryObservation, RequestPhaseObserve
 export function requestPhaseMiddleware(observer: RequestPhaseObserver): MiddlewareHandler {
   return async (c, next) => {
     const raw = (c.env as { incoming?: object } | undefined)?.incoming;
-    const observation = raw ? observer.begin(raw) : undefined;
+    const handle = raw ? requestPhaseHandleFor(raw) : undefined;
+    const observation = handle ? observer.begin(handle) : undefined;
     if (!observation) { await next(); return; }
     c.set("inventoryRequestObservation", observation);
     observation.enter();

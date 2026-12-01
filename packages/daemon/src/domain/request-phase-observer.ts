@@ -18,9 +18,9 @@ export interface RequestLifecycle { abandoned(): void; responseCompleted(): void
 /** A request arriving at the HTTP edge, as the observer needs to know it. The edge's adapter builds it from whatever server it runs on. */
 export interface ArrivingRequest {
   method?: string; url?: string;
-  /** Header name and value, one pair per header line, in arrival order, duplicates kept. */
+  /** Diagnostic header name and value, in arrival order, duplicates kept; no other header crosses the edge. */
   headers: ReadonlyArray<readonly [name: string, value: string]>;
-  /** The identity the edge later hands to `begin` for the same request. */
+  /** Opaque identity the edge later hands to `begin` for the same request. */
   handle: object;
   responseState(): ResponseState;
   /** Report the request's lifecycle to the callbacks; the returned function stops reporting. */

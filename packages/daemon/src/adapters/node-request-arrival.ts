@@ -1,4 +1,4 @@
-import type { ArrivingRequest, RequestPhaseObserver } from "../domain/request-phase-observer.js";
+import { DIAGNOSTIC_ATTEMPT_HEADER, type ArrivingRequest, type RequestPhaseObserver } from "../domain/request-phase-observer.js";
 
 // The Node HTTP edge of RequestPhaseObserver (workspaces-egy6.2): the one place Node's request and response, their fields and their
 // events are read. The observer is driven through its own ArrivingRequest, in the domain's words; this file translates.
@@ -14,9 +14,19 @@ interface NodeResponseLike {
   removeListener(event: "finish" | "close", listener: () => void): unknown;
 }
 
-function headerPairs(rawHeaders: readonly string[]): Array<readonly [string, string]> {
+const requestHandles = new WeakMap<object, object>();
+
+/** The framework edge can correlate a request, without giving the observer the request itself. */
+export function requestPhaseHandleFor(request: object): object | undefined {
+  return requestHandles.get(request);
+}
+
+function diagnosticHeaders(rawHeaders: readonly string[]): Array<readonly [string, string]> {
   const pairs: Array<readonly [string, string]> = [];
-  for (let i = 0; i < rawHeaders.length; i += 2) pairs.push([rawHeaders[i] ?? "", rawHeaders[i + 1] ?? ""]);
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    const name = rawHeaders[i];
+    if (typeof name === "string" && name.toLowerCase() === DIAGNOSTIC_ATTEMPT_HEADER) pairs.push([name, rawHeaders[i + 1] ?? ""]);
+  }
   return pairs;
 }
 
@@ -24,8 +34,10 @@ function headerPairs(rawHeaders: readonly string[]): Array<readonly [string, str
 export function arrivalOfNodeRequest(input: unknown, output: unknown): ArrivingRequest | undefined {
   const request = input as NodeRequestLike, response = output as NodeResponseLike;
   if (!Array.isArray(request.rawHeaders)) return undefined;
+  const handle = Object.freeze({});
+  requestHandles.set(request, handle);
   return {
-    method: request.method, url: request.url, headers: headerPairs(request.rawHeaders), handle: request,
+    method: request.method, url: request.url, headers: diagnosticHeaders(request.rawHeaders), handle,
     responseState: () => ({ status: response.statusCode, headSent: response.headersSent, fullyWritten: response.writableFinished }),
     watch: (lifecycle) => {
       const finish = () => lifecycle.responseCompleted();
