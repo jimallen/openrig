@@ -336,7 +336,7 @@ describe("POST /api/review/freeze", () => {
       body: JSON.stringify({ scope: "slice", name: "route-port", actor: "approver@host" }),
     });
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toBe("allowlist_missing");
+    expect(await res.json()).toEqual(expect.objectContaining({ error: "allowlist_missing" }));
     expect(fs.readdirSync(dir).filter((name) => name.startsWith("REVIEW-"))).toEqual([]);
   });
 
@@ -349,7 +349,7 @@ describe("POST /api/review/freeze", () => {
       body: JSON.stringify({ scope: "slice", name: "any", actor: "approver@host" }),
     });
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe("review_files_unavailable");
+    expect(await res.json()).toEqual({ error: "review_files_unavailable" });
   });
 
   // rev1 fixback at d6135921 — the slice-19 path-containment class: the frozen
