@@ -108,18 +108,22 @@ export function parsePsLstartMs(lstart: string): number {
 }
 
 /**
- * workspaces-pocg.15 (ruling 2026-12-01 16:36Z, option a): the start half of a process's identity (`pid` + start), as `ps` writes lstart
- * in the C locale, or as formatPsLstart re-dates it ("Wed Nov  4 16:48:27 2026", local time). It is a value object, not a moment: it is
- * compared as text (sameProcessIdentity), never ordered as an Instant, so an Instant, an id or a free string cannot stand in for it.
- * A pure brand: born only in processStartStampOrNull, where a process-table row or a stored identity becomes a launched process.
+ * workspaces-pocg.15 (ruling 2026-12-01 16:36Z, option a): the start half of a process's identity (`pid` + start), as the process table
+ * wrote it (`ps` lstart in the C locale, or formatPsLstart's re-dating) or as a stored identity holds it. It is a value object, not a
+ * moment: it is compared as text (sameProcessIdentity), never ordered as an Instant, so an Instant, an id or a free string cannot stand
+ * in for it. A pure brand: born only in processStartStampOrNull, where a process-table row or a stored identity becomes a launched
+ * process.
+ *
+ * Minted in the domain, not an adapter (CoS 2026-12-01 18:55Z, F2 option 1), naming two debts: the domain parses the ProcessTable
+ * port's raw `ps` snapshot (process-table.ts), and the stored identity is read by SQL in four domain modules (restore-orchestrator,
+ * seat-attention-reconciler, seat-identity-reconciler, session-transport) through claudeResumeRotation.
  */
 export type ProcessStartStamp = string & { readonly __processStartStamp: unique symbol };
 
-/** The stamp of a start string, or null when it is not one: blank, surrounded by space, or not a date in lstart's shape. The text is
- *  kept as written (a stored identity compares byte for byte), so this validates and never rewrites. */
+/** The stamp of a start string, or null when there is none (absent or empty). It accepts every start the base accepted, any non-empty
+ *  text (F3, CoS 2026-12-01 18:54Z: comparisons unchanged), and keeps it as written: it never validates the shape and never rewrites. */
 export function processStartStampOrNull(text: string | null | undefined): ProcessStartStamp | null {
-  if (typeof text !== "string" || text === "" || text !== text.trim()) return null;
-  return Number.isFinite(parsePsLstartMs(text)) ? text as ProcessStartStamp : null;
+  return typeof text === "string" && text !== "" ? text as ProcessStartStamp : null;
 }
 
 /**

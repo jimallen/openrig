@@ -102,6 +102,19 @@ describe("S03 future native permission selections (offline; no native effect cla
     expect(f.store.read(f.node.id)).toBeNull(); expect(lineage(f.db)).toBe(before);
     expect(f.db.prepare("SELECT COUNT(*) n FROM events WHERE type='node.permissions_changed'").get()).toEqual({ n: 2 });
   });
+  it("reports and audits the previous selection's time as the text the store holds (workspaces-pocg.15 F1)", async () => {
+    const f = fixture();
+    expect(await f.service.setPermissions(input("full_bypass"))).toMatchObject({ ok: true, changed: true });
+    const held = "2020-01-02T03:04:05+02:00";
+    f.db.prepare("UPDATE node_permission_selections SET updated_at = ? WHERE node_id = ?").run(held, f.node.id);
+    const second = await f.service.setPermissions(input("floor"));
+    expect(second.ok && second.from).toEqual(expect.objectContaining({ mode: "full_bypass", updatedAt: held }));
+    expect(JSON.stringify(second)).toContain(`"updatedAt":"${held}"`);
+    const events = f.db.prepare("SELECT payload FROM events WHERE type='node.permissions_changed' ORDER BY seq").all() as { payload: string }[];
+    expect(events).toHaveLength(2);
+    expect((JSON.parse(events[1]!.payload) as { from: { updatedAt: unknown } }).from.updatedAt).toBe(held);
+    expect(events[1]!.payload).toContain(`"updatedAt":"${held}"`);
+  });
   it("rolls back the selection if the audit append fails", async () => {
     const f = fixture(); // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
     f.db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;");

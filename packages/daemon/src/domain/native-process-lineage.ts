@@ -473,8 +473,8 @@ export async function listNativeProcessesBestEffort(table: ProcessTable): Promis
 /** One OS process, by pid and `ps` start time: a reused pid has another start time. */
 export interface ClaudeLaunchedProcess { pid: number; startedAt: ProcessStartStamp }
 
-/** The launched process a process-table row names: its pid and its start as a ProcessStartStamp, or null when the row has no readable
- *  start (workspaces-pocg.15). The one place a row becomes a ClaudeLaunchedProcess. */
+/** The launched process a process-table row names: its pid and its start as a ProcessStartStamp, or null when the row has no start
+ *  (absent or empty; workspaces-pocg.15). The one place a row becomes a ClaudeLaunchedProcess. */
 export function launchedProcessOf(row: { pid: number; startedAt?: string }): ClaudeLaunchedProcess | null {
   const startedAt = processStartStampOrNull(row.startedAt);
   return startedAt ? { pid: row.pid, startedAt } : null;

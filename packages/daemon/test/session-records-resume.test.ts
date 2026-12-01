@@ -308,10 +308,13 @@ describe("launch arming: armedResumeLaunch, recordResumeLaunch, recordResumeLaun
     expect(notClaude.port).toBe(false);
     const otherProcess = parity((w) => { rotated(w); put(w, "a1", { resume_launch_process: JSON.stringify({ token: "T1", pid: 8, startedAt: "Sat Jan  1 12:00:00 2000" }) }); }, (w) => w.records.claudeResumeRotatedFrom("a1", "T1"), (w) => w.registry.claudeResumeRotatedFrom("a1", "T1"));
     expect(otherProcess.port).toBe(false);
-    // workspaces-pocg.15: a stored start that is not a ps lstart start is no ProcessStartStamp, so the stored process reads as none.
-    const isoStart = parity((w) => { rotated(w); put(w, "a1", { resume_rotated_process: JSON.stringify({ pid: 7, startedAt: "2020-01-01T00:00:00Z" }),
-      resume_launch_process: JSON.stringify({ token: "T1", pid: 7, startedAt: "2020-01-01T00:00:00Z" }) }); }, (w) => w.records.claudeResumeRotatedFrom("a1", "T1"), (w) => w.registry.claudeResumeRotatedFrom("a1", "T1"));
-    expect(isoStart.port).toBe(false);
+    // workspaces-pocg.15 F3: every non-empty stored start the base accepted still names the process (an ISO instant, a space-suffixed
+    // start), compared as it always was; an empty start is still none.
+    for (const [startedAt, expected] of [["2020-01-01T00:00:00Z", true], ["Sat Jan  1 12:00:00 2000 ", true], ["", false]] as const) {
+      const stored = parity((w) => { rotated(w); put(w, "a1", { resume_rotated_process: JSON.stringify({ pid: 7, startedAt }),
+        resume_launch_process: JSON.stringify({ token: "T1", pid: 7, startedAt }) }); }, (w) => w.records.claudeResumeRotatedFrom("a1", "T1"), (w) => w.registry.claudeResumeRotatedFrom("a1", "T1"));
+      expect(stored.port, JSON.stringify(startedAt)).toBe(expected);
+    }
   });
 });
 

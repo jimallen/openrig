@@ -39,8 +39,7 @@ export interface SeatStatus {
   skills_drift: SeatSkillDriftStatus | null;
   permissions: {
     selectionState: "explicit" | "inherit" | "unknown";
-    /** The stored selection as the status reports it: its time is the text the store holds (the wire is unchanged by workspaces-pocg.15). */
-    desired: (Omit<StoredNativePermissionSelection, "updatedAt"> & { updatedAt: string }) | null;
+    desired: StoredNativePermissionSelection | null;
     lastLaunchArguments: StoredAppliedLaunchObservation | null;
     nativeEffect: "unverified";
     error?: string;
@@ -162,8 +161,7 @@ export class SeatStatusService {
     const lastLaunchArguments = new AppliedLaunchObservationStore(this.rigRepo.db).readCurrent(nodeId);
     try {
       const store = new NativePermissionStore(this.rigRepo.db);
-      const stored = store.read(nodeId);
-      const desired = stored ? { ...stored, updatedAt: stored.updatedAt.text } : null;
+      const desired = store.read(nodeId);
       const effective = runtime ? store.resolve(nodeId, runtime) : undefined;
       return { selectionState: desired ? "explicit" : "inherit", desired, lastLaunchArguments, nativeEffect: "unverified", ...(effective ? { effective } : {}) };
     } catch (error) {

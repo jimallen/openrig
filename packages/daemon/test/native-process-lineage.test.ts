@@ -459,12 +459,13 @@ describe("Claude exact-resume finder behind a spawning launcher", () => {
   });
 });
 
-// workspaces-pocg.15 (ruling a): a process-table row becomes a launched process only with a start that is a ps lstart start, kept as written.
+// workspaces-pocg.15 (ruling a; F3): a process-table row becomes a launched process with any start the base accepted, kept as written.
 describe("launchedProcessOf", () => {
-  it("an lstart start is a launched process, its text kept", () => {
-    expect(launchedProcessOf({ pid: 7, startedAt: "Wed Nov  4 16:48:27 2026" })).toEqual({ pid: 7, startedAt: "Wed Nov  4 16:48:27 2026" });
+  // workspaces-pocg.15 F3: every start the base accepted (any non-empty text) is a launched process, its text kept byte for byte.
+  it.each([["Wed Nov  4 16:48:27 2026"], [" Wed Nov  4 16:48:27 2026"], ["2026-11-04T16:48:27.000Z"], ["garbage"]])("a start of %j is a launched process, its text kept", (startedAt) => {
+    expect(launchedProcessOf({ pid: 7, startedAt })).toEqual({ pid: 7, startedAt });
   });
-  it.each([[undefined], [""], [" Wed Nov  4 16:48:27 2026"], ["2026-11-04T16:48:27.000Z"], ["garbage"]])("no launched process for a start of %j", (startedAt) => {
+  it.each([[undefined], [""]])("no launched process for a start of %j", (startedAt) => {
     expect(launchedProcessOf({ pid: 7, startedAt })).toBeNull();
   });
 });

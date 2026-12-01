@@ -4,12 +4,11 @@ import { permissionBindingOverride, type NativePermissionSelection } from "./nat
 import { builtinLaunchPosture } from "./permission-policy/policy-ref.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { storedTimeOf, type StoredTime } from "./time-values.js";
 
 export interface StoredNativePermissionSelection extends NativePermissionSelection {
   actor: string;
   reason: string;
-  updatedAt: StoredTime;
+  updatedAt: string;
 }
 
 export type PermissionModeSource = "explicit" | "member_spec" | "rig_spec" | "kernel_default" | "system_default";
@@ -68,7 +67,7 @@ export class NativePermissionStore {
       || (row.runtime === "codex" && row.mode !== "floor" && row.mode !== "full_bypass")) {
       throw new Error("Invalid persisted native permission selection; launch refused.");
     }
-    return { runtime: row.runtime, mode: row.mode, actor: row.actor, reason: row.reason, updatedAt: storedTimeOf(row.updated_at) };
+    return { runtime: row.runtime, mode: row.mode, actor: row.actor, reason: row.reason, updatedAt: row.updated_at };
   }
 
   write(nodeId: NodeId, selection: NativePermissionSelection | null, actor: string, reason: string): void {
