@@ -285,7 +285,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     setNudgeResult(row.qitemId, "failed:tmux", 10);
     const candidates = vi.fn(() => [row.qitemId]);
-    Reflect.set(repo, "itemReads", { parkedOwnerWakeFailureCandidates: candidates });
+    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { parkedOwnerWakeFailureCandidates: candidates }));
     const result = await tick();
     expect(candidates).toHaveBeenCalled();
     expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@r" });

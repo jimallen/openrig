@@ -42,6 +42,8 @@ import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-kee
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
@@ -146,6 +148,10 @@ interface Row {
 }
 
 const ROWS: Row[] = [
+  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
+    act: (db, other) => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
+  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, qitemId("source")) },
   // ---- adapters ----
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
