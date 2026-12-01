@@ -175,7 +175,6 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
     return seat ? currentOccupant(seat) : null;
   }
 
-  /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */
   /** The raw single-seat identity verdict; a missing table or unreadable row stays unknown. */
   identityOfNode(nodeId: NodeId): GenerationIdentity | null {
     try {
@@ -187,6 +186,7 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
     } catch { return null; }
   }
 
+  /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity> {
     const out = new Map<LogicalId, SeatIdentity>();
     let rows: IdentityRow[];
