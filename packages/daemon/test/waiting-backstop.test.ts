@@ -187,7 +187,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("disposition read failed");
     await queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on", resolution: "done" });
     read.mockReturnValue(null);
-    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("Cannot read properties of undefined");
+    expect(() => readWakeLadderBackstop(db, queue.transitionLog, items, id, openSettingsStore())).toThrow("Cannot read properties of undefined (reading 'destination_session')");
   });
 
   it("honors a closed recovery and exposes retry again only after a new meaningful source event", async () => {

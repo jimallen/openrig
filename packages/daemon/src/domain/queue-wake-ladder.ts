@@ -489,11 +489,15 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
     lastNudgeAttempt: facts.lastNudgeAttempt?.text ?? null, tsCreated: facts.tsCreated.text };
   const recovery = findWakeRecovery(db, transitions, items, qitemId);
   const disposition = recovery ? items.recoveryDispositionOf(recovery.qitemId) ?? undefined : null;
-  const recoveryBackstop = (): WaitingView["nextBackstop"] => ({
-    owner: disposition!.destinationSession, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(recovery!.state) ? "delegated" : "resolved"}`,
-    dueAt: null, intervalSeconds: null, recovery: { qitemId: recovery!.qitemId, state: recovery!.state, ...(recovery!.unreadable ? { unreadable: true as const } : {}) },
-    note: "Current recovery disposition owns the continuation; inspect that row. New source evidence is evaluated afresh.",
-  });
+  const recoveryBackstop = (): WaitingView["nextBackstop"] => {
+    // Preserve the previous missing-row error when a recovery vanishes between reads.
+    if (disposition === undefined) throw new TypeError("Cannot read properties of undefined (reading 'destination_session')");
+    return {
+      owner: disposition!.destinationSession, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(recovery!.state) ? "delegated" : "resolved"}`,
+      dueAt: null, intervalSeconds: null, recovery: { qitemId: recovery!.qitemId, state: recovery!.state, ...(recovery!.unreadable ? { unreadable: true as const } : {}) },
+      note: "Current recovery disposition owns the continuation; inspect that row. New source evidence is evaluated afresh.",
+    };
+  };
   if (recovery && !["pending", "in-progress", "blocked"].includes(recovery.state)) return recoveryBackstop();
   if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop();
   const mode = unclaimedWakeMode(row);
