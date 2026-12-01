@@ -95,6 +95,25 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     expect(lib.list().map((e) => e.name)).toEqual(["keep"]);
   });
 
+  it("pinInstalled / unpinInstalled act on that directory alone, even with a same-named image in another root, and refuse a stray path (workspaces-0zo6)", () => {
+    const shelf = new FakeShelf();
+    const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }, { path: "/ws", sourceType: "workspace" }], shelf });
+    lib.install("/ws", manifest(), new Map());
+    const dir = lib.install("/lib", manifest(), new Map());
+    lib.scan();
+    lib.pinInstalled(dir);
+    expect(shelf.isPinned("/lib/snap")).toBe(true);
+    expect(shelf.isPinned("/ws/snap")).toBe(false);
+    lib.unpinInstalled(dir);
+    expect(shelf.isPinned("/lib/snap")).toBe(false);
+    for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md"]) {
+      expect(() => lib.pinInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => lib.unpinInstalled(stray)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    }
+    expect(() => lib.pinInstalled("/lib/absent")).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect([...shelf.files.keys()].some((p) => p.endsWith("/.pinned"))).toBe(false);
+  });
+
   it("rejects a member path that climbs out of the image before asking the shelf", () => {
     const shelf = new FakeShelf();
     const lib = new AgentImageLibraryService({ roots, shelf });

@@ -198,16 +198,36 @@ export class AgentImageLibraryService {
   }
 
   /**
-   * workspaces-0zo6: remove an image that a capture in this process just installed, when the --keep-image fork that kept it created no
-   * seat. `imageDir` is the path that install returned (never an id: entries are last-wins across roots, so an id can name another root's
-   * image). It must be a directory directly under one of this library's roots; anything else is refused and nothing is removed.
+   * workspaces-0zo6: the image directory a capture in this process just installed, which a --keep-image fork pins, and unpins and removes
+   * when it created no seat. It is addressed by the path install returned, never by an id: entries are last-wins across roots, so an id can
+   * name another root's image (workspaces-p646). It must be a directory directly under one of this library's roots; anything else is
+   * refused (image_not_found) and nothing is touched.
    */
-  discardInstalled(imageDir: string): void {
+  private installedImageDir(imageDir: string): string {
     const name = basename(imageDir);
     if (name === "" || name === "." || name === ".." || !this.roots.some((root) => join(root.path, name) === imageDir)) {
-      throw new AgentImageError("image_not_found", `'${imageDir}' is not an image directory in this library's roots; nothing was removed`, { imageDir });
+      throw new AgentImageError("image_not_found", `'${imageDir}' is not an image directory in this library's roots; nothing was changed`, { imageDir });
     }
-    this.shelf.discard(imageDir);
+    return imageDir;
+  }
+
+  /** Pin the image installed at `imageDir` (see installedImageDir), then rescan so entries reflect it. */
+  pinInstalled(imageDir: string): void {
+    const dir = this.installedImageDir(imageDir);
+    if (!this.shelf.hasImageDirectory(dir)) throw new AgentImageError("image_not_found", `no image directory at '${dir}'`, { imageDir: dir });
+    this.shelf.pin(dir, new Date().toISOString() + "\n");
+    this.scan();
+  }
+
+  /** Unpin the image installed at `imageDir` (see installedImageDir), then rescan. */
+  unpinInstalled(imageDir: string): void {
+    this.shelf.unpin(this.installedImageDir(imageDir));
+    this.scan();
+  }
+
+  /** Remove the image installed at `imageDir` (see installedImageDir) and everything in it, then rescan. */
+  discardInstalled(imageDir: string): void {
+    this.shelf.discard(this.installedImageDir(imageDir));
     this.scan();
   }
 

@@ -60,6 +60,8 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   });
 
   afterEach(() => {
+    // Rows spy on the shared node shelf (nodeImageShelf); every spy is restored here so none leaks into the next row.
+    vi.restoreAllMocks();
     try { db.close(); } catch { /* ignore */ }
     rmSync(tmp, { recursive: true, force: true });
   });
@@ -97,6 +99,8 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     wireSources?: boolean;
     /** workspaces-gy8r: the add_member gate's tracker, as the server sets it on the context. */
     seatAdmission?: SeatAdmission;
+    /** workspaces-0zo6 (verify-qa r2): replaces the fakes' target-rig lookup. */
+    targetRig?: (rigId: string) => { name: string; seats: ReadonlySet<string> } | null;
   }): Hono {
     const app = new Hono();
     const podInstantiator = { addMemberToPod: vi.fn(opts.addMember) } as unknown as PodRigInstantiator;
@@ -112,7 +116,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)),
       // workspaces-gy8r: the target rig ("dst-rig" is the fakes' rig): its name, which a --keep-image fork admits its seat by before any
       // capture, and its seats, which decide whether a failed fork created one (dstSeats: a fake that creates a seat adds it there).
-      targetRig: (rigId) => (rigId === "dst-rig" ? { name: "dst", seats: dstSeats } : null) }));
+      targetRig: opts.targetRig ?? ((rigId) => (rigId === "dst-rig" ? { name: "dst", seats: dstSeats } : null)) }));
     return app;
   }
 
@@ -173,7 +177,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
       const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
       const capture = vi.fn((): never => { throw new Error("no snapshot may be captured for a refused fork"); });
-      const pin = vi.spyOn(lib, "pin");
+      const pin = vi.spyOn(nodeImageShelf, "pin");
       const addMember = gatedAddMember();
       const app = buildApp({ addMember, lib, capturer: { capture }, seatAdmission: { tracker: () => ({ source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }) } });
       const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName: "refused" });
@@ -286,7 +290,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
       it("the pin fails after the capture: 500, and the captured image is not left behind", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const lib = newLib();
-        vi.spyOn(lib, "pin").mockImplementation(() => { throw new Error("disk full"); });
+        vi.spyOn(nodeImageShelf, "pin").mockImplementation(() => { throw new Error("disk full"); });
         const addMember = gatedAddMember();
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "unpinnable");
@@ -331,18 +335,112 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(capture).not.toHaveBeenCalled();
       });
 
-      it("a captured path outside the library's roots is never deleted: the response keeps the image and says the discard was refused", async () => {
+      it("a captured path outside the library's roots is never pinned or deleted: the response keeps the image and says the discard was refused", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const lib = newLib();
         const outside = join(tmp, "not-a-root");
         const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
         const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib, (name) => join(outside, name)) }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "stray");
-        expect(res.status).toBe(409);
-        const body = await res.json() as { image?: { id: string; discardFailed?: string } };
+        expect(res.status).not.toBe(201);
+        const body = await res.json() as { image?: { id: string; pinned?: boolean; discardFailed?: string } };
         expect(body.image?.id).toBe("agent-image:stray:1");
+        expect(body.image?.pinned).toBe(false);
         expect(body.image?.discardFailed).toMatch(/not .*librar/i);
+        expect(addMember).not.toHaveBeenCalled();
+        // The library's own same-named image (the stub wrote it under the root) is neither pinned nor removed by a fork that never owned it.
         expect(existsSync(join(libRoot, "stray"))).toBe(true);
+        expect(existsSync(join(libRoot, "stray", ".pinned"))).toBe(false);
+      });
+
+      // verify-qa r2 (third review of b991fb428), each a probe of theirs made a row; exec-cos 13:13Z: the cleanup is one finally over every
+      // exit after the capture returns, and every non-success exit unpins the exact image this fork pinned (by its path), then deletes it.
+      it("the target-rig lookup throws after the capture (QA_R2_LOOKUP): no image remains and none is returned", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        let lookups = 0;
+        const targetRig = () => { if (++lookups === 1) return { name: "dst", seats: new Set<string>() }; throw new Error("rig lookup failed"); };
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "materialize_error", message: "before seat" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission, targetRig });
+        const res = await forkKeepingImage(app, "lookup-throw");
+        const text = await res.text();
+        expect(res.status).not.toBe(201);
+        expect(lookups).toBe(2);
+        expect(text).not.toContain('"image"');
+        expect(lib.list()).toEqual([]);
+        expect(existsSync(join(libRoot, "lookup-throw"))).toBe(false);
+      });
+
+      it("a refused fork pins nothing of a same-named image in another root (QA_R2_COLLISION)", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const workspace = join(tmp, "workspace");
+        mkdirSync(workspace, { recursive: true });
+        writeImage(workspace, "collision", `\nname: collision\nversion: "1"\nruntime: claude-code\nsource_seat: old@rig\nsource_session_id: old\nsource_resume_token: old\nfiles: []\n`);
+        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }] });
+        lib.scan();
+        expect(existsSync(join(workspace, "collision", ".pinned"))).toBe(false);
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "collision");
+        expect(res.status).toBe(409);
+        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        expect(existsSync(join(libRoot, "collision"))).toBe(false);
+        expect(existsSync(join(workspace, "collision"))).toBe(true);
+        expect(existsSync(join(workspace, "collision", ".pinned"))).toBe(false);
+      });
+
+      it("the delete fails (QA_R2_UNPIN): the image is unpinned first, and the response names it and the failure", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        vi.spyOn(lib, "discardInstalled").mockImplementation(() => { throw new Error("delete failed"); });
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "discard-fail");
+        expect(res.status).toBe(409);
+        const body = await res.json() as { image?: { id: string; pinned?: boolean; discardFailed?: string; unpinFailed?: string } };
+        expect(body.image).toEqual({ id: "agent-image:discard-fail:1", name: "discard-fail", version: "1", pinned: false, discardFailed: "delete failed" });
+        expect(lib.list().map((e) => [e.name, e.pinned])).toEqual([["discard-fail", false]]);
+        expect(existsSync(join(libRoot, "discard-fail", ".pinned"))).toBe(false);
+      });
+
+      it("the delete and the unpin both fail (QA_R2_BOTH): both failures are reported, and the image is reported still pinned", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        vi.spyOn(lib, "discardInstalled").mockImplementation(() => { throw new Error("delete failed"); });
+        const unpin = vi.spyOn(nodeImageShelf, "unpin").mockImplementation(() => { throw new Error("unpin failed"); });
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "both-fail");
+        expect(res.status).toBe(409);
+        const body = await res.json() as { image?: { pinned?: boolean; discardFailed?: string; unpinFailed?: string } };
+        expect(body.image).toMatchObject({ pinned: true, discardFailed: "delete failed", unpinFailed: "unpin failed" });
+        expect(unpin).toHaveBeenCalledTimes(1);
+        expect(unpin.mock.calls[0]?.[0]).toBe(join(libRoot, "both-fail"));
+      });
+
+      it("the target rig is gone after the capture (verify-qa r2 control): the image is discarded", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        let lookups = 0;
+        const targetRig = () => (++lookups === 1 ? { name: "dst", seats: new Set<string>() } : null);
+        const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "materialize_error", message: "no rig" }));
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission, targetRig });
+        const res = await forkKeepingImage(app, "gone-after");
+        expect(res.status).toBe(500);
+        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        expect(lib.list()).toEqual([]);
+        expect(lookups).toBe(2);
+      });
+
+      it("a throw after the seat was created keeps the pinned image for the retry (verify-qa r2 control)", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        const addMember = addMemberThen(() => { dstSeats.add("dev.forked"); return Promise.reject(new Error("launch threw")); });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "throw-after-seat");
+        expect(res.status).toBe(500);
+        expect((await res.json() as { image?: { pinned?: boolean } }).image?.pinned).toBe(true);
+        expect(existsSync(join(libRoot, "throw-after-seat", ".pinned"))).toBe(true);
       });
     });
 

@@ -114,13 +114,48 @@ function addMemberStatus(outcome: AddMemberOutcome): ForkStatus {
   }
 }
 
+/** The image a --keep-image fork installed: where it is (the path its capture returned) and how the answer names it. */
+interface KeptImage {
+  dir: string;
+  image: { id: string; name: string; version: string; pinned: boolean };
+}
+
+/** Why a kept image could not be removed: the removal's own failure, and the unpin's when that failed first. */
+interface KeptImageCleanup {
+  discardFailed: string;
+  unpinFailed?: string;
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** Unpin, then remove, the exact image a fork installed (by its path). Never throws: undefined when it is gone, else what failed. */
+function discardKeptImage(lib: AgentImageLibraryService, kept: KeptImage): KeptImageCleanup | undefined {
+  let unpinFailed: string | undefined;
+  if (kept.image.pinned) {
+    try {
+      lib.unpinInstalled(kept.dir);
+      kept.image.pinned = false;
+    } catch (err) {
+      unpinFailed = errorMessage(err);
+    }
+  }
+  try {
+    lib.discardInstalled(kept.dir);
+    return undefined;
+  } catch (err) {
+    return { discardFailed: errorMessage(err), ...(unpinFailed !== undefined ? { unpinFailed } : {}) };
+  }
+}
+
 /** A snapshot or pin that threw, as the fork's answer. */
 function snapshotFailure(err: unknown): ForkResult {
   if (err instanceof AgentImageError) {
     const status = err.code === "image_not_found" ? 404 : err.code === "runtime_mismatch" ? 400 : err.code === "image_referenced" ? 409 : 500;
     return { status, body: { error: err.code, message: err.message, details: err.details ?? null } };
   }
-  return { status: 500, body: { error: "fork_snapshot_failed", message: (err as Error).message } };
+  return { status: 500, body: { error: "fork_snapshot_failed", message: errorMessage(err) } };
 }
 
 export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
@@ -308,37 +343,42 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const imageName = (body.imageName && body.imageName.trim()) || `fork-${member}`;
     const version = (body.imageVersion && body.imageVersion.trim()) || "1";
 
-    // workspaces-0zo6 (verify-qa, gy8r fix review): every exit after the capture goes through the one decision below. Convergence admits
-    // again and can refuse (a task closed meanwhile, a member_conflict, a throw), so whatever ends the attempt, the image stays only when
-    // this fork created its seat.
-    let installed: { dir: string; image: { id: string; name: string; version: string; pinned: boolean } } | undefined;
-    let result: ForkResult;
-    let converging = false;
+    // workspaces-0zo6 (verify-qa, gy8r fix reviews): once the capture has returned, every exit passes the one `finally` below. Convergence
+    // admits again and can refuse (a task closed meanwhile, a member_conflict), anything after the capture can throw (the pin, convergence,
+    // the seat lookup), and whatever ends the attempt, the image stays only when this fork created its seat. Otherwise the exact image this
+    // fork installed (its path, never an id: workspaces-p646) is unpinned, then removed.
+    let installed: KeptImage | undefined;
+    let result: ForkResult | undefined;
+    let keep = false;
+    let cleanup: KeptImageCleanup | undefined;
     try {
-      const cap = capturer.capture({ sourceSession, name: imageName, version });
-      installed = { dir: cap.imagePath, image: { id: cap.imageId, name: imageName, version, pinned: false } };
-      // PIN-ON-KEEP: protection is the evidence guard's PINNED reason, an explicit + shipped mechanism that survives prune/delete.
-      lib.pin(cap.imageId);
-      installed.image.pinned = true;
-      converging = true;
-      result = await addForkedSeat({ mode: "agent_image", ref: { kind: "image_name", value: imageName, version } });
+      let converging = false;
+      try {
+        const cap = capturer.capture({ sourceSession, name: imageName, version });
+        installed = { dir: cap.imagePath, image: { id: cap.imageId, name: imageName, version, pinned: false } };
+        // PIN-ON-KEEP: protection is the evidence guard's PINNED reason, an explicit + shipped mechanism that survives prune/delete.
+        lib.pinInstalled(cap.imagePath);
+        installed.image.pinned = true;
+        converging = true;
+        result = await addForkedSeat({ mode: "agent_image", ref: { kind: "image_name", value: imageName, version } });
+      } catch (err) {
+        result = converging ? { status: 500, body: { error: "fork_failed", message: errorMessage(err) } } : snapshotFailure(err);
+      }
+      // The image stays when this fork created its seat: it succeeded, or it failed after the seat existed (a launch failure, whose
+      // first-start retry needs the image). A member_conflict is never this fork's seat, even when one exists by now (the seat was absent
+      // before the capture, checked above, so a seat present after any other failure is this fork's).
+      const outcome = result.outcome;
+      keep = installed !== undefined && (outcome?.ok === true
+        || (!(outcome && !outcome.ok && outcome.code === "member_conflict") && deps.targetRig?.(rigId)?.seats.has(logicalId) === true));
     } catch (err) {
-      result = converging ? { status: 500, body: { error: "fork_failed", message: (err as Error).message } } : snapshotFailure(err);
+      // Whether this fork created its seat could not be checked (the seat lookup threw): the image is not kept, and the answer says so.
+      result = { status: 500, body: { ...(result?.body ?? {}), error: "fork_failed", message: `the forked seat could not be checked after the fork: ${errorMessage(err)}` } };
+    } finally {
+      if (installed && !keep) cleanup = discardKeptImage(lib, installed);
     }
-    if (!installed) return c.json(result.body, result.status);
-    // The image stays when this fork created its seat: it succeeded, or it failed after the seat existed (a launch failure, whose
-    // first-start retry needs the image). A member_conflict is never this fork's seat, even when one exists by now (the seat was absent
-    // before the capture, checked above, so a seat present after any other failure is this fork's).
-    const outcome = result.outcome;
-    const createdSeat = outcome?.ok === true
-      || (!(outcome && !outcome.ok && outcome.code === "member_conflict") && deps.targetRig?.(rigId)?.seats.has(logicalId) === true);
-    if (createdSeat) return c.json({ ...result.body, image: installed.image }, result.status);
-    try {
-      lib.discardInstalled(installed.dir);
-    } catch (err) {
-      // The image could not be removed: say so, rather than answer as if nothing were left.
-      return c.json({ ...result.body, image: { ...installed.image, discardFailed: (err as Error).message } }, result.status);
-    }
+    if (!installed || keep) return c.json(installed ? { ...result.body, image: installed.image } : result.body, result.status);
+    // The image could not be removed: name it and every failure, rather than answer as if nothing were left.
+    if (cleanup) return c.json({ ...result.body, image: { ...installed.image, ...cleanup } }, result.status);
     return c.json(result.body, result.status);
   });
 
