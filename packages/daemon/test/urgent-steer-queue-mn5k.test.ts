@@ -28,7 +28,7 @@ vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
 // The daemon-lifecycle module is mocked above, so none of these is ever called.
 const never = () => { throw new Error("lifecycle not used in this test"); };
 const UNUSED_LIFECYCLE: LifecycleDeps = {
-  spawn: never, fetch: never, kill: never, readFile: never, writeFile: never, removeFile: never, exists: never, mkdirp: never,
+  spawn: never, fetch: never, fetchListenerHealth: never, kill: never, readFile: never, writeFile: never, removeFile: never, exists: never, mkdirp: never,
   openForAppend: never, isProcessAlive: never,
 };
 
