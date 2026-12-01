@@ -1934,9 +1934,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const deps: AppDeps = {
     hostEnvironment,
-    reviewFiles: nodeReviewFiles,
     listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     seatInventory,
+    reviewFiles: nodeReviewFiles,
     seatWriter,
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
     seatLifecycleStore: sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter }),
