@@ -80,7 +80,6 @@
   "test/public-world-pack.test.ts": 1,
   "test/queue-list-compact.test.ts": 2,
   "test/queue-list-grammar.test.ts": 1,
-  "test/queue-wake-ladder.test.ts": 2,
   "test/quiet-waiting.test.ts": 1,
   "test/remote-control-plumb.test.ts": 1,
   "test/restore-check-compact.test.ts": 1,
