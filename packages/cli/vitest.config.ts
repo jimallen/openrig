@@ -1,8 +1,10 @@
 import { defineConfig } from "vitest/config";
+import { LptVitestSequencer } from "../../scripts/vitest-lpt-sequencer.mjs";
 
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
+    sequence: { sequencer: LptVitestSequencer },
     // Fails the run on a todo, an it.fails or an unlisted skip (test/never-skip-reporter.ts).
     reporters: ["default", "../../test/never-skip-reporter.ts"],
     // P11 base-health (createProgram-wired flap): a handful of tests build the FULL CLI
