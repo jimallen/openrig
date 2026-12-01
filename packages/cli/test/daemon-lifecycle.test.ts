@@ -396,12 +396,25 @@ describe("Daemon Lifecycle", () => {
     expect(state.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
-  it("start uses the owned-child health probe for every reported listener before publishing state", async () => {
+  it("start proves the child on loopback and checks the tailnet listener anonymously before publishing state", async () => {
     const fetchOwnedStartup = vi.fn((url: string) => Promise.resolve({ ok: url.length > 0, json: () => Promise.resolve({ pid: 12345, bind: { mode: "default", hosts: ["127.0.0.1", "100.64.1.2"], tailscaleDetected: true } }) }));
-    const deps = startableDeps({ fetch: vi.fn(() => Promise.reject(new Error("not yet running"))), sleep: () => Promise.resolve(), fetchOwnedStartup });
+    const fetchListenerHealth = vi.fn(() => Promise.resolve({ ok: true }));
+    const deps = startableDeps({ fetch: vi.fn(() => Promise.reject(new Error("not yet running"))), sleep: () => Promise.resolve(), fetchOwnedStartup, fetchListenerHealth });
     const result = await startDaemon({ port: 8000, db: "test.sqlite" }, deps);
     expect(result.pid).toBe(12345);
-    expect(fetchOwnedStartup.mock.calls.map(([url]) => url)).toEqual(["http://127.0.0.1:8000/healthz", "http://127.0.0.1:8000/healthz", "http://100.64.1.2:8000/healthz"]);
+    expect(fetchOwnedStartup.mock.calls.map(([url]) => url)).toEqual(["http://127.0.0.1:8000/healthz", "http://127.0.0.1:8000/healthz"]);
+    expect(fetchListenerHealth).toHaveBeenCalledWith("http://100.64.1.2:8000/healthz");
+  });
+
+  it("the real tailnet listener probe sends no bearer and follows no redirects", async () => {
+    const fetch = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => Promise.resolve(new Response('{"status":"ok"}', { status: 200 })));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      expect(await realDeps().fetchListenerHealth!("http://100.64.1.2:8000/healthz")).toEqual({ ok: true });
+      const init = fetch.mock.calls[0]?.[1] as RequestInit | undefined;
+      expect(init?.headers).toBeUndefined();
+      expect(init?.redirect).toBe("manual");
+    } finally { vi.unstubAllGlobals(); }
   });
 
   // Test 4: start already running -> error

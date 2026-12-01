@@ -76,6 +76,57 @@ describe("child-bound startup", () => {
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/identity mismatch.*127.0.0.2/);
     expect(f.files.has(STATE_FILE)).toBe(false);
   });
+  it("accepts a healthy redacted tailnet listener after verifying the child on loopback", async () => {
+    const f = fixture();
+    const remote = "100.64.1.2";
+    (f.body.bind as { mode: string }).mode = "default";
+    f.body.bind.hosts.push(remote);
+    f.body.bind.tailscaleDetected = true;
+    const owned = f.deps.fetch;
+    const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
+    f.deps.fetchOwnedStartup = (url) => url.includes(remote)
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok" }) }) : owned(url);
+    Object.assign(f.deps, { fetchListenerHealth: anonymous });
+    const state = await startDaemon(opts, f.deps);
+    expect(state.pid).toBe(f.child.pid);
+    expect(anonymous).toHaveBeenCalledWith(`http://${remote}:${opts.port}/healthz`);
+  });
+  it("refuses a reported tailnet listener that does not answer", async () => {
+    const f = fixture();
+    const remote = "100.64.1.2";
+    (f.body.bind as { mode: string }).mode = "default";
+    f.body.bind.hosts.push(remote);
+    f.body.bind.tailscaleDetected = true;
+    Object.assign(f.deps, { fetchListenerHealth: () => Promise.resolve({ ok: false }) });
+    await expect(startDaemon(opts, f.deps)).rejects.toThrow(/listener adoption gate/);
+    expect(f.files.has(STATE_FILE)).toBe(false);
+  });
+  it("keeps child identity checks for an explicit non-loopback-only bind", async () => {
+    const f = fixture();
+    const remote = "100.64.1.2";
+    f.body.bind.hosts = [remote];
+    const owned = f.deps.fetch;
+    f.deps.fetchOwnedStartup = (url) => url.includes(remote)
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok" }) }) : owned(url);
+    const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
+    Object.assign(f.deps, { fetchListenerHealth: anonymous });
+    await expect(startDaemon({ ...opts, host: remote }, f.deps)).rejects.toThrow(/identity mismatch/);
+    expect(anonymous).not.toHaveBeenCalled();
+    expect(f.files.has(STATE_FILE)).toBe(false);
+  });
+  it("accepts a matching child on an explicit non-loopback-only bind using its existing identity probe", async () => {
+    const f = fixture();
+    const remote = "100.64.1.2";
+    f.body.bind.hosts = [remote];
+    const owned = vi.fn(f.deps.fetch);
+    f.deps.fetchOwnedStartup = owned;
+    const anonymous = vi.fn(() => Promise.resolve({ ok: true }));
+    Object.assign(f.deps, { fetchListenerHealth: anonymous });
+    const state = await startDaemon({ ...opts, host: remote }, f.deps);
+    expect(state.pid).toBe(f.child.pid);
+    expect(owned).toHaveBeenCalledTimes(2);
+    expect(anonymous).not.toHaveBeenCalled();
+  });
   it("does not convert an indeterminate required listener into success", async () => {
     vi.useFakeTimers();
     const f = fixture(); f.body.bind.hosts.push("127.0.0.2");

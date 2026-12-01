@@ -6,6 +6,7 @@ import { connectionErrorCode, formatDaemonHostForUrl, homeTerminalHeaderSource, 
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
+import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
 import { ConfigStore } from "./config-store.js";
@@ -229,6 +230,8 @@ export interface LifecycleDeps {
   fetch: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
   /** Only for the child just spawned under the start lock and its reported listeners. */
   fetchOwnedStartup?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
+  /** Unauthenticated reachability for a non-loopback listener, after loopback proved the child's identity. */
+  fetchListenerHealth?: (url: string) => Promise<{ ok: boolean }>;
   /** Exclusive bind check used only after a no-state health probe times out. */
   isPortOccupied?: (host: string, port: number) => Promise<boolean>;
   kill: (pid: number, signal: string) => boolean;
@@ -865,9 +868,18 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
             || typeof bind.tailscaleDetected !== "boolean") {
             throw new StartupIdentityError(`Daemon startup listener identity unavailable for child PID ${pid}; state not published`);
           }
+          const hasLoopback = bind.hosts.some(isLoopbackAddress);
           const gate = await verifyRequiredListeners({ bind, port, probe: async (url) => {
-            try { return await readOwnedHealth(url) ? "healthy" : "unhealthy"; }
-            catch (error) {
+            try {
+              if (hasLoopback && !isLoopbackAddress(new URL(url).hostname)) {
+                // The loopback probe proves the child; the other listener only needs to answer without a credential.
+                assertChild();
+                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth ?? deps.fetch }, url, HEALTHZ_PROBE_TIMEOUT_MS)]);
+                assertChild();
+                return response.ok ? "healthy" : "unhealthy";
+              }
+              return await readOwnedHealth(url) ? "healthy" : "unhealthy";
+            } catch (error) {
               if (error instanceof StartupIdentityError || childFailure) throw error;
               const code = (error as { code?: string; cause?: { code?: string } }).code
                 ?? (error as { cause?: { code?: string } }).cause?.code;
