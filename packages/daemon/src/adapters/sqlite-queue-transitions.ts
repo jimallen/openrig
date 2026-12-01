@@ -92,6 +92,14 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return handle === this.db;
   }
 
+  idleGateSubstantiveMarker(id: QitemId, excludedPrefixes: readonly string[]): number {
+    const exclusions = excludedPrefixes.map(() => "COALESCE(t.transition_note,'') NOT LIKE ?").join(" AND ");
+    const where = exclusions ? ` AND ${exclusions}` : "";
+    const row = this.db.prepare(`SELECT MAX(t.transition_id) AS marker FROM queue_transitions t WHERE t.qitem_id = ?${where}`)
+      .get(id, ...excludedPrefixes.map(prefix => `${prefix}%`)) as { marker: number | null } | undefined;
+    return row?.marker ?? 0;
+  }
+
   custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null> {
     const rows = this.db.prepare(`SELECT transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?
        UNION ALL

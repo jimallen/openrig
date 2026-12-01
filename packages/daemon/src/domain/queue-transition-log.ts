@@ -237,6 +237,8 @@ export interface QueueActivityRow {
 export interface QueueLadderMarker { ts: StoredTime; note: string | null }
 
 export interface QueueTransitions {
+  /** Latest live marker excluding notes beginning with the supplied machinery prefixes. */
+  idleGateSubstantiveMarker(id: QitemId, excludedPrefixes: readonly string[]): number;
   /** Custody verification notes from the live and archived logs, with store errors propagated. */
   custodyVerificationNotesOf(qitemId: QitemId, prefix: string): Array<string | null>;
   /** Live transition notes for stuck-sweep ladder classification, newest first. */

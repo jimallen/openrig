@@ -1,3 +1,4 @@
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -427,7 +428,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         eventBus: deps.eventBus,
         deliver,
         now: () => now,
-        additionalPolicies: [makeIdleGateQitemPolicy({ db, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
+        additionalPolicies: [makeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });
 

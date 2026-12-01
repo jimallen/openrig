@@ -2959,7 +2959,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: (id) => workflowRuntime?.reconcileStuckExceptions(id) ?? 0,
         }),
-        makeIdleGateQitemPolicy({ db, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
+        makeIdleGateQitemPolicy({ db, queueItems: queuePorts.items, queueTransitions: queuePorts.transitions, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
         // OPR.0.5.6.24 F-14: the parked-owner consumer — the WHOLE shipped
         // parked diagnosis (diagnoseRigParked over the arbitrated oracle +
         // destination-scoped obligations + wake status; the same derivation

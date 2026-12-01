@@ -158,6 +158,8 @@ export interface WorkflowStuckExceptionCandidate { qitemId: QitemId; tags: strin
 export interface FleetRigQueueRow {
   destinationSession: string; state: string; updatedAt: StoredTime | null; blockedOn: string | null;
 }
+export interface IdleGateCandidate { qitemId: QitemId; tags: string | null; tier: string | null }
+export interface IdleGateItemFacts { state: string; blockedOn: string; claimedAt: StoredTime; blockerState: string }
 
 export interface ReviewFrontierPacket {
   qitemId: QitemId; state: string; destinationSession: string; createdAt: StoredTime | null;
@@ -180,6 +182,10 @@ export interface QueueItems {
   workflowFailureExceptionIds(instanceId: string, occurrenceId: QitemId): QitemId[];
   /** Newest rig-associated queue facts by stored instant, up to limit. */
   fleetRigQueueRows(rigName: string, limit: number): FleetRigQueueRow[];
+  /** Claimable destination candidates in creation-instant and ID order. */
+  idleGateCandidates(destination: string): IdleGateCandidate[];
+  /** Material item and blocker state used by an idle-gate fingerprint. */
+  idleGateItemFacts(id: QitemId): IdleGateItemFacts | null;
   /** Recorded frontier packet, including terminal states, or null if absent. */
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
   /** Open exception candidates in physical row order for one workflow instance. */

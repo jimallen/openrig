@@ -548,7 +548,7 @@ describe("SeatHandoverService", () => {
           deliver,
           now: () => now,
           additionalPolicies: [makeIdleGateQitemPolicy({
-            db, watchdogJobs: new WatchdogJobsRepository(db),
+            db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
             seatActivity: { getSeatStateBySession: () => null },
           })],
         });
@@ -615,7 +615,7 @@ describe("SeatHandoverService", () => {
       deliver,
       now: () => now,
       additionalPolicies: [makeIdleGateQitemPolicy({
-        db, watchdogJobs: new WatchdogJobsRepository(db),
+        db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
         seatActivity: { getSeatStateBySession: () => null },
       })],
     });

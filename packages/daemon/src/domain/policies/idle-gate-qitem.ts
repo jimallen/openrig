@@ -22,11 +22,15 @@ import type Database from "better-sqlite3";
 import { effectiveGateRoles } from "../gate-predicate.js";
 import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
-import type { QitemId } from "../qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { QueueItems } from "../queue-items.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
 import type { WatchdogJobs } from "../watchdog-jobs.js";
 
 export interface IdleGateQitemDeps {
   db: Database.Database;
+  queueItems: Pick<QueueItems, "idleGateCandidates" | "idleGateItemFacts" | "sharesConnectionWith">;
+  queueTransitions: Pick<QueueTransitions, "idleGateSubstantiveMarker" | "sharesConnectionWith">;
   watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "sharesConnectionWith">;
   /**
    * Consume the same arbitrated activity oracle as the public surfaces. Only
@@ -36,11 +40,6 @@ export interface IdleGateQitemDeps {
   seatActivity: Pick<SeatActivityService, "getSeatStateBySession">;
 }
 
-interface PendingGateRow {
-  qitem_id: QitemId;
-  tags: string | null;
-  tier: string | null;
-}
 
 function parseTags(raw: string | null): string[] | null {
   if (!raw) return null;
@@ -55,6 +54,8 @@ function parseTags(raw: string | null): string[] | null {
 export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
   const { db, seatActivity } = deps;
   if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
+  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue items must use the same database connection as db");
+  if (!deps.queueTransitions.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db");
 
   return {
     name: "idle-gate-qitem",
@@ -66,16 +67,10 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // contract. A claimed/closed/canceled/handed-off qitem is not in
       // these states, so it is excluded BY CONSTRUCTION → never fires
       // (AC: not-claimable → no wake).
-      const rows = db
-        .prepare(
-          `SELECT qitem_id, tags, tier FROM queue_items
-             WHERE destination_session = ? AND state IN ('pending','blocked')
-             ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`,
-        )
-        .all(seat) as PendingGateRow[];
+      const rows = deps.queueItems.idleGateCandidates(seat);
       const gated = rows
         .map((r) => ({
-          qitemId: r.qitem_id,
+          qitemId: r.qitemId,
           roles: effectiveGateRoles({ tags: parseTags(r.tags), tier: r.tier }),
         }))
         .filter((r) => r.roles.length > 0);
@@ -130,7 +125,7 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // The memory keys to the CONDITION, never to seat activity: a skip for
       // seat_active / needs_input / activity_stale returns above WITHOUT
       // touching it, so a flicker can no longer manufacture a fresh wake.
-      const fingerprint = gatedConditionFingerprint(db, gated.map((g) => g.qitemId));
+      const fingerprint = gatedConditionFingerprint(deps.queueItems, deps.queueTransitions, gated.map((g) => g.qitemId));
       const firedFor = deps.watchdogJobs.conditionReceiptOf(job.jobId);
       if (firedFor !== null && firedFor === fingerprint) {
         return {
@@ -206,25 +201,10 @@ const WAKE_MACHINERY_NOTE_PREFIXES = [
  * Derived entirely from existing queue facts. Nothing new is recorded per wake;
  * the only stored value is the single overwritten fingerprint on the job.
  */
-function gatedConditionFingerprint(db: Database.Database, qitemIds: readonly string[]): string {
-  const notMachinery = WAKE_MACHINERY_NOTE_PREFIXES.map(() => "COALESCE(t.transition_note,'') NOT LIKE ?").join(" AND ");
-  const latestSubstantive = db.prepare(
-    `SELECT MAX(t.transition_id) AS marker
-       FROM queue_transitions t
-      WHERE t.qitem_id = ? AND ${notMachinery}`,
-  );
-  const rowFacts = db.prepare(
-    `SELECT q.state AS state, COALESCE(q.blocked_on,'') AS blockedOn,
-            COALESCE(q.claimed_at,'') AS claimedAt,
-            COALESCE((SELECT b.state FROM queue_items b WHERE b.qitem_id = q.blocked_on),'') AS blockerState
-       FROM queue_items q WHERE q.qitem_id = ?`,
-  );
-  const likeArgs = WAKE_MACHINERY_NOTE_PREFIXES.map((p) => `${p}%`);
+function gatedConditionFingerprint(items: IdleGateQitemDeps["queueItems"], transitions: IdleGateQitemDeps["queueTransitions"], qitemIds: readonly QitemId[]): string {
   const parts = [...qitemIds].sort().map((id) => {
-    const f = rowFacts.get(id) as
-      | { state: string; blockedOn: string; claimedAt: string; blockerState: string }
-      | undefined;
-    const marker = (latestSubstantive.get(id, ...likeArgs) as { marker: number | null } | undefined)?.marker ?? 0;
+    const f = items.idleGateItemFacts(id);
+    const marker = transitions.idleGateSubstantiveMarker(id, WAKE_MACHINERY_NOTE_PREFIXES);
     // The blocker contributes TWO independent axes, not one. Its terminal state
     // is carried by `blockerState`; a SUBSTANTIVE TRANSITION on it that leaves
     // that state unchanged is a separate material event and needs its own marker.
@@ -235,7 +215,7 @@ function gatedConditionFingerprint(db: Database.Database, qitemIds: readonly str
     // justify the next wake either.
     const blockerMarker =
       f?.blockedOn
-        ? (latestSubstantive.get(f.blockedOn, ...likeArgs) as { marker: number | null } | undefined)?.marker ?? 0
+        ? transitions.idleGateSubstantiveMarker(mintQitemId(f.blockedOn), WAKE_MACHINERY_NOTE_PREFIXES)
         : 0;
     return [
       id,
@@ -243,7 +223,7 @@ function gatedConditionFingerprint(db: Database.Database, qitemIds: readonly str
       f?.blockedOn ?? "",
       f?.blockerState ?? "",
       blockerMarker,
-      f?.claimedAt ?? "",
+      f?.claimedAt.text ?? "",
       marker,
     ].join("|");
   });

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -103,6 +103,21 @@ export class SqliteQueueItems implements QueueItems {
       : bounded;
     return rows.map(r => ({ destinationSession: r.destination_session, state: r.state,
       updatedAt: r.ts_updated == null ? null : storedTimeOf(r.ts_updated), blockedOn: r.blocked_on }));
+  }
+
+  idleGateCandidates(destination: string): IdleGateCandidate[] {
+    const rows = this.db.prepare(`SELECT qitem_id, tags, tier FROM queue_items
+      WHERE destination_session = ? AND state IN ('pending','blocked')
+      ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as Array<{ qitem_id: string; tags: string | null; tier: string | null }>;
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), tags: r.tags, tier: r.tier }));
+  }
+
+  idleGateItemFacts(id: QitemId): IdleGateItemFacts | null {
+    const row = this.db.prepare(`SELECT q.state AS state, COALESCE(q.blocked_on,'') AS blockedOn,
+      COALESCE(q.claimed_at,'') AS claimedAt,
+      COALESCE((SELECT b.state FROM queue_items b WHERE b.qitem_id = q.blocked_on),'') AS blockerState
+      FROM queue_items q WHERE q.qitem_id = ?`).get(id) as { state: string; blockedOn: string; claimedAt: string; blockerState: string } | undefined;
+    return row ? { ...row, claimedAt: storedTimeOf(row.claimedAt) } : null;
   }
 
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null {
