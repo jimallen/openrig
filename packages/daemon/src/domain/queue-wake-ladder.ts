@@ -63,7 +63,6 @@ import {
   LADDER_ATTEMPT_PREFIX,
   LADDER_RUNG_PREFIX,
   LADDER_EXHAUSTED_PREFIX,
-  defaultResolveOrchestrator,
   resolveSessionNodeId,
 } from "./queue-stuck-sweep.js";
 import { readStoredJsonStrings } from "./stored-json.js";
@@ -71,6 +70,7 @@ import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { storedInstantMs } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
+import type { WaitingRecoveryOwner } from "./queue-waiting.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
 export const DEFAULT_WAKE_RETRY_INTERVAL_SECONDS = 300;
@@ -476,8 +476,9 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery">, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery">, recoveryOwner: WaitingRecoveryOwner, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
+  if (!recoveryOwner.sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
@@ -501,7 +502,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
   if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop() : null;
   const ladder = readLadder(transitions, qitemId);
   if (ladder.exhausted) return recovery ? recoveryBackstop() : {
-    owner: defaultResolveOrchestrator(db, row.destinationSession) ?? row.destinationSession,
+    owner: recoveryOwner.resolve(row.destinationSession) ?? row.destinationSession,
     mechanism: "queue-wake-ladder:exhausted; queue-stuck-sweep:undelivered", dueAt: null, intervalSeconds: null,
     note: "No further ladder retry. Inspect the retained exhaustion and delivery evidence; the stuck sweep is the safety net.",
   };
@@ -525,7 +526,7 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
   }
   const suspension = readSuspension(db, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
-  const orch = defaultResolveOrchestrator(db, row.destinationSession);
+  const orch = recoveryOwner.resolve(row.destinationSession);
   const operator = ladder.orchRung || orch === null || orch === row.destinationSession;
   return {
     owner: retry ? row.destinationSession : operator ? resolveOperatorSeat(settings) ?? row.sourceSession : orch!,
@@ -665,7 +666,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     const windowMin = deps.unconfirmedWindowMinutes ?? resolveWakeUnconfirmedWindowMinutes(deps.settings ?? DEFAULT_SETTINGS);
     const graceS = deps.swapGraceSeconds ?? resolveWakeSwapGraceSeconds(deps.settings ?? DEFAULT_SETTINGS);
     const resolveOrch =
-      deps.resolveOrchestrator ?? ((session: string) => defaultResolveOrchestrator(deps.db, session));
+      deps.resolveOrchestrator ?? ((session: string) => deps.queueRepo.waitingRecoveryOwner.resolve(session));
     const attemptWake =
       deps.attemptWake ??
       (async (qitemId: QitemId, target: string): Promise<string> => {

@@ -1149,7 +1149,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       });
     }
     ageMarkers(row.qitemId, 30);
+    const recoveryOwner = vi.spyOn(repo.waitingRecoveryOwner, "resolve");
     await tick({ resolveOrchestrator: undefined }); // exercise the default
+    expect(recoveryOwner).toHaveBeenCalledWith("worker-b2@r");
     const escRows = await escalationRowsFor("worker-b2@r");
     expect(escRows).toHaveLength(1);
     // The parent's CURRENT canonical session binding — never a synthesized logical_id@rig.

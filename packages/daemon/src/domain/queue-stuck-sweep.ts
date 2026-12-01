@@ -23,7 +23,6 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // share one contract instead of two guesses. S03 owns park/wake honesty: state=blocked rows
 // legitimately wait and are never findings.
 
-import { defaultResolveOrchestrator } from "./queue-owner.js";
 import type Database from "better-sqlite3";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueItems } from "./queue-items.js";
@@ -170,7 +169,7 @@ export interface StuckSweepResult {
   error?: string;
 }
 
-export { resolveSessionNodeId, defaultResolveOrchestrator } from "./queue-owner.js";
+export { resolveSessionNodeId } from "./queue-owner.js";
 
 /** The latest ladder marker is authoritative: a retry after exhaustion makes the
  *  ladder live again. Unrelated transitions do not change the latest marker. */
@@ -354,7 +353,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const now = deps.now ?? new Date();
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
-      deps.resolveOrchestrator ?? ((session: string) => defaultResolveOrchestrator(deps.db, session));
+      deps.resolveOrchestrator ?? ((session: string) => deps.queueRepo.waitingRecoveryOwner.resolve(session));
     const isRegisteredHost = deps.isRegisteredHost ?? defaultIsRegisteredHost(log, deps.credentialFiles, deps.hostRegistryPath);
     const candidates: Candidate[] = [];
 

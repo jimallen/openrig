@@ -187,11 +187,11 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     const src = await repo.create({ sourceSession: "sender@r", destinationSession: "relay@r", body: "obligation" });
     const baton = (await repo.handoff({ qitemId: src.qitemId, fromSession: "relay@r", toSession: "worker@r", nudge: false })).created;
     const recovery = await recoveryFor(baton);
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, baton.qitemId)?.recovery, "control: readable carries no marker").toEqual({ qitemId: recovery.qitemId, state: "pending" });
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, baton.qitemId)?.recovery, "control: readable carries no marker").toEqual({ qitemId: recovery.qitemId, state: "pending" });
 
     setTags(recovery.qitemId, truncated(recovery.qitemId));
 
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, baton.qitemId)?.recovery).toEqual({ qitemId: recovery.qitemId, state: "pending", unreadable: true });
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, baton.qitemId)?.recovery).toEqual({ qitemId: recovery.qitemId, state: "pending", unreadable: true });
   });
 
   it("queueRecoveryOwnsWake: an open recovery with damaged tags still owns the continuation (the consumer does not deliver a second wake)", async () => {

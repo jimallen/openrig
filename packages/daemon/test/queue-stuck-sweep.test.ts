@@ -894,7 +894,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     ).run();
     const row = await mkRow("worker-b2@r");
     failNudge(row.qitemId);
+    const recoveryOwner = vi.spyOn(repo.waitingRecoveryOwner, "resolve");
     await runSweep({ resolveOrchestrator: undefined }); // exercise the default
+    expect(recoveryOwner).toHaveBeenCalledWith("worker-b2@r");
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
     // The parent's CURRENT canonical session binding — never a synthesized logical_id@rig.

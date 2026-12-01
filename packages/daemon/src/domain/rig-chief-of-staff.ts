@@ -2,7 +2,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-// OF-221: who is a rig's Chief of Staff? No such resolver existed; `defaultResolveOrchestrator` answers a different question (who orchestrates THIS seat).
+// OF-221: who is a rig's Chief of Staff? No such resolver existed; the recovery-owner resolver answers a different question (who orchestrates THIS seat).
 // Pure: a database in, an answer out. No adapter, infrastructure or queue import.
 //
 // The rule (Jim, 2026-11-04, from of221-design.md section 2):

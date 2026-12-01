@@ -141,7 +141,7 @@ describe("original wake continuation after prompt clearing", () => {
     for (const second of [20, 59, 60, 61, 120, 121, 180]) {
       await f.tick(second);
       await f.evaluate(second);
-      const backstop = readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore());
+      const backstop = readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore());
       if (mode === "unknown" || mode === "manual-close-then-clear") {
         expect(backstop).toMatchObject({ mechanism: mode === "unknown" ? "queue-recovery:delegated" : "queue-recovery:resolved", dueAt: null });
         expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(f.id))).toBe(true);
@@ -264,19 +264,19 @@ describe("original wake continuation after prompt clearing", () => {
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, noRecovery, verifiedRow)).toBe(false);
     expect(retired).not.toHaveBeenCalled();
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
-    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
     expect(retired).not.toHaveBeenCalled(); // open recoveries need no retirement lookup
     vi.setSystemTime(at(15));
     repo.update({ qitemId: f.alert!.qitemId, actorSession: f.alert!.destinationSession, state: "done", closureReason: "no-follow-on" });
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
-    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:resolved");
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:resolved");
     retired.mockReturnValue(true);
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(false);
     expect(retired).toHaveBeenCalledWith(f.alert!.qitemId, "wake-prompt-refusal", retiredNote);
-    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     retired.mockImplementation(() => { throw new Error("retirement lookup failed"); });
     expect(() => queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toThrow("retirement lookup failed");
-    expect(() => readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, f.id, openSettingsStore())).toThrow("retirement lookup failed");
+    expect(() => readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).toThrow("retirement lookup failed");
     const tickResult = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, now: at(60), log: () => {} });
     expect(tickResult).toMatchObject({ outcome: "failed", error: "retirement lookup failed" });
     retired.mockReturnValue(true);
@@ -297,7 +297,7 @@ describe("original wake continuation after prompt clearing", () => {
     await f.tick(120);
     expect(f.wakes).toEqual([]);
     expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(f.id))).toBe(true);
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())?.mechanism).toBe(variant === "still-open" ? "queue-recovery:delegated" : "queue-recovery:resolved");
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toBe(variant === "still-open" ? "queue-recovery:delegated" : "queue-recovery:resolved");
   });
 
   // OF-117 (review-u06 unpinned guards): readWakeLadderBackstop reads the recovery disposition's tags at two places (the
@@ -312,22 +312,22 @@ describe("original wake continuation after prompt clearing", () => {
 
     it("prompt-alert guard: control, the intact disposition says the recovery owns the continuation", async () => {
       const f = await fixture("pending-failed");
-      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
+      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
     });
 
     it("prompt-alert guard: damaged tags do not hide the alert tag by throwing; the ladder's own retry is shown", async () => {
       const f = await fixture("pending-failed");
       damageAlertTags(f);
-      expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).not.toThrow();
-      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).toMatchObject({ owner: seat, mechanism: "queue-wake-ladder:retry", intervalSeconds: 60 });
+      expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).not.toThrow();
+      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).toMatchObject({ owner: seat, mechanism: "queue-wake-ladder:retry", intervalSeconds: 60 });
     });
 
     it("wake-escalation guard: with the retries spent, damaged tags read as 'not escalated' and the recovery is shown as owning the wake", async () => {
       const f = await fixture("pending-failed");
       for (let n = 1; n <= 3; n++) repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
       damageAlertTags(f);
-      expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).not.toThrow();
-      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-recovery:delegated", dueAt: null });
+      expect(() => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).not.toThrow();
+      expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-recovery:delegated", dueAt: null });
     });
   });
 
@@ -336,7 +336,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.setSystemTime(at(15));
     for (let n = 1; n <= 2; n++) repo.transitionLog.append({ qitemId: f.id, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75).toISOString() });
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75).toISOString() });
     await f.tick(74); expect(f.wakes).toEqual([]);
     await f.tick(75); await f.tick(135); await f.tick(195);
     expect(f.wakes).toEqual([{ via: "ladder", qitemId: f.id, second: 75 }]);
@@ -348,7 +348,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.setSystemTime(at(15));
     for (let n = 1; n <= 3; n++) repo.transitionLog.append({ qitemId: sibling.qitemId, state: "pending", actorSession: "wake-ladder@system", transitionNote: `${LADDER_ATTEMPT_PREFIX} ${n}/3 outcome=failed:fixture` });
     f.observe("clear", 20); await f.tick(20);
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75.001).toISOString() });
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())).toMatchObject({ mechanism: "queue-wake-ladder:retry", dueAt: at(75.001).toISOString() });
     await f.tick(75); expect(f.wakes).toEqual([]);
     await f.tick(75.001); expect(f.wakes).toEqual([{ via: "ladder", qitemId: f.id, second: 75.001 }]);
   });
@@ -360,7 +360,7 @@ describe("original wake continuation after prompt clearing", () => {
     f.observe("clear", 20);
     for (const second of [20, 60, 120, 180]) { await f.tick(second); await f.evaluate(second); }
     expect(f.wakes).toEqual([]);
-    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, f.id, openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
+    expect(readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, f.id, openSettingsStore())?.mechanism).toContain("queue-wake-ladder:exhausted");
     expect(repo.listTransitions(f.id).filter(t => t.transitionNote?.startsWith(LADDER_EXHAUSTED_PREFIX))).toHaveLength(1);
   });
 

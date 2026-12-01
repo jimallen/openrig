@@ -819,7 +819,7 @@ export class QueueRepository {
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
   private readonly wakeSuspendOverride: string | undefined;
-  private readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
+  readonly waitingRecoveryOwner: QueuePorts["recoveryOwner"];
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
    *  workflow domain's is-live-frontier-packet predicate. */
   private readonly workflowFrontierPredicate:
@@ -4345,7 +4345,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;

@@ -16,7 +16,7 @@ import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import type { RigRecords } from "../src/domain/rig-records.js";
-import { defaultResolveOrchestrator } from "../src/domain/queue-owner.js";
+import { SqliteWaitingRecoveryOwner } from "../src/adapters/sqlite-waiting-recovery-owner.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -170,11 +170,27 @@ describe("rig edge add / list", () => {
       const bind = (logicalId: string, session: string) => db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run(`s-${logicalId}`, nodes.find((n) => n.logicalId === logicalId)!.id, session);
       bind("advisor.lead", "advisor-lead@kernel");
       bind("queue.worker", "queue-worker@kernel");
-      expect(defaultResolveOrchestrator(db, "queue-worker@kernel")).toBeNull();
+      expect(new SqliteWaitingRecoveryOwner(db).resolve("queue-worker@kernel")).toBeNull();
       expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBeNull();
       add("advisor.lead", "queue.worker", "delegates_to");
-      expect(defaultResolveOrchestrator(db, "queue-worker@kernel")).toBe("advisor-lead@kernel");
+      expect(new SqliteWaitingRecoveryOwner(db).resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");
       expect(sqliteQueuePorts(db).recoveryOwner.resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");
+    });
+
+    it("recovery owner reads the same transaction and observes rollback", () => {
+      const nodes = rigRepo.getRig(mintRigId(rigId))!.nodes;
+      const lead = nodes.find((node) => node.logicalId === "advisor.lead")!.id;
+      const worker = nodes.find((node) => node.logicalId === "queue.worker")!.id;
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-lead", lead, "advisor-lead@kernel");
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-worker", worker, "queue-worker@kernel");
+      const owner = sqliteQueuePorts(db).recoveryOwner;
+      expect(owner.sharesConnectionWith(db)).toBe(true);
+      expect(() => db.transaction(() => {
+        db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, 'delegates_to')").run("tx-edge", rigId, lead, worker);
+        expect(owner.resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");
+        throw new Error("rollback control");
+      })()).toThrow("rollback control");
+      expect(owner.resolve("queue-worker@kernel")).toBeNull();
     });
 
     it("restore order and the snapshot: the added edge is in the snapshot and makes its source launch first", async () => {

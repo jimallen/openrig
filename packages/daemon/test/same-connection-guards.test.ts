@@ -161,7 +161,9 @@ const ROWS: Row[] = [
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
     act: (db, other) => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
   { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, qitemId("source")) },
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, qitemId("source")) },
+  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery owner must share the wake ladder database connection",
+    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, qitemId("source")) },
   // ---- adapters ----
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
