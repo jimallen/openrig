@@ -8,8 +8,8 @@ afterEach(() => opened.splice(0).forEach(db => db.close()));
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, source_session TEXT, destination_session TEXT, state TEXT, priority TEXT,
-    tier TEXT, ts_updated TEXT, body TEXT, closure_reason TEXT, closure_target TEXT, tags TEXT, blocked_on TEXT)`);
-  const add = db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    tier TEXT, ts_updated TEXT, body TEXT, closure_reason TEXT, closure_target TEXT, tags TEXT, blocked_on TEXT, claimed_at TEXT, last_heartbeat TEXT)`);
+  const add = db.prepare("INSERT INTO queue_items (qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body, closure_reason, closure_target, tags, blocked_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   return { db, items: new SqliteQueueItems(db), add };
 }
 const opts = { rig: "r%_", includeFixtures: false, limit: 10 };
@@ -54,6 +54,43 @@ describe("built-in Queue view ports", () => {
     db.exec("DROP TABLE queue_items"); for (const read of reads) expect(read).toThrow();
     db.exec("CREATE TABLE queue_items (broken TEXT)"); for (const read of reads) expect(read).toThrow();
   });
+  it("pickup selects live claimed rows in oldest instant then ID order and preserves raw times", () => {
+    const { db, items, add } = fixture();
+    add.run("old", "a@r%_", "b@r%_", "in-progress", "routine", null, "raw-update", "x", null, null, null, null);
+    add.run("new", "a@r%_", "b@r%_", "blocked", "routine", null, "x", "x", null, null, null, null);
+    add.run("unclaimed", "a@r%_", "b@r%_", "in-progress", "routine", null, "x", "x", null, null, null, null);
+    add.run("closed", "a@r%_", "b@r%_", "done", "routine", null, "x", "x", null, null, null, null);
+    add.run("fixture", "a@test-rig", "b@r%_", "blocked", "routine", null, "x", "x", null, null, null, null);
+    db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run("2026-01-01 10:00:00", "old");
+    db.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id IN ('new','closed','fixture')").run("2026-01-01T11:00:00Z");
+    const rows = items.pickupQueueItemsForView({ ...opts, limit: 1 });
+    expect(rows.map(r => r.qitemId)).toEqual(["old"]); expect(rows[0]?.claimedAt.text).toBe("2026-01-01 10:00:00");
+    expect(rows[0]?.updatedAt.text).toBe("raw-update"); expect(rows[0]?.lastHeartbeat).toBeNull();
+    expect(items.pickupQueueItemsForView(opts).map(r => r.qitemId)).toEqual(["old", "new"]);
+  });
+  it("pod load groups active items by destination with fixture, literal rig and limit filters", () => {
+    const { items, add } = fixture();
+    add.run("one", "a@r%_", "seat@r%_", "pending", "routine", null, "x", "x", null, null, null, null);
+    add.run("two", "a@r%_", "seat@r%_", "blocked", "routine", null, "x", "x", null, null, null, null);
+    add.run("three", "a@r%_", "other@r%_", "in-progress", "routine", null, "x", "x", null, null, null, null);
+    add.run("closed", "a@r%_", "other@r%_", "done", "routine", null, "x", "x", null, null, null, null);
+    add.run("wild", "a@rXX", "wild@rXX", "pending", "routine", null, "x", "x", null, null, null, null);
+    add.run("fixture", "a@test-rig", "seat@r%_", "pending", "routine", null, "x", "x", null, null, null, null);
+    expect(items.podLoadForView({ ...opts, limit: 1 })).toEqual([{ pod: "seat@r%_", activeCount: 2 }]);
+    expect(items.podLoadForView({ ...opts, includeFixtures: true, limit: 1 })).toEqual([{ pod: "seat@r%_", activeCount: 3 }]);
+  });
+  it("pickup and pod-load propagate missing and malformed store errors", () => {
+    const { db, items } = fixture();
+    const reads = [() => items.pickupQueueItemsForView(opts), () => items.podLoadForView(opts)];
+    db.exec("DROP TABLE queue_items"); for (const read of reads) expect(read).toThrow();
+    db.exec("CREATE TABLE queue_items (broken TEXT)"); for (const read of reads) expect(read).toThrow();
+  });
+  it("keeps pickup and pod-load raw SQL out of view-projector", () => {
+    const s = readFileSync(new URL("../src/domain/view-projector.ts", import.meta.url), "utf8");
+    expect(s).not.toContain("SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated");
+    expect(s).not.toContain("SELECT destination_session AS pod, COUNT(*) AS active_count");
+  });
+
   it("keeps these four raw SQL projections out of view-projector", () => {
     const s = readFileSync(new URL("../src/domain/view-projector.ts", import.meta.url), "utf8");
     expect(s).not.toContain("SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body");

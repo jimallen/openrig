@@ -90,23 +90,6 @@ export class ViewProjectorError extends Error {
   }
 }
 
-/**
- * Detect fixture rigs by session name suffix `@<rig>` where <rig> starts
- * with `test-` or `fixture-`. Used to filter views by default; opt-in via
- * OPENRIG_VIEW_INCLUDE_FIXTURES=1.
- */
-function fixtureExclusionClause(includeFixtures: boolean): string {
-  if (includeFixtures) return "1=1";
-  // Exclude qitems whose source_session OR destination_session has a rig
-  // name starting with test- or fixture-.
-  return `(
-    destination_session NOT LIKE '%@test-%' AND
-    destination_session NOT LIKE '%@fixture-%' AND
-    source_session NOT LIKE '%@test-%' AND
-    source_session NOT LIKE '%@fixture-%'
-  )`;
-}
-
 export class ViewProjector {
   readonly db: Database.Database;
   private readonly eventBus: EventBus;
@@ -115,14 +98,14 @@ export class ViewProjector {
   private readonly settings: SettingsReader;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
   private readonly transitions: QueueTransitions;
-  private readonly items: Pick<QueueItems, "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">;
+  private readonly items: Pick<QueueItems, "pickupQueueItemsForView" | "podLoadForView" | "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">;
   /** Fixture rigs (`@test-*`, `@fixture-*`) are shown only when the composition root says so (OPENRIG_VIEW_INCLUDE_FIXTURES=1 there). */
   private readonly includeFixtures: boolean;
 
   constructor(
     db: Database.Database,
     transitions: QueueTransitions,
-    items: Pick<QueueItems, "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">,
+    items: Pick<QueueItems, "pickupQueueItemsForView" | "podLoadForView" | "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">,
     eventBus: EventBus,
     opts?: { now?: () => Date; settings?: SettingsReader; includeFixtures?: boolean },
   ) {
@@ -191,27 +174,13 @@ export class ViewProjector {
   }
 
   private runBuiltIn(name: BuiltInViewName, rig: string | undefined, limit: number): ViewQueryResult {
-    const fixtureClause = fixtureExclusionClause(this.includeFixtures);
-    const rigClause = rig ? `AND (destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')` : "";
-    const rigPattern = rig ? `%@${rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
-    const rigParams: unknown[] = rigPattern ? [rigPattern, rigPattern] : [];
+    const viewOptions = { rig, includeFixtures: this.includeFixtures, limit };
 
     // S04 — the pickup lens post-processes through the ONE shared derivation rule
     // (derivePickup), never a second SQL copy of it: claimed live rows, oldest claim first,
     // each carrying pickup_state and (when stalled) the named pickup_evidence.
     if (name === "pickup") {
-      const rows = this.db
-        .prepare(
-          `SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated
-             FROM queue_items
-            WHERE claimed_at IS NOT NULL
-              AND state IN ('in-progress', 'blocked')
-              AND ${fixtureClause}
-              ${rigClause}
-            ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC
-            LIMIT ?`,
-        )
-        .all(...rigParams, limit) as Record<string, unknown>[];
+      const rows = this.items.pickupQueueItemsForView(viewOptions);
       // One rule for the history: a store without it answers empty from the port (an ordinary empty); a history that exists but cannot be read throws,
       // is named once on the result, and the rows are still served without it. At most `limit` claimed rows are read, so at most 2 x limit port calls.
       let transitionsUnreadable = false;
@@ -220,20 +189,21 @@ export class ViewProjector {
         try { return read(); } catch { transitionsUnreadable = true; return empty; }
       };
       const projected = rows.map((r) => {
-        const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(String(r.destination_session));
-        const id = mintQitemId(String(r.qitem_id));
-        const claimedAt = (r.claimed_at as string | null) ?? null;
+        const activity = this.executionDeps?.seatActivity?.getSeatStateBySession(String(r.destinationSession));
+        const id = mintQitemId(String(r.qitemId));
+        const claimedAt = r.claimedAt.text ?? null;
         const postClaimMotion = claimedAt === null ? 0 : history(0, () => this.transitions.motionAfterClaim(id, claimedAt));
         const receipt = derivePickup({
           lastMeaningfulAt: history(undefined, () => this.transitions.lastMeaningfulOf(id)?.at),
           activity: activity?.activity, needsInput: activity?.needsInput.count,
           state: String(r.state),
-          claimedAt: (r.claimed_at as string | null) ?? null,
-          lastHeartbeat: (r.last_heartbeat as string | null) ?? null,
+          claimedAt: r.claimedAt.text ?? null,
+          lastHeartbeat: r.lastHeartbeat?.text ?? null,
           postClaimMotionCount: postClaimMotion,
         }, this.settings);
         return {
-          ...r,
+          qitem_id: r.qitemId, source_session: r.sourceSession, destination_session: r.destinationSession, state: r.state,
+          claimed_at: r.claimedAt.text, last_heartbeat: r.lastHeartbeat?.text ?? null, ts_updated: r.updatedAt.text,
           post_claim_motion: postClaimMotion,
           pickup_state: receipt.state,
           ...(receipt.evidence ? { pickup_evidence: receipt.evidence } : {}),
@@ -258,7 +228,6 @@ export class ViewProjector {
       }
     }
 
-    const viewOptions = { rig, includeFixtures: this.includeFixtures, limit };
     if (name === "recently-active") {
       const rows = this.items.recentQueueItemsForView(viewOptions).map(r => ({ qitem_id: r.qitemId, source_session: r.sourceSession,
         destination_session: r.destinationSession, state: r.state, priority: r.priority, tier: r.tier, ts_updated: r.updatedAt.text, body: r.body }));
@@ -280,44 +249,12 @@ export class ViewProjector {
       return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
     }
 
-    let sql: string;
-    let params: unknown[] = [];
-    switch (name) {
-      case "pod-load":
-        // R1 NOTE 4: PRD § L5 names this view "per-pod queue-item counts",
-        // but Phase A's queue_items table does not carry pod metadata —
-        // destination_session is `<member>@<rig>` shape and there is no
-        // pod_id column. v0 interpretation: group by destination_session
-        // (i.e., per-seat counts). When pod metadata becomes available
-        // (Phase D workflow runtime or later), this view should be
-        // upgraded to GROUP BY pod_id with destination_session aggregation
-        // as a sub-grouping. Documented v0 behavior preserves the view
-        // name but reduces the grouping key.
-        sql = `
-          SELECT destination_session AS pod, COUNT(*) AS active_count
-          FROM queue_items
-          WHERE state IN ('pending', 'in-progress', 'blocked')
-            AND ${fixtureClause}
-            ${rigClause}
-          GROUP BY destination_session
-          ORDER BY active_count DESC
-          LIMIT ?
-        `;
-        params = [...rigParams, limit];
-        break;
-      default:
-        // "execution" is intercepted in show() before this dispatch; reaching
-        // here means a name was added to BUILT_IN_VIEW_NAMES without a case.
-        throw new ViewProjectorError("view_query_failed", `built-in view '${name}' has no SQL dispatch case`);
+    if (name === "pod-load") {
+      const rows = this.items.podLoadForView(viewOptions).map(r => ({ pod: r.pod, active_count: r.activeCount }));
+      return { viewName: name, generatedAt: this.now().toISOString(), rows, rowCount: rows.length };
     }
-
-    const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
-    return {
-      viewName: name,
-      generatedAt: this.now().toISOString(),
-      rows,
-      rowCount: rows.length,
-    };
+    // "execution" is intercepted in show(); a new name needs a dispatch case.
+    throw new ViewProjectorError("view_query_failed", `built-in view '${name}' has no SQL dispatch case`);
   }
 
   private runCustom(view: CustomView, limit: number): ViewQueryResult {

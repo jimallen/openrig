@@ -137,7 +137,15 @@ export interface FounderQueueViewItem extends QueueViewItem { priority: string; 
 export interface EscalationQueueViewItem extends QueueViewItem { closureReason: string | null; closureTarget: string | null }
 export interface HeldQueueViewItem extends QueueViewItem { blockedOn: string | null; body: string | null }
 
+export interface PickupQueueViewItem { qitemId: QitemId; sourceSession: string; destinationSession: string; state: string;
+  claimedAt: StoredTime; lastHeartbeat: StoredTime | null; updatedAt: StoredTime }
+export interface PodLoadView { pod: string; activeCount: number }
+
 export interface QueueItems {
+  /** Claimed active or blocked Queue rows, oldest claim first. */
+  pickupQueueItemsForView(opts: QueueViewOptions): PickupQueueViewItem[];
+  /** Active Queue item counts grouped by destination seat. */
+  podLoadForView(opts: QueueViewOptions): PodLoadView[];
   recentQueueItemsForView(opts: QueueViewOptions): RecentQueueViewItem[];
   founderQueueItemsForView(opts: QueueViewOptions): FounderQueueViewItem[];
   escalationQueueItemsForView(opts: QueueViewOptions): EscalationQueueViewItem[];

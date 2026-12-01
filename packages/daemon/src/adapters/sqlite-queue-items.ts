@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
+import type { PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
@@ -21,6 +21,25 @@ export class SqliteQueueItems implements QueueItems {
     const rigClause = opts.rig ? `AND (destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')` : "";
     const rigPattern = opts.rig ? `%@${opts.rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
     return { clause: `${fixtures} ${rigClause}`, params: rigPattern ? [rigPattern, rigPattern, opts.limit] : [opts.limit] };
+  }
+
+  pickupQueueItemsForView(opts: QueueViewOptions): PickupQueueViewItem[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated
+             FROM queue_items WHERE claimed_at IS NOT NULL AND state IN ('in-progress', 'blocked') AND ${filter.clause}
+             ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC LIMIT ?`).all(...filter.params) as Array<{
+        qitem_id: string; source_session: string; destination_session: string; state: string; claimed_at: string; last_heartbeat: string | null; ts_updated: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+      state: row.state, claimedAt: storedTimeOf(row.claimed_at), lastHeartbeat: row.last_heartbeat == null ? null : storedTimeOf(row.last_heartbeat),
+      updatedAt: storedTimeOf(row.ts_updated) }));
+  }
+
+  podLoadForView(opts: QueueViewOptions): PodLoadView[] {
+    const filter = this.viewFilter(opts);
+    const rows = this.db.prepare(`SELECT destination_session AS pod, COUNT(*) AS active_count FROM queue_items
+          WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
+          GROUP BY destination_session ORDER BY active_count DESC LIMIT ?`).all(...filter.params) as Array<{ pod: string; active_count: number }>;
+    return rows.map(row => ({ pod: row.pod, activeCount: row.active_count }));
   }
 
   recentQueueItemsForView(opts: QueueViewOptions): RecentQueueViewItem[] {

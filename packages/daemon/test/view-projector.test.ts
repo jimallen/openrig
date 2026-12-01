@@ -104,6 +104,25 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     },
   );
 
+  it("uses injected pickup Queue facts and preserves the public row and receipt", () => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, "pickupQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "in-progress", claimedAt: storedTimeOf("bad claim"), lastHeartbeat: null, updatedAt: storedTimeOf("raw update") }]);
+    const view = new ViewProjector(db, sqliteQueuePorts(db).transitions, items, bus).show("pickup");
+    expect(view.rows[0]).toMatchObject({ qitem_id: "injected", source_session: "a@r", destination_session: "b@r", state: "in-progress", claimed_at: "bad claim", last_heartbeat: null, ts_updated: "raw update", pickup_state: "stalled-after-claim" });
+    expect(String(view.rows[0]?.pickup_evidence)).toContain("bad claim");
+  });
+  it("uses injected pod-load Queue facts", () => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, "podLoadForView").mockReturnValue([{ pod: "injected@r", activeCount: 7 }]);
+    const view = new ViewProjector(db, sqliteQueuePorts(db).transitions, items, bus).show("pod-load");
+    expect(view.rows).toEqual([{ pod: "injected@r", active_count: 7 }]);
+  });
+  it.each(["pickupQueueItemsForView", "podLoadForView"] as const)("propagates %s errors", (method) => {
+    const items = sqliteQueuePorts(db).items;
+    vi.spyOn(items, method).mockImplementation(() => { throw new Error("view query unavailable"); });
+    expect(() => new ViewProjector(db, sqliteQueuePorts(db).transitions, items, bus).show(method === "pickupQueueItemsForView" ? "pickup" : "pod-load")).toThrow("view query unavailable");
+  });
+
   it("uses injected recently-active Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "recentQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "pending", priority: "routine", tier: null, updatedAt: storedTimeOf("raw time"), body: "body" }]);
