@@ -3292,42 +3292,39 @@ export class QueueRepository {
     ts: string;
   }): PersistedEvent[] {
     const dependentEvents: PersistedEvent[] = [];
-    const blockedRows = this.db
-      .prepare("SELECT qitem_id, destination_session FROM queue_items WHERE blocked_on = ? AND state = 'blocked'")
-      .all(input.qitemId) as Array<{ qitem_id: QitemId; destination_session: string }>;
+    const blockedRows = this.items.blockedWaitersOf(input.qitemId);
     for (const r of blockedRows) {
       const closed = this.getById(input.qitemId);
-      const successors = input.terminalState === "handed-off" ? this.db.prepare(
-        "SELECT qitem_id FROM queue_items WHERE handed_off_from = ? AND destination_session = ?",
-      ).all(input.qitemId, closed?.handedOffTo ?? "") as Array<{ qitem_id: QitemId }> : [];
-      const successor = successors.length === 1 ? this.getById(successors[0]!.qitem_id) : null;
-      if (successor && isBlockerLive(successor.state) && successor.destinationSession !== r.destination_session) {
+      const successors = input.terminalState === "handed-off"
+        ? this.items.handoffSuccessorIdsOf(input.qitemId, closed?.handedOffTo ?? "") : [];
+      const successor = successors.length === 1 ? this.getById(successors[0]!) : null;
+      if (successor && isBlockerLive(successor.state) && successor.destinationSession !== r.destinationSession) {
         // Onward custody is a changed blocker. Returning to the waiting owner
         // below is the result arrival that actually resumes its continuation.
-        const oldWake = this.wakeRepo.getStatus(r.qitem_id);
+        const oldWake = this.wakeRepo.getStatus(r.qitemId);
         this.db.prepare("UPDATE queue_items SET blocked_on = ?, ts_updated = ? WHERE qitem_id = ?")
-          .run(successor.qitemId, input.ts, r.qitem_id);
-        const rebound = this.transitionLog.append({ qitemId: r.qitem_id, state: "blocked", actorSession: input.actorSession,
+          .run(successor.qitemId, input.ts, r.qitemId);
+        const rebound = this.transitionLog.append({ qitemId: r.qitemId, state: "blocked", actorSession: input.actorSession,
           transitionNote: `blocker custody moved from ${input.qitemId} to ${successor.qitemId}`,
           identityProvenance: input.identityProvenance });
         const jobs = this.requireWatchdogJobs();
         const retainedTimer = oldWake?.kind === "timer" && retargetQueueWait(this.transitionLog, jobs, oldWake.ref, successor.qitemId);
-        if (!retainedTimer) this.retireParkGeneratedTimer(r.qitem_id, "blocker_custody_moved");
-        this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitem_id, phase: "armed",
+        if (!retainedTimer) this.retireParkGeneratedTimer(r.qitemId, "blocker_custody_moved");
+        this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitemId, phase: "armed",
           kind: retainedTimer ? "timer" : "blocker", ref: retainedTimer ? oldWake!.ref : successor.qitemId, deliveryStatus: null });
-        const event = this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId: r.qitem_id,
+        const event = this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId: r.qitemId,
           fromState: "blocked", toState: "blocked", closureReason: null, closureTarget: null,
-          actorSession: input.actorSession, summary: this.getById(r.qitem_id)?.summary ?? null });
+          actorSession: input.actorSession, summary: this.getById(r.qitemId)?.summary ?? null });
         this.eventBus.registerPersistedWithinActiveEnvelope(event);
         dependentEvents.push(event);
         continue;
       }
       this.db
         .prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?")
-        .run(input.ts, r.qitem_id);
-      this.clearActiveClosure(r.qitem_id, "pending");
+        .run(input.ts, r.qitemId);
+      this.clearActiveClosure(r.qitemId, "pending");
       const resumeTransition = this.transitionLog.append({
-        qitemId: r.qitem_id,
+        qitemId: r.qitemId,
         state: "pending",
         actorSession: input.actorSession,
         transitionNote: `auto-unparked: blocker ${input.qitemId} reached terminal state '${input.terminalState}'`,
@@ -3337,10 +3334,10 @@ export class QueueRepository {
       // carries BOTH a blocker and a timer; when X completes this unparks the row
       // directly, so without this the blocker did its job and the timer still fired
       // afterwards at a row that was no longer parked.
-      this.retireParkGeneratedTimer(r.qitem_id, "park_ended:auto-unparked");
+      this.retireParkGeneratedTimer(r.qitemId, "park_ended:auto-unparked");
       const wakeIntentId = this.stageAutoUnparkWakeIntent({
-        qitemId: r.qitem_id,
-        destinationSession: r.destination_session,
+        qitemId: r.qitemId,
+        destinationSession: r.destinationSession,
         fromSession: input.actorSession,
         identityProvenance: input.identityProvenance,
         blockerQitemId: input.qitemId,
@@ -3349,13 +3346,13 @@ export class QueueRepository {
       if (wakeIntentId) this.deliverWakeIntentAfterCommit(wakeIntentId);
       const dependentEvent = this.eventBus.persistWithinTransaction({
         type: "queue.updated",
-        qitemId: r.qitem_id,
+        qitemId: r.qitemId,
         fromState: "blocked",
         toState: "pending",
         closureReason: null,
         closureTarget: null,
         actorSession: input.actorSession,
-        summary: this.getById(r.qitem_id)?.summary ?? null,
+        summary: this.getById(r.qitemId)?.summary ?? null,
       });
       this.eventBus.registerPersistedWithinActiveEnvelope(dependentEvent);
       dependentEvents.push(dependentEvent);

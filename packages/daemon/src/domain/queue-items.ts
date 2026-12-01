@@ -172,7 +172,13 @@ export interface ReviewWorkflowExceptionCandidate {
 export interface HistoricalStuckExceptionQuery { occurrence: string; instance: string; workflow: string; recovery: string }
 export interface HistoricalStuckException { qitemId: QitemId; destinationSession: string }
 
+export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: string }
+
 export interface QueueItems {
+  /** Blocked items waiting on this blocker, in database order. */
+  blockedWaitersOf(id: QitemId): BlockedWaiterFact[];
+  /** Handoff successors addressed to the given destination, in database order. */
+  handoffSuccessorIdsOf(id: QitemId, destination: string): QitemId[];
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */

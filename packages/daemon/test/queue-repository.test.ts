@@ -1221,6 +1221,28 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
   // reason (the blocked row stays blocked), then the full effect-set parity the update path
   // already produces (transition, wake intent, event).
 
+  it("uses injected blocker facts inside the transaction and rolls back a failed read", async () => {
+    const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
+    const waiter = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter" });
+    repo.update({ qitemId: waiter.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
+    const blocked = vi.spyOn(repo["items"], "blockedWaitersOf").mockReturnValue([]);
+    await repo.handoff({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
+    expect(blocked).toHaveBeenCalledWith(blocker.qitemId); expect(repo.getById(waiter.qitemId)!.state).toBe("blocked");
+
+    const blocker2 = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker2" });
+    const waiter2 = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter2" });
+    repo.update({ qitemId: waiter2.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker2.qitemId });
+    blocked.mockRestore();
+    const successors = vi.spyOn(repo["items"], "handoffSuccessorIdsOf").mockReturnValue([]);
+    await repo.handoff({ qitemId: blocker2.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
+    expect(successors).toHaveBeenCalledWith(blocker2.qitemId, "dave@rig"); expect(repo.getById(waiter2.qitemId)!.state).toBe("pending");
+
+    const blocker3 = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker3" });
+    const failed = vi.spyOn(repo["items"], "blockedWaitersOf").mockImplementation(() => { throw new Error("blocker lookup failed"); });
+    await expect(repo.handoff({ qitemId: blocker3.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false })).rejects.toThrow("blocker lookup failed");
+    expect(failed).toHaveBeenCalled(); expect(repo.getById(blocker3.qitemId)!.state).toBe("pending");
+  });
+
   it("S26 RED 1: a result returned to the waiting owner VIA THE HANDOFF VERB auto-unparks its attached rows", async () => {
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker A" });
     const parked = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "work B" });
