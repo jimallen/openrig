@@ -127,9 +127,11 @@ describe("OF-102 rig spec-source route", () => {
 
   it("records trusted-root authorization for a tokenless loopback spec-source change", async () => {
     const real = write("rel-a/rigs/team/rig.yaml", GOOD);
-    const response = await app.request(`/api/rigs/${rigId}/spec-source`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: real, operator: "jim@ops" }),
-    }, { incoming: { socket: { remoteAddress: "127.0.0.1" } }, outgoing: {} });
+    const localPeer = { incoming: { socket: { remoteAddress: "127.0.0.1" } }, outgoing: {} };
+    const request = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: real, operator: "jim@ops" }) };
+    expect((await app.request(`/api/rigs/${rigId}/spec-source`, request, localPeer)).status).toBe(401);
+    expect(events()).toHaveLength(0);
+    const response = await mount({ bearerToken: null, io: PERMISSIVE_IO }).request(`/api/rigs/${rigId}/spec-source`, request, localPeer);
     expect(response.status).toBe(200);
     expect(events()).toMatchObject([{ to: real, authorizedBy: "trusted_spec_root" }]);
   });

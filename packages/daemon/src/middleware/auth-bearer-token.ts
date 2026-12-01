@@ -120,16 +120,16 @@ export interface AuthBearerTokenOpts {
  * is mounted on. Returns 401 with a three-part error body for missing
  * or mismatched tokens.
  *
- * Loopback passes without a token. When `expectedToken` is null, it passes an
- * in-process request and refuses one from beyond loopback (fail closed,
- * workspaces-annq review F1).
+ * Direct loopback passes without a terminal token. A configured operator token
+ * remains required on its routes. When `expectedToken` is null, requests from
+ * beyond loopback are refused (fail closed, workspaces-annq review F1).
  */
 export function authBearerTokenMiddleware(
   opts: AuthBearerTokenOpts,
 ): MiddlewareHandler {
   const { expectedToken, credential } = opts;
   return async (c, next) => {
-    if (requestPeer(c) === "loopback") { await next(); return; }
+    if (requestPeer(c) === "loopback" && (credential !== "operator" || expectedToken === null)) { await next(); return; }
     if (expectedToken === null) {
       // No operator token configured: pass only a request that no non-loopback listener carried (workspaces-annq review F1: a default
       // daemon joins the tailnet, so a null token is no longer proof of a loopback-only daemon). Beyond loopback, refuse (fail closed).
@@ -161,14 +161,18 @@ export function authBearerTokenMiddleware(
 /**
  * Where a request came from (workspaces-annq review F1). @hono/node-server hands every request a listener accepted its connection
  * (`env.incoming`, listener.js), so a request with none was not carried by any listener: an in-process call. A connection whose remote
- * address is loopback is "loopback"; any other address, or one that cannot be read, is "remote" (fail closed).
+ * address is loopback is "loopback" unless the request carries a proxy mark; any other address, a marked connection, or one that cannot
+ * be read is "remote" (fail closed).
  */
+const PROXY_MARKS = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request"] as const;
+
 export function requestPeer(c: Context): RequestPeer {
   const env = c.env as { incoming?: { socket?: { remoteAddress?: unknown } } } | undefined;
   if (env?.incoming === undefined) return "in-process";
   try {
     const address = env.incoming.socket?.remoteAddress;
-    return typeof address === "string" && isLoopbackAddress(address) ? "loopback" : "remote";
+    if (typeof address !== "string" || !isLoopbackAddress(address)) return "remote";
+    return PROXY_MARKS.some((mark) => c.req.header(mark) !== undefined) ? "remote" : "loopback";
   } catch {
     return "remote";
   }

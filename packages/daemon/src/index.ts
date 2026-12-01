@@ -368,7 +368,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     // Default path — the plan already computed loopback + tailscale-when-active.
     bindHosts = bindPlan.hosts;
   }
-  // workspaces-lxf5 (option C): every daemon holds the terminal token, since the write gate asks loopback writes for it too. With no
+  // Every daemon holds a terminal token for remote and proxy-marked requests. With no
   // OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent (workspaces-o9o.78, workspaces-annq).
   const terminalBearerToken = decideTerminalToken({
     envToken: process.env.OPENRIG_TERMINAL_BEARER_TOKEN,

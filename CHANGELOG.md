@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Direct loopback access without the daemon bearer (workspaces-98yn)
+
+- Direct loopback API requests no longer require the daemon terminal bearer. Non-loopback requests retain their bearer checks, and configured operator tokens remain required for operator routes; activity-hook and per-seat identity checks remain separate.
+- Loopback connections carrying a forwarding or proxy marker are treated as remote. A raw TCP forward (such as `socat` or `ssh -R`) carries no such marker and is indistinguishable from a direct local connection; protect the daemon port when using one.
+
 ### Storage retention Phase 1: hexagonal port, dry-run inspection, and narrowed `retention.usage_samples_days` minimum (workspaces-vxhz)
 
 - **Narrowed setting:** `retention.usage_samples_days` now requires an integer `>= 8` (previously `>= 1`; default remains `14`), protecting RSI D6's 7-day context high-water lookback.

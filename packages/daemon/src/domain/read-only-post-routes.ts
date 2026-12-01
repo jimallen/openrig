@@ -18,8 +18,7 @@ export const OPEN_READ_POST_ROUTES = [
   "/api/workspace/doctor", // reads files and settings
 ] as const;
 
-/** POST routes that only read but can return a credential. They write nothing, yet they stay behind the token from every peer, loopback
- *  included (workspaces-lxf5): a caller without the token must not be handed a secret it could act with. */
+/** POST routes that only read but can return a credential. Direct loopback is trusted; remote and proxy-marked requests need a bearer. */
 export const CREDENTIAL_READ_POST_ROUTES = [
   // Returns the seat's resume token (wake-resolver); a resume token lets its holder resume that seat's conversation.
   "/api/wake-resolve",

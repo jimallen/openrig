@@ -216,7 +216,7 @@ export function resolveAllowedDirectory(
 /**
  * Paths no allowlist root may serve or write, whatever root reaches them (workspaces-lxf5 R5): the instance's own credential files
  * (the terminal token, the activity hook token and the endpoint file that carries it) and the folder of paired host tokens. Since every
- * loopback write needs the terminal token, a file route that served that file to a caller would hand it the key to every write. The
+ * bearer is still needed beyond direct loopback, serving it through a file route would expose remote access. The
  * composition root names them (startup.ts); each is compared by its real path at every check, so a link to one under a root, or a root
  * that is itself the instance folder, is refused too. A hard link to one is a different path and is not caught (named in the bead).
  */

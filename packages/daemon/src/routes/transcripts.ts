@@ -67,7 +67,7 @@ function transcriptIngestError(sessionName: string, health: RouteIngestHealth, s
 export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   const router = new Hono();
   // workspaces-o9o.78 (Jim, 2026-11-17): a transcript is a seat's screen history, so it is a terminal-class read: the terminal token is
-  // required from every peer, since every daemon holds one (workspaces-lxf5; terminalAuthGuard).
+  // required beyond direct loopback (terminalAuthGuard); proxy-marked requests are treated as remote.
   router.use("*", terminalAuthGuard());
 
   router.get("/:session/tail", async (c) => {

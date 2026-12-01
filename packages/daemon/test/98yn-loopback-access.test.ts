@@ -41,6 +41,22 @@ describe("loopback access with the tailnet boundary", () => {
     expect((await claim.json() as { state: string }).state).toBe("in-progress");
   });
 
+  it("requires the configured operator token on every operator route even on loopback", async () => {
+    const operator = "operator-test-token";
+    const { app } = createTestApp(db, { terminalBearerToken: token, missionControlBearerToken: operator });
+    const routes = [
+      ["POST", "/api/mission-control/action"], ["POST", "/api/mission-control/notifications/test"],
+      ["POST", "/api/hosts/add"], ["POST", "/api/hosts/pair"], ["GET", "/api/hosts/pair/missing"],
+      ["PUT", "/api/rig-mode/bindings/global"], ["DELETE", "/api/rig-mode/bindings/global"], ["POST", "/api/rigs/missing/spec-source"],
+    ] as const;
+    for (const [method, path] of routes) {
+      const request = (bearer?: string) => app.request(path, { method, headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, ...(method === "GET" ? {} : { body: "{}" }) }, peer("127.0.0.1"));
+      expect((await request()).status, path).toBe(401);
+      expect((await request(token)).status, path).toBe(401);
+      expect((await request(operator)).status, path).not.toBe(401);
+    }
+  });
+
   it("retains opt-in seat credential enforcement on loopback", async () => {
     const { app } = createTestApp(db, { terminalBearerToken: token, seatCredentialEnforce: new Set(["queue.claim"]) });
     const response = await app.request("/api/queue/q-missing/claim", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "worker@rig" }, body: "{}" }, peer("127.0.0.1"));
