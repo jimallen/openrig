@@ -170,7 +170,7 @@ describe("original wake continuation after prompt clearing", () => {
     const retired = vi.fn(() => false);
     Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { isRetiredPromptRecovery: retired }));
     const verifiedRow = { ...repo.getById(f.id)!, lastNudgeResult: "verified" };
-    const noRecovery = Object.assign(Object.create(repo.itemReads), { recoveryCandidatesOf: () => [] });
+    const noRecovery: typeof repo.itemReads = Object.assign(Object.create(repo.itemReads) as typeof repo.itemReads, { recoveryCandidatesOf: () => [] });
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, noRecovery, verifiedRow)).toBe(false);
     expect(retired).not.toHaveBeenCalled();
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
