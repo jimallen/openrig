@@ -1,11 +1,13 @@
 import type Database from "better-sqlite3";
-import { SqliteSessionRecords } from "./sqlite-session-records.js";
+import type { SessionRecords } from "../domain/session-records.js";
 import type { NodeId } from "../domain/node-id.js";
 import { agentsReleaseIdOf, personaDigestOf, type LaunchedPersona, type LaunchedPersonaPort } from "../domain/persona-release-drift.js";
 
 /** Reads the launch record only through the binding that made its occupant current. */
 export class SqliteLaunchedPersona implements LaunchedPersonaPort {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf" | "sharesConnectionWith">) {
+    if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SqliteLaunchedPersona: sessionRecords must share the same db handle");
+  }
 
   launchedPersonaOf(node: NodeId): LaunchedPersona {
     // The session ledger and provenance are read in one SQLite snapshot.
@@ -24,7 +26,7 @@ export class SqliteLaunchedPersona implements LaunchedPersonaPort {
         AND s.id = (SELECT id FROM sessions WHERE node_id = b.node_id ORDER BY rowid DESC LIMIT 1)
       WHERE b.node_id = ?
     `).get(node) as { covered: number | null; started: number; release_id: string; relative_path: string; digest: string; occupant_generation: string } | undefined;
-    if (!row || row.covered === null || row.started > row.covered || new SqliteSessionRecords(this.db).currentTenureOf(node)?.generationUuid !== row.occupant_generation) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
+    if (!row || row.covered === null || row.started > row.covered || this.sessionRecords.currentTenureOf(node)?.generationUuid !== row.occupant_generation) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
     const releaseId = agentsReleaseIdOf(row.release_id);
     const digest = personaDigestOf(row.digest);
     if (!releaseId || !digest || !row.relative_path) return { kind: "unknown", reason: "launch provenance malformed" };

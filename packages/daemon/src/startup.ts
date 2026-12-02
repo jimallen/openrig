@@ -527,13 +527,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   daemonLifecycleStore.recordBoot(daemonBootEpoch, instantOf(new Date()));
 
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
-  const personaReleasePorts = { launched: new SqliteLaunchedPersona(db), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
-  const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
-    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts) });
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
   const watchdogSlot: { observer?: WatchdogAutoRegistration } = {};
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
+  // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
+  const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
+  const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
+    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts) });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.

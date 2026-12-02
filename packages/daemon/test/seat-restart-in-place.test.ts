@@ -325,11 +325,11 @@ describe("restart event selection", () => {
     const generation = w.db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(w.node.id) as { generation_uuid: string };
     w.db.prepare("INSERT INTO persona_launch_provenance (launch_nonce,node_id,occupant_generation,role_realpath,release_id,relative_path,digest) VALUES ('old-nonce', ?, ?, '/release/role', 'release', 'role', ?)").run(w.node.id, generation.generation_uuid, "a".repeat(64));
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
-    expect(new SqliteLaunchedPersona(w.db).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "known" });
+    expect(new SqliteLaunchedPersona(w.db, new SqliteSessionRecords(w.db)).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "known" });
     w.db.exec("CREATE TRIGGER refuse_new_persona_nonce BEFORE UPDATE OF launch_nonce ON bindings BEGIN SELECT RAISE(FAIL, 'no provenance'); END");
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "nonce failure" });
     expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
-    expect(new SqliteLaunchedPersona(w.db).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "unknown" });
+    expect(new SqliteLaunchedPersona(w.db, new SqliteSessionRecords(w.db)).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "unknown" });
   });
   it("records the newest started sequence rather than a newer finished event", () => {
     const w = world();

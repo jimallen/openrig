@@ -37,6 +37,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
+import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
@@ -412,6 +413,8 @@ const ROWS: Row[] = [
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
+  { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
+    act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
   { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   ...(["rigRepo", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({

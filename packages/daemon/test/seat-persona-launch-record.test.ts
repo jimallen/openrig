@@ -1,3 +1,4 @@
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -20,9 +21,14 @@ function fixture() {
 }
 
 describe("launched persona identity", () => {
+  it("rejects session records from a different connection", async () => {
+    const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
+    const db = fixture(); const other = fixture();
+    expect(() => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other))).toThrow("sessionRecords must share the same db handle");
+  });
   it("returns the record only while nonce, seat and covered launch marker agree", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
-    const db = fixture(); const launched = new SqliteLaunchedPersona(db);
+    const db = fixture(); const launched = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "known", releaseId: "release-a", digest: "a".repeat(64) });
     db.prepare("UPDATE bindings SET launch_nonce = ?").run("nonce-b");
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
@@ -39,7 +45,7 @@ describe("launched persona identity", () => {
   it("makes an interrupted restart or handover unknown until the new commit covers its marker", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     for (const kind of ["seat.restart_in_place_started", "seat.handover_started"]) {
-      const db = fixture(); const launched = new SqliteLaunchedPersona(db);
+      const db = fixture(); const launched = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
       db.prepare("INSERT INTO events VALUES (2, 'seat', ?)").run(kind);
       expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
       db.prepare("UPDATE bindings SET covered_started_seq = 2").run();
@@ -49,7 +55,7 @@ describe("launched persona identity", () => {
   it("rotates identity at the occupant commit; a failed provenance write cannot revive the old record", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     const { SqlitePersonaLaunchWriter } = await import("../src/adapters/sqlite-persona-launch-writer.js");
-    const db = fixture(); const launched = new SqliteLaunchedPersona(db);
+    const db = fixture(); const launched = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
     const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-b");
     db.prepare("INSERT INTO sessions VALUES ('session-b', 'seat', '2')").run();
     db.transaction(() => writer.beginOccupant(nodeId("seat"), "session-b"))();
@@ -61,7 +67,7 @@ describe("launched persona identity", () => {
   it("ignores a late result for the previous nonce and recognizes the matching delivered bytes", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     const { SqlitePersonaLaunchWriter } = await import("../src/adapters/sqlite-persona-launch-writer.js");
-    const db = fixture(); const launched = new SqliteLaunchedPersona(db);
+    const db = fixture(); const launched = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
     const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-b");
     db.prepare("INSERT INTO sessions VALUES ('session-b', 'seat', '2')").run();
     db.prepare("DELETE FROM persona_launch_provenance").run();
@@ -83,7 +89,7 @@ describe("launched persona identity", () => {
   it("does not revive the old session when the clock moves backwards", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     const { SqlitePersonaLaunchWriter } = await import("../src/adapters/sqlite-persona-launch-writer.js");
-    const db = fixture(); const launched = new SqliteLaunchedPersona(db);
+    const db = fixture(); const launched = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "known" });
     db.prepare("INSERT INTO sessions VALUES ('session-b', 'seat', '0')").run();
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });

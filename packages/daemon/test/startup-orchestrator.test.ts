@@ -251,7 +251,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: role.absolutePath, digest }] })) });
       const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: new NodePersonaDeliveryEvidence(current) }).startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role] }));
       expect(result.ok).toBe(true);
-      const ports = { launched: new SqliteLaunchedPersona(db), deployed: new NodeDeployedAgentsRelease(current) };
+      const ports = { launched: new SqliteLaunchedPersona(db, new SqliteSessionRecords(db)), deployed: new NodeDeployedAgentsRelease(current) };
       expect(evaluatePersonaReleaseDrift(seed.nodeId, ports)).toMatchObject({ state: "current" });
       unlinkSync(current); symlinkSync(b, current);
       expect(evaluatePersonaReleaseDrift(seed.nodeId, ports)).toMatchObject({ state: "drifted", launchedRelease: "release-a", currentRelease: "release-b" });
