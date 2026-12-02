@@ -5,9 +5,11 @@ import type { MessageAcceptInput, MessageOutcome, SeatMessages, RetiringOccupant
 import { messageId, type MessageId } from "./ports.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import { TargetNodeAdmissionError, type TargetNode } from "./target-node.js";
+import type { Supersession } from "./supersession.js";
 
 export type HandOffResult =
-  | { readonly kind: "accepted"; readonly id: string }
+  /** `supersession`: what its replace key superseded; absent when it carried none (workspaces-eb1z.1). */
+  | { readonly kind: "accepted"; readonly id: string; readonly supersession?: Supersession }
   | { readonly kind: "conflict" }
   | { readonly kind: "ambiguous"; readonly reason: string }
   /** The id ended earlier: `received` true when it arrived. A repeat changes nothing. */
@@ -59,7 +61,8 @@ export class PumpHandOff implements MessageHandOff {
 
   accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): HandOffResult {
     try {
-      return { kind: "accepted", id: this.pump.accept(input, target) };
+      const accepted = this.pump.accept(input, target);
+      return { kind: "accepted", id: accepted.id, ...(accepted.supersession ? { supersession: accepted.supersession } : {}) };
     } catch (error) {
       if (error instanceof TargetNodeAdmissionError) return { kind: "ambiguous", reason: error.message };
       if (!(error instanceof OutboxHandlerError)) throw error;

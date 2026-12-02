@@ -25,6 +25,8 @@ import { WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from 
 import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
 import { MessageLedger, mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
+import type { ReplaceKey } from "./seat-messaging/replace-key.js";
+import type { Supersession } from "./seat-messaging/supersession.js";
 import { markableIdPart, messageId, type SeatMessageUrgency } from "./seat-messaging/ports.js";
 import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-messaging/held-messages.js";
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
@@ -1044,6 +1046,9 @@ export function isPumpableText(text: string): boolean {
 }
 
 export interface SendOpts {
+  /** workspaces-eb1z.1: supersede this sender's earlier messages to the seat with the same key that have not departed. Honoured only where the
+   *  message pump takes the message; any other path refuses the send (`replace_key_unsupported`) rather than ignore the key. */
+  replaceKey?: ReplaceKey;
   /** Internal: a bound far accept persists this node even if the seat changes while committing. */
   admissionNodeId?: NodeId;
   /** Internal: a replay may type only into the node whose identity it checked. */
@@ -1140,6 +1145,8 @@ export interface BroadcastOpts extends SendOpts {
 }
 
 export interface SendResult {
+  /** workspaces-eb1z.1: what the send's replace key superseded, and what it left alone and why. Absent when it carried none. */
+  supersession?: Supersession;
   ok: boolean;
   /** Native comms step 3: `native` when the text went to the seat's inbox socket (absent: the tmux path). `hc`: the
    *  seat is on herdr-core. */
@@ -1745,6 +1752,10 @@ export class SessionTransport {
     if (Buffer.byteLength(text) > MESSAGE_MAX_BYTES) {
       return { ok: false, sessionName, sent: false, reason: "message_too_large", error: `A message is limited to ${MESSAGE_MAX_BYTES} bytes, the most a held message may be: it is stored and retried until it arrives. Nothing was sent.` };
     }
+    if (opts?.replaceKey !== undefined) {
+      const refused = this.replaceKeyRefusal(sessionName, text, opts);
+      if (refused) return refused;
+    }
     if (opts?.pumpAttempt) return this.attempt(sessionName, text, opts);
     const handOff = this.tmuxAdapter.messageHandOff?.takes(sessionName) ? this.tmuxAdapter.messageHandOff : null;
     if (handOff && isPumpMessage(text, opts)) return this.handToPump(handOff, sessionName, text, opts);
@@ -1784,6 +1795,16 @@ export class SessionTransport {
     return result;
   }
 
+  /** Rule 5 of the Supersession (workspaces-eb1z.1): a key is honoured only where the pump accepts a new row (handToPump). Every other path,
+   *  the direct send on a seat the pump does not serve included, refuses the send rather than ignore the key. Null: the key can be honoured. */
+  private replaceKeyRefusal(sessionName: string, text: string, opts: SendOpts): SendResult | null {
+    const pumped = this.tmuxAdapter.messageHandOff?.takes(sessionName) === true;
+    if (pumped && !opts.pumpAttempt && isPumpMessage(text, opts) && !opts.committedOutboxIds?.length && !opts.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) return null;
+    return { ok: false, sessionName, sent: false, reason: "replace_key_unsupported",
+      error: pumped ? "A replace key applies only to an ordinary message the message pump carries; this send is not one. Nothing was sent."
+        : `A replace key needs the message pump, and ${sessionName} is not served by it, so the key could not be honoured. Nothing was sent.` };
+  }
+
   /**
    * One driver per row (Seat Messaging): on a seat the pump serves, a message is committed and left to the pump, so nothing here writes
    * to the seat and nothing races it. `outcome: "retained"` is the existing word for "a durable row holds this, nothing was delivered",
@@ -1818,6 +1839,7 @@ export class SessionTransport {
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
         ...(opts?.urgency ? { urgency: opts.urgency } : {}),
         ...(opts?.admissionNodeId ? { requireTargetNode: true } : {}),
+        ...(opts?.replaceKey !== undefined ? { replaceKey: opts.replaceKey } : {}),
       }, opts?.admissionNodeId ? targetNode.node(opts.admissionNodeId) : undefined);
     } catch (error) {
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
@@ -1825,7 +1847,8 @@ export class SessionTransport {
     if (accepted.kind === "conflict") return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
     if (accepted.kind === "ambiguous") return { ok: false, sessionName, sent: false, reason: "seat_identity_ambiguous", error: accepted.reason };
     if (accepted.kind === "ended") return { ok: accepted.received, sessionName, sent: false, verified: accepted.received, reason: "message_already_ended" };
-    return await handed([accepted.id]);
+    const result = await handed([accepted.id]);
+    return accepted.supersession ? { ...result, supersession: accepted.supersession } : result;
   }
 
   /** OF-267: why a sender may see "not yet received" for a seat that is only busy. Best effort: any failure leaves the answer as it was. */

@@ -14,7 +14,9 @@ import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
-import { HopPause, MessagePauseReason, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
+import { DEPARTURE_MARKERS, supersededReason, whyNotSuperseded, type DepartureMarker, type Supersession } from "../domain/seat-messaging/supersession.js";
+import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
+import { HopPause, MessagePauseReason, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, AcceptedMessage, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
 
 /** The labels of an hc send nobody has settled: the core may hold it, its reply was lost, or a crash left the claim. */
 const HC_UNSETTLED_EVIDENCE = ["waiting_on_person", "outcome_unknown", "crash_reconciled", "send_gone"] as const;
@@ -889,13 +891,32 @@ function toMessage(row: MessageRow): StoredMessage {
 /** Rolls a group's claim back: another claim took one of its rows first. */
 class LostClaim extends Error {}
 
+/** workspaces-eb1z.1: each departure marker's evidence on a row. Every write that records bytes leaving this daemon sets one of these columns
+ *  (the departure census on the bead; seat-message-supersede.test.ts sets each alone). A row with any of them set is never superseded. */
+const DEPARTURE_EVIDENCE: Record<DepartureMarker, string> = {
+  hop_attempted: "attempts > 0",
+  socket_write: "message_socket_written_ms IS NOT NULL",
+  gate_record: "gate_recorded_at IS NOT NULL",
+  long_message_parts: "(message_parts IS NOT NULL OR coalesce(message_parts_done, 0) > 0)",
+  native_inbox_write: "native_written_at IS NOT NULL",
+  native_inbox_claim: "native_ack_prompt_id IS NOT NULL",
+  settled: "delivered_at IS NOT NULL",
+  relaunch_carry: "message_redelivery_of IS NOT NULL",
+};
+const NOT_DEPARTED = DEPARTURE_MARKERS.map((marker) => `NOT (${DEPARTURE_EVIDENCE[marker]})`).join(" AND ");
+/** Not in an attempt now: never claimed, or its last attempt paused and gave the claim back. */
+const NOT_IN_ATTEMPT = "(message_state = 'accepted' OR message_pause_reason IS NOT NULL)";
+/** The scope of a key, and earlier rows only: (sender, seat, key) exactly, accepted before the new row. */
+const IN_KEY_SCOPE = "sender_session = @sender AND destination_session = @seat AND replace_key = @key AND outbox_id <> @id"
+  + " AND rowid < (SELECT rowid FROM outbox_entries WHERE outbox_id = @id)";
+
 export class MessageStore implements SeatMessages {
   private readonly outbox: OutboxHandler;
   constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); }
 
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): StoredMessage {
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): AcceptedMessage {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
@@ -918,8 +939,36 @@ export class MessageStore implements SeatMessages {
       this.db.prepare(`UPDATE outbox_entries SET message_state = 'accepted', message_id = coalesce(message_id, outbox_id), occupant_generation = coalesce(?, occupant_generation), lane = ?, class = ?, next_attempt_at = ?
         WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);
       this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
-      return toMessage(this.read(input.id)!);
+      const supersession = input.replaceKey === undefined ? null : this.supersede(input.id, input.sender, input.seat, input.replaceKey);
+      return { ...toMessage(this.read(input.id)!), supersession };
     })();
+  }
+
+  /** workspaces-eb1z.1, the Supersession, inside accept's transaction. One UPDATE whose WHERE is the whole rule, so a delivery claim and it are
+   *  serialised by SQLite: a claim that committed first leaves the row in an attempt (no pause) and this matches nothing; this committing first
+   *  leaves the row closed and the claim's compare-and-set finds it no longer open. Each open row it leaves in the scope is reported with why. */
+  private supersede(id: MessageId, sender: string, seat: string, key: ReplaceKey): Supersession {
+    const stored = this.db.prepare("SELECT replace_key AS key FROM outbox_entries WHERE outbox_id = ?").get(id) as { key: string | null };
+    if (stored.key !== null && stored.key !== key) throw new OutboxHandlerError("delivery_identity_conflict", `Message ${id} was accepted with another replace key.`);
+    this.db.prepare("UPDATE outbox_entries SET replace_key = ? WHERE outbox_id = ? AND replace_key IS NULL").run(key, id);
+    const atIso = new Date().toISOString();
+    const reason = supersededReason(id, key);
+    const scope = { id, sender, seat, key };
+    const closed = this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = @reason, message_closed_at = @at,
+        next_attempt_at = NULL, message_pause_reason = NULL, delivery_state = 'failed', delivery_path = 'none', ack_evidence = 'superseded', ack_detail = NULL,
+        retired_by = @sender, retired_at = @at, retirement_reason = @reason, superseded_by = @id
+      WHERE ${IN_KEY_SCOPE} AND ${OPEN} AND ${NOT_IN_ATTEMPT} AND ${NOT_DEPARTED}
+      RETURNING outbox_id`).all({ ...scope, reason, at: atIso }) as Array<{ outbox_id: string }>;
+    // In the report, an attempt holding the row now is not counted as one that sent: its claim is the reason, not a departure.
+    const reported = (marker: DepartureMarker): string => marker === "hop_attempted" ? `attempts > CASE WHEN NOT ${NOT_IN_ATTEMPT} THEN 1 ELSE 0 END` : DEPARTURE_EVIDENCE[marker];
+    const markerColumns = DEPARTURE_MARKERS.map((marker, i) => `(${reported(marker)}) AS m${i}`).join(", ");
+    const left = this.db.prepare(`SELECT outbox_id, ${markerColumns} FROM outbox_entries WHERE ${IN_KEY_SCOPE} AND ${OPEN} ORDER BY rowid`)
+      .all(scope) as Array<Record<string, string | number>>;
+    return {
+      key,
+      superseded: closed.map((row) => messageId(row.outbox_id)),
+      notSuperseded: left.map((row) => whyNotSuperseded(messageId(String(row.outbox_id)), DEPARTURE_MARKERS.filter((_, i) => row[`m${i}`] === 1))),
+    };
   }
 
   /** Every seat with an open message, each once. */

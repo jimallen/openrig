@@ -1,4 +1,5 @@
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 // Seat Messaging S3, the pump core, against a stub gate (census-delivery-guarantees-20261101, part 2, "The pump"). A database is real;
 // the gate and the hop are stubs, because which runtimes have a real gate waits on M1-M10. Clocks start far from wall clock, so a pump
 // that read Date.now() instead of its clock would attempt or skip on the wrong schedule and fail here.
@@ -547,8 +548,8 @@ describe("the message pump", () => {
 
   describe("the pump's API (S4 design)", () => {
     it("accept returns the id, commits before any attempt, and attempts at once", async () => {
-      const id = pump.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" });
-      expect(id).toBe("m1");
+      const accepted = pump.accept({ id: messageId("m1"), seat: SEAT, sender: "lead@r", body: "x" });
+      expect(accepted).toEqual({ id: "m1", supersession: null });
       expect(row(db, "m1").message_state).not.toBeNull();
       await new Promise((r) => setImmediate(r));
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m1"]);
@@ -1304,6 +1305,18 @@ describe("the S4 review's pump rows", () => {
     expect(pump.cancel(messageId("h"), "now")).toBe(true);
     expect(forgot).toEqual([SEAT]);
     expect(pump.cancel(messageId("h"), "again")).toBe(false);
+    expect(forgot).toEqual([SEAT]);
+  });
+
+  it("workspaces-eb1z.1: a superseded head clears the seat's spool, as a cancelled one does; a superseded row further back leaves the head's text alone", () => {
+    const { store, w, pump } = world();
+    const forgot: string[] = [];
+    w.hop.forget = (seat) => { forgot.push(seat); };
+    store.accept({ id: messageId("h"), seat: SEAT, sender: "lead@r", body: "x", replaceKey: replaceKeyOf("head") }, targetNode.noLocalNode());
+    store.accept({ id: messageId("t"), seat: SEAT, sender: "lead@r", body: "y", replaceKey: replaceKeyOf("tail") }, targetNode.noLocalNode());
+    expect(pump.accept({ id: messageId("t2"), seat: SEAT, sender: "lead@r", body: "y2", replaceKey: replaceKeyOf("tail") }, targetNode.noLocalNode()).supersession?.superseded).toEqual(["t"]);
+    expect(forgot).toEqual([]);
+    expect(pump.accept({ id: messageId("h2"), seat: SEAT, sender: "lead@r", body: "x2", replaceKey: replaceKeyOf("head") }, targetNode.noLocalNode()).supersession?.superseded).toEqual(["h"]);
     expect(forgot).toEqual([SEAT]);
   });
 

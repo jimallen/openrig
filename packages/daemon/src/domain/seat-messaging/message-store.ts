@@ -5,6 +5,8 @@ import { messageId, type GateRecord, type LastHopResult, type MessageId, type Se
 import type { HeldBinding } from "./pump-ports.js";
 import type { Instant, StoredTime } from "../time-values.js";
 import type { TargetNode } from "./target-node.js";
+import type { ReplaceKey } from "./replace-key.js";
+import type { Supersession } from "./supersession.js";
 
 /**
  * The `Message` aggregate's persistence (census-delivery-guarantees-20261101, part 2). It reuses the outbox row and owns the
@@ -91,7 +93,12 @@ export interface MessageAcceptInput extends Pick<OutboxRecordInput, "tags" | "au
   messageClass?: SeatMessageClass;
   /** Null or absent: at once. */
   firstAttemptAtMs?: number | null;
+  /** workspaces-eb1z.1: accepting this message supersedes the sender's earlier ones to this seat with the same key (Supersession). */
+  replaceKey?: ReplaceKey;
 }
+
+/** An accepted message, and what its replace key superseded (null when it carried none). */
+export type AcceptedMessage = StoredMessage & { readonly supersession: Supersession | null };
 
 /** How a wait on a message ended. `timeout` says nothing about the message: it is still open and the pump is still on it. */
 export type MessageOutcome = "received" | "undeliverable" | "open" | "unknown";
@@ -179,8 +186,9 @@ export interface SeatMessages {
   /** False once the daemon has closed its database: nothing here can run again (the pump stops on it). */
   readonly isOpen: boolean;
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
-   *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): StoredMessage;
+   *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again.
+   *  With a replace key, the Supersession runs in the same transaction; an id accepted again with a different key is a conflict. */
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target: TargetNode): AcceptedMessage;
   /** Every seat with an open message, each once. */
   seatsWithOpenMessages(): string[];
   /** The seat's oldest open message: the only one the pump may attempt (invariant 5), but for the one exception `urgentBehind` names. */

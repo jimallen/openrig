@@ -7,6 +7,7 @@ import { messageId, type GateLookup, type LastHopResult, type MessageId, type Se
 import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatMessages, type StoredMessage } from "./message-store.js";
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
+import type { Supersession } from "./supersession.js";
 
 /**
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
@@ -52,6 +53,12 @@ function isUnknownDelivery(message: StoredMessage): boolean {
   return message.lastRefusal === "delivery_outcome_unknown" || message.lastRefusal === "delivery_outcome_unknown:bounded";
 }
 
+/** An accepted message's id, and what its replace key superseded (workspaces-eb1z.1). */
+export interface PumpAccepted {
+  readonly id: MessageId;
+  readonly supersession: Supersession | null;
+}
+
 export class MessagePump {
   private readonly timing: MessagePumpTiming;
   private readonly clock: () => number;
@@ -84,10 +91,13 @@ export class MessagePump {
   }
 
   /** Commits the message (invariant 1) and starts a pass, so a first attempt does not wait for the timer. Idempotent on the id. */
-  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): MessageId {
+  accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): PumpAccepted {
+    // Read before: a superseded head may have text in the seat's spool, which goes with it, as a cancelled head's does. Another row's never does.
+    const headBefore = input.replaceKey === undefined ? null : this.deps.store.headOf(input.seat)?.id ?? null;
     const accepted = this.deps.store.accept(input, target ?? targetNodeAtAdmission(this.deps.directory, input.seat));
+    if (headBefore !== null && accepted.supersession?.superseded.includes(headBefore)) this.forgetText(input.seat);
     void this.ask(input.seat);
-    return messageId(accepted.id);
+    return { id: messageId(accepted.id), supersession: accepted.supersession };
   }
 
   targetAtAdmission(seat: string) { return targetNodeAtAdmission(this.deps.directory, seat); }

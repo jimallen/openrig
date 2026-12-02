@@ -17,6 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HANDED_TO_PUMP, SessionTransport } from "../src/domain/session-transport.js";
 import type { SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
+import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
@@ -94,6 +95,24 @@ describe("SessionTransport and the pump", () => {
       expect(hopCalls).toEqual(["m1"]);
       expect(result).toMatchObject({ ok: true, sent: false, verified: false, outcome: "retained", reason: "handed_to_pump", outboxIds: ["m1"] });
       expect(row("m1")).toMatchObject({ message_state: "attempting", delivery_state: "pending", attempts: 1, body: "hello", sender_session: "lead@hr" });
+    });
+
+    // workspaces-eb1z.1: the replace key goes through the real PumpHandOff and MessagePump to the store, and what it did comes back in the answer.
+    it("a send with a replace key supersedes the sender's waiting message, and the answer names it", async () => {
+      built.store.accept({ id: messageId("m0"), seat: SEAT, sender: "lead@hr", body: "first", replaceKey: replaceKeyOf("status") }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+      const result = await transport.send(SEAT, "second", { deliveryId: "m1", actorSession: "lead@hr", replaceKey: replaceKeyOf("status") });
+      expect(result).toMatchObject({ ok: true, outcome: "retained", outboxIds: ["m1"], supersession: { key: "status", superseded: ["m0"], notSuperseded: [] } });
+      expect(row("m0")).toMatchObject({ message_state: "undeliverable", superseded_by: "m1" });
+    });
+
+    // A paste told `sent` keeps its claim and writes no other column, so the answer can say only that an attempt holds it.
+    it("a send with a replace key leaves a message the pump already sent, and the answer says an attempt holds it", async () => {
+      await transport.send(SEAT, "first", { deliveryId: "m0", actorSession: "lead@hr", replaceKey: replaceKeyOf("status") });
+      await new Promise((r) => setImmediate(r));
+      expect(hopCalls).toEqual(["m0"]);
+      const result = await transport.send(SEAT, "second", { deliveryId: "m1", actorSession: "lead@hr", replaceKey: replaceKeyOf("status") });
+      expect(result.supersession).toEqual({ key: "status", superseded: [], notSuperseded: [{ id: "m0", reason: "in_attempt", markers: [] }] });
+      expect(row("m0")).toMatchObject({ message_state: "attempting", superseded_by: null });
     });
 
     // OF-267: "Accepted, not yet received" alone reads as a broken delivery path when the seat is only busy in a long tool call.
