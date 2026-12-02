@@ -11,7 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import type { ContextSampleInput, ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 
 function freshDb(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -23,7 +23,7 @@ const ctx = (over: Partial<ContextSampleInput> = {}): ContextSampleInput => ({
   nodeId: mintNodeId("node-1"),
   seatSession: "dev50-qa@v-openrig-build",
   source: "claude_statusline_json",
-  sampledAt: storedTimeOf("2026-08-07T09:00:00.000Z"),
+  sampledAt: timeTextOf("2026-08-07T09:00:00.000Z"),
   totalInputTokens: 1000,
   totalOutputTokens: 200,
   usedPercentage: 12.5,
@@ -34,7 +34,7 @@ const win = (over: Partial<ProviderWindowSampleInput> = {}): ProviderWindowSampl
   seatSession: "dev50-qa@v-openrig-build",
   window: "five_hour",
   usedPercent: 40,
-  resetsAt: storedTimeOf("2026-08-07T12:00:00.000Z"),
+  resetsAt: timeTextOf("2026-08-07T12:00:00.000Z"),
   asOf: "2026-08-07T09:00:00.000Z",
   ...over,
 });
@@ -57,7 +57,7 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
     // the sample ADVANCED (new sampled_at + token movement)
     expect(
       store.appendContextSample(
-        ctx({ sampledAt: storedTimeOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 5000, usedPercentage: 14.1 }),
+        ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 5000, usedPercentage: 14.1 }),
         "2026-08-07T09:01:01.000Z",
       ),
     ).toBe(true);
@@ -80,7 +80,7 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
 
   it("rows are APPEND-only: a new sample never mutates the prior row (unlike context_usage's upsert)", () => {
     store.appendContextSample(ctx(), "t1");
-    store.appendContextSample(ctx({ sampledAt: storedTimeOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 9999 }), "t2");
+    store.appendContextSample(ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 9999 }), "t2");
     const rows = db
       .prepare("SELECT total_input_tokens AS tin FROM usage_samples ORDER BY id")
       .all() as Array<{ tin: number }>;
@@ -139,7 +139,7 @@ describe("context identity across same-name rig histories", () => {
       const store = new SqliteUsageSamples(db);
       const sample = {
         seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
-        sampledAt: storedTimeOf("2026-08-07T10:00:00.000Z"), totalInputTokens: 1000,
+        sampledAt: timeTextOf("2026-08-07T10:00:00.000Z"), totalInputTokens: 1000,
         totalOutputTokens: 100, usedPercentage: 10,
       };
       expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, "2026-08-07T10:00:00.000Z")).toBe(true);
@@ -158,7 +158,7 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
   const full = (): Database => { const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS); return db; };
   const at = (n: number) => new Date(Date.parse("2026-08-07T10:00:00.000Z") + n * 1000).toISOString();
   const ctx = (seat: string, n: number, input: number, extra: Partial<ContextSampleInput> = {}): [ContextSampleInput, string] =>
-    [{ nodeId: mintNodeId("n1"), seatSession: seat, source: "claude_statusline_json", sampledAt: storedTimeOf(at(n)), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 1, ...extra }, at(n)];
+    [{ nodeId: mintNodeId("n1"), seatSession: seat, source: "claude_statusline_json", sampledAt: timeTextOf(at(n)), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 1, ...extra }, at(n)];
 
   it("series: since is inclusive, until exclusive, oldest first, capped by the limit; completeSeries ignores the cap", () => {
     const db = full();
@@ -178,9 +178,9 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
     const db = full();
     try {
       const store = new SqliteUsageSamples(db);
-      store.appendContextSample({ nodeId: mintNodeId("n1"), seatSession: "t@r", source: "claude_statusline_json", sampledAt: storedTimeOf("2026-08-07T10:00:00Z"),
+      store.appendContextSample({ nodeId: mintNodeId("n1"), seatSession: "t@r", source: "claude_statusline_json", sampledAt: timeTextOf("2026-08-07T10:00:00Z"),
         totalInputTokens: 1, totalOutputTokens: 0, usedPercentage: 1 }, "2026-08-07T10:00:01Z");
-      store.appendProviderWindowSample({ seatSession: "t@r", window: "weekly", usedPercent: 3, resetsAt: storedTimeOf("2026-08-14T00:00:00Z"), asOf: "2026-08-07T10:00:02Z" }, "2026-08-07T10:00:03Z");
+      store.appendProviderWindowSample({ seatSession: "t@r", window: "weekly", usedPercent: 3, resetsAt: timeTextOf("2026-08-14T00:00:00Z"), asOf: "2026-08-07T10:00:02Z" }, "2026-08-07T10:00:03Z");
       expect(db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all()).toEqual([
         { sampled_at: "2026-08-07T10:00:00Z", captured_at: "2026-08-07T10:00:01Z", resets_at: null },
         { sampled_at: "2026-08-07T10:00:02Z", captured_at: "2026-08-07T10:00:03Z", resets_at: "2026-08-14T00:00:00Z" },
@@ -236,7 +236,7 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
       const store = new SqliteUsageSamples(db);
       store.appendProviderWindowSample({ seatSession: "a@r", window: "five_hour", usedPercent: 10, resetsAt: null, asOf: at(0) }, at(0));
       store.appendProviderWindowSample({ seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, asOf: at(1) }, at(1));
-      store.appendProviderWindowSample({ seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: storedTimeOf("2026-08-14T00:00:00.000Z"), asOf: at(2) }, at(2));
+      store.appendProviderWindowSample({ seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: timeTextOf("2026-08-14T00:00:00.000Z"), asOf: at(2) }, at(2));
       expect(store.latestWindowSamples().sort((x, y) => x.seatSession.localeCompare(y.seatSession))).toEqual([
         { seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, sampledAt: storedTimeOf(at(1)) },
         { seatSession: "b@r", window: "weekly", usedPercent: 30, resetsAt: storedTimeOf("2026-08-14T00:00:00.000Z"), sampledAt: storedTimeOf(at(2)) },

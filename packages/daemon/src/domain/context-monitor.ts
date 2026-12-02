@@ -15,7 +15,7 @@ import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js"
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
-import { instantOf, storedTimeOf } from "./time-values.js";
+import { instantOf, timeTextOf } from "./time-values.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -115,7 +115,7 @@ export class ContextMonitor {
                   nodeId: session.node_id,
                   seatSession: session.session_name,
                   source: observed.source,
-                  sampledAt: observed.sampledAt === null ? null : storedTimeOf(observed.sampledAt),
+                  sampledAt: observed.sampledAt === null ? null : timeTextOf(observed.sampledAt),
                   totalInputTokens: observed.totalInputTokens,
                   totalOutputTokens: observed.totalOutputTokens,
                   usedPercentage: observed.usedPercentage,

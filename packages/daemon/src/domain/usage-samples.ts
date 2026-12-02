@@ -12,14 +12,14 @@
 import type { ClaudeWindowSample } from "./provider/claude-usage-windows.js";
 import type { ProviderSignal } from "./provider/provider-types.js";
 import type { NodeId } from "./node-id.js";
-import { storedTimeOf, type StoredTime } from "./time-values.js";
+import { timeTextOf, type StoredTime, type TimeText } from "./time-values.js";
 
 export interface ContextSampleInput {
   nodeId: NodeId;
   seatSession: string;
   source: string | null;
-  /** The reading's own time as its source wrote it, stored as that text. */
-  sampledAt: StoredTime | null;
+  /** The reading's own time as its source wrote it, stored as that text (a write input: TimeText, workspaces-ucdw). */
+  sampledAt: TimeText | null;
   totalInputTokens: number | null;
   totalOutputTokens: number | null;
   usedPercentage: number | null;
@@ -33,8 +33,8 @@ export interface ProviderWindowSampleInput {
   seatSession: string;
   window: "five_hour" | "weekly";
   usedPercent: number | null;
-  /** The window's reset as the status line wrote it, stored as that text. */
-  resetsAt: StoredTime | null;
+  /** The window's reset as the status line wrote it, stored as that text (a write input: TimeText, workspaces-ucdw). */
+  resetsAt: TimeText | null;
   asOf: string;
 }
 
@@ -130,7 +130,7 @@ export function providerWindowSamplesFromSignals(signals: ProviderSignal[]): Pro
       seatSession: sig.seatSession,
       window,
       usedPercent: typeof sig.usedPercent === "number" ? sig.usedPercent : null,
-      resetsAt: sig.resetsAt === undefined ? null : storedTimeOf(sig.resetsAt),
+      resetsAt: sig.resetsAt === undefined ? null : timeTextOf(sig.resetsAt),
       asOf: sig.asOf,
     });
   }

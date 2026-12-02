@@ -11,7 +11,7 @@ import { queryUsageSeries, computeTopBurn, computeCostView } from "../src/domain
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { usageSeriesRowView } from "../src/domain/usage-samples.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -27,7 +27,7 @@ function seeded(): Database {
         nodeId: mintNodeId(`n-${seat}`),
         seatSession: seat,
         source: "claude_statusline_json",
-        sampledAt: storedTimeOf(at),
+        sampledAt: timeTextOf(at),
         totalInputTokens: tin,
         totalOutputTokens: 0,
         usedPercentage: 10,
@@ -58,10 +58,10 @@ describe("telemetry routes", () => {
     try {
       const store = new SqliteUsageSamples(db);
       for (const [sampled, captured, input, cost] of [["2026-08-07T11:00:00Z", "2026-08-07T11:00:01Z", 100, 1.5], ["2026-08-07T11:30:00Z", "2026-08-07T11:30:01Z", 900, 2.5]] as const) {
-        store.appendContextSample({ nodeId: mintNodeId("n-text"), seatSession: "text@r", source: "claude_statusline_json", sampledAt: storedTimeOf(sampled),
+        store.appendContextSample({ nodeId: mintNodeId("n-text"), seatSession: "text@r", source: "claude_statusline_json", sampledAt: timeTextOf(sampled),
           totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10, nativeSessionId: "s1", clientCostEstimateUsd: cost }, captured);
       }
-      store.appendProviderWindowSample({ seatSession: "text@r", window: "five_hour", usedPercent: 40, resetsAt: storedTimeOf("2026-08-07T15:00:00Z"),
+      store.appendProviderWindowSample({ seatSession: "text@r", window: "five_hour", usedPercent: 40, resetsAt: timeTextOf("2026-08-07T15:00:00Z"),
         asOf: "2026-08-07T11:30:00Z" }, "2026-08-07T11:30:02Z");
       const stored = db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all() as { sampled_at: string | null; captured_at: string; resets_at: string | null }[];
       expect(stored.map((r) => r.captured_at)).toEqual(["2026-08-07T11:00:01Z", "2026-08-07T11:30:01Z", "2026-08-07T11:30:02Z"]);

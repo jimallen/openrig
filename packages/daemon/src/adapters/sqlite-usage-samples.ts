@@ -57,7 +57,7 @@ export class SqliteUsageSamples implements UsageSamples {
     const cost = this.withCost();
     const nativeSessionId = s.nativeSessionId ?? null;
     const estimate = s.clientCostEstimateUsd ?? null;
-    const sampledAt = s.sampledAt?.text ?? null;
+    const sampledAt = s.sampledAt ?? null;
     const row = [sampledAt, s.totalInputTokens, s.totalOutputTokens, s.usedPercentage, ...(cost ? [nativeSessionId, estimate] : [])];
     const result = this.db
       .prepare(
@@ -77,7 +77,7 @@ export class SqliteUsageSamples implements UsageSamples {
 
   /** Append the provider-window sample IFF it advanced past the seat's latest row for that window. One statement, for the same reason. */
   appendProviderWindowSample(s: ProviderWindowSampleInput, capturedAt: string): boolean {
-    const resetsAt = s.resetsAt?.text ?? null;
+    const resetsAt = s.resetsAt ?? null;
     const result = this.db
       .prepare(
         `INSERT INTO usage_samples

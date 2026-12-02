@@ -24,7 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -129,10 +129,22 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     ]);
   });
 
+  // workspaces-ucdw: a write input's time is the source's text, not a stored reading: the domain hands the port a plain string.
+  it("the inputs handed to the port carry the source's time text as a plain string (workspaces-ucdw)", async () => {
+    writeSidecar({ sampled_at: "2026-08-07T09:00:00Z" });
+    const append = vi.spyOn(samples, "appendContextSample");
+    await monitor.pollOnce();
+    expect(append).toHaveBeenCalledTimes(1);
+    expect(append.mock.calls[0]?.[0].sampledAt).toBe("2026-08-07T09:00:00Z");
+    const signal: ProviderSignal = { provider: "claude", seatSession: sessionName, sourceClass: "provider_statusline", authority: "device_local",
+      window: "five_hour", usedPercent: 41, resetsAt: "2026-08-07T12:00:00Z", asOf: "2026-08-07T09:00:00.000Z", automationUse: "advisory_only" };
+    expect(providerWindowSamplesFromSignals([signal])[0]?.resetsAt).toBe("2026-08-07T12:00:00Z");
+  });
+
   it("the provider-window supplier is drained on the same tick, advance-only", async () => {
     writeSidecar();
     providerRows = [
-      { seatSession: sessionName, window: "five_hour", usedPercent: 41, resetsAt: storedTimeOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:00:00.000Z" },
+      { seatSession: sessionName, window: "five_hour", usedPercent: 41, resetsAt: timeTextOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:00:00.000Z" },
       { seatSession: sessionName, window: "weekly", usedPercent: 12, resetsAt: null, asOf: "2026-08-07T09:00:00.000Z" },
     ];
     await monitor.pollOnce();
@@ -140,7 +152,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     await monitor.pollOnce(); // unchanged supplier output → no growth
     expect(seriesCount("provider_window")).toBe(2);
     providerRows = [
-      { seatSession: sessionName, window: "five_hour", usedPercent: 44, resetsAt: storedTimeOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:05:00.000Z" },
+      { seatSession: sessionName, window: "five_hour", usedPercent: 44, resetsAt: timeTextOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:05:00.000Z" },
     ];
     await monitor.pollOnce();
     expect(seriesCount("provider_window")).toBe(3);

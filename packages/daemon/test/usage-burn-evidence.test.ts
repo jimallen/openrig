@@ -4,7 +4,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 const NOW = "2026-08-07T12:00:00.000Z";
 let db: Database;
 let store: SqliteUsageSamples;
@@ -12,7 +12,7 @@ beforeEach(() => { db = new BetterSqlite3(":memory:"); db.exec(usageSamplesSchem
 afterEach(() => db.close());
 function sample(at: string, input: number | null, output: number | null) {
   store.appendContextSample({ nodeId: mintNodeId("node-fixture"), seatSession: "dev@fixture", source: "fixture",
-    sampledAt: storedTimeOf(at), totalInputTokens: input, totalOutputTokens: output, usedPercentage: 50 }, at);
+    sampledAt: timeTextOf(at), totalInputTokens: input, totalOutputTokens: output, usedPercentage: 50 }, at);
 }
 it("reports unknown instead of zero burn when token counters are unavailable", () => {
   sample("2026-08-07T10:00:00.000Z", null, null); sample(NOW, null, null);

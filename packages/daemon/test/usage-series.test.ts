@@ -9,7 +9,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { queryUsageSeries, computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 
@@ -31,7 +31,7 @@ function seedContext(
       nodeId: mintNodeId(`n-${seat}`),
       seatSession: seat,
       source: "claude_statusline_json",
-      sampledAt: storedTimeOf(at),
+      sampledAt: timeTextOf(at),
       totalInputTokens: tin,
       totalOutputTokens: tout,
       usedPercentage: 10,
@@ -177,7 +177,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
 describe("top burn across same-name node histories", () => {
   function sample(store: SqliteUsageSamples, nodeId: string, at: string, total: number) {
     store.appendContextSample({ nodeId: mintNodeId(nodeId), seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
-      sampledAt: storedTimeOf(at), totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, at);
+      sampledAt: timeTextOf(at), totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, at);
   }
 
   it("does not treat alternating node counter baselines as consumption or resets", () => {
