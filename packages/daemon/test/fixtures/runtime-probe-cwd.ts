@@ -71,7 +71,7 @@ fs.writeFileSync(sourceRef, yaml);
 const db = {};
 const bootstrap = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
-  db, inventory: refusingSeatInventory(), bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
+  db, inventory: refusingSeatInventory(), rigRepo: { sharesConnectionWith: (handle: unknown) => handle === db }, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,
   podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
 } as never);

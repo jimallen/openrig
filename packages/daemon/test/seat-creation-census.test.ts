@@ -14,13 +14,15 @@ import { join, relative } from "node:path";
 //             rig); for the latter the door admits every new seat (admitNewSeats) and materializeValidatedSpec refuses any new member without an
 //             admitted task, so a door that forgets the gate fails closed (gy8r fix round, verify-qa 2026-12-01).
 //   REPORTED: a spec-driven path that only creates a new rig (rig up, the demo seed). Not gated: PR-A's representation report covers its seats.
-//   STORE:    the repository's own INSERT, which every path above reaches through RigRepository.addNode.
+//   STORE:    the repository's own INSERT, which every path above reaches through RigRepository.addNode; since workspaces-yn3o.2 the
+//             INSERT sits in SqliteRigRepositoryRecords.insertNode, and addNode's call to the records port is itself a counted site.
 const SRC = join(__dirname, "..", "src");
 
 type SiteClass = "GATED" | "GUARDED" | "SHARED" | "REPORTED" | "STORE";
 
 const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
   { name: "addNode", re: /\.addNode\(/ },
+  { name: "insertNode", re: /\.insertNode\(/ },
   { name: "createMemberNode", re: /\.createMemberNode\(/ },
   { name: "materializeValidatedSpec", re: /\.materializeValidatedSpec\(/ },
   { name: "addMemberToPod", re: /\.addMemberToPod\(/ },
@@ -42,7 +44,8 @@ const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/rigspec-instantiator.ts::instantiateOnce::addNode": ["REPORTED", 1],
   "domain/rigspec-instantiator.ts::processTerminalMember::addNode": ["REPORTED", 1],
   "seed.ts::<module>::addNode": ["REPORTED", 4],
-  "domain/rig-repository.ts::addNode::INSERT INTO nodes": ["STORE", 3],
+  "adapters/sqlite-rig-repository-records.ts::insertNode::INSERT INTO nodes": ["STORE", 3], // moved verbatim from RigRepository.addNode (workspaces-yn3o.2)
+  "domain/rig-repository.ts::addNode::insertNode": ["STORE", 1],
 };
 
 // A method (two-space indent in a class body) or a top-level function; the nearest one above a line holds it.

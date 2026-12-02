@@ -163,7 +163,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
     const db = createFullTestDb();
     const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
     const orch = new BootstrapOrchestrator({ daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-      db, inventory: inventoryOver(db),
+      db, inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       bootstrapRepo: new BootstrapRepository(db),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
       runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db },
