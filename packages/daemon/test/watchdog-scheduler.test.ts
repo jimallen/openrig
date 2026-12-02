@@ -9,7 +9,7 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { EventBus } from "../src/domain/event-bus.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler, isDue } from "../src/domain/watchdog-scheduler.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

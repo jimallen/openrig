@@ -17,7 +17,7 @@ import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.j
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import { diagnoseSeatParked } from "../src/domain/parked-query.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

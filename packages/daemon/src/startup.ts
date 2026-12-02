@@ -247,7 +247,7 @@ import { ViewProjector } from "./domain/view-projector.js";
 import { wireViewEventBridge } from "./domain/view-event-bridge.js";
 import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
-import { WatchdogHistoryLog } from "./domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory } from "./adapters/sqlite-watchdog-history.js";
 import {
   formatWatchdogDeliveryMessage,
   WatchdogPolicyEngine,
@@ -670,7 +670,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Existing sessions predate the structural mint hook. Audit them at every
   // boot without creating jobs: additive coverage stays loud, core boot stays live.
   watchdogAutoRegistration.assertLiveSeatCoverage();
-  const watchdogHistoryLogInstance = new WatchdogHistoryLog(db);
+  const watchdogHistoryLogInstance = new SqliteWatchdogHistory(db);
 
   // An injected string exec keeps the shell path, so its fake sees every command. OPENRIG_TMUX_SHELL=1 keeps it too.
   const argvExec = opts?.argvExec

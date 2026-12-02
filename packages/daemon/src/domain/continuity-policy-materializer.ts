@@ -1,3 +1,4 @@
+import { timeTextOf, type TimeText } from "./time-values.js";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type {
@@ -101,7 +102,7 @@ export interface ContinuityQueueWriter {
 export interface ContinuityHistoryWriter {
   record(input: {
     jobId: string;
-    evaluatedAt: string;
+    evaluatedAt: TimeText;
     outcome: "skipped";
     skipReason: string;
     evaluationNotes: Record<string, unknown>;
@@ -406,7 +407,7 @@ export function recordManagedWidthReceipt(
   });
   history.record({
     jobId: job.jobId,
-    evaluatedAt: input.evaluatedAt ?? new Date().toISOString(),
+    evaluatedAt: timeTextOf(input.evaluatedAt ?? new Date().toISOString()),
     outcome: "skipped",
     skipReason: "post_restore_width_receipt",
     evaluationNotes: {

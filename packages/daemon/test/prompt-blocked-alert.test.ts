@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -116,7 +117,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const job = { jobId: "fixture-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("fixture") }, context: {} } as PolicyJob;
     const wake = await policy.evaluate(job);
     expect(wake.action).toBe("send");
-    history.push({ historyId: "fixture-history", jobId: job.jobId, evaluatedAt: new Date().toISOString(), outcome: "sent", skipReason: null,
+    history.push({ historyId: "fixture-history", jobId: job.jobId, evaluatedAt: storedTimeOf(new Date().toISOString()), outcome: "sent", skipReason: null,
       deliveryTargetSession: seat, deliveryStatus: "failed", deliveryMessage: "wake", evaluationNotes: {
         ...wake.notes, deliveryReason,
       },

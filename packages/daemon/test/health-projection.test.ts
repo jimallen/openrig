@@ -16,7 +16,7 @@ import {
   type HealthEvidenceReference,
   type HealthRecordDraft,
 } from "../src/health-projection-surface.js";
-import type { Instant } from "../src/domain/time-values.js";
+import { storedTimeOf, type Instant } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -189,7 +189,7 @@ describe("health projection contract", () => {
       adaptWatchdogHistoryEvidence({
         historyId: "history-a",
         jobId: "job-a",
-        evaluatedAt: "2026-09-03T00:31:00Z",
+        evaluatedAt: storedTimeOf("2026-09-03T00:31:00Z"),
         outcome: "sent",
         deliveryStatus: "ok",
       }, 1),

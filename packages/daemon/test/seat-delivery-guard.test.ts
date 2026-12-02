@@ -20,7 +20,7 @@ import { downRoutes } from "../src/routes/down.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, formatWatchdogDeliveryMessage } from "../src/domain/watchdog-policy-engine.js";
 import { Hono } from "hono";
 import { seatRoutes } from "../src/routes/seat.js";

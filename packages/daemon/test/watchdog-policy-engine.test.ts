@@ -1,3 +1,5 @@
+import { FakeHistory } from "./helpers/fake-watchdog-history.js";
+import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -16,7 +18,7 @@ import { watchdogTargetGenerationSchema } from "../src/db/migrations/066_watchdo
 import { EventBus } from "../src/domain/event-bus.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import {
   type DeliveryFn,
   formatWatchdogDeliveryMessage,
@@ -39,12 +41,13 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
 
   function makeEngine(opts?: {
     deliver?: DeliveryFn;
+    history?: WatchdogHistory;
     now?: () => Date;
     onWakeAttempt?: (input: { jobId: string; deliveryStatus: string }) => void;
   }): WatchdogPolicyEngine {
     return new WatchdogPolicyEngine({ policySources: nodePolicySources,
       jobsRepo,
-      historyLog: log,
+      historyLog: opts?.history ?? log,
       eventBus: bus,
       deliver: opts?.deliver ?? deliver,
       now: opts?.now,
@@ -69,6 +72,15 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
 
   afterEach(() => db.close());
 
+  it("records a real evaluation through an injected history port", async () => {
+    const history = new FakeHistory();
+    const engine = makeEngine({ history });
+    const job = jobsRepo.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: alice@rig\ninterval_seconds: 60\nmessage: ping\n", targetSession: "alice@rig", intervalSeconds: 60, registeredBySession: "ops@kernel" });
+    await engine.evaluate(job);
+    expect(history.listForJob(job.jobId)).toMatchObject([{ outcome: "sent" }]);
+    expect(log.countForJob(job.jobId)).toBe(0);
+  });
+
   it("evaluate(periodic-reminder) routes through delivery + records sent + emits evaluation_fired + sets actionable=true", async () => {
     const engine = makeEngine();
     const job = jobsRepo.register({
@@ -92,8 +104,10 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     expect(after.lastActionableAt).not.toBeNull();
   });
 
-  it("evaluate(quiet skip — no_actionable_artifacts) does NOT record history nor emit event (POC parity)", async () => {
+  it.each(["sqlite", "fake"] as const)("evaluate(quiet skip) records no history in %s and emits no event", async (kind) => {
+    const history = kind === "sqlite" ? log : new FakeHistory();
     const engine = makeEngine({
+      history,
       deliver: async () => {
         throw new Error("delivery should NOT be called for skip");
       },
@@ -115,6 +129,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       expect(result.outcome.reason).toBe("no_actionable_artifacts");
       expect(result.meaningful).toBe(false);
       expect(deliveryCalls).toEqual([]);
+      expect(history.countForJob(job.jobId)).toBe(0);
       expect(log.countForJob(job.jobId)).toBe(0);
       expect(captured.some((e) => e.type === "watchdog.evaluation_skipped")).toBe(false);
       const after = jobsRepo.getByIdOrThrow(job.jobId);

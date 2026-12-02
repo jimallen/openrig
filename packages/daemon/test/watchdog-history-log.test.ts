@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -8,7 +9,7 @@ import { watchdogJobsSchema } from "../src/db/migrations/031_watchdog_jobs.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 
 describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   let db: Database.Database;
@@ -35,7 +36,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   it("record(sent) persists delivery target/status/message + ULID id", () => {
     const e = log.record({
       jobId,
-      evaluatedAt: "2026-05-03T07:00:00.000Z",
+      evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
       outcome: "sent",
       deliveryTargetSession: "a@rig",
       deliveryStatus: "ok",
@@ -51,7 +52,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   it("record(skipped) persists reason + null delivery fields", () => {
     const e = log.record({
       jobId,
-      evaluatedAt: "2026-05-03T07:00:00.000Z",
+      evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
       outcome: "skipped",
       skipReason: "no_actionable_artifacts",
     });
@@ -63,7 +64,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   it("record(terminal) persists reason", () => {
     const e = log.record({
       jobId,
-      evaluatedAt: "2026-05-03T07:00:00.000Z",
+      evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
       outcome: "terminal",
       skipReason: "policy_done",
     });
@@ -74,7 +75,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   it("record JSON-encodes evaluation_notes and decodes on read", () => {
     log.record({
       jobId,
-      evaluatedAt: "2026-05-03T07:00:00.000Z",
+      evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
       outcome: "sent",
       deliveryTargetSession: "a@rig",
       deliveryStatus: "ok",
@@ -86,8 +87,8 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
   });
 
   it("listForJob returns DESC by evaluated_at", () => {
-    log.record({ jobId, evaluatedAt: "2026-05-03T07:00:00.000Z", outcome: "sent", deliveryTargetSession: "a@rig", deliveryStatus: "ok", deliveryMessage: "first" });
-    log.record({ jobId, evaluatedAt: "2026-05-03T07:01:00.000Z", outcome: "sent", deliveryTargetSession: "a@rig", deliveryStatus: "ok", deliveryMessage: "second" });
+    log.record({ jobId, evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"), outcome: "sent", deliveryTargetSession: "a@rig", deliveryStatus: "ok", deliveryMessage: "first" });
+    log.record({ jobId, evaluatedAt: timeTextOf("2026-05-03T07:01:00.000Z"), outcome: "sent", deliveryTargetSession: "a@rig", deliveryStatus: "ok", deliveryMessage: "second" });
     const list = log.listForJob(jobId);
     expect(list[0]?.deliveryMessage).toBe("second");
     expect(list[1]?.deliveryMessage).toBe("first");
@@ -95,8 +96,8 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
 
   it("countForJob returns the number of recorded entries", () => {
     expect(log.countForJob(jobId)).toBe(0);
-    log.record({ jobId, evaluatedAt: "2026-05-03T07:00:00.000Z", outcome: "skipped", skipReason: "x" });
-    log.record({ jobId, evaluatedAt: "2026-05-03T07:00:00.000Z", outcome: "skipped", skipReason: "x" });
+    log.record({ jobId, evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"), outcome: "skipped", skipReason: "x" });
+    log.record({ jobId, evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"), outcome: "skipped", skipReason: "x" });
     expect(log.countForJob(jobId)).toBe(2);
   });
 
@@ -104,7 +105,7 @@ describe("WatchdogHistoryLog (PL-004 Phase C; append-only audit)", () => {
     expect(() =>
       log.record({
         jobId: "unknown-job-id",
-        evaluatedAt: "2026-05-03T07:00:00.000Z",
+        evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
         outcome: "skipped",
         skipReason: "x",
       }),

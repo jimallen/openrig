@@ -15,7 +15,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "../src/domain/watchdog-delivery-status.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchdog-policy-engine.js";

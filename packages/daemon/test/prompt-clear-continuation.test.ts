@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { createDb } from "../src/db/connection.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,7 +86,7 @@ describe("original wake continuation after prompt clearing", () => {
       if (kind.startsWith("claimed")) {
         const first = await policy.evaluate(job);
         expect(first.action).toBe("send");
-        history.push({ historyId: "fixture-history", jobId: job.jobId, evaluatedAt: at(0).toISOString(), outcome: "sent",
+        history.push({ historyId: "fixture-history", jobId: job.jobId, evaluatedAt: storedTimeOf(at(0).toISOString()), outcome: "sent",
           skipReason: null, deliveryTargetSession: seat, deliveryStatus: "failed", deliveryMessage: "wake",
           evaluationNotes: { ...first.notes, deliveryReason: `Refused: '${seat}' is at an interactive prompt (target_needs_input). No text was sent.` } });
         await policy.evaluate(job);

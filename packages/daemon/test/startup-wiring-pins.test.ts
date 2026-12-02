@@ -92,6 +92,11 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
 });
 
 describe("P16 — domain-internal safety injections (the recurred class, pinned at the wire)", () => {
+  it("composes one SQLite watchdog history for both application and policy engine", () => {
+    expect(deps.watchdogHistoryLog?.constructor.name).toBe("SqliteWatchdogHistory");
+    expect(priv(deps.watchdogPolicyEngine, "historyLog")).toBe(deps.watchdogHistoryLog);
+  });
+
   it("shares the library service's context-pack shelf with the library profile source", () => {
     expect(deps.contextPackLibrary).toBeDefined();
     expect(deps.libraryProfileSource).toBeDefined();

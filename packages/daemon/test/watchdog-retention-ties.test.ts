@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
@@ -66,11 +67,11 @@ describe("watchdog retention timestamp ties", () => {
     expect(deliveries).toEqual(["worker@rig"]);
     const pair = history.listForJob(job.jobId);
     expect(pair).toHaveLength(2);
-    expect(pair.map(row => row.evaluatedAt)).toEqual([old, old]);
+    expect(pair.map(row => row.evaluatedAt.text)).toEqual([old, old]);
     expect(pair.map(row => row.skipReason)).toContain("watched_file_bound");
     expect(pair.map(row => row.outcome)).toContain("sent");
     for (let i = 0; i < 49; i++) history.record({ jobId: job.jobId,
-      evaluatedAt: new Date(Date.parse(old) + (i + 1) * 60_000).toISOString(), outcome: "skipped" });
+      evaluatedAt: timeTextOf(new Date(Date.parse(old) + (i + 1) * 60_000).toISOString()), outcome: "skipped" });
     // The boundary pair belongs to one evaluation. The documented safe tie policy keeps both.
     expect(pruneWatchdogHistory(db, { nowIso }).deletedRows).toBe(0);
     db.close();
@@ -85,20 +86,20 @@ describe("watchdog retention timestamp ties", () => {
     const job = register();
     const sibling = register();
     for (const evaluatedAt of [old, old, "2026-08-29T10:00:00.000Z", "2026-08-30T10:00:00.000Z"])
-      history.record({ jobId: job.jobId, evaluatedAt, outcome: "skipped" });
-    history.record({ jobId: sibling.jobId, evaluatedAt: old, outcome: "skipped" });
+      history.record({ jobId: job.jobId, evaluatedAt: timeTextOf(evaluatedAt), outcome: "skipped" });
+    history.record({ jobId: sibling.jobId, evaluatedAt: timeTextOf(old), outcome: "skipped" });
     expect(pruneWatchdogHistory(db, { nowIso, watchdogKeepPerJob: 2 }).deletedRows).toBe(2);
-    expect(history.listForJob(job.jobId).map(row => row.evaluatedAt))
+    expect(history.listForJob(job.jobId).map(row => row.evaluatedAt.text))
       .toEqual(["2026-08-30T10:00:00.000Z", "2026-08-29T10:00:00.000Z"]);
     expect(history.countForJob(sibling.jobId)).toBe(1);
   });
 
   it("honors zero retained rows, batch limits, and the age window", () => {
     const job = register();
-    for (let i = 0; i < 3; i++) history.record({ jobId: job.jobId, evaluatedAt: old, outcome: "skipped" });
-    history.record({ jobId: job.jobId, evaluatedAt: nowIso, outcome: "sent" });
+    for (let i = 0; i < 3; i++) history.record({ jobId: job.jobId, evaluatedAt: timeTextOf(old), outcome: "skipped" });
+    history.record({ jobId: job.jobId, evaluatedAt: timeTextOf(nowIso), outcome: "sent" });
     expect(pruneWatchdogHistory(db, { nowIso, watchdogKeepPerJob: 0, batchSize: 2 }).deletedRows).toBe(2);
     expect(pruneWatchdogHistory(db, { nowIso, watchdogKeepPerJob: 0 }).deletedRows).toBe(1);
-    expect(history.listForJob(job.jobId)).toMatchObject([{ evaluatedAt: nowIso }]);
+    expect(history.listForJob(job.jobId)).toMatchObject([{ evaluatedAt: { text: nowIso } }]);
   });
 });

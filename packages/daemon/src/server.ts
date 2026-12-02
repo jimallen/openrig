@@ -165,7 +165,7 @@ import type { ClassifierLeaseManager } from "./domain/classifier-lease-manager.j
 import type { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
 import type { ViewProjector } from "./domain/view-projector.js";
 import type { WatchdogJobsRepository } from "./domain/watchdog-jobs-repository.js";
-import type { WatchdogHistoryLog } from "./domain/watchdog-history-log.js";
+import type { WatchdogHistory } from "./domain/watchdog-history-log.js";
 import type { WatchdogPolicyEngine } from "./domain/watchdog-policy-engine.js";
 import type { WatchdogScheduler } from "./domain/watchdog-scheduler.js";
 import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
@@ -347,7 +347,7 @@ export interface AppDeps {
   viewProjector?: ViewProjector;
   watchdogJobsRepo?: WatchdogJobsRepository;
   watchdogSeatTranscripts?: Pick<import("./domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
-  watchdogHistoryLog?: WatchdogHistoryLog;
+  watchdogHistoryLog?: WatchdogHistory;
   watchdogPolicyEngine?: WatchdogPolicyEngine;
   watchdogScheduler?: WatchdogScheduler;
   /** B8 / slice-07 A3 — the model-divergence monitor (effective-vs-pinned, four-channel proclaim). */

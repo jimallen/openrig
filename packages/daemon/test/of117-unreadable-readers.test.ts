@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -32,7 +33,7 @@ import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -540,7 +541,7 @@ describe("watchdog history: the status route serves a damaged entry flagged; the
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "message: m\n", targetSession: "owner@rig", registeredBySession: "ops@rig", intervalSeconds: 600 });
     const log = new WatchdogHistoryLog(db);
     const entry = (evaluatedAt: string, notes: string | null) => {
-      const row = log.record({ jobId: job.jobId, evaluatedAt, outcome: "sent", deliveryStatus: "ok", evaluationNotes: { n: 1 } });
+      const row = log.record({ jobId: job.jobId, evaluatedAt: timeTextOf(evaluatedAt), outcome: "sent", deliveryStatus: "ok", evaluationNotes: { n: 1 } });
       db.prepare("UPDATE watchdog_history SET evaluation_notes = ? WHERE history_id = ?").run(notes, row.historyId);
       return row;
     };

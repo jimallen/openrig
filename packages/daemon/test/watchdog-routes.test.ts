@@ -1,3 +1,6 @@
+import { FakeHistory } from "./helpers/fake-watchdog-history.js";
+import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -10,14 +13,14 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { EventBus } from "../src/domain/event-bus.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
   jobsRepo: WatchdogJobsRepository;
-  historyLog: WatchdogHistoryLog;
+  historyLog: WatchdogHistory;
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -225,11 +228,21 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     expect(body.error).toBe("job_not_found");
   });
 
+  it("GET /:job_id/status reads the injected history and preserves stored timestamp text", async () => {
+    const job = jobsRepo.register(validRegisterBody);
+    const history = new FakeHistory();
+    history.record({ jobId: job.jobId, evaluatedAt: timeTextOf("2026-05-03 07:00:00"), outcome: "sent" });
+    const response = await buildApp({ eventBus: bus, jobsRepo, historyLog: history }).request(`/api/watchdog/${job.jobId}/status`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ recentHistory: [{ outcome: "sent", evaluatedAt: "2026-05-03 07:00:00" }] });
+    expect(log.countForJob(job.jobId)).toBe(0);
+  });
+
   it("GET /:job_id/status returns job + recent history", async () => {
     const job = jobsRepo.register(validRegisterBody);
     log.record({
       jobId: job.jobId,
-      evaluatedAt: "2026-05-03T07:00:00.000Z",
+      evaluatedAt: timeTextOf("2026-05-03T07:00:00.000Z"),
       outcome: "sent",
       deliveryTargetSession: "alice@rig",
       deliveryStatus: "ok",

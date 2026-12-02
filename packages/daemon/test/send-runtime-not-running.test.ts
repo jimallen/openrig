@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 // #142 — a seat whose agent runtime failed shows a bare shell. Automatic wakes (and any send) must not be
 // typed there, because the shell executes the text; the refusal must reach the watchdog as an honest failure.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -391,7 +392,7 @@ describe("#142 the parked-owner wake records the refusal honestly and does not r
     expect(first.action).toBe("send");
     const refusal = `Refused: '${SEAT}' reports zsh as the foreground command, but OpenRig could not verify its expected claude-code agent in the bound pane. The agent may still be running behind a wrapper. No text was sent.`;
     history.push({
-      historyId: "h1", jobId: "job-1", evaluatedAt: new Date().toISOString(), outcome: "sent", skipReason: null,
+      historyId: "h1", jobId: "job-1", evaluatedAt: storedTimeOf(new Date().toISOString()), outcome: "sent", skipReason: null,
       deliveryTargetSession: SEAT, deliveryStatus: "failed", deliveryMessage: "wake",
       evaluationNotes: { ...first.notes, deliveryReason: refusal },
     } as WatchdogHistoryEntry);

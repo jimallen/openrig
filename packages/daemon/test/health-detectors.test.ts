@@ -27,8 +27,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import type { Instant } from "../src/domain/time-values.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
 
 interface ReplayCorpus {
   cases: {
@@ -259,7 +258,7 @@ describe("deterministic health detectors", () => {
     const evidence = adaptWatchdogHistoryEvidence({
       historyId: "history-a",
       jobId: "job-a",
-      evaluatedAt: "2026-09-03T10:30:00Z",
+      evaluatedAt: storedTimeOf("2026-09-03T10:30:00Z"),
       outcome: "sent",
       deliveryStatus: "delivered",
     }, 0);
@@ -282,7 +281,7 @@ describe("deterministic health detectors", () => {
     const evidence = adaptWatchdogHistoryEvidence({
       historyId: "history-a",
       jobId: "job-old",
-      evaluatedAt: "2026-09-03T10:30:00Z",
+      evaluatedAt: storedTimeOf("2026-09-03T10:30:00Z"),
       outcome: "sent",
       deliveryStatus: "delivered",
     }, 0);
@@ -455,7 +454,7 @@ describe("deterministic health detectors", () => {
     const wakeEvidence = adaptWatchdogHistoryEvidence({
       historyId: "ordinary-wake",
       jobId: "ordinary-wake",
-      evaluatedAt: recovery.events[0]!.observedAt!,
+      evaluatedAt: storedTimeOf(recovery.events[0]!.observedAt!),
       outcome: "sent",
       deliveryStatus: "delivered",
     }, 0);

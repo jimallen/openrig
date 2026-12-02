@@ -219,7 +219,7 @@ export function adaptWatchdogHistoryEvidence(
   return {
     type: "watchdog-history",
     sourceOrder: checkedSourceOrder(sourceOrder),
-    observedAt: entry.evaluatedAt,
+    observedAt: entry.evaluatedAt.text,
     jobId: entry.jobId,
     historyId: entry.historyId,
     outcome: entry.outcome,

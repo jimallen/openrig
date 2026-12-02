@@ -21,7 +21,7 @@ import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";

@@ -29,7 +29,7 @@ import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { createTestApp, migrationsForFullTestDb } from "./helpers/test-app.js";

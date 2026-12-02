@@ -2,7 +2,7 @@ import { statSync } from "node:fs";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
-import type { WatchdogHistoryLog } from "../domain/watchdog-history-log.js";
+import type { WatchdogHistory } from "../domain/watchdog-history-log.js";
 import {
   type WatchdogJobsRepository,
   type WatchdogJob,
@@ -43,8 +43,8 @@ export function watchdogRoutes(deps?: {
   function getJobsRepo(c: { get: (key: string) => unknown }): WatchdogJobsRepository {
     return c.get("watchdogJobsRepo" as never) as WatchdogJobsRepository;
   }
-  function getHistoryLog(c: { get: (key: string) => unknown }): WatchdogHistoryLog {
-    return c.get("watchdogHistoryLog" as never) as WatchdogHistoryLog;
+  function getHistoryLog(c: { get: (key: string) => unknown }): WatchdogHistory {
+    return c.get("watchdogHistoryLog" as never) as WatchdogHistory;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
     return c.get("eventBus" as never) as EventBus;
@@ -196,7 +196,8 @@ export function watchdogRoutes(deps?: {
     const job = getJobsRepo(c).getById(jobId);
     if (!job) return c.json({ error: "job_not_found", jobId }, 404);
     // OF-117: one entry with damaged notes is served flagged `unreadable`, not an HTTP 500 for the job's whole history.
-    const recentHistory = getHistoryLog(c).listForJob(jobId, 20, "mark");
+    const recentHistory = getHistoryLog(c).listForJob(jobId, 20, "mark")
+      .map((entry) => ({ ...entry, evaluatedAt: entry.evaluatedAt.text }));
     return c.json({ job: jobResponse(job), recentHistory });
   });
 

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { instantOf } from "./time-values.js";
+import { instantOf, timeTextOf } from "./time-values.js";
 import { inertStartupText } from "./packet-text.js";
 import { parse as parseYaml } from "yaml";
 import type { EventBus } from "./event-bus.js";
@@ -14,7 +14,7 @@ import {
   type WatchdogJob,
   type WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
-import type { WatchdogHistoryEntry, WatchdogHistoryLog } from "./watchdog-history-log.js";
+import type { WatchdogHistoryEntry, WatchdogHistory } from "./watchdog-history-log.js";
 
 /**
  * Watchdog policy engine (PL-004 Phase C R1).
@@ -109,7 +109,7 @@ interface WatchdogPolicyEngineDeps {
   /** Wired by the composition root. Absent, the three file-reading built-ins are registered but fail every evaluation with `policy_source_unwired` (never read a default disk). */
   policySources?: WatchdogPolicySources;
   jobsRepo: WatchdogJobsRepository;
-  historyLog: WatchdogHistoryLog;
+  historyLog: WatchdogHistory;
   eventBus: EventBus;
   deliver: DeliveryFn;
   /** The pump serves this seat, so a wake is durable once `deliver` commits its row. Absent: none is. */
@@ -231,7 +231,7 @@ export interface EvaluationResult {
 export class WatchdogPolicyEngine {
   private readonly jobsRepo: WatchdogJobsRepository;
   private readonly seatTranscripts: WatchdogPolicyEngineDeps["seatTranscripts"];
-  private readonly historyLog: WatchdogHistoryLog;
+  private readonly historyLog: WatchdogHistory;
   private readonly eventBus: EventBus;
   private readonly deliver: DeliveryFn;
   private readonly pumpCarries?: (session: string) => boolean;
@@ -279,7 +279,7 @@ export class WatchdogPolicyEngine {
       this.jobsRepo.markTerminal(job.jobId, reason);
       const history = this.historyLog.record({
         jobId: job.jobId,
-        evaluatedAt,
+        evaluatedAt: timeTextOf(evaluatedAt),
         outcome: "terminal",
         skipReason: reason,
       });
@@ -319,7 +319,7 @@ export class WatchdogPolicyEngine {
         this.jobsRepo.recordWatchedFileBinding(job.jobId, watchedFilePath, occupantGeneration);
         this.historyLog.record({
           jobId: job.jobId,
-          evaluatedAt,
+          evaluatedAt: timeTextOf(evaluatedAt),
           outcome: "skipped",
           skipReason: "watched_file_bound",
           evaluationNotes: {
@@ -396,7 +396,7 @@ export class WatchdogPolicyEngine {
       }
       const history = this.historyLog.record({
         jobId: job.jobId,
-        evaluatedAt,
+        evaluatedAt: timeTextOf(evaluatedAt),
         outcome: "skipped",
         skipReason: outcome.reason,
         evaluationNotes: outcome.notes ?? null,
@@ -421,7 +421,7 @@ export class WatchdogPolicyEngine {
       this.jobsRepo.markTerminal(job.jobId, outcome.reason);
       const history = this.historyLog.record({
         jobId: job.jobId,
-        evaluatedAt,
+        evaluatedAt: timeTextOf(evaluatedAt),
         outcome: "terminal",
         skipReason: outcome.reason,
         evaluationNotes: outcome.notes ?? null,
@@ -486,7 +486,7 @@ export class WatchdogPolicyEngine {
         this.jobsRepo.setActionable(job.jobId, false, evaluatedAt);
         const history = this.historyLog.record({
           jobId: job.jobId,
-          evaluatedAt,
+          evaluatedAt: timeTextOf(evaluatedAt),
           outcome: "skipped",
           skipReason: reason,
           evaluationNotes: {
@@ -521,7 +521,7 @@ export class WatchdogPolicyEngine {
       this.jobsRepo.markTerminal(job.jobId, preDeliveryTerminalReason);
       const history = this.historyLog.record({
         jobId: job.jobId,
-        evaluatedAt,
+        evaluatedAt: timeTextOf(evaluatedAt),
         outcome: "terminal",
         skipReason: preDeliveryTerminalReason,
       });
@@ -574,7 +574,7 @@ export class WatchdogPolicyEngine {
     }
     const history = this.historyLog.record({
       jobId: job.jobId,
-      evaluatedAt,
+      evaluatedAt: timeTextOf(evaluatedAt),
       outcome: delivery.status === "retained" ? "skipped" : "sent",
       skipReason: delivery.status === "retained" ? "typing_guard_retained" : null,
       deliveryTargetSession: outcome.target.session,
@@ -625,7 +625,7 @@ export class WatchdogPolicyEngine {
 function runAfterRecorded(hook: AfterHistoryRecorded | undefined, row: WatchdogHistoryEntry, job: WatchdogJob, log: (line: string) => void): void {
   if (!hook) return;
   try {
-    hook({ evaluatedAt: row.evaluatedAt });
+    hook({ evaluatedAt: row.evaluatedAt.text });
   } catch (error) {
     // Best-effort bookkeeping; the policy sees the state it did not write on its next evaluation. Named, so a hook that keeps
     // failing is visible: a log line only, nothing a wake or the budget counts. A throwing logger must not abort the evaluation.

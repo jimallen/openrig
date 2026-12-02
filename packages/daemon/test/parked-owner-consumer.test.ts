@@ -1,3 +1,4 @@
+import { timeTextOf, storedTimeOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
@@ -31,7 +32,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, isBlockerLive } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
+import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -150,7 +151,7 @@ function sentHistory(input: {
   return {
     historyId: `h-${input.episodeKey}`,
     jobId: "job-poc-1",
-    evaluatedAt: new Date().toISOString(),
+    evaluatedAt: storedTimeOf(new Date().toISOString()),
     outcome: "sent",
     skipReason: null,
     deliveryTargetSession: SEAT,
@@ -664,12 +665,12 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     expect(sent.action).toBe("send");
     // The telemetry sent-row the OLD design depended on, aged 15 days…
     const old = new Date(Date.now() - 15 * 86_400_000).toISOString();
-    log.record({ jobId: job.jobId, evaluatedAt: old, outcome: "sent", evaluationNotes: { episodeKey: sent.notes?.["episodeKey"] } });
+    log.record({ jobId: job.jobId, evaluatedAt: timeTextOf(old), outcome: "sent", evaluationNotes: { episodeKey: sent.notes?.["episodeKey"] } });
     // …buried under 60 newer telemetry rows, then ORDINARY retention runs.
-    for (let i = 0; i < 60; i++) log.record({ jobId: job.jobId, evaluatedAt: new Date().toISOString(), outcome: "skipped", skipReason: "episode-ended" });
+    for (let i = 0; i < 60; i++) log.record({ jobId: job.jobId, evaluatedAt: timeTextOf(new Date().toISOString()), outcome: "skipped", skipReason: "episode-ended" });
     pruneWatchdogHistory(db, { nowIso: new Date().toISOString() });
     const remaining = log.listForJob(job.jobId, log.countForJob(job.jobId));
-    expect(remaining.some((e) => e.evaluatedAt === old)).toBe(false); // telemetry receipt GONE
+    expect(remaining.some((e) => e.evaluatedAt.text === old)).toBe(false); // telemetry receipt GONE
     // The row receipt survives (active-frontier invariant) and still dedups:
     const again = await makeParkedOwnerConsumerPolicy(deps).evaluate(makeJob({ jobId: job.jobId }));
     expect(again.action).toBe("skip");
