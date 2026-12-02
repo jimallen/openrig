@@ -56,7 +56,7 @@
       "reason": "The node-scoped resume token read."
     },
     {
-      "file": "src/domain/session-transport.ts",
+      "file": "src/adapters/sqlite-session-name-lookup.ts",
       "expression": "`\n        SELECT s.id AS session_id, n.id AS node_id, n.rig_id AS rig_id, n.logical_id AS logical_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane\n        FROM nodes n\n        JOIN sessions s ON s.node_id = n.id\n          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)\n        JOIN bindings b ON b.node_id = n.id AND b.tmux_session = s.session_name\n        WHERE s.status = 'running'\n          AND s.session_name = ?\n          AND n.id = ?\n        LIMIT 1\n      `",
       "reason": "After port resolution, this verifies the selected node, running session and binding."
     },
