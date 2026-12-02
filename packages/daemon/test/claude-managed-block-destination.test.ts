@@ -346,7 +346,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SqliteSnapshotRepository(f.db);
     const checkpointStore = new SqliteCheckpointStore(f.db);
-    const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), eventBus: f.eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(f.db) })
+    const snap = new SnapshotCapture({ db: f.db, podRepo: new SqlitePodRepository(f.db), rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), eventBus: f.eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(f.db) })
       .captureSnapshot(mintRigId(rigId), "manual");
     forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
     f.db.close();
@@ -359,7 +359,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: s2.rigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
-      snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
+      snapshotCapture: new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },

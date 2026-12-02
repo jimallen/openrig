@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -46,7 +47,7 @@ describe("Claude current conversation at shutdown", () => {
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
+    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {

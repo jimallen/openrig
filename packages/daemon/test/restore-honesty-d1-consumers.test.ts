@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OPR.0.5.7.1 — D1 CONSUMER ALIGNMENT (R2 HOLD repair; territory ruling on
 // qitem-20260829091346-bfdaaca8). Execution resolves the active occupant from
@@ -104,7 +105,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {

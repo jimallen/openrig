@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -216,7 +217,7 @@ describe("rig edge add / list", () => {
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
-      const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = mockTmuxAdapter();
       const orchestrator = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
         db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore,

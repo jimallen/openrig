@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import type { PodOptions, PodRepository } from "../domain/pod-repository.js";
 import type { Pod } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 interface PodRow {
   id: string;
@@ -66,6 +67,15 @@ export class SqlitePodRepository implements PodRepository {
     return rows.map((r) => this.rowToPod(r));
   }
 
+  /** A rig's pods in rowid order: the order the domain's own SQL read them in before workspaces-4p5j (no ORDER BY over a
+   *  rowid table that no index serves for rig_id alone), stated here so the order a snapshot keeps does not rest on a plan. */
+  getPodsForRigInRecordOrder(rigId: RigId): Pod[] {
+    const rows = this.db
+      .prepare("SELECT * FROM pods WHERE rig_id = ? ORDER BY rowid")
+      .all(rigId) as PodRow[];
+    return rows.map((r) => this.rowToPod(r));
+  }
+
   /**
    * Delete a pod by id.
    * Nodes with this pod_id will have pod_id set to NULL (ON DELETE SET NULL).
@@ -86,7 +96,7 @@ export class SqlitePodRepository implements PodRepository {
       label: row.label,
       summary: row.summary,
       continuityPolicyJson: row.continuity_policy_json,
-      createdAt: row.created_at,
+      createdAt: timeTextOf(row.created_at),
     };
   }
 }

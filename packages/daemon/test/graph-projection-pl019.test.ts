@@ -2,6 +2,7 @@
 // through InventoryOverlay so UI consumers (RigGraph, Explorer) see activity
 // state and in-progress qitem ownership in a single payload.
 
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
@@ -194,7 +195,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       label: "demo",
       summary: null,
       continuityPolicyJson: null,
-      createdAt: "2026-05-04",
+      createdAt: timeTextOf("2026-05-04"),
     };
     const input = {
       ...makeRig(

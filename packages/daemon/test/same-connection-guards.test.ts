@@ -303,6 +303,8 @@ const ROWS: Row[] = [
     act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
   { site: "domain/whoami-service.ts", text: "WhoamiService: sessionNames must share the same db handle",
     act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), sessionNames: new SqliteSessionNameLookup(other) })) },
+  { site: "domain/whoami-service.ts", text: "WhoamiService: podRepo must share the same db handle",
+    act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), podRepo: on(other).podRepo })) },
   { site: "domain/session-transport.ts", text: "SessionTransport: sessionNameLookup must share the same db handle",
     act: (db, other) => new SessionTransport(partial<ConstructorParameters<typeof SessionTransport>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   // ---- seat inventory, launch and sessions ----
@@ -344,7 +346,7 @@ const ROWS: Row[] = [
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
-  ...(["snapshotRepo", "checkpointStore", "continuityStates"] as const).map((member): Row => ({
+  ...(["snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),

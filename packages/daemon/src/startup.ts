@@ -921,7 +921,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+  const podRepo = new SqlitePodRepository(db);
+  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db), podRepo });
   const claudeManagedLaunch = new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
   }, () => seatLaunchEnvironment.pathHead(), cliProbe);
@@ -1101,7 +1102,6 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } catch { /* logging must never throw */ }
   }
 
-  const podRepo = new SqlitePodRepository(db);
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords, podRepo });
   // workspaces-o9o.65, reconciled in o9o.11: the Pi a seat launches, resolved on the PATH of a login shell started the way a seat's is
   // (hostReadiness's probe terminal, defined below; read only when a preflight runs). A test that injects its own exec gets no probe
@@ -1670,7 +1670,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, db, rigRepo, podRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-

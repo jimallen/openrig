@@ -120,7 +120,7 @@ export function createRestoreHarness(): RestoreHarness {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+  const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   const alive = new Set<string>();
   const panes = new Map<string, string>();
   // a2: session options live with the session, as in tmux: a new (or recreated) session starts with none.

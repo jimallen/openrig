@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -95,7 +96,7 @@ describe("contained Claude restore activity resources", () => {
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
     rigs = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
+    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints, continuityStates: new SqliteContinuityStates(db) });
   });
 

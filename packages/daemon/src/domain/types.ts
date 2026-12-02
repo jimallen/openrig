@@ -24,7 +24,8 @@ export interface Pod {
   label: string;
   summary: string | null;
   continuityPolicyJson: string | null;
-  createdAt: string;
+  /** The stored text of pods.created_at, verbatim (workspaces-4p5j). */
+  createdAt: TimeText;
 }
 
 export interface ContinuityState {

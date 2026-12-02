@@ -407,7 +407,7 @@ export function createTestApp(
   const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   // The host's real process table, handed to every reader that asks it, as startup.ts does (a test that injects its own lister overrides it).
   const processTable = createNodeProcessTable();
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
@@ -499,7 +499,7 @@ export function createTestApp(
     sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
     contextUsageStore,
   }));
-  const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
     db,
     eventBus,

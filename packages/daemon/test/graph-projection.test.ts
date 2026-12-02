@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { RigGraphInput } from "../src/domain/graph-projection.js";
@@ -258,7 +259,7 @@ describe("projectRigToGraph", () => {
         label: "Implementation",
         summary: null,
         continuityPolicyJson: null,
-        createdAt: "2026-03-23",
+        createdAt: timeTextOf("2026-03-23"),
       },
     ]);
     // Add podId to nodes

@@ -835,7 +835,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = ?").run(nodeId);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const sessionRecords = new SqliteSessionRecords(db);
-      const snapshotCapture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("fixture must not access tmux")));
       const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });

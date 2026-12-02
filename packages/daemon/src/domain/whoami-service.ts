@@ -1,6 +1,7 @@
 import { storedTimeOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
+import type { PodRepository } from "./pod-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
@@ -145,12 +146,6 @@ interface EdgeRow {
   kind: string;
 }
 
-interface PodRow {
-  id: string;
-  label: string | null;
-  namespace: string | null;
-}
-
 interface BindingRow {
   attachment_type: string | null;
   tmux_session: SessionName | null;
@@ -161,6 +156,8 @@ interface WhoamiDeps {
   db: Database.Database;
   sessionNames: SessionNameLookup;
   rigRepo: RigRepository;
+  /** The pods whoami names (workspaces-4p5j). */
+  podRepo: PodRepository;
   sessionRegistry: SessionRegistry;
   transcriptStore: TranscriptStore;
   /** The seat context's read port: peers' identity observations come through it, never from the verdict table. */
@@ -174,6 +171,7 @@ export class WhoamiService {
   private db: Database.Database;
   private readonly sessionNames: SessionNameLookup;
   private rigRepo: RigRepository;
+  private readonly podRepo: PodRepository;
   private sessionRegistry: SessionRegistry;
   private transcriptStore: TranscriptStore;
   private seatReader: SeatReader;
@@ -182,10 +180,12 @@ export class WhoamiService {
 
   constructor(deps: WhoamiDeps) {
     if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
+    if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("WhoamiService: podRepo must share the same db handle");
     this.sessionNames = deps.sessionNames;
     this.env = deps.env;
     this.db = deps.db;
     this.rigRepo = deps.rigRepo;
+    this.podRepo = deps.podRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.transcriptStore = deps.transcriptStore;
     this.seatReader = deps.seatReader;
@@ -239,7 +239,7 @@ export class WhoamiService {
     let podLabel: string | null = null;
     let podNamespace: string | null = null;
     if (nodeRow.pod_id) {
-      const pod = this.db.prepare("SELECT * FROM pods WHERE id = ?").get(nodeRow.pod_id) as PodRow | undefined;
+      const pod = this.podRepo.getPod(nodeRow.pod_id);
       podLabel = pod?.label ?? null;
       podNamespace = pod?.namespace ?? null;
     }
@@ -286,7 +286,7 @@ export class WhoamiService {
       const peerSessionName = this.getCurrentSessionName(peerNode.id, nodeRow.rig_id);
       let peerPodNamespace: string | null = null;
       if (peerNode.podId) {
-        const peerPod = this.db.prepare("SELECT namespace FROM pods WHERE id = ?").get(peerNode.podId) as { namespace: string | null } | undefined;
+        const peerPod = this.podRepo.getPod(peerNode.podId);
         peerPodNamespace = peerPod?.namespace ?? null;
       }
 

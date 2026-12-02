@@ -1,3 +1,4 @@
+import { timeTextOf } from "../domain/time-values.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -528,7 +529,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
     label: pod.label,
     summary: pod.summary,
     continuityPolicyJson: pod.continuity_policy_json,
-    createdAt: pod.created_at,
+    createdAt: timeTextOf(pod.created_at),
   }));
   return c.json(projectRigToGraph({ ...rig, sessions, pods: projectedPods }, overlay));
 });

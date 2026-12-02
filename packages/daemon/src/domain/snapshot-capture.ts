@@ -13,6 +13,7 @@ import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { PersistedEvent } from "./types.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { ContinuityStates } from "./continuity-states.js";
+import type { PodRepository } from "./pod-repository.js";
 import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { RigNotFoundError } from "./errors.js";
 
@@ -45,6 +46,8 @@ interface SnapshotCaptureDeps {
   checkpointStore: CheckpointStore;
   /** The continuity rows a snapshot copies (workspaces-pocg.15.2). */
   continuityStates: ContinuityStates;
+  /** The pods a snapshot copies, in record order (workspaces-4p5j). */
+  podRepo: PodRepository;
 }
 
 export class SnapshotCapture {
@@ -56,6 +59,7 @@ export class SnapshotCapture {
   private snapshotRepo: SnapshotRepository;
   private checkpointStore: CheckpointStore;
   private continuityStates: ContinuityStates;
+  private podRepo: PodRepository;
 
   constructor(deps: SnapshotCaptureDeps) {
     if (deps.db !== deps.rigRepo.db) {
@@ -76,6 +80,9 @@ export class SnapshotCapture {
     if (!deps.continuityStates.sharesConnectionWith(deps.db)) {
       throw new Error("SnapshotCapture: continuityStates must share the same db handle");
     }
+    if (!deps.podRepo.sharesConnectionWith(deps.db)) {
+      throw new Error("SnapshotCapture: podRepo must share the same db handle");
+    }
     // snapshotRepo and checkpointStore are ports (workspaces-pocg.9 U4a): the domain no longer reads their handle; startup.ts builds them on this db.
 
     this.db = deps.db;
@@ -86,6 +93,7 @@ export class SnapshotCapture {
     this.snapshotRepo = deps.snapshotRepo;
     this.checkpointStore = deps.checkpointStore;
     this.continuityStates = deps.continuityStates;
+    this.podRepo = deps.podRepo;
   }
 
   captureSnapshot(rigId: RigId, kind: string, opts?: {
@@ -159,9 +167,8 @@ export class SnapshotCapture {
     }
 
     // 4. Get pods + continuity state + startup context
-    const podRows = this.db.prepare("SELECT * FROM pods WHERE rig_id = ?")
-      .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
-    const continuityStates = this.continuityStates.ofPods(podRows.map((p) => p.id));
+    const pods = this.podRepo.getPodsForRigInRecordOrder(rigId);
+    const continuityStates = this.continuityStates.ofPods(pods.map((p) => p.id));
 
     const nodeStartupContext: Record<string, import("./snapshot-repository.js").NodeStartupSnapshot | null> = {};
     for (const node of rig.nodes) {
@@ -205,7 +212,7 @@ export class SnapshotCapture {
         intendedNodeIds,
       },
       checkpoints,
-      pods: podRows.map((p) => ({ id: p.id, rigId: p.rig_id, namespace: p.namespace, label: p.label, summary: p.summary, continuityPolicyJson: p.continuity_policy_json, createdAt: p.created_at })),
+      pods,
       continuityStates,
       nodeStartupContext,
       envReceipt,

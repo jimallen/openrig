@@ -9,7 +9,7 @@ export interface PodOptions {
 
 /**
  * The pods of a rig (bounded context domains within it): the domain's outbound port for pod records (workspaces-yt9v).
- * Times are the text the record holds.
+ * A pod's createdAt is the text the record holds, as TimeText (workspaces-4p5j).
  */
 export interface PodRepository {
   /** Create a pod within a rig and return it as stored. */
@@ -20,8 +20,10 @@ export interface PodRepository {
   getPodByNamespace(rigId: RigId, namespace: string): Pod | null;
   /** Every pod of this rig, ordered by creation time. */
   getPodsForRig(rigId: RigId): Pod[];
+  /** Every pod of this rig, in the order the store recorded them: the order a snapshot keeps (workspaces-4p5j). */
+  getPodsForRigInRecordOrder(rigId: RigId): Pod[];
   /** Delete a pod; its nodes keep no pod (ON DELETE SET NULL). */
   deletePod(podId: string): void;
-  /** TRANSITIONAL: the same-connection question RigSpecExporter asks of it (workspaces-yt9v). */
+  /** TRANSITIONAL: the same-connection question RigSpecExporter, SnapshotCapture and WhoamiService ask of it (workspaces-yt9v, 4p5j). */
   sharesConnectionWith(handle: unknown): boolean;
 }

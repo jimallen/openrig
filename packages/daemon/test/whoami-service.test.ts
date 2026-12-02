@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -49,7 +50,7 @@ describe("WhoamiService", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -659,7 +660,7 @@ describe("WhoamiService", () => {
 
   it("AC-4: compact resolve does NOT call the contextUsageStore lookup and omits contextUsage/runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id, compact: true });
@@ -673,7 +674,7 @@ describe("WhoamiService", () => {
 
   it("AC-4 back-compat: full (no compact) performs the contextUsage lookup and builds runtimeContext", () => {
     const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id });
@@ -704,7 +705,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
       forceSessionStatus(sessionRegistry, sess.id, "running");
       const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-      const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, db, rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+      const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
       return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
     } finally {
       db.close();

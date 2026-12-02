@@ -1,3 +1,4 @@
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -43,7 +44,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     capture = new SnapshotCapture({
-      db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
       continuityStates: new SqliteContinuityStates(db),
     });
