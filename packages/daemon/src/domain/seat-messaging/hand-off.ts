@@ -56,7 +56,20 @@ export class PumpHandOff implements MessageHandOff {
   targetAtAdmission(seat: string): TargetNode { return this.pump.targetAtAdmission(seat); }
 
   takes(seat: string): boolean {
-    return this.ports.gateFor(seat) !== null && this.ports.hopFor(seat) !== null;
+    let target: TargetNode;
+    try { target = this.targetAtAdmission(seat); }
+    catch (error) { if (error instanceof TargetNodeAdmissionError) return true; throw error; }
+    return this.ports.gateFor(seat, target) !== null && this.ports.hopFor(seat, target) !== null;
+  }
+
+  private handoverTarget(seat: string): TargetNode | null {
+    try {
+      const target = this.targetAtAdmission(seat);
+      return this.ports.gateFor(seat, target) !== null && this.ports.hopFor(seat, target) !== null ? target : null;
+    } catch (error) {
+      if (error instanceof TargetNodeAdmissionError) return null;
+      throw error;
+    }
   }
 
   accept(input: MessageAcceptInput & { freezeBody?: boolean }, target?: TargetNode): HandOffResult {
@@ -101,13 +114,14 @@ export class PumpHandOff implements MessageHandOff {
   }
 
   handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver & { readonly notHandedOver: readonly MessageId[] } {
-    if (!this.takes(seat)) return { carried: [], reissued: [], notHandedOver: this.store.deliveredSinceUnpumped(seat, sinceIso) };
+    const target = this.handoverTarget(seat);
+    if (!target) return { carried: [], reissued: [], notHandedOver: this.store.deliveredSinceUnpumped(seat, sinceIso) };
     // No pass is asked for here: the caller holds the seat's lifecycle lease and the new occupant does not exist yet, so a pass now would judge the
     // rows against the occupant that just ended. They are due at once, and go on the first pass after the launch.
-    return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag, this.pump.targetAtAdmission(seat)), notHandedOver: [] };
+    return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag, target), notHandedOver: [] };
   }
 
   countHandOverSince(seat: string, sinceIso: string): number {
-    return this.takes(seat) ? this.store.countTakenSince(seat, sinceIso) : this.store.deliveredSinceUnpumped(seat, sinceIso).length;
+    return this.handoverTarget(seat) ? this.store.countTakenSince(seat, sinceIso) : this.store.deliveredSinceUnpumped(seat, sinceIso).length;
   }
 }

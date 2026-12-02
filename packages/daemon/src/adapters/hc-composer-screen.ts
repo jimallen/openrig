@@ -13,10 +13,10 @@ const HISTORY_LINES = 200;
 export class HcComposerScreen implements ComposerScreen {
   constructor(private readonly client: Pick<HcClient, "call">) {}
 
-  async read(seat: string): Promise<ComposerScreenRead> {
+  async read(seat: string, screenAddress?: string): Promise<ComposerScreenRead> {
     try {
       const { text, cursor } = await this.client.call<{ text: string; cursor?: unknown }>(
-        "terminal.read", { terminal: hcTerminalName(seat), lines: HISTORY_LINES });
+        "terminal.read", { terminal: screenAddress ?? hcTerminalName(seat), lines: HISTORY_LINES });
       return { kind: "read", snapshot: { lines: text.split("\n"), cursor: textCursor(cursor) } };
     } catch (err) {
       if (err instanceof HcError && err.kind === "not_found") return { kind: "unavailable" };

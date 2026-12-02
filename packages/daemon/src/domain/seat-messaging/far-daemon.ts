@@ -240,8 +240,8 @@ export function withFarSeats(ports: SeatMessagingPorts, far: FarDaemons, senderO
   const gate = new RemoteDaemonGate(far);
   const hop = new RemoteDaemonHop(far, senderOf);
   return {
-    gateFor: (seat) => (parseFarSeat(seat) ? gate : ports.gateFor(seat)),
-    hopFor: (seat) => (parseFarSeat(seat) ? hop : ports.hopFor(seat)),
+    gateFor: (seat, target) => (parseFarSeat(seat) ? gate : ports.gateFor(seat, target)),
+    hopFor: (seat, target) => (parseFarSeat(seat) ? hop : ports.hopFor(seat, target)),
   };
 }
 

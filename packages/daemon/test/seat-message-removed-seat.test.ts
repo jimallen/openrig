@@ -603,7 +603,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
         reachedNodes.push(guard.target(message.seat).nodeId);
         return Promise.resolve({ kind: "sent" as const });
-      }, message.expectedNodeId) };
+      }, message.expectedNodeId, message.nodeAddressed) };
       await pumpWith(true, guardedHop).tick();
       expect(reachedNodes, "the delivery guard must not accept the replacement resolved after the check").toEqual([]);
     });
@@ -615,14 +615,14 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
         reachedNodes.push(guard.target(message.seat).nodeId);
         return Promise.resolve({ kind: "sent" as const });
-      }, message.expectedNodeId) };
+      }, message.expectedNodeId, message.nodeAddressed) };
       const pump = new MessagePump({ store, directory: { fate: () => ({ kind: "unknown" }) }, held, senders, clock: () => now, log: () => undefined,
         ports: { gateFor: () => gate, hopFor: () => guardedHop } });
       await pump.tick();
       expect(reachedNodes).toEqual(replaced ? [] : [nodeId]);
       if (replaced) expect(row(db, "unknown-node")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
-    it("holds a recorded target on an ambiguous name and retries it in the same lane", async () => {
+    it("routes a recorded target by node when another live node shares its name", async () => {
       send("ambiguous-target");
       const otherRig = rigs.createRig("eztrack");
       const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
@@ -631,16 +631,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
       const reachedNodes: string[] = [];
       const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
-        reachedNodes.push(guard.target(message.seat).nodeId);
+        reachedNodes.push(message.expectedNodeId!);
         return Promise.resolve({ kind: "sent" as const });
-      }, message.expectedNodeId) };
+      }, message.expectedNodeId, message.nodeAddressed) };
       const pump = pumpWith(true, guardedHop);
-      await pump.tick();
-      expect(reachedNodes).toEqual([]);
-      expect(row(db, "ambiguous-target")).toMatchObject({ message_state: "attempting", message_pause_reason: "target_ambiguous", lane: 2 });
-      expect(store.headOf(SEAT)?.pauseReason).toBe("target_ambiguous");
-      rigs.deleteNode(other.id);
-      now += MIN;
       await pump.tick();
       expect(reachedNodes).toEqual([nodeId]);
     });

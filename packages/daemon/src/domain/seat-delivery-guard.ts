@@ -50,6 +50,8 @@ export class SeatDeliveryGuard {
   constructor(
     readonly db: Database.Database,
     private readonly resolve: (target: string) => GuardTarget | null,
+    private readonly resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
+    private readonly uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
   ) {}
 
   /**
@@ -81,6 +83,20 @@ export class SeatDeliveryGuard {
     const target = this.resolve(name);
     if (!target) throw new DeliveryGuardError("guard_target_unknown", `Cannot establish managed input target ${name}; no input written.`);
     return target;
+  }
+
+  /** Recorded identity is resolved by node key, never by a matching name. */
+  targetOfNode(id: NodeId): GuardTarget {
+    let target: GuardTarget | null;
+    try { target = this.resolveNode(id); }
+    catch { throw new DeliveryGuardError("guard_target_unknown", `Cannot read managed input node ${id}; no input written.`); }
+    if (!target || target.nodeId !== id) throw new DeliveryGuardError("guard_target_unknown", `Cannot establish managed input node ${id}; no input written.`);
+    return target;
+  }
+
+  /** The address must not be claimed by another live node. */
+  terminalAddressIsUnique(id: NodeId, address: string): boolean {
+    try { return this.uniqueTerminal(id, address); } catch { return false; }
   }
 
   private same(a: GuardTarget, b: GuardTarget): boolean {
@@ -127,15 +143,21 @@ export class SeatDeliveryGuard {
 
   /** fn must include lifecycle preflight, effects and last write. Retention callbacks
    * execute under this same lease, before any pane capture/paste/submit branch. */
-  async operation<T>(name: string, fn: () => Promise<T>, held?: (target: GuardTarget) => Promise<T>): Promise<T> {
-    const bound = this.target(name);
+  async operation<T>(name: string, fn: () => Promise<T>, held?: (target: GuardTarget) => Promise<T>, expectedNodeId?: NodeId): Promise<T> {
+    const resolve = (): GuardTarget => {
+      if (expectedNodeId === undefined) return this.target(name);
+      const target = this.targetOfNode(expectedNodeId);
+      if (target.session !== name) throw new DeliveryGuardError("guard_target_unknown", `Cannot establish managed input target ${name}; no input written.`);
+      return target;
+    };
+    const bound = resolve();
     const inherited = this.scope.getStore()?.get(bound.nodeId);
     if (inherited?.active && inherited.target.nodeId === bound.nodeId) {
-      this.assertCurrent(name, inherited);
+      if (!inherited.active || !this.same(inherited.target, resolve())) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
       return fn();
     }
     return this.serial(bound.nodeId, async () => {
-      const current = this.target(name);
+      const current = resolve();
       if (!this.same(bound, current)) throw new DeliveryGuardError("guard_target_changed", "Input target changed while waiting; no input written.");
       const pref = this.preference(bound.nodeId);
       if (pref.effective || pref.desired) {
@@ -164,6 +186,11 @@ export class SeatDeliveryGuard {
     const target = this.maybeTarget(name);
     const lease = target ? this.lifecycleLeases.get(target.nodeId) : undefined;
     return lease !== undefined && this.scope.getStore()?.get(target!.nodeId) !== lease;
+  }
+
+  heldByAnotherLifecycleNode(id: NodeId): boolean {
+    const lease = this.lifecycleLeases.get(id);
+    return lease !== undefined && this.scope.getStore()?.get(id) !== lease;
   }
 
   /** A lifecycle lease holds this seat right now, whoever asks. `ownsLifecycle` answers only for code running inside the lease's
@@ -218,17 +245,17 @@ export class SeatDeliveryGuard {
    *  - `clear()` is true while no lease has been taken since. Call it with no await between it and the write: a write still deciding when a lease
    *    arrives then writes nothing.
    *  Inside the seat's own lease, `fn` runs as it is: the caller is the operation. An unresolvable seat cannot be leased. */
-  async outsideLifecycle<T>(name: string, fn: (clear: () => boolean) => Promise<T>, held: () => Promise<T>): Promise<T> {
-    const target = this.maybeTarget(name);
-    if (!target) return fn(() => true);
+  async outsideLifecycle<T>(name: string, fn: (clear: () => boolean) => Promise<T>, held: () => Promise<T>, expectedNodeId?: NodeId): Promise<T> {
+    const target = expectedNodeId === undefined ? this.maybeTarget(name) : this.targetOfNode(expectedNodeId);
+    if (!target || target.session !== name) return expectedNodeId === undefined ? fn(() => true) : held();
     const nodeId = target.nodeId;
-    if (this.scope.getStore()?.get(nodeId)?.active) return fn(() => true);
+    if (this.scope.getStore()?.get(nodeId)?.active) return fn(() => expectedNodeId === undefined || this.same(target, this.targetOfNode(expectedNodeId)));
     if (this.lifecycleLeases.has(nodeId)) return held();
     const writes = this.socketWrites.get(nodeId) ?? { count: 0, drained: [] };
     writes.count += 1;
     this.socketWrites.set(nodeId, writes);
     try {
-      return await fn(() => !this.lifecycleLeases.has(nodeId));
+      return await fn(() => !this.lifecycleLeases.has(nodeId) && (expectedNodeId === undefined || this.same(target, this.targetOfNode(expectedNodeId))));
     } finally {
       writes.count -= 1;
       if (writes.count === 0) {
@@ -264,6 +291,17 @@ export class SeatDeliveryGuard {
     const lease = this.scope.getStore()?.get(target.nodeId);
     if (!lease) throw new DeliveryGuardError("guard_lease_required", "Input requires an active operation lease.");
     this.assertCurrent(name, lease);
+  }
+
+  checkInputNode(id: NodeId): void {
+    const target = this.targetOfNode(id);
+    const lease = this.scope.getStore()?.get(id);
+    if (!lease?.active || !this.same(lease.target, target)) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
+  }
+
+  inputNode<T>(id: NodeId, fn: () => Promise<T>): Promise<T> {
+    this.checkInputNode(id);
+    return fn();
   }
 
   /** Reconciliation is a synchronous DB transaction, not a nested input operation.

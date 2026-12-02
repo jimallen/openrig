@@ -18,6 +18,7 @@ import type { ClaudeNativeInbox } from "../domain/claude-native-inbox.js";
 import { seatInputPoint } from "../domain/seat-messaging/input-point.js";
 import type { LastHop, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../domain/seat-messaging/pump-ports.js";
+import type { TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { PiSeatRunner } from "../domain/runner-ports.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import type { CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
@@ -54,7 +55,6 @@ export interface RuntimeSeatPortsDeps {
 export class RuntimeSeatPorts implements SeatMessagingPorts {
   private readonly claudeHop: LastHop;
   private readonly codexHop: LastHop;
-  private readonly piHop: LastHop;
 
   constructor(private readonly deps: RuntimeSeatPortsDeps) {
     if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)");
@@ -76,10 +76,16 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
         return markers === null ? null : markers.has(seatMarkerKey(marker));
       },
     });
-    this.piHop = new PiSeatHop({ rows, guard, client, input, runnerState: (seat) => this.runnerState(seat), inFlight: (seat, marker) => this.inFlight(seat, marker) });
+
   }
 
-  private runtimeOf(seat: string): string | null {
+  private runtimeOf(seat: string, target?: TargetNode): string | null {
+    if (target?.kind === "node") {
+      const row = this.deps.db.prepare(`SELECT n.runtime AS runtime FROM nodes n JOIN rigs r ON r.id=n.rig_id LEFT JOIN bindings b ON b.node_id=n.id
+        WHERE n.id=? AND (b.tmux_session=? OR (b.tmux_session IS NULL AND ${composeSeatNameSql("n.logical_id", "r.name")}=?))`)
+        .get(target.nodeId, seat, seat) as { runtime: string | null } | undefined;
+      return row?.runtime ?? null;
+    }
     const rows = this.deps.db.prepare(`SELECT n.runtime AS runtime, r.archived_at AS archivedAt FROM nodes n JOIN rigs r ON r.id = n.rig_id LEFT JOIN bindings b ON b.node_id = n.id
       WHERE b.tmux_session = ? OR (b.tmux_session IS NULL AND ${composeSeatNameSql("n.logical_id", "r.name")} = ?) ORDER BY r.created_at DESC`).all(seat, seat) as Array<{ runtime: string | null; archivedAt: string | null }>;
     const live = rows.filter((row) => row.archivedAt === null);
@@ -92,21 +98,21 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     return runtime === "pi" ? this.deps.stateRoots.pi : runtime === "omp" ? this.deps.stateRoots.omp : null;
   }
 
-  private runnerState(seat: string): PiHopRunnerState | null {
-    const root = this.stateRoot(this.runtimeOf(seat));
+  private runnerState(seat: string, target?: TargetNode): PiHopRunnerState | null {
+    const root = this.stateRoot(this.runtimeOf(seat, target));
     if (root === null) return null;
     return this.deps.piRunner.state(root, seat);
   }
 
   /** The seat's gate log holds this marker's intent and nothing after it. A log that cannot be read proves nothing: false, and the attempt goes as before. */
-  private inFlight(seat: string, marker: SeatMarker): boolean {
-    const root = this.stateRoot(this.runtimeOf(seat));
+  private inFlight(seat: string, marker: SeatMarker, target?: TargetNode): boolean {
+    const root = this.stateRoot(this.runtimeOf(seat, target));
     if (root === null) return false;
     try { return gateLogInFlight(fs.readFileSync(seatGateLogPath(this.deps.piRunner.seatRoot(root, seat)), "utf8"), marker); } catch { return false; }
   }
 
-  gateFor(seat: string): SeatGate | null {
-    const runtime = this.runtimeOf(seat);
+  gateFor(seat: string, target?: TargetNode): SeatGate | null {
+    const runtime = this.runtimeOf(seat, target);
     const { hookStore: store, rows } = this.deps;
     const nonce = (id: MessageId) => rows.nonceOf(id);
     if (runtime === "claude-code") {
@@ -118,13 +124,16 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     }
     if (runtime === "codex") return store.declaredVersion(seat) === null ? null : codexSeatGate({ store, nonceOf: nonce, rolloutPathOf: (name) => this.deps.rolloutOf(name) ?? store.declaredTranscript(name), bodyGraceMs: this.deps.bodyGraceMs });
     const stateRoot = this.stateRoot(runtime);
-    if (stateRoot === null || this.runnerState(seat)?.seatGate === undefined) return null;
+    if (stateRoot === null || this.runnerState(seat, target)?.seatGate === undefined) return null;
     return piSeatGate({ stateRoot, nonceOf: nonce });
   }
 
-  hopFor(seat: string): LastHop | null {
-    if (this.gateFor(seat) === null) return null;
-    const runtime = this.runtimeOf(seat);
-    return runtime === "claude-code" ? this.claudeHop : runtime === "codex" ? this.codexHop : this.piHop;
+  hopFor(seat: string, target?: TargetNode): LastHop | null {
+    if (this.gateFor(seat, target) === null) return null;
+    const runtime = this.runtimeOf(seat, target);
+    if (runtime === "claude-code") return this.claudeHop;
+    if (runtime === "codex") return this.codexHop;
+    const { rows, guard, client, input } = this.deps;
+    return new PiSeatHop({ rows, guard, client, input, runnerState: (name) => this.runnerState(name, target), inFlight: (name, marker) => this.inFlight(name, marker, target) });
   }
 }

@@ -51,6 +51,11 @@ export class DbSeatDirectory implements SeatDirectory {
         }
       }
     }
+    if (target?.admitted?.kind === "node") {
+      const admittedNodeId = target.admitted.nodeId;
+      const admitted = live.find((row) => row.nodeId === admittedNodeId);
+      if (admitted) return { kind: "live", occupantGeneration: admitted.occupant, conversation: admitted.conversation, nodeId: admitted.nodeId };
+    }
     if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation, nodeId: live[0]!.nodeId };
     if (live.length > 1) return { kind: "unknown" };
     if (liveRigs.length > 0) return { kind: "gone", reason: `no seat ${seat} in rig ${liveRigs[0]!.name}` };

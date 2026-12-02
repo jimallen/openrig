@@ -10,8 +10,8 @@ import type { TargetNode } from "./target-node.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
-  gateFor(seat: string): SeatGate | null;
-  hopFor(seat: string): LastHop | null;
+  gateFor(seat: string, target?: TargetNode): SeatGate | null;
+  hopFor(seat: string, target?: TargetNode): LastHop | null;
 }
 
 /** Nothing gated: the daemon's default until a gate is wired, so turning the setting on before then drives nothing. */

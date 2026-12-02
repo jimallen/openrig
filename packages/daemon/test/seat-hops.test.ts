@@ -144,7 +144,7 @@ describe("the hops", () => {
   let now: number;
   let held: boolean;
   const endpoint = { socket_path: "/s" } as NativeEndpointRow;
-  const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()) };
+  const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()), outsideLifecycle: (_name, fn) => fn(() => true) };
   let foreground: { pid: number; name: string; argv: string[]; cwd: string } | null;
   // The fake answers only for the seat's own terminal, and says which it was asked for: a hop that reads another name finds out here (OF-285 review F3).
   let terminalsRead: string[];
@@ -212,9 +212,96 @@ describe("the hops", () => {
     });
   });
 
+  describe("recorded node terminal address", () => {
+    it("keeps an older name-resolved message on its existing name path", async () => {
+      foreground = { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" };
+      screen = "› Ask Codex to do anything\n";
+      const hop = new CodexSeatHop({ rows: store, guard, client, input });
+      expect(await hop.attempt({ ...message, expectedNodeId: mintNodeId("n") })).toEqual({ kind: "sent" });
+      expect(terminalsRead.every((call) => call.endsWith(`:${hcTerminalName(SEAT)}`))).toBe(true);
+      expect(calls).toHaveLength(1);
+    });
+
+    it.each(["claude-code", "codex", "pi"] as const)("pins reads and writes for %s to the verified address", async (runtime) => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
+      const readTargets: string[] = []; const sentTargets: unknown[] = [];
+      const fg = runtime === "pi" ? { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1"], cwd: "/w" }
+        : { pid: 1, name: runtime === "codex" ? "codex" : "claude", argv: [runtime === "codex" ? "codex" : "claude"], cwd: "/w" };
+      const hc = { call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
+        readTargets.push(`${method}:${params?.terminal}`);
+        if (method === "terminal.get") return Promise.resolve({ address: "t1", state: "live", cols: 80, status: { state: "idle" }, foreground: fg } as T);
+        return Promise.resolve({ text: runtime === "codex" ? "› Ask Codex to do anything\n" : runtime === "pi" ? "[pi-runner] READY\n" : "❯ \n──────────────\n" } as T);
+      } };
+      const nodeInput = { submitText: (_seat: string, _text: string, options?: { target?: unknown }) => { sentTargets.push(options?.target); return Promise.resolve({ ok: true as const }); },
+        sendKeys: (_seat: string, _keys: string[], selected?: unknown) => { sentTargets.push(selected); return Promise.resolve({ ok: true as const }); } };
+      const hop = runtime === "codex" ? new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput })
+        : runtime === "pi" ? new PiSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput, runnerState: () => ({ ready: true, launchId: "l1", seatGate: 1 } as PiRunnerState), inFlight: () => false })
+        : new ClaudeSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput, now: () => now, eligibility: () => Promise.resolve({ ok: false as const, reason: "no socket" }), writeToSeat: () => Promise.resolve("none" as const) });
+      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind: "sent" });
+      expect(readTargets[0]).toBe(`terminal.get:${hcTerminalName(SEAT)}`);
+      expect(readTargets.slice(1).every((call) => call.endsWith(":t1"))).toBe(true);
+      expect(sentTargets).toEqual([{ terminalAddress: "t1", guardIdentity: target.nodeId }]);
+    });
+
+    it.each(["missing", "duplicate", "unreadable", "unreadable-binding", "replaced"] as const)("does not write when the node address is %s", async (condition) => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: condition === "missing" ? null : "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => {
+        if (condition === "unreadable-binding") throw new Error("binding unreadable");
+        return condition !== "duplicate";
+      } };
+      const hc = { call: <T,>(): Promise<T> => {
+        if (condition === "unreadable") return Promise.reject(new Error("unreadable"));
+        return Promise.resolve({ address: "t2", state: "live" } as T);
+      } };
+      const nodeInput = { submitText: () => { calls.push("write"); return Promise.resolve({ ok: true as const }); }, sendKeys: () => { calls.push("keys"); return Promise.resolve({ ok: true as const }); } };
+      const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: nodeInput });
+      const result = await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true });
+      if (condition === "replaced") expect(result).toMatchObject({ kind: "target_replaced" });
+      else expect(result).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(calls).toEqual([]);
+    });
+
+    it("does not reach a replacement when the name changes after the address observation", async () => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
+      let observed = false; const reads: string[] = [];
+      const hc = { call: <T,>(_method: string, params?: { terminal?: string }): Promise<T> => {
+        const address = params?.terminal ?? ""; reads.push(address);
+        if (address === hcTerminalName(SEAT) && !observed) { observed = true; return Promise.resolve({ address: "t1", state: "live" } as T); }
+        if (address === "t1") return Promise.resolve({ address: "t1", state: "finished" } as T);
+        return Promise.resolve({ address: "t2", state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } } as T);
+      } };
+      const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input });
+      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(reads).toEqual([hcTerminalName(SEAT), "t1"]);
+      expect(calls).toEqual([]);
+    });
+
+    it.each([["session_not_found", "paused", "target_ambiguous"], ["delivery_outcome_unknown", "refused", "delivery_outcome_unknown"]] as const)(
+      "classifies a node-addressed final effect with %s", async (code, kind, reason) => {
+        const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+        const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
+        const hc = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
+          ? { address: "t1", state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+          : { text: "› Ask Codex to do anything\n" }) as T) };
+        const failingInput = { submitText: () => Promise.resolve({ ok: false as const, code, message: "fixture" }), sendKeys: () => Promise.resolve({ ok: false as const, code, message: "fixture" }) };
+        const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input: failingInput });
+        expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind, reason });
+      });
+  });
+
   describe("Claude", () => {
+    it("does not write a recorded-node socket without lifecycle exclusion", async () => {
+      const noExclusion: HopGuard = { target: (name) => guard.target(name), operation: (name, fn, onHeld, id) => guard.operation(name, fn, onHeld, id), targetOfNode: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: "t1" }) };
+      const hop = new ClaudeSeatHop({ rows: store, guard: noExclusion, client, input, now: () => now,
+        eligibility: () => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
+      expect(await hop.attempt({ ...message, expectedNodeId: mintNodeId("n"), nodeAddressed: true })).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(writes).toEqual([]);
+    });
     it("waits when socket eligibility is stale but the recorded node still answers", async () => {
-      const current: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) };
+      const current: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }), targetOfNode: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) };
       const hop = new ClaudeSeatHop({ rows: store, guard: current, client, input, now: () => now,
         eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("other"), endpoint }),
         writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
@@ -230,7 +317,7 @@ describe("the hops", () => {
       expect(writes).toEqual([]);
     });
     it.each([["the selected node", "n", true], ["a replacement node", "replacement", false]])("checks %s before the socket writes", async (_label, actualNode, allowed) => {
-      const guardedTarget: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId(actualNode), session: SEAT, occupant: null, pane: null }) };
+      const guardedTarget: HopGuard = { ...guard, target: () => ({ nodeId: mintNodeId(actualNode), session: SEAT, occupant: null, pane: null }), targetOfNode: () => ({ nodeId: mintNodeId(actualNode), session: SEAT, occupant: null, pane: null }) };
       const hop = new ClaudeSeatHop({
         rows: store, guard: guardedTarget, client, input, now: () => now,
         eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId(actualNode), endpoint }),

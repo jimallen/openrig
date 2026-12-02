@@ -8,9 +8,10 @@ import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-deliv
 import { shellQuote } from "./shell-quote.js";
 import { defaultTmuxFileOps, isTypedLineWidgetSafe, type TmuxFileOps, type TmuxResult } from "./tmux.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
+import type { NodeId } from "../domain/node-id.js";
 
 /** The part of the delivery guard an input needs: the serial lease and the synchronous last check before a write. */
-export type HcInputGuard = Pick<SeatDeliveryGuard, "input" | "checkInput">;
+export type HcInputGuard = Pick<SeatDeliveryGuard, "input" | "checkInput"> & Partial<Pick<SeatDeliveryGuard, "inputNode" | "checkInputNode">>;
 
 /** Places a target the guard cannot resolve on its own: HcLifecycle's probe and launch cases, the tmux adapter's `freshProbes` and
  *  `freshManaged`. One rule, kept there. */
@@ -77,6 +78,9 @@ export interface HcSubmitOptions {
   timeoutMs?: number;
   /** Told how a held connection ended (the core's answer, a refusal, a closed connection, the cap). The record verify reads is kept either way. */
   onHeldEnd?: (end: HcHeldEnd) => void;
+  /** Address already verified against the recorded node under its delivery lease. */
+  terminalAddress?: string;
+  guardIdentity?: NodeId;
 }
 
 const PASTE_START = "\x1b[200~";
@@ -182,20 +186,21 @@ export class HcInput {
   }
 
   /** Press keys named as tmux names them. Keys bypass hc's blocked refusal, so it is made here (see BlockedPolicy). */
-  async sendKeys(target: string, keys: string[], beforeInput?: () => void, options: { blocked?: BlockedPolicy } = {}): Promise<TmuxResult> {
+  async sendKeys(target: string, keys: string[], beforeInput?: () => void, options: { blocked?: BlockedPolicy; terminalAddress?: string; guardIdentity?: NodeId } = {}): Promise<TmuxResult> {
+    if ((options.terminalAddress === undefined) !== (options.guardIdentity === undefined)) return { ok: false, code: "guard_target_unknown", message: "Node and terminal address must be supplied together; nothing was written." };
     const mapped = mapTmuxKeys(keys);
     if (!mapped.ok) return { ok: false, code: "unsupported_key", message: `hc has no key for ${JSON.stringify(mapped.key)}; nothing was pressed` };
     return this.guarded<TmuxResult>(target, async (check) => {
       if (mapped.keys.length === 0) return { ok: true };
       if ((options.blocked ?? "refuse") === "refuse") {
-        const terminal = await this.live(target, "refuse");
+        const terminal = await this.live(target, "refuse", options.terminalAddress);
         if ("ok" in terminal) return terminal;
       }
       check();
       beforeInput?.();
-      await this.client.call("terminal.keys", { terminal: hcTerminalName(target), keys: mapped.keys }, { timeoutMs: this.timing.deliveryTimeoutMs });
+      await this.client.call("terminal.keys", { terminal: options.terminalAddress ?? hcTerminalName(target), keys: mapped.keys }, { timeoutMs: this.timing.deliveryTimeoutMs });
       return { ok: true };
-    });
+    }, options.guardIdentity);
   }
 
   /** Run a POSIX command in the seat's shell. The command travels in a 0600 script that removes itself, so a secret in it
@@ -270,18 +275,19 @@ export class HcInput {
    *  connection open for a bounded time instead of closing it, and `heldId` says so; verify the send, never resend it blind. A blocked
    *  program is refused by hc itself unless `force`. */
   async submitText(target: string, text: string, options: HcSubmitOptions = {}): Promise<HcSubmitResult> {
+    if ((options.terminalAddress === undefined) !== (options.guardIdentity === undefined)) return { ok: false, code: "guard_target_unknown", message: "Node and terminal address must be supplied together; nothing was written." };
     const timeoutMs = options.timeoutMs ?? this.timing.deliveryTimeoutMs + (options.wait ? (options.waitTimeoutSec ?? 180) * 1000 : 0);
     const held = this.heldSends.begin(options.onHeldEnd);
     const result = await this.guarded<HcSubmitResult>(target, async (check) => {
       check();
       options.beforeInput?.();
       const sent = await this.client.call<{ started?: boolean | null; status?: string | null; turn: number; wait?: unknown }>("terminal.send", {
-        terminal: hcTerminalName(target), text,
+        terminal: options.terminalAddress ?? hcTerminalName(target), text,
         ...(options.force ? { force: true } : {}), ...(options.ifStatus ? { if: options.ifStatus } : {}),
         ...(options.wait ? { wait: true, ...(options.waitTimeoutSec !== undefined ? { timeout: options.waitTimeoutSec } : {}) } : {}),
       }, { timeoutMs, ...(held ? { hold: held.hold } : {}) });
       return { ok: true, started: sent.started ?? null, status: sent.status ?? null, turn: sent.turn, ...(sent.wait !== undefined && sent.wait !== null ? { wait: sent.wait } : {}) };
-    });
+    }, options.guardIdentity);
     if (result.ok || result.code !== "delivery_outcome_unknown") { if (held) this.heldSends.release(held.id); return result; }
     if (!held) return { ...result, heldLost: "not_held: too many sends are already being held" };
     if (this.heldSends.state(held.id).kind === "unknown") { this.heldSends.release(held.id); return result; }  // the call failed without ever holding
@@ -293,9 +299,13 @@ export class HcInput {
 
   // ---- internals
 
-  private async guarded<T>(target: string, op: (check: () => void) => Promise<T | Failure>): Promise<T | Failure> {
+  private async guarded<T>(target: string, op: (check: () => void) => Promise<T | Failure>, node?: NodeId): Promise<T | Failure> {
     const guard = this.options.guard;
     try {
+      if (node !== undefined) {
+        if (!guard?.inputNode || !guard.checkInputNode) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
+        return await guard.inputNode(node, () => op(() => guard.checkInputNode!(node)));
+      }
       if (!guard) return await op(() => {});
       const admission = this.options.admission;
       if (admission?.needsAdmission(target)) return await admission.admitted<T | Failure>(target, op, { madeHere: true });
@@ -306,8 +316,8 @@ export class HcInput {
   }
 
   /** The terminal, or the refusal: finished reads as gone, and blocked per policy. */
-  private async live(target: string, blocked: BlockedPolicy): Promise<HcTerminal | Failure> {
-    const terminal = await this.read(target);
+  private async live(target: string, blocked: BlockedPolicy, address?: string): Promise<HcTerminal | Failure> {
+    const terminal = await this.read(target, address);
     if ("ok" in terminal) return terminal;
     if (blocked === "refuse" && terminal.status?.state === "blocked") {
       const kind = terminal.status.kind ? ` (${terminal.status.kind})` : "";
@@ -316,9 +326,9 @@ export class HcInput {
     return terminal;
   }
 
-  private async read(target: string): Promise<HcTerminal | Failure> {
+  private async read(target: string, address?: string): Promise<HcTerminal | Failure> {
     try {
-      const terminal = await this.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(target) });
+      const terminal = await this.client.call<HcTerminal>("terminal.get", { terminal: address ?? hcTerminalName(target) });
       if (terminal.state !== "live") return { ok: false, code: "session_not_found", message: `${target} has finished (${terminal.reason ?? "no reason given"}); nothing was written.` };
       return terminal;
     } catch (err) {

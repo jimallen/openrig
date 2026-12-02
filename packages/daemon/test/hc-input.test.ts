@@ -5,6 +5,7 @@ import type { HcAttachEnd, HcAttachHandlers, HcAttachOpener, HcAttachParams, HcA
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcInput, bracketedPasteOn, mapTmuxKeys, type HcInputGuard } from "../src/adapters/hc-input.js";
 import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
+import { nodeId } from "../src/domain/node-id.js";
 import type { TmuxFileOps } from "../src/adapters/tmux.js";
 
 /** workspaces-sgoa: a typed shell line leads with exactly one space (a startup still reading the terminal eats it instead of
@@ -257,6 +258,33 @@ describe("HcInput.sendText", () => {
 
 /** The delivery guard: the lease wraps the work and the synchronous check comes right before the write. */
 describe("the delivery guard", () => {
+  it("keeps node-targeted sends and keys on the verified HC address under the node lease", async () => {
+    const node = nodeId("n1"); const checked: string[] = [];
+    const guard: HcInputGuard = { input: (_seat, fn) => fn(), checkInput: () => { throw new Error("name guard used"); },
+      inputNode: (id, fn) => { checked.push(`lease:${id}`); return fn(); }, checkInputNode: (id) => { checked.push(`check:${id}`); } };
+    const { client, calls } = fakeClient({ "terminal.get": terminal(), "terminal.send": { turn: 1 }, "terminal.keys": {} });
+    const input = new HcInput(client, fakeAttach(null).opener, { guard });
+    expect((await input.submitText(SEAT, "hello", { terminalAddress: "t4", guardIdentity: node })).ok).toBe(true);
+    expect((await input.sendKeys(SEAT, ["Enter"], undefined, { terminalAddress: "t4", guardIdentity: node })).ok).toBe(true);
+    expect(calls.map((call) => [call.method, call.params.terminal])).toEqual([["terminal.send", "t4"], ["terminal.get", "t4"], ["terminal.keys", "t4"]]);
+    expect(checked).toEqual(["lease:n1", "check:n1", "lease:n1", "check:n1"]);
+  });
+
+  it("refuses a node-targeted write when the node lease is unavailable", async () => {
+    const { client, calls } = fakeClient({ "terminal.send": { turn: 1 } });
+    const result = await new HcInput(client, fakeAttach(null).opener).submitText(SEAT, "hello", { terminalAddress: "t4", guardIdentity: nodeId("n1") });
+    expect(result).toMatchObject({ ok: false, code: "guard_target_unknown" });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses an address or node supplied without its matching counterpart", async () => {
+    const { client, calls } = fakeClient({ "terminal.send": { turn: 1 }, "terminal.keys": {} });
+    const input = new HcInput(client, fakeAttach(null).opener);
+    expect(await input.submitText(SEAT, "hello", { terminalAddress: "t4" })).toMatchObject({ ok: false, code: "guard_target_unknown" });
+    expect(await input.sendKeys(SEAT, ["Enter"], undefined, { guardIdentity: nodeId("n1") })).toMatchObject({ ok: false, code: "guard_target_unknown" });
+    expect(calls).toEqual([]);
+  });
+
   function guardLog(checkError?: Error): { guard: HcInputGuard; log: string[] } {
     const log: string[] = [];
     const guard: HcInputGuard = {

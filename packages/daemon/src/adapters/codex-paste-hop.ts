@@ -20,17 +20,20 @@ import { hcTerminalName } from "./hc-host.js";
 import { HcComposerScreen } from "./hc-composer-screen.js";
 import type { LastHop, LastHopResult, SeatMessage } from "../domain/seat-messaging/ports.js";
 import { MIN_READABLE_COLUMNS, decideStagedAttempt, readComposer, type ComposerScreen } from "../domain/seat-messaging/codex-composer.js";
+import type { NodeId } from "../domain/node-id.js";
 
 /** hc statuses of a seat at its prompt, no turn running. `error` is a turn that ended in an error, for example a Codex content-safety block:
  *  the seat is back at its prompt and takes input (workspaces-b0jr: read as busy, it held a seat's messages for 4.5 h). The composer checks
  *  below still decide what may be typed. hc-delivery's own at-rest set leaves `error` out on purpose: it proves a send was lost. */
 const AT_REST = new Set(["idle", "done", "error"]);
 
+export interface HcDeliveryTarget { terminalAddress: string; guardIdentity: NodeId }
+
 export interface CodexPasteInput {
   /** The paste and the Enter, as one core call. `ifStatus`: hc types only if the seat's status is exactly this, else refuses with
    *  `status_mismatch`. */
-  submitText(seat: string, text: string, options?: { ifStatus?: "working" }): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
-  sendKeys(seat: string, keys: string[]): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
+  submitText(seat: string, text: string, options?: { ifStatus?: "working"; target?: HcDeliveryTarget }): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
+  sendKeys(seat: string, keys: string[], target?: HcDeliveryTarget): Promise<{ ok: true } | { ok: false; code: string; message: string }>;
 }
 
 export class CodexPasteHop implements LastHop {
@@ -42,19 +45,20 @@ export class CodexPasteHop implements LastHop {
   /** workspaces-xzle: this hop types the text it is given and writes no spool. Its composer read holds an urgent text behind anything staged. */
   goesWithoutSpool(): boolean { return true; }
 
-  async attempt(message: SeatMessage): Promise<LastHopResult> {
-    const terminal = hcTerminalName(message.seat);
+  async attempt(message: SeatMessage, target?: HcDeliveryTarget): Promise<LastHopResult> {
+    const terminal = target?.terminalAddress ?? hcTerminalName(message.seat);
     let seat: HcTerminal;
     try {
       seat = await this.client.call<HcTerminal>("terminal.get", { terminal });
-      if (seat.state !== "live") return { kind: "paused", reason: "seat_stopped" };
+      if (seat.state !== "live") return { kind: "paused", reason: target ? "target_ambiguous" : "seat_stopped" };
     } catch (err) {
+      if (target) return { kind: "paused", reason: "target_ambiguous" };
       if (err instanceof HcError && err.kind === "not_found") return { kind: "paused", reason: "seat_stopped" };
       if (err instanceof HcUnavailableError || err instanceof HcOutcomeUnknownError) return { kind: "paused", reason: "seat_stopped" };
       throw err;
     }
-    const read = await this.screen.read(message.seat);
-    if (read.kind === "unavailable") return { kind: "paused", reason: "seat_stopped" };
+    const read = await this.screen.read(message.seat, target?.terminalAddress);
+    if (read.kind === "unavailable") return { kind: "paused", reason: target ? "target_ambiguous" : "seat_stopped" };
     const status = seat.status?.state ?? null;
     if (status === "blocked") return { kind: "paused", reason: "blocked" };
     const steer = status === "working";
@@ -69,9 +73,10 @@ export class CodexPasteHop implements LastHop {
     const decision = decideStagedAttempt(readComposer(read.snapshot), message.body);
     if (decision === "draft") return { kind: "paused", reason: "draft" };
     if (decision === "unreadable") return unreadable();
-    const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"])
-      : await this.input.submitText(message.seat, message.body, ...(steer ? [{ ifStatus: "working" as const }] : []));
+    const sent = decision === "enter_only" ? await this.input.sendKeys(message.seat, ["Enter"], target)
+      : await this.input.submitText(message.seat, message.body, { ...(steer ? { ifStatus: "working" as const } : {}), ...(target ? { target } : {}) });
     if (sent.ok) return { kind: "sent" };
+    if (target && ["session_not_found", "transport_unavailable", "guard_target_unknown", "guard_target_changed"].includes(sent.code)) return { kind: "paused", reason: "target_ambiguous" };
     if (sent.code === "status_mismatch") return { kind: "paused", reason: "busy" };
     // The gate is what says whether it landed. Only a refusal the core gave outright is a reason not to come back.
     return sent.code === "seat_blocked" ? { kind: "paused", reason: "blocked" } : { kind: "refused", reason: sent.code };

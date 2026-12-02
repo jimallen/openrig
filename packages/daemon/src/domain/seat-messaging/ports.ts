@@ -60,6 +60,8 @@ export interface SeatMessage {
   readonly urgency?: SeatMessageUrgency;
   readonly occupantGeneration?: string | null;
   readonly expectedNodeId?: NodeId;
+  /** The admission record names this node; older rows still resolve by name. */
+  readonly nodeAddressed?: boolean;
   readonly farBindingMode?: "far_unbound";
   /** A long message goes one numbered part per turn: the first (from 1) still to arrive. Absent: the first. */
   readonly part?: number;

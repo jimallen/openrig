@@ -8,7 +8,7 @@ import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type
 import { hcTerminalName } from "./hc-host.js";
 import { RESEND_LABEL_GATE_VERSION, SPOOL_GATE_VERSION } from "./hook-gate-version.js";
 import { spooledNote, type SeatMarker } from "./seat-gate-marker.js";
-import { CodexPasteHop, type CodexPasteInput } from "./codex-paste-hop.js";
+import { CodexPasteHop, type CodexPasteInput, type HcDeliveryTarget } from "./codex-paste-hop.js";
 import { HcComposerScreen } from "./hc-composer-screen.js";
 import type { HcInput } from "./hc-input.js";
 import type { PiRunnerState } from "./pi-runner-protocol.js";
@@ -142,10 +142,13 @@ export interface HopGuard {
   /** Required (workspaces-qat8 N2): the replacement check compares this node with the one the pump checked, and a guard without it would
    *  read every guarded attempt as replaced. */
   target(name: string): GuardTarget;
-  operation<T>(name: string, fn: () => Promise<T>, held?: (target: GuardTarget) => Promise<T>): Promise<T>;
+  targetOfNode?(id: NodeId): GuardTarget;
+  terminalAddressIsUnique?(id: NodeId, address: string): boolean;
+  operation<T>(name: string, fn: () => Promise<T>, held?: (target: GuardTarget) => Promise<T>, expectedNodeId?: NodeId): Promise<T>;
   heldByAnotherLifecycle?(name: string): boolean;
+  heldByAnotherLifecycleNode?(id: NodeId): boolean;
   /** A socket write made atomically with respect to lifecycle leases: see SeatDeliveryGuard.outsideLifecycle. */
-  outsideLifecycle?<T>(name: string, fn: (clear: () => boolean) => Promise<T>, held: () => Promise<T>): Promise<T>;
+  outsideLifecycle?<T>(name: string, fn: (clear: () => boolean) => Promise<T>, held: () => Promise<T>, expectedNodeId?: NodeId): Promise<T>;
 }
 
 export type HcHopInput = CodexPasteInput;
@@ -155,16 +158,31 @@ export type HcHopInput = CodexPasteInput;
 export function hcHopInput(hc: Pick<HcInput, "submitText" | "sendKeys">): HcHopInput {
   return {
     submitText: async (seat, text, options) => {
-      const sent = await hc.submitText(seat, text, options?.ifStatus ? { ifStatus: options.ifStatus } : {});
+      const sent = await hc.submitText(seat, text, { ...(options?.ifStatus ? { ifStatus: options.ifStatus } : {}), ...options?.target });
       return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
     },
-    sendKeys: async (seat, keys) => {
-      const sent = await hc.sendKeys(seat, keys);
+    sendKeys: async (seat, keys, target) => {
+      const sent = await hc.sendKeys(seat, keys, undefined, target);
       return sent.ok ? { ok: true } : { ok: false, code: sent.code, message: sent.message };
     },
   };
 }
 type HopClient = Pick<HcClient, "call">;
+
+/** Prove the node's address against HC before reading or writing it. */
+async function deliveryTarget(guard: HopGuard, client: HopClient, seat: string, id?: NodeId): Promise<HcDeliveryTarget | LastHopResult | undefined> {
+  if (id === undefined) return undefined;
+  try {
+    const target = guard.targetOfNode?.(id);
+    if (!target || target.session !== seat || target.pane === null || !guard.terminalAddressIsUnique?.(id, target.pane)) return { kind: "paused", reason: "target_ambiguous" };
+    const found = await client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
+    if (!found.address || found.state !== "live") return { kind: "paused", reason: "target_ambiguous" };
+    if (found.address !== target.pane) return { kind: "target_replaced", reason: "the recorded terminal was replaced" };
+    return { terminalAddress: target.pane, guardIdentity: id };
+  } catch {
+    return { kind: "paused", reason: "target_ambiguous" };
+  }
+}
 
 /** The text an attempt carries: the body, then the markers on the next lines, with no blank line: Codex's composer reads down to a blank
  *  line, so a blank one would hide the marker from the Enter-only check. Null when a row has no nonce, which must never reach a seat. */
@@ -183,15 +201,24 @@ const unmarked: LastHopResult = { kind: "refused", reason: "no_nonce" };
 /** A typed attempt under the delivery guard. A held seat pauses; a changed target is a reason to come back, never a failure. So does a seat under
  *  someone else's lifecycle lease: a pass that queued for that lease would hold the seat's pass, and the startup or handover inside the lease
  *  could never get its own text to the seat. */
-export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHopResult>, expectedNodeId?: NodeId): Promise<LastHopResult> {
-  if (guard.heldByAnotherLifecycle?.(seat)) return Promise.resolve({ kind: "paused", reason: "busy" });
-  return guard.operation<LastHopResult>(seat, async () => {
-    if (expectedNodeId !== undefined && guard.target(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHopResult>, expectedNodeId?: NodeId, nodeAddressed = false): Promise<LastHopResult> {
+  if (nodeAddressed && expectedNodeId === undefined) return Promise.resolve({ kind: "paused", reason: "target_ambiguous" });
+  const recorded = nodeAddressed ? expectedNodeId : undefined;
+  if (recorded === undefined ? guard.heldByAnotherLifecycle?.(seat) : guard.heldByAnotherLifecycleNode?.(recorded)) return Promise.resolve({ kind: "paused", reason: "busy" });
+  return guard.operation<LastHopResult>(seat, () => {
+    if (!nodeAddressed && expectedNodeId !== undefined && guard.target(seat).nodeId !== expectedNodeId) return Promise.resolve({ kind: "target_replaced", reason: "the recorded target node was replaced" });
     return fn();
-  }, () => Promise.resolve({ kind: "paused", reason: "guard_held" }))
+  }, () => Promise.resolve({ kind: "paused", reason: "guard_held" }), recorded)
     .catch((error: unknown) => {
       if ((error as { code?: string }).code === "typing_guard_enabled") return { kind: "paused", reason: "guard_held" } as const;
-      if (expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" } as const;
+      if (expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") {
+        if (nodeAddressed) {
+          try {
+            if (guard.target(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" } as const;
+          } catch { /* An ambiguous name cannot prove a replacement. */ }
+        }
+        return { kind: "paused", reason: "target_ambiguous" } as const;
+      }
       if ((error as { code?: string }).code?.startsWith("guard_")) return { kind: "paused", reason: "busy" } as const;
       throw error;
     });
@@ -201,11 +228,11 @@ export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHop
 /** The processes in a terminal's foreground group, led by `pgid`. Empty when it is not the foreground group now, or it cannot be read. */
 export type ForegroundGroupOf = (pgid: number) => Promise<readonly ForegroundProgram[]>;
 
-async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, groupOf?: ForegroundGroupOf): Promise<{ status: string | null; screen: string; argv: readonly string[] } | LastHopResult> {
-  const terminal = hcTerminalName(seat);
+async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, groupOf?: ForegroundGroupOf, target?: HcDeliveryTarget): Promise<{ status: string | null; screen: string; argv: readonly string[] } | LastHopResult> {
+  const terminal = target?.terminalAddress ?? hcTerminalName(seat);
   try {
     const found = await client.call<HcTerminal>("terminal.get", { terminal });
-    if (found.state !== "live") return { kind: "paused", reason: "seat_stopped" };
+    if (found.state !== "live") return { kind: "paused", reason: target ? "target_ambiguous" : "seat_stopped" };
     if (!isSeatAgent(found, runtime, seat)) {
       const leader = found.foreground?.pid;
       const inGroup = runtime !== "pi" && groupOf !== undefined && leader !== undefined && foregroundHoldsAgent(await groupOf(leader), runtime);
@@ -214,6 +241,7 @@ async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, 
     const { text } = await client.call<{ text: string }>("terminal.read", { terminal, lines: 200 });
     return { status: found.status?.state ?? null, screen: text, argv: found.foreground?.argv ?? [] };
   } catch (error) {
+    if (target) return { kind: "paused", reason: "target_ambiguous" };
     if (error instanceof HcError && error.kind === "not_found") return { kind: "paused", reason: "seat_stopped" };
     if (error instanceof HcUnavailableError || error instanceof HcOutcomeUnknownError) return { kind: "paused", reason: "seat_stopped" };
     throw error;
@@ -225,8 +253,9 @@ function carrying(result: LastHopResult, sent: SeatMessage, given: SeatMessage):
   return result.kind === "sent" && sent !== given ? { kind: "sent", carried: sent.ids } : result;
 }
 
-function sentOrRefused(sent: { ok: true } | { ok: false; code: string; message: string }): LastHopResult {
+function sentOrRefused(sent: { ok: true } | { ok: false; code: string; message: string }, nodeAddressed = false): LastHopResult {
   if (sent.ok) return { kind: "sent" };
+  if (nodeAddressed && ["session_not_found", "transport_unavailable", "guard_target_unknown", "guard_target_changed"].includes(sent.code)) return { kind: "paused", reason: "target_ambiguous" };
   return sent.code === "seat_blocked" ? { kind: "paused", reason: "blocked" } : { kind: "refused", reason: sent.code };
 }
 
@@ -344,8 +373,9 @@ export class ClaudeSeatHop implements LastHop {
   private trySocket(message: SeatMessage, text: string): Promise<LastHopResult | string> {
     const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
     const guard = this.deps.guard;
+    if (message.nodeAddressed && (message.expectedNodeId === undefined || !guard.outsideLifecycle)) return Promise.resolve({ kind: "paused", reason: "target_ambiguous" });
     const attempt = guard.outsideLifecycle
-      ? guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
+      ? guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy, message.nodeAddressed ? message.expectedNodeId : undefined)
       : guard.heldByAnotherLifecycle?.(message.seat) ? busy() : this.socketAttempt(message, text, () => true);
     return attempt.catch((error: unknown) => {
       if (message.expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" } as const;
@@ -408,7 +438,9 @@ export class ClaudeSeatHop implements LastHop {
     if (lastSocketWriteMs !== null && (await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs))) return { kind: "paused", reason: "busy" };
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined) {
-      if (this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      const current = message.nodeAddressed ? this.deps.guard.targetOfNode?.(message.expectedNodeId) : this.deps.guard.target(message.seat);
+      if (!current || (message.nodeAddressed && current.session !== message.seat)) return { kind: "paused", reason: "target_ambiguous" };
+      if (current.nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
     }
     this.deps.rows.recordSocketWrite(id, this.now());
@@ -436,7 +468,9 @@ export class ClaudeSeatHop implements LastHop {
 
   private paste(message: SeatMessage, whole: string): Promise<LastHopResult> {
     return guarded(this.deps.guard, message.seat, async () => {
-      const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup);
+      const target = await deliveryTarget(this.deps.guard, this.deps.client, message.seat, message.nodeAddressed ? message.expectedNodeId : undefined);
+      if (target && "kind" in target) return target;
+      const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup, target);
       if ("kind" in seat) return seat;
       if (seat.status === "blocked") return { kind: "paused", reason: "blocked" };
       const spool = this.spoolRoute && !pastesWhole(message.ids[0]) ? this.deps.spool : undefined;
@@ -447,12 +481,12 @@ export class ClaudeSeatHop implements LastHop {
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
       });
       switch (step.kind) {
-        case "paste": return carrying(sentOrRefused(await this.deps.input.submitText(message.seat, text)), one, message);
-        case "enter_only": return carrying(sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"])), one, message);
+        case "paste": return carrying(sentOrRefused(await this.deps.input.submitText(message.seat, text, target ? { target } : undefined), !!target), one, message);
+        case "enter_only": return carrying(sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"], target), !!target), one, message);
         case "paused": return { kind: "paused", reason: step.reason };
         default: return { kind: "paused", reason: "busy" };
       }
-    }, message.expectedNodeId);
+    }, message.expectedNodeId, message.nodeAddressed);
   }
 
   /** M3: a blocked repeat comes back to the composer. Cleared only at rest, only when it holds exactly this text, only with `ctrl+c`. */
@@ -473,15 +507,17 @@ export class ClaudeSeatHop implements LastHop {
 
   private async clearRepeat(message: SeatMessage, text: string): Promise<void> {
     await guarded(this.deps.guard, message.seat, async () => {
-      const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup);
+      const target = await deliveryTarget(this.deps.guard, this.deps.client, message.seat, message.nodeAddressed ? message.expectedNodeId : undefined);
+      if (target && "kind" in target) return target;
+      const seat = await readSeat(this.deps.client, message.seat, "claude-code", this.deps.foregroundGroup, target);
       if ("kind" in seat) return seat;
       const step = decideClaudeRetry({
         text, socketEligible: false, nowMs: this.now(), lastSocketAttemptMs: null, gateSeen: true,
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
       });
-      if (step.kind === "clear_composer") await this.deps.input.sendKeys(message.seat, ["C-c"]);
+      if (step.kind === "clear_composer") await this.deps.input.sendKeys(message.seat, ["C-c"], target);
       return { kind: "sent" };
-    }, message.expectedNodeId);
+    }, message.expectedNodeId, message.nodeAddressed);
   }
 
   forget(seat: string): void { this.deps.spool?.discardSpool(seat); }
@@ -535,7 +571,9 @@ export class CodexSeatHop implements LastHop {
     const pasteText = markedText(message, this.deps.rows);
     if (pasteText === null) return unmarked;
     return guarded(this.deps.guard, message.seat, async () => {
-      const seat = await readSeat(this.deps.client, message.seat, "codex", this.deps.foregroundGroup);
+      const target = await deliveryTarget(this.deps.guard, this.deps.client, message.seat, message.nodeAddressed ? message.expectedNodeId : undefined);
+      if (target && "kind" in target) return target;
+      const seat = await readSeat(this.deps.client, message.seat, "codex", this.deps.foregroundGroup, target);
       if ("kind" in seat) return seat;
       // A marker can arrive after the pump's gate check, including while the socket attempt is failing.
       if (socketFallback) {
@@ -546,8 +584,9 @@ export class CodexSeatHop implements LastHop {
         if (recorded.every(Boolean)) return { kind: "sent" };
         if (recorded.some(Boolean)) return { kind: "paused", reason: "busy" };
       }
-      return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }), message, whole);
-    }, message.expectedNodeId);
+      return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }, target), message, whole);
+    }, message.expectedNodeId, message.nodeAddressed);
+
   }
 
   private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
@@ -667,7 +706,9 @@ export class PiSeatHop implements LastHop {
     const text = markedText(message, this.deps.rows);
     if (text === null) return Promise.resolve(unmarked);
     return guarded(this.deps.guard, message.seat, async () => {
-      const seat = await readSeat(this.deps.client, message.seat, "pi");
+      const target = await deliveryTarget(this.deps.guard, this.deps.client, message.seat, message.nodeAddressed ? message.expectedNodeId : undefined);
+      if (target && "kind" in target) return target;
+      const seat = await readSeat(this.deps.client, message.seat, "pi", undefined, target);
       if ("kind" in seat) return seat;
       if (seat.status === "blocked") return { kind: "paused", reason: "blocked" };
       const state = this.deps.runnerState(message.seat);
@@ -683,9 +724,9 @@ export class PiSeatHop implements LastHop {
         // Staged text with its Enter lost (M8): this message's marker on the line means Enter alone. Anything else is not ours to send.
         const lastMarker = text.split("\n").pop()!;
         if (!seat.screen.replace(/\s+/g, "").includes(lastMarker.replace(/\s+/g, ""))) return { kind: "paused", reason: "draft" };
-        return sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"]));
+        return sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"], target), !!target);
       }
-      return sentOrRefused(await this.deps.input.submitText(message.seat, text));
-    }, message.expectedNodeId);
+      return sentOrRefused(await this.deps.input.submitText(message.seat, text, target ? { target } : undefined), !!target);
+    }, message.expectedNodeId, message.nodeAddressed);
   }
 }

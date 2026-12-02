@@ -55,6 +55,7 @@ import { listWakeSessionsBySeat } from "./domain/wake-resolve-service.js";
 import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "./domain/seat-delivery-guard.js";
+import { SqliteGuardNodeTargets } from "./adapters/sqlite-guard-node-targets.js";
 import { queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "./domain/queue-wake-ladder.js";
 import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
@@ -748,7 +749,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
-  const deliveryGuard = new SeatDeliveryGuard(db, target => resolveGuardTarget(db, target));
+  const guardNodeTargets = new SqliteGuardNodeTargets(db);
+  const deliveryGuard = new SeatDeliveryGuard(db, target => resolveGuardTarget(db, target), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;
 

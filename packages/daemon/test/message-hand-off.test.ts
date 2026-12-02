@@ -90,6 +90,18 @@ describe("SessionTransport and the pump", () => {
     let built: ReturnType<typeof build>;
     beforeEach(() => { built = build(true); });
 
+    it("keeps an ambiguous name at admission from falling through to direct input", () => {
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const other = rigs.addNode(rigs.createRig("other").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
+      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      const handoff = new PumpHandOff(built.store, built.pump, NO_SEAT_MESSAGING_PORTS);
+      expect(handoff.takes(SEAT)).toBe(true);
+      expect(handoff.accept({ id: messageId("ambiguous"), seat: SEAT, sender: "lead@hr", body: "hello" })).toMatchObject({ kind: "ambiguous" });
+      expect(handoff.handOverFromRetiringOccupant(SEAT, "1970-01-01T00:00:00.000Z", "old")).toEqual({ carried: [], reissued: [], notHandedOver: [] });
+      expect(handoff.countHandOverSince(SEAT, "1970-01-01T00:00:00.000Z")).toBe(0);
+      expect(writes).toEqual([]);
+    });
+
     it("hands a send to the pump: the transport writes nothing, the row is the pump's, and the answer says so", async () => {
       const result = await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" });
       await new Promise((r) => setImmediate(r));

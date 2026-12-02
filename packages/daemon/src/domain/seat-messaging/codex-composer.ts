@@ -32,7 +32,7 @@ export type ComposerScreenRead =
 
 /** Outbound port: one snapshot of a Codex seat's screen. */
 export interface ComposerScreen {
-  read(seat: string): Promise<ComposerScreenRead>;
+  read(seat: string, screenAddress?: string): Promise<ComposerScreenRead>;
 }
 
 const PROMPT_LINE = /^\s*› ?(.*)$/;

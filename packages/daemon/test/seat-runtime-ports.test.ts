@@ -18,6 +18,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -158,6 +159,8 @@ describe("the seats the pump serves", () => {
     declareHook(name);
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(rigId);
     expect(ports.gateFor(name)?.version).toBe(3);
+    const node = db.prepare("SELECT node_id AS id FROM bindings WHERE tmux_session = ?").get(name) as { id: string };
+    expect(ports.gateFor(name, targetNode.node(mintNodeId(node.id)))?.version).toBe(3);
   });
 
   it("a live seat beats an archived one of the same name, and two live ones prove nothing", () => {
@@ -171,5 +174,19 @@ describe("the seats the pump serves", () => {
     const other = rigs.addNode(rigs.createRig("twin").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
     expect(ports.gateFor(old.name)).toBeNull();
+  });
+
+  it.each(["claude-code", "codex", "pi"] as const)("selects the recorded %s node even when another node has the name", (runtime) => {
+    const original = seat(runtime);
+    const own = db.prepare("SELECT node_id AS id FROM bindings WHERE tmux_session = ?").get(original.name) as { id: string };
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const other = rigs.addNode(original.rigId, mintLogicalId("other"), { role: "worker", runtime: "fixture" });
+    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: original.name });
+    declareHook(original.name); sidecar(roots().pi, original.name, { seatGate: 1 });
+    expect(ports.gateFor(original.name)).toBeNull();
+    const target = targetNode.node(mintNodeId(own.id));
+    expect(ports.gateFor(original.name, target)).not.toBeNull();
+    expect(ports.hopFor(original.name, target)).toBeInstanceOf(runtime === "pi" ? PiSeatHop : runtime === "codex" ? CodexSeatHop : ClaudeSeatHop);
+    expect(ports.gateFor(original.name, targetNode.node(other.id))).toBeNull();
   });
 });

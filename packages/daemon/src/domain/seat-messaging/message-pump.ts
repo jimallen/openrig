@@ -115,9 +115,9 @@ export class MessagePump {
   /** Ends a row nobody should still deliver. False when it was not open. Only the head can have text in the seat's spool. */
   cancel(id: MessageId, reason: string, actor: string | null = null): boolean {
     const seat = this.deps.store.seatOf(id);
-    const head = seat !== null && this.deps.store.headOf(seat)?.id === id;
+    const head = seat === null ? null : this.deps.store.headOf(seat);
     const cancelled = this.deps.store.cancel(id, reason, new Date(this.clock()).toISOString(), actor);
-    if (cancelled && head) this.forgetText(seat);
+    if (cancelled && seat !== null && head?.id === id) this.forgetText(seat, head.targetNode);
     return cancelled;
   }
 
@@ -168,9 +168,10 @@ export class MessagePump {
   private rejoinHeld(): void {
     const at = new Date(this.clock()).toISOString();
     for (const held of this.deps.store.listHeld()) {
-      const fate = this.deps.directory.fate(held.seat, held.binding?.occupant ? { generation: held.binding.occupant, acceptedAt: null } : undefined);
+      const admitted: TargetNode | undefined = held.binding ? { kind: "node", nodeId: held.binding.nodeId } : undefined;
+      const fate = this.deps.directory.fate(held.seat, held.binding ? { generation: held.binding.occupant, acceptedAt: null, admitted } : undefined);
       if (fate.kind === "gone" || fate.kind === "removed") { this.deps.store.adoptHeld(held.id, at, fate.kind === "removed" ? held.binding?.occupant ?? null : null); continue; }
-      if (!this.deps.ports.gateFor(held.seat)) continue;
+      if (!this.deps.ports.gateFor(held.seat, admitted)) continue;
       const status = this.deps.held.status(held.binding, held.seat);
       if (status === "occupant_changed") this.deps.store.adoptHeld(held.id, at, held.binding?.occupant ?? "unknown");
       else if (status === "lifted") this.deps.store.adoptHeld(held.id, at, null);
@@ -228,13 +229,13 @@ export class MessagePump {
     // passed again, and it holds every later urgent row, so urgent rows keep their order (verify-sec F1).
     const urgent = this.deps.store.urgentBehind(head);
     if (!urgent || (urgent.attempts !== 0 && !(includeUncertain && (isUnknownDelivery(urgent) || urgent.pauseReason === "guard_held")))) return null;
-    const hop = this.deps.ports.hopFor(urgent.seat);
+    const hop = this.deps.ports.hopFor(urgent.seat, urgent.targetNode);
     return hop?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(urgent))) === true ? urgent : null;
   }
 
   /** Only an urgent Codex no-spool write enters the bounded path; other unknown writes keep their existing retry behavior. */
   private canBoundUnknown(message: StoredMessage): boolean {
-    return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
+    return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat, message.targetNode)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
 
   private expireBounded(message: StoredMessage): Visit | undefined {
@@ -252,14 +253,14 @@ export class MessagePump {
   }
 
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
-    const gate = this.deps.ports.gateFor(message.seat);
+    const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
     if (!gate) {
       const bounded = this.expireBounded(message);
       if (bounded !== undefined) return bounded;
       // A row the pump took whose seat has no gate now: the seat's rig was archived, or never had the seat (Jim, 2026-11-01). Any other row on a gateless seat is
       // not the pump's, in any fate: nothing here can know what reached it. It stays as it is, and shows on health.
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
-      if (fate?.kind === "unknown" && message.targetNode.kind === "node") {
+      if (message.targetNode.kind === "node" && (fate?.kind === "unknown" || this.deps.directory.fate(message.seat).kind === "unknown")) {
         this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, "target_ambiguous");
       }
       return fate?.kind === "removed" ? this.end(message, fate.reason, true, "target_replaced")
@@ -273,7 +274,7 @@ export class MessagePump {
       const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
       if (!this.deps.store.recordReceived(lookup.record, gate.version)) return "stop";
       if (sent.length > 0) await this.tidyAfterReceived(sent);
-      this.forgetText(message.seat);
+      this.forgetText(message.seat, message.targetNode);
       return "next";
     }
     const bounded = this.expireBounded(message);
@@ -424,7 +425,7 @@ export class MessagePump {
   }
 
   private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined, urgentPrevisit: boolean): Promise<Visit> {
-    const hop = this.deps.ports.hopFor(message.seat);
+    const hop = this.deps.ports.hopFor(message.seat, message.targetNode);
     if (!hop) return "stop";
     const now = this.clock();
     if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
@@ -433,7 +434,7 @@ export class MessagePump {
     if (!this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs))) return "stop";
     let result: LastHopResult;
     try {
-      result = await hop.attempt({ ...this.seatMessage(rows), ...(expectedNodeId === undefined ? {} : { expectedNodeId }), ...(part === undefined ? {} : { part }) });
+      result = await hop.attempt({ ...this.seatMessage(rows), ...(expectedNodeId === undefined ? {} : { expectedNodeId }), ...(message.targetNode.kind === "node" ? { nodeAddressed: true } : {}), ...(part === undefined ? {} : { part }) });
     } catch (error) {
       result = { kind: "refused", reason: `the hop threw: ${(error as Error).message}` };
     }
@@ -467,9 +468,9 @@ export class MessagePump {
     };
   }
 
-  private forgetText(seat: string): void {
+  private forgetText(seat: string, target?: TargetNode): void {
     try {
-      this.deps.ports.hopFor(seat)?.forget?.(seat);
+      this.deps.ports.hopFor(seat, target)?.forget?.(seat);
     } catch (error) {
       this.log(`seat ${seat}: clearing its spool failed: ${(error as Error).message}`);
     }
@@ -478,7 +479,7 @@ export class MessagePump {
   private async tidyAfterReceived(rows: readonly StoredMessage[], part?: number): Promise<void> {
     const message = rows[0]!;
     try {
-      await this.deps.ports.hopFor(message.seat)?.afterReceived?.({ ...this.seatMessage(rows), ...(part === undefined ? {} : { part }) });
+      await this.deps.ports.hopFor(message.seat, message.targetNode)?.afterReceived?.({ ...this.seatMessage(rows), ...(message.targetNode.kind === "node" ? { expectedNodeId: message.targetNode.nodeId, nodeAddressed: true } : {}), ...(part === undefined ? {} : { part }) });
     } catch (error) {
       this.log(`message ${message.id}: tidying the seat after it arrived failed: ${(error as Error).message}`);
     }
@@ -496,7 +497,7 @@ export class MessagePump {
     const closed = returned.kind === "returned"
       ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at, evidence)
       : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at, evidence);
-    if (closed && clearSpool) this.forgetText(message.seat);
+    if (closed && clearSpool) this.forgetText(message.seat, message.targetNode);
     return closed ? "next" : "stop";
   }
 }

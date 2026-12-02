@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
+import { hcHopInput } from "../src/adapters/seat-hops.js";
 import { codexSeatGate, reconcileCodexSeatGate } from "../src/adapters/codex-seat-gate.js";
 import { HookSeenStore, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
@@ -33,7 +34,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     core.start();
     home = mkdtempSync(join(tmpdir(), "codex-hop-"));
     input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env.HOME)));
-    hop = new CodexPasteHop(core.client, input);
+    hop = new CodexPasteHop(core.client, hcHopInput(input));
   });
   afterAll(() => {
     core.stop();
