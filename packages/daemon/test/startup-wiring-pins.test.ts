@@ -371,3 +371,38 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
     }
   });
 });
+
+describe("chat port startup composition", () => {
+  it("routes chat and AskService search through an injected port", async () => {
+    const { rigId } = await import("../src/domain/rig-id.js");
+    const messages: import("../src/domain/chat-repository.js").ChatMessage[] = [];
+    const searchChat = vi.fn((id: import("../src/domain/rig-id.js").RigId, pattern: string) => messages.filter(m => m.rigId === id && m.body.includes(pattern)));
+    const port: import("../src/domain/chat-repository.js").ChatMessages = {
+      send: (id, sender, body) => { const m = { id: "chat-1", rigId: id, sender, kind: "message", body, topic: null, createdAt: "2026-01-01 10:00:00" }; messages.push(m); return m; },
+      sendTopic: (id, sender, topic, body = "") => ({ id: "topic-1", rigId: id, sender, kind: "topic", body, topic, createdAt: "2026-01-01 10:00:00" }),
+      topicStarted: () => false, history: (id) => messages.filter(m => m.rigId === id),
+      timestampParses: () => true, latest: (id) => messages.filter(m => m.rigId === id),
+      searchChat,
+      clear: () => ({ deleted: 0 }),
+    };
+    const savedHome = process.env.OPENRIG_HOME;
+    process.env.OPENRIG_HOME = path.join(scratch, "chat-home");
+    const result = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "chat-wiring.sqlite"), chatMessages: port });
+    try {
+      const rig = result.deps.rigRepo.createRig("chat-wiring");
+      port.send(rigId(rig.id), "alice", "needle report");
+      const response = await result.app.request(`/api/rigs/${rig.id}/chat/history`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toHaveLength(1);
+      if (!result.deps.askService) throw new Error("ask service missing");
+      const answer = await result.deps.askService.ask("chat-wiring", "needle");
+      expect(answer.evidence.chatExcerpts).toEqual([expect.stringContaining("needle report")]);
+      expect(searchChat).toHaveBeenCalledWith(rig.id, "needle");
+    } finally {
+      result.contextMonitor.stop();
+      result.eventLoopMonitor.stop();
+      result.db.close();
+      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+    }
+  }, 60000);
+});

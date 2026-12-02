@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
-import type { ChatRepository } from "../domain/chat-repository.js";
+import type { ChatMessages } from "../domain/chat-repository.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
@@ -17,8 +17,8 @@ function escapeControlChars(value: string): string {
 export function chatRoutes(): Hono {
   const app = new Hono();
 
-  function getChatRepo(c: { get: (key: string) => unknown }): ChatRepository {
-    return c.get("chatRepo" as never) as ChatRepository;
+  function getChatRepo(c: { get: (key: string) => unknown }): ChatMessages {
+    return c.get("chatRepo" as never) as ChatMessages;
   }
 
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {

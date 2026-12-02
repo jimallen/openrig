@@ -215,7 +215,8 @@ import { HistoryQuery } from "./domain/history-query.js";
 import { AskService } from "./domain/ask-service.js";
 import { WakeResolveService } from "./domain/wake-resolve-service.js";
 import type { WakeSessionRow } from "./domain/wake-resolver.js";
-import { ChatRepository } from "./domain/chat-repository.js";
+import { chatSearch, type ChatMessages } from "./domain/chat-repository.js";
+import { SqliteChatMessages } from "./adapters/sqlite-chat-messages.js";
 import { StreamStore } from "./domain/stream-store.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
@@ -351,6 +352,8 @@ import { SqliteRigDirectory } from "./adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "./adapters/sqlite-session-records.js";
 
 interface DaemonOptions {
+  /** Optional chat port for composed callers; defaults to SQLite. */
+  chatMessages?: ChatMessages;
   dbPath?: string;
   /** Seat Messaging S3: the seats the pump may serve. Default: none. S2 and S4 wire real gates; a test passes a stub. */
   seatMessagingPorts?: import("./domain/seat-messaging/pump-ports.js").SeatMessagingPorts;
@@ -2148,7 +2151,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       });
       return t;
     })(),
-    chatRepo: new ChatRepository(db),
+    chatRepo: opts?.chatMessages ?? new SqliteChatMessages(db),
     streamStore,
     slowOpRecorder,
     queueRepo: queueRepoInstance,
@@ -2187,19 +2190,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             resolve({ stdout: stdout ?? "", exitCode: typeof exitCode === "number" ? exitCode : 1 });
           });
         });
-      const chatRepoForAsk = new ChatRepository(db);
+      const chatRepoForAsk = opts?.chatMessages ?? new SqliteChatMessages(db);
       const historyQuery = new HistoryQuery({
         host: hostEnvironment,
         transcriptsRoot: transcriptStore.enabled ? transcriptsRoot : compatibleTranscriptsRoot,
         exec: execDep,
         // Seats on their own Claude config home keep their conversations under <home>/projects.
         seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots(),
-        chatSearchFn: (rigId: RigId, pattern: string) =>
-          chatRepoForAsk.searchChat(rigId, pattern).map((m) => ({
-            sender: m.sender,
-            body: m.body,
-            createdAt: m.createdAt,
-          })),
+        chatSearchFn: chatSearch(chatRepoForAsk),
       });
       return new AskService({
         psProjectionService,

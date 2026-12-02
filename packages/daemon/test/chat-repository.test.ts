@@ -8,22 +8,22 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
-import { ChatRepository } from "../src/domain/chat-repository.js";
+import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-describe("ChatRepository", () => {
+describe("SqliteChatMessages", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  let chatRepo: ChatRepository;
+  let chatRepo: SqliteChatMessages;
   let rigId: string;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, chatMessagesSchema]);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    chatRepo = new ChatRepository(db);
+    chatRepo = new SqliteChatMessages(db);
     const rig = rigRepo.createRig("test-rig");
     rigId = rig.id;
   });

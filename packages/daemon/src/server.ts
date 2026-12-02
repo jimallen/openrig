@@ -109,7 +109,7 @@ import { contextPacksRoutes } from "./routes/context-packs.js";
 import { agentImagesRoutes } from "./routes/agent-images.js";
 import type { SpecReviewService } from "./domain/spec-review-service.js";
 import type { SpecLibraryService } from "./domain/spec-library-service.js";
-import type { ChatRepository } from "./domain/chat-repository.js";
+import type { ChatMessages } from "./domain/chat-repository.js";
 import { whoamiRoutes } from "./routes/whoami.js";
 import { providerRoutes } from "./routes/provider.js";
 import type { ProviderService } from "./domain/provider/provider-service.js";
@@ -312,7 +312,7 @@ export interface AppDeps {
   hostDirectory?: HostDirectory;
   askService?: AskService;
   wakeResolveService?: WakeResolveService;
-  chatRepo?: ChatRepository;
+  chatRepo?: ChatMessages;
   streamStore?: StreamStore;
   classifierOccupants?: ClassifierOccupants;
   slowOpRecorder?: SlowOperationInstrumentation;

@@ -9,7 +9,7 @@ import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessio
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { ChatRepository } from "../src/domain/chat-repository.js";
+import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { chatRoutes } from "../src/routes/chat.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
@@ -23,7 +23,7 @@ function setupDb(): Database.Database {
   return db;
 }
 
-function createApp(opts: { db: Database.Database; chatRepo: ChatRepository; eventBus: EventBus }): Hono {
+function createApp(opts: { db: Database.Database; chatRepo: SqliteChatMessages; eventBus: EventBus }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.set("chatRepo" as never, opts.chatRepo);
@@ -38,7 +38,7 @@ function createApp(opts: { db: Database.Database; chatRepo: ChatRepository; even
 describe("chat routes", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  let chatRepo: ChatRepository;
+  let chatRepo: SqliteChatMessages;
   let eventBus: EventBus;
   let app: Hono;
   let rigId: string;
@@ -46,7 +46,7 @@ describe("chat routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    chatRepo = new ChatRepository(db);
+    chatRepo = new SqliteChatMessages(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     app = createApp({ db, chatRepo, eventBus });
     const rig = rigRepo.createRig("test-rig");
