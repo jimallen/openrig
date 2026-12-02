@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // PL-016 source-cwd roundtrip tests.
 //
 // Pins:
@@ -105,7 +106,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -147,7 +148,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -180,7 +181,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
     });
 
@@ -213,7 +214,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
     const capturer = new SnapshotCapturer({
-      db, rigRepo, sessionRegistry, agentImageLibrary: library,
+      db, sessionNames: new SqliteSessionNameLookup(db), rigRepo, sessionRegistry, agentImageLibrary: library,
       targetRoot: userRoot,
     });
 

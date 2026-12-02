@@ -1,10 +1,12 @@
+import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type Database from "better-sqlite3";
 import type { SessionRecords } from "../domain/session-records.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import type { DiscoveryOutcome, ForkSources, ForkSourceShape } from "../domain/agent-images/fork-sources.js";
 
 export class SqliteForkSources implements ForkSources {
-  constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) {}
+  private readonly sessionNames: SqliteSessionNameLookup;
+  constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) { this.sessionNames = new SqliteSessionNameLookup(db); }
   source(sourceSession: string): ForkSourceShape | null {
     // SELECT * keeps older databases without newer optional columns readable.
     const latest = this.sessions.sessionByName(sourceSession);
@@ -23,5 +25,5 @@ export class SqliteForkSources implements ForkSources {
       label: (row["label"] as string | null) ?? null,
     };
   }
-  resumeToken(sessionName: string): DiscoveryOutcome { return discoverResumeToken(this.db, sessionName); }
+  resumeToken(sessionName: string): DiscoveryOutcome { return discoverResumeToken(this.db, this.sessionNames, sessionName); }
 }

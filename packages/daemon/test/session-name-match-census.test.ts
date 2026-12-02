@@ -17,7 +17,6 @@ const NAMES = new Set(["findLatestSessionNameMatch"]);
 /** Production callers, `file#function: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/agent-activity-store.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/domain/agent-images/resume-token-discovery.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/rig-mode/operating-posture.ts#findLatestSessionNameMatch": 1,
   "daemon/src/domain/workflow-projector.ts#findLatestSessionNameMatch": 1,

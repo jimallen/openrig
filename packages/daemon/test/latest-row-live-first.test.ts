@@ -1,3 +1,4 @@
+import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteForkSources } from "../src/adapters/sqlite-fork-sources.js";
 import { createDb } from "../src/db/connection.js";
@@ -106,14 +107,55 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     expect(nodeRuntimeOf(db, NAME)).toBe("codex");
   });
 
+  it("resume-token discovery refuses a lookup on another connection", () => {
+    const other = createDb();
+    try {
+      expect(() => discoverResumeToken(db, new SqliteSessionNameLookup(other), NAME))
+        .toThrow("resume-token discovery: session names must share the same database connection");
+    } finally { other.close(); }
+  });
+
   it("resume-token-discovery returns the live seat's native thread id", () => {
-    const outcome = discoverResumeToken(db, NAME);
+    const outcome = discoverResumeToken(db, new SqliteSessionNameLookup(db), NAME);
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
       expect(outcome.result.runtime).toBe("codex");
       expect(outcome.result.nativeId).toBe("LIVE-TOKEN");
       expect(outcome.result.nodeCwd).toBe("/live/cwd");
     }
+  });
+
+  it("resume-token discovery sees uncommitted writes on its connection and rollback", () => {
+    const names = new SqliteSessionNameLookup(db);
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("TX-TOKEN", live.sessionId);
+      const result = discoverResumeToken(db, names, NAME);
+      expect(result.ok && result.result.nativeId).toBe("TX-TOKEN");
+      throw new Error("rollback control");
+    })()).toThrow("rollback control");
+    const result = discoverResumeToken(db, names, NAME);
+    expect(result.ok && result.result.nativeId).toBe("LIVE-TOKEN");
+  });
+
+  it("both discovery adapters use their own connection and see the same transaction", () => {
+    const fork = new SqliteForkSources(db, new SqliteSessionRecords(db));
+    const handover = new SqliteSeatHandoverFacts(db);
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("TX-ADAPTER-TOKEN", live.sessionId);
+      for (const result of [fork.resumeToken(NAME), handover.discoverResumeToken(NAME)]) {
+        expect(result.ok && result.result.nativeId).toBe("TX-ADAPTER-TOKEN");
+      }
+      throw new Error("rollback control");
+    })()).toThrow("rollback control");
+    for (const result of [fork.resumeToken(NAME), handover.discoverResumeToken(NAME)]) {
+      expect(result.ok && result.result.nativeId).toBe("LIVE-TOKEN");
+    }
+  });
+
+  it("resume-token discovery reports a missing source", () => {
+    const result = discoverResumeToken(db, new SqliteSessionNameLookup(db), "missing@alpha");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.code).toBe("session_not_found");
   });
 
   it("wake listing offers the live session first and leaves the archived one out", () => {

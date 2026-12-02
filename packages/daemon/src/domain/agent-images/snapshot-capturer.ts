@@ -13,6 +13,7 @@
 // honesty (no fabricated tokens; no auto-fallback to fresh).
 
 import type Database from "better-sqlite3";
+import type { SessionNameLookup } from "../session-name-lookup.js";
 import type { SessionRegistry } from "../session-registry.js";
 import type { RigRepository } from "../rig-repository.js";
 import {
@@ -40,6 +41,7 @@ export interface CaptureSnapshotResult {
 
 export interface SnapshotCapturerDeps {
   db: Database.Database;
+  sessionNames: SessionNameLookup;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   agentImageLibrary: AgentImageLibraryService;
@@ -54,6 +56,7 @@ export class SnapshotCapturer {
   private readonly now: () => Date;
 
   constructor(deps: SnapshotCapturerDeps) {
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SnapshotCapturer: session names must share the same database connection");
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
   }
@@ -62,7 +65,7 @@ export class SnapshotCapturer {
     const { sourceSession, name } = opts;
     const version = opts.version ?? "1";
 
-    const discovery = discoverResumeToken(this.deps.db, sourceSession);
+    const discovery = discoverResumeToken(this.deps.db, this.deps.sessionNames, sourceSession);
     if (!discovery.ok) {
       throw new AgentImageError(
         discovery.failure.code === "session_not_found" ? "image_not_found" : "runtime_mismatch",

@@ -10,7 +10,7 @@
 // than fabricating one (docs/as-built/architecture/adapters-and-runtimes.md § Resume honesty).
 
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
+import type { SessionNameLookup } from "../session-name-lookup.js";
 import type { NodeId } from "../node-id.js";
 import type { SessionName } from "../session-name.js";
 
@@ -18,8 +18,9 @@ import type { SessionName } from "../session-name.js";
 import type { DiscoveryOutcome } from "./fork-sources.js";
 export type { DiscoveryResult, DiscoveryFailure, DiscoveryOutcome } from "./fork-sources.js";
 
-export function discoverResumeToken(db: Database.Database, sourceSession: string): DiscoveryOutcome {
-  const latest = findLatestSessionNameMatch(db, sourceSession);
+export function discoverResumeToken(db: Database.Database, sessionNames: SessionNameLookup, sourceSession: string): DiscoveryOutcome {
+  if (!sessionNames.sharesConnectionWith(db)) throw new Error("resume-token discovery: session names must share the same database connection");
+  const latest = sessionNames.latest(sourceSession);
   const sessionRow = latest
     ? db.prepare("SELECT id, node_id, resume_token FROM sessions WHERE id = ?").get(latest.id) as { id: string; node_id: NodeId; resume_token: string | null } | undefined
     : undefined;
