@@ -246,14 +246,14 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const state = { ...sentinel, projects: field === "projects" ? [] : { [f.cwd]: [] } };
     const before = JSON.stringify(state);
     fs.writeFileSync(f.statePath, before);
-    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [] });
+    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(before);
     expect(f.writes).toEqual([]);
   });
   it.each(["{broken", "[]", "null"])("preserves unmergeable selected state (%s), without falling back", async text => {
     const f = fixture("alternate", true, true);
     fs.writeFileSync(f.statePath, text);
-    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [] });
+    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(text);
     expect(f.writes).toEqual([]);
     for (const [file, before] of f.untouched) expect(fs.readFileSync(file, "utf8")).toBe(before);
@@ -261,7 +261,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
   it("preserves unreadable selected state without writing another home", async () => {
     const f = fixture("alternate", true, true);
     f.fsOps.readFile = () => { throw Error("synthetic read refusal"); };
-    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [] });
+    expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(JSON.parse(fs.readFileSync(f.statePath, "utf8"))).toEqual(sentinel);
     expect(f.writes).toEqual([]);
   });
@@ -269,7 +269,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     it(`${selection}; ${separateHomes ? "two homes" : "same home"}; ${populated ? "populated" : "fresh"}`, async () => {
       const f = fixture(selection, separateHomes, populated);
       // The ordinary prelaunch delivery + launch seams, with no rigbundle involved.
-      expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [] });
+      expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
       expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
       const observed = f.launches[0];
       if (process.env.BOOTSTRAP_FIXTURE_RECEIPTS) fs.appendFileSync(process.env.BOOTSTRAP_FIXTURE_RECEIPTS, JSON.stringify({
@@ -343,7 +343,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     fs.writeFileSync(f.statePath, text);
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
     cleanup.push(() => warn.mockRestore());
-    expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }))).toEqual({ delivered: 0, failed: [] });
+    expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }))).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(text);
     const homeFile = path.join(f.env.HOME!, ".claude.json");
     expect(f.writes).toEqual([homeFile]);
@@ -382,7 +382,7 @@ describe.skipIf(process.platform === "win32")("an already-provisioned state file
     for (const file of files) fs.writeFileSync(file, provisioned(f.cwd, { location: file }));
     const before = files.map(file => fs.readFileSync(file, "utf8"));
     const binding = route === "managed" ? f.binding : classicLaunch(f, { HOME: f.env.HOME });
-    expect(await f.adapter.deliverStartup([], binding)).toEqual({ delivered: 0, failed: [] });
+    expect(await f.adapter.deliverStartup([], binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(f.writes).toEqual([]);
     expect(files.map(file => fs.readFileSync(file, "utf8"))).toEqual(before);
   });

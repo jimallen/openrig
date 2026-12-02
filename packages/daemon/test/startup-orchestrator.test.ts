@@ -253,18 +253,18 @@ describe("StartupOrchestrator", () => {
     expect(recordDelivered).not.toHaveBeenCalled();
   });
 
-  it.each(["mismatched paths", "missing post-launch report"])("does not record incomplete role evidence: %s", async (scenario) => {
+  it.each(["mismatched paths", "missing post-launch report", "explicit empty post-launch report"])("distinguishes role reports: %s", async (scenario) => {
     const seed = seedSession(); const recordDelivered = vi.fn();
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const known = "/release-a/known";
     const adapter = mockAdapter({ deliverStartup: vi.fn((files: ResolvedStartupFile[]) => Promise.resolve(files.some((file) => file.deliveryHint === "send_text")
-      ? { delivered: 1, failed: [] }
+      ? { delivered: 1, failed: [], ...(scenario === "explicit empty post-launch report" ? { deliveredRoleFiles: [] } : {}) }
       : { delivered: 1, failed: [], deliveredRoleFiles: [scenario === "mismatched paths" ? "/release-a/other" : known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
     const post: ResolvedStartupFile = { path: "extra.md", absolutePath: "/release-a/extra.md", ownerRoot: "/release-a", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
-      .startNode(makeInput(seed, { adapter, resolvedStartupFiles: scenario === "missing post-launch report" ? [post] : [] }));
+      .startNode(makeInput(seed, { adapter, resolvedStartupFiles: scenario === "mismatched paths" ? [] : [post] }));
     expect(result.ok).toBe(true);
-    expect(recordDelivered).not.toHaveBeenCalled();
+    expect(recordDelivered).toHaveBeenCalledTimes(scenario === "explicit empty post-launch report" ? 1 : 0);
   });
 
   it.each([
