@@ -240,7 +240,17 @@ export interface ReviewSettledCandidate {
   qitemId: QitemId; at: StoredTime; actorSession: string; closureTarget: string | null; summary: string | null;
 }
 
+/** Candidate trail for retention: stored times are preserved for the age decision. */
+export interface RetentionTransitionCandidate {
+  qitemId: QitemId;
+  trail: Array<[number, string]>;
+}
+
 export interface QueueTransitions {
+  /** Stream terminal items with old stored trails and no live workflow frontier. */
+  retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate>;
+  /** Number of transitions in the live history. */
+  retentionTransitionCount(): number;
   /** Stored closure-overdue transition times for one item, from the selected log. */
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null>;
   /** Most recent transition into pending, ignoring consecutive pending rows. */

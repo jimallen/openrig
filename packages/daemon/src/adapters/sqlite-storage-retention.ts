@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
 import {
   archiveAgedTerminalTransitions,
   countArchivableTransitions,
@@ -251,7 +252,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       nowIso: plan.nowIso,
       terminalStates: plan.policy.terminalStates,
       transitionsRetentionDays,
-    });
+    }, new SqliteQueueTransitions(this.db));
     return {
       total: c.total,
       prunable: c.stale,
@@ -463,7 +464,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
       terminalStates: plan.policy.terminalStates,
       transitionsRetentionDays: plan.policy.transitionsRetention.hours / 24,
       batchSize: plan.policy.batchSize,
-    });
+    }, new SqliteQueueTransitions(this.db));
   }
 
   pruneWatchdogHistoryBatch(plan: RetentionCutoffPlan): RetentionPruneBatchResult {

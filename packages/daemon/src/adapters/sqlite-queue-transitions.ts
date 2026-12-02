@@ -21,6 +21,7 @@ import {
   type QueueTransitionInput,
   type ReviewSettledCandidate,
   type QueueTransitions,
+  type RetentionTransitionCandidate,
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
   type RecentQueueTransitionScope,
@@ -58,6 +59,27 @@ interface RecentQueueTransitionRow {
 
 /** SQLite adapter for the queue's append-only transition log (queue_transitions and its archive). SQL moved verbatim from QueueTransitionLog. */
 export class SqliteQueueTransitions implements QueueTransitions {
+  retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate> {
+    const placeholders = Array.from({ length: states.length }, () => "?").join(", ");
+    const candidates = this.db.prepare(`SELECT q.qitem_id AS qitemId,
+              (SELECT json_group_array(json_array(t.transition_id, t.ts)) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) AS trail
+         FROM queue_items q
+        WHERE q.state IN (${placeholders})
+          AND (SELECT MAX(t.ts) FROM queue_transitions t WHERE t.qitem_id = q.qitem_id) < ?
+          AND NOT EXISTS (SELECT 1 FROM workflow_instances wi
+             WHERE wi.status IN ('active','waiting')
+               AND wi.current_frontier_json LIKE '%"' || q.qitem_id || '"%')`);
+    return (function* (): Iterable<RetentionTransitionCandidate> {
+      for (const row of candidates.iterate(...states, dayCeiling) as Iterable<{ qitemId: string; trail: string }>) {
+        yield { qitemId: mintQitemId(row.qitemId), trail: JSON.parse(row.trail) as Array<[number, string]> };
+      }
+    })();
+  }
+
+  retentionTransitionCount(): number {
+    return (this.db.prepare("SELECT count(*) AS total FROM queue_transitions").get() as { total: number }).total;
+  }
+
   private readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */

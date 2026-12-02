@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -351,7 +352,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       seedFixture(dbLegacy);
       seedFixture(dbNew);
 
-      await runQueueRetentionSweep(dbLegacy, { nowIso: NOW, watchdogKeepPerJob: 2, batchSize: 10 });
+      await runQueueRetentionSweep(dbLegacy, { nowIso: NOW, watchdogKeepPerJob: 2, batchSize: 10 }, new SqliteQueueTransitions(dbLegacy));
       const summary = await new RetentionSweepService(new SqliteStorageRetentionAdapter(dbNew)).runSweep(
         RetentionPolicy.create({ watchdogKeepPerJob: 2, batchSize: 10 }),
         NOW,

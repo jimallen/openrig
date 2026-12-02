@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeStateFs } from "../src/adapters/node-slack-state-files.js";
 import { nodeDispatchBufferFiles } from "../src/adapters/node-dispatch-buffer-files.js";
 import { nodeHumanRegistryFiles } from "../src/adapters/node-human-registry-files.js";
@@ -156,7 +157,7 @@ describe("complete human notifications", () => {
     expect(await makeHumanReplyResolver(repo, { act } as never)({ qitemId: item.qitemId, actorSession: request.destinationSession, decision: "Thanks" } as never)).toBe("not-applicable");
     expect(act).not.toHaveBeenCalled();
     // Receipt retention remains queryable without keeping terminal transitions hot.
-    archiveAgedTerminalTransitions(db, { nowIso: "2099-01-02T00:00:00Z", batchSize: 10 });
+    archiveAgedTerminalTransitions(db, { nowIso: "2099-01-02T00:00:00Z", batchSize: 10 }, new SqliteQueueTransitions(db));
     expect(repo.listDeliveredHumanUpdates({ limit: 1 })[0]?.qitemId).toBe(item.qitemId);
   });
 

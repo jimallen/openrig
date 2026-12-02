@@ -63,7 +63,7 @@ describe("archived audit identity — real migration, writer and history readers
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });
     const familyBefore = log.listForHandoffWindow(mintQitemId("archived"), OLD, NOW, 100);
     expect(before.map((t) => t.identityProvenance)).toEqual(["transport:v1", "claimed:v1", null]);
-    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW })).toEqual({ archivedQitems: 2, archivedRows: 6 });
+    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db))).toEqual({ archivedQitems: 2, archivedRows: 6 });
     expect(repo.listTransitions(mintQitemId("archived"))).toEqual(before);
     expect(log.listForActor("owner@rig-a")).toEqual(actorBefore);
     expect(log.listRecent({ kind: "rig", rig: "rig-a" })).toEqual(recentBefore);
@@ -82,7 +82,7 @@ describe("archived audit identity — real migration, writer and history readers
     const newer = log.append({ qitemId: mintQitemId("archived"), state: "done", actorSession: "owner@rig-a", identityProvenance: "transport:v1" });
     expect(log.listForQitem(mintQitemId("archived"))).toEqual([...before, newer]);
     expect(log.listForActor("owner@rig-a", 1)).toEqual([newer]);
-    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }).archivedRows).toBe(0);
+    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db)).archivedRows).toBe(0);
   });
 
   it("keeps nonterminal, recent and live-frontier history; normal retention resumes after frontier closure", () => {
@@ -93,9 +93,9 @@ describe("archived audit identity — real migration, writer and history readers
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = 'recent'").run(NOW);
     db.prepare(`INSERT INTO workflow_instances (instance_id, workflow_name, status, current_frontier_json, workflow_version, created_by_session, created_at)
       VALUES ('wi', 'fixture', 'waiting', '["frontier"]', '1', 'owner@rig-a', ?)`).run(OLD);
-    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }).archivedRows).toBe(0);
+    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db)).archivedRows).toBe(0);
     db.prepare("UPDATE workflow_instances SET status='completed', current_frontier_json='[]'").run();
-    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW })).toEqual({ archivedQitems: 1, archivedRows: 3 });
+    expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db))).toEqual({ archivedQitems: 1, archivedRows: 3 });
     expect(new SqliteQueueTransitions(db).listForQitem(mintQitemId("frontier")).map((t) => t.identityProvenance))
       .toEqual(["transport:v1", "claimed:v1", null]);
     expect((db.prepare("SELECT COUNT(*) n FROM queue_transitions").get() as { n: number }).n).toBe(6);
@@ -106,7 +106,7 @@ describe("archived audit identity — real migration, writer and history readers
     seed(db, "rollback");
     const before = db.prepare("SELECT * FROM queue_transitions").all();
     db.exec("CREATE TRIGGER fail_delete BEFORE DELETE ON queue_transitions BEGIN SELECT RAISE(ABORT, 'fixture delete failure'); END");
-    expect(() => archiveAgedTerminalTransitions(db, { nowIso: NOW })).toThrow("fixture delete failure");
+    expect(() => archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db))).toThrow("fixture delete failure");
     expect(db.prepare("SELECT * FROM queue_transitions").all()).toEqual(before);
     expect(db.prepare("SELECT * FROM queue_transitions_archive").all()).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe("archived audit identity — real migration, writer and history readers
     const db = database(true);
     seed(db, "old-schema");
     const before = db.prepare("SELECT * FROM queue_transitions").all();
-    expect(() => archiveAgedTerminalTransitions(db, { nowIso: NOW })).toThrow(/identity_provenance/);
+    expect(() => archiveAgedTerminalTransitions(db, { nowIso: NOW }, new SqliteQueueTransitions(db))).toThrow(/identity_provenance/);
     expect(db.prepare("SELECT * FROM queue_transitions").all()).toEqual(before);
     expect(db.prepare("SELECT * FROM queue_transitions_archive").all()).toEqual([]);
   });

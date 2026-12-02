@@ -480,45 +480,45 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     it("S20: a row whose only transition is half an hour inside retention, stored as SQLite text, is not archivable", async () => {
       await doneRow("2026-11-25 13:00:00");
-      expect(countArchivableTransitions(db, OPTS).stale).toBe(0);
+      expect(countArchivableTransitions(db, OPTS, new SqliteQueueTransitions(db)).stale).toBe(0);
     });
 
     it("S20: a row whose newest transition is inside retention, stored as SQLite text beside an older ISO one, is kept", async () => {
       const id = await doneRow("2026-11-25T10:00:00.000Z", "2026-11-25 13:00:00");
-      archiveAgedTerminalTransitions(db, OPTS);
+      archiveAgedTerminalTransitions(db, OPTS, new SqliteQueueTransitions(db));
       expect(kept(id)).toBe(2);
     });
 
     it("S20: a transition time the mint cannot read keeps its row, in the count and the sweep", async () => {
       const id = await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24 garbage");
-      expect(countArchivableTransitions(db, OPTS).stale).toBe(0);
-      archiveAgedTerminalTransitions(db, OPTS);
+      expect(countArchivableTransitions(db, OPTS, new SqliteQueueTransitions(db)).stale).toBe(0);
+      archiveAgedTerminalTransitions(db, OPTS, new SqliteQueueTransitions(db));
       expect(kept(id)).toBe(2);
     });
 
     it("S20: the batch counts only rows that aged out, so candidates still inside retention do not use it up", async () => {
       const recent = [await doneRow("2026-11-25 13:00:00"), await doneRow("2026-11-25 13:00:00"), await doneRow("2026-11-25 13:00:00")];
       const aged = await doneRow("2026-11-24 11:00:00");
-      expect(archiveAgedTerminalTransitions(db, { ...OPTS, batchSize: 1 })).toEqual({ archivedQitems: 1, archivedRows: 1 });
+      expect(archiveAgedTerminalTransitions(db, { ...OPTS, batchSize: 1 }, new SqliteQueueTransitions(db))).toEqual({ archivedQitems: 1, archivedRows: 1 });
       expect(kept(aged)).toBe(0);
       for (const id of recent) expect(kept(id)).toBe(1);
     });
 
     it("S20: the count's first and last seen are the earliest and latest by Instant, shown as stored", async () => {
       await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24 11:00:00");
-      expect(countArchivableTransitions(db, OPTS)).toMatchObject({ stale: 2, firstSeen: "2026-11-24T10:00:00.000Z", lastSeen: "2026-11-24 11:00:00" });
+      expect(countArchivableTransitions(db, OPTS, new SqliteQueueTransitions(db))).toMatchObject({ stale: 2, firstSeen: "2026-11-24T10:00:00.000Z", lastSeen: "2026-11-24 11:00:00" });
     });
 
     it("S20 control: a row whose newest transition is two days old, stored as SQLite text, is archived", async () => {
       const id = await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24 11:00:00");
-      expect(countArchivableTransitions(db, OPTS).stale).toBe(2);
-      archiveAgedTerminalTransitions(db, OPTS);
+      expect(countArchivableTransitions(db, OPTS, new SqliteQueueTransitions(db)).stale).toBe(2);
+      archiveAgedTerminalTransitions(db, OPTS, new SqliteQueueTransitions(db));
       expect(kept(id)).toBe(0);
     });
     it("BDAH no-ms: S20 control: a row whose newest transition is two days old, stored as ISO-Z seconds, is archived", async () => {
       const id = await doneRow("2026-11-24T10:00:00.000Z", "2026-11-24T11:00:00Z");
-      expect(countArchivableTransitions(db, OPTS).stale).toBe(2);
-      archiveAgedTerminalTransitions(db, OPTS);
+      expect(countArchivableTransitions(db, OPTS, new SqliteQueueTransitions(db)).stale).toBe(2);
+      archiveAgedTerminalTransitions(db, OPTS, new SqliteQueueTransitions(db));
       expect(kept(id)).toBe(0);
     });
   });

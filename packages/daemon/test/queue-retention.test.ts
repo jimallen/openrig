@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
@@ -63,7 +64,7 @@ describe("queue-retention — archiveAgedTerminalTransitions", () => {
   it("archives a terminal qitem whose LAST transition is older than the window (move, not delete)", () => {
     const db = makeDb();
     seedQitem(db, "q-done-old", "done", [OLD, OLD]);
-    const r = archiveAgedTerminalTransitions(db, opts());
+    const r = archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db));
     expect(r.archivedQitems).toBe(1);
     expect(r.archivedRows).toBe(2);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-done-old")).toBe(0);
@@ -79,21 +80,21 @@ describe("queue-retention — archiveAgedTerminalTransitions", () => {
   it("does NOT archive a terminal qitem whose last transition is WITHIN the window", () => {
     const db = makeDb();
     seedQitem(db, "q-done-recent", "done", [OLD, RECENT]); // MAX(ts)=RECENT → not aged
-    expect(archiveAgedTerminalTransitions(db, opts()).archivedQitems).toBe(0);
+    expect(archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db)).archivedQitems).toBe(0);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-done-recent")).toBe(2);
   });
 
   it("ACTIVE-FRONTIER INVARIANT: never archives a NON-terminal qitem, at any age", () => {
     const db = makeDb();
     seedQitem(db, "q-inprogress-old", "in-progress", [OLD, OLD]);
-    expect(archiveAgedTerminalTransitions(db, opts()).archivedQitems).toBe(0);
+    expect(archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db)).archivedQitems).toBe(0);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-inprogress-old")).toBe(2);
   });
 
   it("archives `handed-off` too (the FULL terminal set, arch D3-REFINEMENT — not done-only)", () => {
     const db = makeDb();
     seedQitem(db, "q-handed", "handed-off", [OLD]);
-    expect(archiveAgedTerminalTransitions(db, opts()).archivedQitems).toBe(1);
+    expect(archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db)).archivedQitems).toBe(1);
     expect([...DEFAULT_TERMINAL_STATES]).toEqual(["done", "handed-off"]);
   });
 
@@ -106,18 +107,18 @@ describe("queue-retention — archiveAgedTerminalTransitions", () => {
       "INSERT INTO workflow_instances (instance_id, workflow_name, status, current_frontier_json) VALUES (?, ?, ?, ?)",
     ).run("wi-1", "wf", "active", JSON.stringify(["q-frontier"]));
     // Guarded: the NOT EXISTS excludes it while the instance is live.
-    expect(archiveAgedTerminalTransitions(db, opts()).archivedQitems).toBe(0);
+    expect(archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db)).archivedQitems).toBe(0);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-frontier")).toBe(1);
     // Flip the instance terminal (completed) + empty frontier → no longer live → archives.
     db.prepare("UPDATE workflow_instances SET status='completed', current_frontier_json='[]' WHERE instance_id=?").run("wi-1");
-    expect(archiveAgedTerminalTransitions(db, opts()).archivedQitems).toBe(1);
+    expect(archiveAgedTerminalTransitions(db, opts(), new SqliteQueueTransitions(db)).archivedQitems).toBe(1);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions WHERE qitem_id=?", "q-frontier")).toBe(0);
   });
 
   it("bounded batch: honors batchSize (returns only up to batchSize qitems per call)", () => {
     const db = makeDb();
     for (let i = 0; i < 5; i++) seedQitem(db, `q${i}`, "done", [OLD]);
-    const r = archiveAgedTerminalTransitions(db, opts({ batchSize: 2 }));
+    const r = archiveAgedTerminalTransitions(db, opts({ batchSize: 2 }), new SqliteQueueTransitions(db));
     expect(r.archivedQitems).toBe(2);
     expect(count(db, "SELECT COUNT(*) c FROM queue_items q WHERE EXISTS (SELECT 1 FROM queue_transitions t WHERE t.qitem_id=q.qitem_id)", )).toBe(3);
   });
@@ -202,7 +203,7 @@ describe("queue-retention — pruneWatchdogHistory", () => {
     db.transaction(() => { for (let i = 0; i < 50_000; i++) ins.run(`big-${i}`, "job-big", new Date(start + i * 1000).toISOString()); })();
 
     const began = Date.now();
-    const summary = await runQueueRetentionSweep(db, opts({ watchdogRetentionDays: 14, watchdogKeepPerJob: 50, batchSize: 500, maxBatchesPerTable: 200 }));
+    const summary = await runQueueRetentionSweep(db, opts({ watchdogRetentionDays: 14, watchdogKeepPerJob: 50, batchSize: 500, maxBatchesPerTable: 200 }), new SqliteQueueTransitions(db));
     const elapsedMs = Date.now() - began;
 
     expect(summary.watchdogDeleted).toBe(49_950);
@@ -217,7 +218,7 @@ describe("queue-retention — runQueueRetentionSweep", () => {
     seedQitem(db, "q1", "done", [OLD]);
     seedQitem(db, "q2", "handed-off", [OLD]);
     db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at) VALUES ('h1','j','2026-01-01T00:00:00.000Z')").run();
-    const s = await runQueueRetentionSweep(db, opts({ watchdogKeepPerJob: 0, batchSize: 1 }));
+    const s = await runQueueRetentionSweep(db, opts({ watchdogKeepPerJob: 0, batchSize: 1 }), new SqliteQueueTransitions(db));
     expect(s.archivedQitems).toBe(2); // both terminal qitems archived across bounded batches
     expect(s.watchdogDeleted).toBe(1);
     expect(count(db, "SELECT COUNT(*) c FROM queue_transitions")).toBe(0);
@@ -283,7 +284,7 @@ describe("51-08 A2 — pruneUsageSamples", () => {
     const db = makeUsageDb();
     for (let i = 0; i < 5; i += 1) seedSample(db, `s${i}@r`, "2026-01-01T00:00:00.000Z");
     seedSample(db, "fresh@r", "2026-08-20T00:00:00.000Z");
-    const summary = await runQueueRetentionSweep(db, { nowIso: NOW, batchSize: 2 });
+    const summary = await runQueueRetentionSweep(db, { nowIso: NOW, batchSize: 2 }, new SqliteQueueTransitions(db));
     expect(summary.usageSamplesDeleted).toBe(5);
     expect(count(db)).toBe(1); // the in-window row survives the full sweep
   });

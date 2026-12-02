@@ -97,11 +97,11 @@ describe("workspaces-laqq: callers through real SQLite", () => {
   }
   it("control: queue-retention.ts:186 counts an aged terminal qitem with a 9999-12-30 cutoff", async () => {
     await doneAt("2026-11-26T12:00:00.000Z");
-    expect(countArchivableTransitions(db, { nowIso: "9999-12-31T12:00:00.000Z", transitionsRetentionDays: 1 }).stale).toBe(1);
+    expect(countArchivableTransitions(db, { nowIso: "9999-12-31T12:00:00.000Z", transitionsRetentionDays: 1 }, new SqliteQueueTransitions(db)).stale).toBe(1);
   });
   it("queue-retention.ts:186: a 9999-12-31 cutoff still counts an aged terminal qitem", async () => {
     await doneAt("2026-11-26T12:00:00.000Z");
-    expect(countArchivableTransitions(db, { nowIso: "+010000-01-01T12:00:00.000Z", transitionsRetentionDays: 1 }).stale).toBe(1);
+    expect(countArchivableTransitions(db, { nowIso: "+010000-01-01T12:00:00.000Z", transitionsRetentionDays: 1 }, new SqliteQueueTransitions(db)).stale).toBe(1);
   });
 
   it("review/gather.ts:832 through ReviewGatherer: in-progress slice work due in 2026 is overdue at a 9999-12-31 now", async () => {

@@ -1,3 +1,4 @@
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { createDb } from "../src/db/connection.js";
 // S02 (OPR.0.5.5.2) — STANDING STUCK SWEEP, RED-first. "queue overdue and queue undelivered
 // are verbs someone must remember to run — nobody ran them." This slice makes the sweep a
@@ -965,7 +966,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     // the actual retention mechanism, not a simulation of it.
     const aged = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString();
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(aged, row.qitemId);
-    const archived = archiveAgedTerminalTransitions(db, { nowIso: new Date().toISOString() });
+    const archived = archiveAgedTerminalTransitions(db, { nowIso: new Date().toISOString() }, new SqliteQueueTransitions(db));
     expect(archived.archivedRows).toBeGreaterThan(0);
     const activeLeft = db
       .prepare("SELECT COUNT(*) AS n FROM queue_transitions WHERE qitem_id = ?")
