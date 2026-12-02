@@ -90,7 +90,8 @@ describe("the seats the pump serves", () => {
       ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
       : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
     const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
-    ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
+    ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, guard: { ...portsDeps.guard, target: (session) => ({ nodeId: mintNodeId("n"), session, occupant: "generation-1", pane: null }) },
+      input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
     expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent" });
     expect(enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();

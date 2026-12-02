@@ -233,6 +233,7 @@
     "daemon/test/claude-team-permissions.test.ts": 1,
     "daemon/test/code-mode-plumb.test.ts": 1,
     "daemon/test/code-mode-relay-process.test.ts": 1,
+    "daemon/test/codex-app-server-socket.test.ts": 1,
     "daemon/test/codex-block-foreign-tables.test.ts": 9,
     "daemon/test/codex-config-credential.test.ts": 1,
     "daemon/test/codex-git-add-dirs.test.ts": 1,

@@ -6,8 +6,8 @@ import { nodeId } from "../src/domain/node-id.js";
 
 const message: SeatMessage = { ids: [messageId("m1")], seat: "dev@rig", body: "Hello", messageClass: "content", lane: 2 };
 const marker = "[openrig-msg m1:0123456789abcdef]";
-const target = () => ({ nodeId: nodeId("n"), session: "dev@rig", occupant: null, pane: null });
-function fixture() {
+const target = () => ({ nodeId: nodeId("n"), session: "dev@rig", occupant: "generation-1" as string | null, pane: null });
+function fixture(knownGeneration = true) {
   const queued: string[] = [];
   const server: CodexSeatServer = {
     look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued, atInputPoint: false } })),
@@ -20,13 +20,19 @@ function fixture() {
     : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
   const deps: CodexHopDeps = {
     rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
-    guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+    guard: { target: () => ({ ...target(), occupant: knownGeneration ? "generation-1" : null }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
     client, input: { submitText: paste, sendKeys: paste },
     socket: server, inRollout: () => false,
   };
   return { hop: new CodexSeatHop(deps), server, queued, paste };
 }
 describe("Codex socket hop", () => {
+  it("falls back to paste when the current generation is unknown", async () => {
+    const { hop, server, paste } = fixture(false);
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(server.look).not.toHaveBeenCalled();
+    expect(paste).toHaveBeenCalledOnce();
+  });
   it("does not paste after an accepted write with a lost reply; retry sees the queue and writes nothing", async () => {
     const { hop, server, queued, paste } = fixture();
     expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });

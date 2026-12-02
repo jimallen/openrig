@@ -547,6 +547,10 @@ export class CodexSeatHop implements LastHop {
       catch (error) { if ((error as { code?: string }).code === "guard_target_unknown") return null; throw error; }
     };
     const current = identity();
+    // A hold must be bound to a known generation or a same-node relaunch could never prove replacement.
+    if (current?.occupant == null) {
+      return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
+    }
     const records = () => message.ids.map((id) => {
       const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
       const key = nativeMarker(id, marker.nonce);
