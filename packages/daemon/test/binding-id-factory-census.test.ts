@@ -1,4 +1,4 @@
-// workspaces-pocg.9.7.4 (U12c-2 O1): latest-session-name-match.ts picks a binding with `ORDER BY id DESC`, so every writer of a `bindings` row must mint its id
+// workspaces-pocg.9.7.4 (U12c-2 O1): the SQLite session-name lookup picks a binding with `ORDER BY id DESC`, so every writer of a `bindings` row must mint its id
 // from the one monotonic factory (domain/session-row-id.ts): two ids minted in the same millisecond by DIFFERENT factories are not ordered by write.
 // The predicate is positional: every src file whose text holds an INTO bindings must take its ids from mintSessionRowId and name no factory of its own.
 // The population is printed and pinned, so a wrong directory or pattern cannot read as a clean zero.

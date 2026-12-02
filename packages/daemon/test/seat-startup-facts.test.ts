@@ -7,7 +7,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { registeredPaneSql } from "../src/domain/binding-pane.js";
-import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
+import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";

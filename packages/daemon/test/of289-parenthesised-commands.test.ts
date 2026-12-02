@@ -10,7 +10,7 @@ import { modelLoopStartBody } from "../src/domain/seat-model-error-loop-notice.j
 import { untrustedSpecSourceRemedy } from "../src/domain/seat-startup-source.js";
 import { HcUnsettledHealthSource } from "../src/domain/hc-unsettled-health.js";
 import { createDefaultRestoreRig } from "../src/domain/crash/crash-cart-conductor.js";
-import { describeAmbiguousSessionName } from "../src/domain/session-name-matches.js";
+import { describeAmbiguousSessionName } from "./helpers/legacy-session-name-matches.js";
 import Database from "better-sqlite3";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

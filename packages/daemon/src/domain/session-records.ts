@@ -11,7 +11,6 @@
 // TRANSITIONAL. `sharesConnectionWith` is the same-connection guard every consumer that runs this port's calls beside its own `db` keeps until U12d's
 // census deletes the method (pocg9-rules, "Same-connection guards"). The rest of SessionRegistry's surface moves behind this port in the later U12c slices.
 
-import type { SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { RigId } from "./rig-id.js";
@@ -25,6 +24,14 @@ import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { ResumeProof } from "./resume-proof.js";
+
+/** The session and rig identifiers returned by the existing session-by-name contract. */
+export interface SessionNameMatch {
+  id: string;
+  node_id: NodeId;
+  session_name: SessionName;
+  rig_id: string;
+}
 
 /** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
 export interface SessionOwner {

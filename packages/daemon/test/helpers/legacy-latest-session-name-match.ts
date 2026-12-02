@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import { findSessionNameMatches, type SessionNameMatch } from "./session-name-matches.js";
-import type { NodeId } from "./node-id.js";
-import type { SessionName } from "./session-name.js";
+import { findSessionNameMatches, type SessionNameMatch } from "./legacy-session-name-matches.js";
+import type { NodeId } from "../../src/domain/node-id.js";
+import type { SessionName } from "../../src/domain/session-name.js";
 
 /**
  * The single session row that answers a session name: the newest row of a live rig, or, when no

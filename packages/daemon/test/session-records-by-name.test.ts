@@ -8,7 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
-import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
+import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 

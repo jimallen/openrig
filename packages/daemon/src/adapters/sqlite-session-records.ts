@@ -3,7 +3,7 @@
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
-import type { SessionNameMatch } from "../domain/session-name-matches.js";
+import type { SessionNameMatch } from "../domain/session-records.js";
 import type Database from "better-sqlite3";
 import { mintSessionRowId } from "../domain/session-row-id.js";
 import { randomUUID } from "node:crypto";

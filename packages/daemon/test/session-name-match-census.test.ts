@@ -1,10 +1,5 @@
-// workspaces-pocg.9.7 U12c-5b, TRANSITIONAL: `findLatestSessionNameMatch(db, name)` (latest-session-name-match.ts) takes the raw database and joins sessions with nodes and rigs for the
-// archive rule. SessionRecords.sessionByName answers the same question (U12c-5b); the production callers below still hold a `db` and not the port (SeatAttentionReconciler,
-// whose caller at :581 the unit names, among them), and they move when U12c-6 makes `sessionRecords` required. The join across rigs and nodes is U12d's. Until then the census
-// only falls: no production file may call it more often than listed, and a file that calls it fewer times must lower its line. A new caller asks the port.
-//
-// Instrument: the TypeScript AST over every .ts under packages/*/src (declaration files and node_modules/dist skipped), counting call expressions whose callee is the name as a bare
-// identifier or as `x.name`. Declarations, imports, comments and strings are not calls. latest-session-name-match.ts itself holds one internal call (isSessionNameRunning).
+// The legacy SQL resolver has no production callers. This census continues to
+// scan production source and checks the instrument with planted calls.
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -16,7 +11,6 @@ const NAMES = new Set(["findLatestSessionNameMatch"]);
 
 /** Production callers, `file#function: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,
 };
 
 /** `function -> count` of the calls to the three functions in one source text. */
@@ -52,7 +46,7 @@ function census(): { sites: Record<string, number>; files: number } {
   return { sites, files };
 }
 
-describe("findLatestSessionNameMatch has no new production caller (transitional, until U12c-6)", () => {
+describe("findLatestSessionNameMatch has no production caller", () => {
   const found = census();
 
   it("positive control: the census read the source tree, and found the baseline's population", () => {

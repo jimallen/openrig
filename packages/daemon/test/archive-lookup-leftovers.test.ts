@@ -18,7 +18,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
+import { isSessionNameRunning, resolveRunningSeat } from "./helpers/legacy-latest-session-name-match.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

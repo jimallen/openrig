@@ -17,7 +17,7 @@ import { terminalTransportFor } from "../src/domain/gateway/destination-resolver
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.js";
-import { isSessionNameRunning } from "../src/domain/latest-session-name-match.js";
+import { isSessionNameRunning } from "./helpers/legacy-latest-session-name-match.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createDaemon } from "../src/startup.js";
 import { migrate } from "../src/db/migrate.js";

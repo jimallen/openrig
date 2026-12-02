@@ -2,8 +2,8 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { renderSessionNameAmbiguity, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate } from "../src/domain/session-name-lookup.js";
-import { findBindingNodeLiveFirst, findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig, isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
-import { describeAmbiguousSessionName, findSessionNameMatches, type SessionNameMatch } from "../src/domain/session-name-matches.js";
+import { findBindingNodeLiveFirst, findComposedSeatNodes, findLatestSessionNameMatch, isNodeInArchivedRig, isSessionNameRunning, resolveRunningSeat } from "./helpers/legacy-latest-session-name-match.js";
+import { describeAmbiguousSessionName, findSessionNameMatches, type SessionNameMatch } from "./helpers/legacy-session-name-matches.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 

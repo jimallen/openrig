@@ -20,7 +20,7 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isSessionNameRunning } from "../src/domain/latest-session-name-match.js";
+import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isSessionNameRunning } from "./helpers/legacy-latest-session-name-match.js";
 import { resolveSessionNodeId } from "../src/domain/queue-owner.js";
 import { nodeRuntimeOf } from "../src/domain/workflow-projector.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
