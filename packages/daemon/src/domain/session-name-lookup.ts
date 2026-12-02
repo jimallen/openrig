@@ -21,12 +21,17 @@ export interface SessionNameRigFact {
 /** A binding candidate, already ordered newest first by the store. */
 export interface SessionBindingCandidate { nodeId: NodeId; archived: boolean }
 
+/** The running native-delivery seat selected by the store in one read. */
+export interface RunningSessionSeat { nodeId: NodeId; runtime: string | null }
+
 /** Questions anchored on a session name, its binding and the topology needed to interpret it. */
 export interface SessionNameLookup {
   /** Transitional guard for readers that share a caller-owned SQLite transaction. */
   sharesConnectionWith(handle: unknown): boolean;
   matches(name: string): SessionNameCandidate[];
   latest(name: string): SessionNameCandidate | null;
+  /** Native inbox selection: running rows only, creation time then id descending, regardless of archive state. */
+  newestRunningSeat(name: string): RunningSessionSeat | null;
   bindingNode(name: string): NodeId | null;
   running(name: string): boolean;
   runningSeat(name: string): string | null;

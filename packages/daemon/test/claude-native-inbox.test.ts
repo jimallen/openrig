@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -64,7 +65,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
   } as Fake;
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
-    db, outbox: f.outbox,
+    db, sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
     enabled: () => f.enabled,
     panePid: async () => f.panePid,
     listProcesses: async () => f.procs,
@@ -887,7 +888,7 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
+    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), db: f.db, sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
       listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
       probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);
@@ -1209,5 +1210,19 @@ describe("OF-180 N2: a stalled native row is named once", () => {
     await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     f.clock.t += 130_000;
     expect(() => f.inbox.sweep()).not.toThrow();
+  });
+});
+
+describe("native sender resolves the newest running session", () => {
+  it("keeps creation-time ordering and does not let a newer stopped row mask a running sender", () => {
+    const f = make();
+    f.db.prepare("UPDATE sessions SET created_at='2026-01-01' WHERE id='s-node-b'").run();
+    f.db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-x','rig-1','other.terminal','terminal')").run();
+    f.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('z-node-x','node-x',?,'running','2025-01-01')").run(SENDER);
+    expect(f.inbox.isNativeSender(SENDER)).toBe(true);
+    f.db.prepare("UPDATE sessions SET created_at='2026-06-01' WHERE id='z-node-x'").run();
+    expect(f.inbox.isNativeSender(SENDER)).toBe(false);
+    f.db.prepare("UPDATE sessions SET status='stopped' WHERE id='z-node-x'").run();
+    expect(f.inbox.isNativeSender(SENDER)).toBe(true);
   });
 });

@@ -234,6 +234,8 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteSeatReader(db, on(other).sessionRecords) },
 
   // ---- the native inbox and the event log ----
+  { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox: session names must read the same database connection as db",
+    act: (db, other) => new ClaudeNativeInbox(partial<ConstructorParameters<typeof ClaudeNativeInbox>[0]>({ ...on(db), sessionNames: on(other).sessionNames })) },
   { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)",
     act: (db, other) => new ClaudeNativeInbox(partial<ConstructorParameters<typeof ClaudeNativeInbox>[0]>({ ...on(db), eventLog: on(other).eventLog })) },
   { site: "domain/claude-native-inbox.ts", text: "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",

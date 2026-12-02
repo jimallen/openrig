@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact } from "../domain/session-name-lookup.js";
+import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type RunningSessionSeat } from "../domain/session-name-lookup.js";
 import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
@@ -41,6 +41,12 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
     const row = this.db.prepare("SELECT id, node_id, session_name FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
       .get(name) as Omit<MatchRow, "rig_id"> | undefined;
     return row ? candidate({ ...row, rig_id: "" }) : null;
+  }
+
+  newestRunningSeat(name: string): RunningSessionSeat | null {
+    const row = this.db.prepare(`SELECT s.node_id AS nodeId, n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id
+      WHERE s.session_name = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(name) as RunningSessionSeat | undefined;
+    return row ?? null;
   }
 
   bindingNode(name: string): NodeId | null {

@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // workspaces-pocg.9 U11a-1 (build-arch 05:34Z, CoS 06:51Z option a): the outbox row's two lifecycles are two domain PORTS, OutboxCustody (delivery_state) and
 // SeatMessages (message_state). The classes stay in the domain until the orchestrator chain is injected (U11a-3); consumers that can hold a port hold it.
@@ -172,7 +173,7 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 
   const nativeDeps = (d: Database.Database, outbox: OutboxCustody): NativeInboxDeps => ({
-    db: d, seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
+    db: d, sessionNames: new SqliteSessionNameLookup(d), seatDirectory: testOutboxPorts(d).seatDirectory, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
     write: () => Promise.resolve("none"), fileIncludes: () => false, probeBinary: () => Promise.resolve({ version: "0", literal: true, replacedSinceStart: false }),
     liveGeneration: () => null,
   });

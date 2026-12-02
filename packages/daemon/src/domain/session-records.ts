@@ -294,6 +294,7 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
     sharesConnectionWith: () => true,
     matches: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.matches"); },
     latest: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.latest"); },
+    newestRunningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.newestRunningSeat"); },
     bindingNode: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.bindingNode"); },
     running: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.running"); },
     runningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.runningSeat"); },

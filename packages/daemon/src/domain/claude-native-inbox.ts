@@ -1,3 +1,4 @@
+import type { SessionNameLookup } from "./session-name-lookup.js";
 // Native comms step 3 (design-native-comms-20261030 §8 and §8.1): deliver daemon and agent-to-agent messages into a
 // Claude Code seat through the seat's own cross-session inbox socket, with tmux paste kept as the host and the fallback.
 //
@@ -71,6 +72,8 @@ export interface NativeSeatGate {
 /** OS and tmux access, injected so tests never reach a live seat, socket or process. */
 export interface NativeInboxDeps {
   db: Database.Database;
+  /** The running-seat lookup reads on the inbox transaction connection. */
+  sessionNames: SessionNameLookup;
   seatDirectory: SeatDirectory;
   /** The rig event log the inbox asks about recorded hook activity; it must write through `db` (checked at construction). */
   eventLog: RigEventLog;
@@ -192,6 +195,7 @@ export class ClaudeNativeInbox {
   readonly hardDeadlineMs: number;
 
   constructor(private readonly deps: NativeInboxDeps) {
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: session names must read the same database connection as db");
     if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)");
     // The native send's transaction runs OutboxCustody calls inside deps.db's transaction: a custody on another connection would commit outside it.
     // verify-sec2 F1.
@@ -372,9 +376,7 @@ export class ClaudeNativeInbox {
 
   /** The current node and runtime a running session name answers to, or null. */
   private seatOf(sessionName: string): { nodeId: NodeId; runtime: string | null } | null {
-    const row = this.deps.db.prepare(`SELECT s.node_id AS nodeId, n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id
-      WHERE s.session_name = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(sessionName) as { nodeId: NodeId; runtime: string | null } | undefined;
-    return row ?? null;
+    return this.deps.sessionNames.newestRunningSeat(sessionName);
   }
 
   /** Whether a sender is the daemon or a managed agent seat, not a person: `<name>@system`, `daemon@kernel`, an agent runtime's seat. */

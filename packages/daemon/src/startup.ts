@@ -1910,6 +1910,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   };
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({
     db,
+    sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
     eventLog: eventBus.eventLog,
     gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), processIsAlive),
