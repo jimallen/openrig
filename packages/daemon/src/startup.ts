@@ -37,6 +37,7 @@ import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
+import { MessageLedger } from "./domain/seat-messaging/message-ledger.js";
 import { SeatInventoryService } from "./domain/node-inventory.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
@@ -537,7 +538,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const sessionRecords = new SqliteSessionRecords(db, () => watchdogSlot.observer);
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
-  const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
+  const seatInventoryFacts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+  const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
     personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts) });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
@@ -968,7 +970,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);
   // workspaces-pocg.9 U11a-3: the outbox row's two lifecycles, built once here (the composition root) and injected down the chain: RestoreOrchestrator -> StartupOrchestrator -> SessionTransport.
-  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
+  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory, messageLedger: () => new MessageLedger(db, outboxHandlerInstance) };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
   const { describeHeld } = await import("./domain/seat-messaging/held-messages.js");
@@ -1044,7 +1046,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const startupStore = sqliteStartupReadPorts(db);
   const { startupRecords } = startupStore;
   const seatHistory = new SqliteSeatHistoryFacts(db);
-  const restoreOrchestrator = new RestoreOrchestrator({ seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
+  const restoreOrchestrator = new RestoreOrchestrator({ seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1207,7 +1209,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
+  const startupOrchestrator = new StartupOrchestrator({ seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -2117,8 +2119,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runtimeAdapters: runtimeAdapterMap,
     transcriptStore,
     sessionTransport: (() => {
-      const t = new SessionTransport({ seatWriter, listProcesses: nativeListProcesses,
-        db,
+      const t = new SessionTransport({ seatInventoryFacts, seatWriter, listProcesses: nativeListProcesses,
         outboxPorts,
         rigRepo,
         sessionRecords,

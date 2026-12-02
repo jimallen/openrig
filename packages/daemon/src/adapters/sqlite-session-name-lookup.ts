@@ -1,9 +1,12 @@
+import { registeredPaneSql } from "../domain/binding-pane.js";
+import { claudeResumeRotation } from "../domain/session-registry.js";
 import type Database from "better-sqlite3";
-import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type RunningSessionSeat } from "../domain/session-name-lookup.js";
+import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type SessionAbsenceTarget, type SessionDeliveryMeta, type RunningSessionSeat } from "../domain/session-name-lookup.js";
 import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
+interface SessionDeliveryRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface MatchRow { id: string; node_id: NodeId; session_name: SessionName; rig_id: string }
 const candidate = (row: MatchRow): SessionNameCandidate => ({ id: row.id, nodeId: row.node_id, sessionName: row.session_name, rigId: row.rig_id === "" ? "" : rigId(row.rig_id) });
 
@@ -47,6 +50,46 @@ export class SqliteSessionNameLookup implements SessionNameLookup {
     const row = this.db.prepare(`SELECT s.node_id AS nodeId, n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE s.session_name = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(name) as RunningSessionSeat | undefined;
     return row ?? null;
+  }
+
+  absenceTarget(name: string, node: NodeId): SessionAbsenceTarget | undefined {
+    const row = this.db
+      .prepare(`
+        SELECT s.id AS session_id, n.id AS node_id, n.rig_id AS rig_id, n.logical_id AS logical_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane
+        FROM nodes n
+        JOIN sessions s ON s.node_id = n.id
+          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
+        JOIN bindings b ON b.node_id = n.id AND b.tmux_session = s.session_name
+        WHERE s.status = 'running'
+          AND s.session_name = ?
+          AND n.id = ?
+        LIMIT 1
+      `)
+      .get(name, node) as { session_id: string; node_id: NodeId; rig_id: import("../domain/rig-id.js").RigId; logical_id: import("../domain/logical-id.js").LogicalId; session_name: SessionName; tmux_pane: string | null } | undefined;
+    return row ? { sessionId: row.session_id, nodeId: row.node_id, rigId: row.rig_id, logicalId: row.logical_id, sessionName: row.session_name, pane: row.tmux_pane } : undefined;
+  }
+
+  deliveryMeta(sessionId: string): SessionDeliveryMeta | undefined {
+    const row = this.db.prepare(`
+      SELECT
+        n.runtime AS runtime,
+        b.attachment_type AS attachment_type,
+        n.id AS node_id,
+        b.tmux_session AS binding_session,
+        ${registeredPaneSql(this.db)} AS pane,
+        s.resume_token AS resume_token,
+        s.resume_provenance AS resume_provenance,
+        s.resume_rotated_from AS resume_rotated_from,
+        s.resume_rotated_process AS resume_rotated_process,
+        s.resume_launch_process AS resume_launch_process,
+        (SELECT generation_uuid FROM occupant_tenures t WHERE t.node_id = n.id ORDER BY generation_ordinal DESC LIMIT 1) AS occupant
+      FROM sessions s
+      JOIN nodes n ON s.node_id = n.id
+      LEFT JOIN bindings b ON b.node_id = n.id
+      WHERE s.id = ?
+    `).get(sessionId) as SessionDeliveryRow | undefined;
+    return row ? { runtime: row.runtime, attachmentType: row.attachment_type, nodeId: row.node_id, bindingSession: row.binding_session,
+      pane: row.pane, occupant: row.occupant, resumeToken: row.resume_token, rotation: claudeResumeRotation(row) } : undefined;
   }
 
   bindingNode(name: string): NodeId | null {

@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 // OPR.0.4.3.14 — manual compaction trigger route (POST /api/compaction/trigger).
 //
@@ -131,9 +132,9 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
 
   function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; bearerToken?: string }): AppParts {
     const sentTexts: string[] = [];
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
-      db,
+
       rigRepo,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: idleTmux(async (_t, text) => {

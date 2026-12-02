@@ -12,7 +12,7 @@ import type {
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
-import { seatId, type SeatIdentity } from "../domain/seat/seat.js";
+import { seatId, type SeatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
@@ -298,6 +298,11 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
 
   nodeIdOf(rig: RigId, logicalId: LogicalId): NodeId | null {
     return nodeOfSeat(this.db, seatId(rig, logicalId));
+  }
+
+  seatOfNode(node: NodeId): SeatId | null {
+    const row = this.db.prepare("SELECT rig_id, logical_id FROM nodes WHERE id = ?").get(node) as { rig_id: RigId; logical_id: LogicalId } | undefined;
+    return row ? seatId(row.rig_id, row.logical_id) : null;
   }
 
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId> {

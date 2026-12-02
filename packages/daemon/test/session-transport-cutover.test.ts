@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect } from "vitest";
 import { ulid } from "ulid";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -36,8 +37,8 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const pendingProbe = new Promise<void>(resolve => { release = resolve; });
         let now = start + 100;
         let started = false;
-        const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-          db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), now: () => new Date(now),
+        const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+           rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), now: () => new Date(now),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;
             await pendingProbe;
@@ -98,8 +99,8 @@ describe("absence observation with no registered pane", () => {
         }
       }
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const transport = new SessionTransport({ seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(registry.db),
+      const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+         rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(registry.db),
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });
       expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });

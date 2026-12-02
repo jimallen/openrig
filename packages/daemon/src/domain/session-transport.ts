@@ -22,8 +22,8 @@ import {
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
 import { WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
-import { assertOutboxPortsShare, type OutboxPorts } from "./outbox-ports.js";
-import { MessageLedger, mintMessageId } from "./seat-messaging/message-ledger.js";
+import type { OutboxPorts } from "./outbox-ports.js";
+import { mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import type { ReplaceKey } from "./seat-messaging/replace-key.js";
 import type { Supersession } from "./seat-messaging/supersession.js";
@@ -31,11 +31,9 @@ import { markableIdPart, messageId, type SeatMessageUrgency } from "./seat-messa
 import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-messaging/held-messages.js";
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
 import { splitMarkedBlock } from "./seat-gate-marker.js";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import { renderSessionNameAmbiguity, sessionNameRigIds, type SessionNameLookup } from "./session-name-lookup.js";
+import { renderSessionNameAmbiguity, sessionNameRigIds, type SessionNameLookup, type SessionAbsenceTarget } from "./session-name-lookup.js";
 import type { SessionRecords } from "./session-records.js";
-import { claudeResumeRotation } from "./session-registry.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./hc-delivery-outcome.js";
@@ -53,12 +51,12 @@ import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "..
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
+import type { SeatInventoryFacts } from "./seat/seat-inventory-facts.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { containsPasteTerminator } from "./packet-text.js";
 import { observeClaudeDelivery, verifyCodexPaneProcess, type ClaudeDeliveryObservation, type ClaudeResumeRotation, type NativeProcessLister } from "./native-process-lineage.js";
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 import { hashSentText, type CaptureObserverSink, type CaptureSlot, type ObservationInput, type ObservedBinding } from "./capture-observer.js";
-import { registeredPaneSql } from "./binding-pane.js";
 import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
@@ -1212,7 +1210,7 @@ export interface BroadcastResult {
 interface SessionTransportDeps {
   /** Optional during the transport port migration; absent history refuses the archived-seat lookup. */
   seatHistory?: SeatHistory;
-  db: Database.Database;
+  seatInventoryFacts: SeatInventoryFacts;
   /** Where the transport records that tmux positively reported a seat's session absent (workspaces-pocg.10.5.4). The record runs after the probe's await, never inside a transaction. */
   seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3): injected, never built here from `db`; both must write on `db` (checked at construction). */
@@ -1338,14 +1336,10 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
 }
 
 interface SessionRow { node_id: NodeId; session_name: SessionName; }
-interface NodeRow { rig_id: RigId; logical_id: LogicalId; }
-interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
-  resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
-interface AbsenceProbeTarget { session_id: string; node_id: NodeId; rig_id: RigId; logical_id: LogicalId; session_name: SessionName; tmux_pane: string | null; }
 
 export class SessionTransport {
-  readonly db: Database.Database;
+  private readonly seatInventoryFacts: SeatInventoryFacts;
   private readonly outboxPorts: OutboxPorts;
   private readonly sessionNames: SessionNameLookup;
   private readonly seatWriter: SeatWriter;
@@ -1372,17 +1366,20 @@ export class SessionTransport {
 
   /** TRANSITIONAL (workspaces-pocg.9.12, until U12d): true when this transport's own outbox work (attempt counts, message state) lands on the connection
    *  the given outbox writes on. createApp asks this instead of reading `db`, so server.ts holds no new raw-db site. */
-  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return outbox.sharesConnectionWith(this.db); }
+  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return this.outboxPorts.outbox.isConnectionSharedBy(outbox); }
 
   constructor(deps: SessionTransportDeps) {
     const sessionNames = deps.sessionRecords.sessionNameLookup;
-    if (!sessionNames.sharesConnectionWith(deps.db)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
+    const outbox = deps.outboxPorts.outbox;
+    if (!outbox.isConnectionSharedBy(sessionNames)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
+    if (!outbox.isConnectionSharedBy(deps.outboxPorts.seatMessages)) throw new Error("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
+    if (!outbox.isConnectionSharedBy(deps.sessionRecords)) throw new Error("SessionTransport: sessionRecords must share the same db handle");
+    if (!outbox.isConnectionSharedBy(deps.seatInventoryFacts)) throw new Error("SessionTransport: seatInventoryFacts must share the same db handle");
     this.sessionNames = sessionNames;
-    assertOutboxPortsShare(deps.db, deps.outboxPorts, "SessionTransport");
     this.outboxPorts = deps.outboxPorts;
+    this.seatInventoryFacts = deps.seatInventoryFacts;
     this.seatHistory = deps.seatHistory;
     this.seatWriter = deps.seatWriter;
-    this.db = deps.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -1405,38 +1402,26 @@ export class SessionTransport {
   }
 
   /** Freeze the registration and binding before asking tmux about this name. */
-  private absenceProbeTarget(sessionName: string): AbsenceProbeTarget | undefined {
+  private absenceProbeTarget(sessionName: string): SessionAbsenceTarget | undefined {
     // Only the seat that answers the name (live rig before archived) may be probed.
     const answering = this.sessionNames.latest(sessionName);
     if (!answering) return undefined;
-    return this.db
-      .prepare(`
-        SELECT s.id AS session_id, n.id AS node_id, n.rig_id AS rig_id, n.logical_id AS logical_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane
-        FROM nodes n
-        JOIN sessions s ON s.node_id = n.id
-          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-        JOIN bindings b ON b.node_id = n.id AND b.tmux_session = s.session_name
-        WHERE s.status = 'running'
-          AND s.session_name = ?
-          AND n.id = ?
-        LIMIT 1
-      `)
-      .get(sessionName, answering.nodeId) as AbsenceProbeTarget | undefined;
+    return this.sessionNames.absenceTarget(sessionName, answering.nodeId);
   }
 
   /** Positive tmux absence only; a delayed reply cannot describe a replacement. */
-  private recordSessionMissingVerdict(target: AbsenceProbeTarget | undefined, observedAt: string): void {
-    if (!target || target.tmux_pane === null) return;
-    const current = this.absenceProbeTarget(target.session_name);
-    if (!current || current.session_id !== target.session_id || current.node_id !== target.node_id
-      || current.tmux_pane !== target.tmux_pane) return;
-    this.seatWriter.recordIdentityVerdict(seatId(target.rig_id, target.logical_id), identityOfVerdict({
-      nodeId: target.node_id,
+  private recordSessionMissingVerdict(target: SessionAbsenceTarget | undefined, observedAt: string): void {
+    if (!target || target.pane === null) return;
+    const current = this.absenceProbeTarget(target.sessionName);
+    if (!current || current.sessionId !== target.sessionId || current.nodeId !== target.nodeId
+      || current.pane !== target.pane) return;
+    this.seatWriter.recordIdentityVerdict(seatId(target.rigId, target.logicalId), identityOfVerdict({
+      nodeId: target.nodeId,
       verdict: "pane_missing",
       evidenceSource: "tmux_session",
       reason: "session_missing",
-      evidence: { registeredPane: target.tmux_pane, observedPid: null, observedCommand: null, matchedLayer: null },
-      sessionName: target.session_name,
+      evidence: { registeredPane: target.pane, observedPid: null, observedCommand: null, matchedLayer: null },
+      sessionName: target.sessionName,
       observedAt,
     }));
   }
@@ -1448,35 +1433,18 @@ export class SessionTransport {
     // P2 reads the binding columns it already joins plus the same current-occupant subselect the
     // delivery guard uses; the shared session-name lookup chooses the live-first row.
     const latest = this.sessionNames.latest(sessionName);
-    const row = latest ? this.db.prepare(`
-      SELECT
-        n.runtime AS runtime,
-        b.attachment_type AS attachment_type,
-        n.id AS node_id,
-        b.tmux_session AS binding_session,
-        ${registeredPaneSql(this.db)} AS pane,
-        s.resume_token AS resume_token,
-        s.resume_provenance AS resume_provenance,
-        s.resume_rotated_from AS resume_rotated_from,
-        s.resume_rotated_process AS resume_rotated_process,
-        s.resume_launch_process AS resume_launch_process,
-        (SELECT generation_uuid FROM occupant_tenures t WHERE t.node_id = n.id ORDER BY generation_ordinal DESC LIMIT 1) AS occupant
-      FROM sessions s
-      JOIN nodes n ON s.node_id = n.id
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE s.id = ?
-    `).get(latest.id) as SessionMetaRow | undefined : undefined;
+    const row = latest ? this.sessionNames.deliveryMeta(latest.id) : undefined;
 
     return {
       runtime: row?.runtime ?? null,
-      attachmentType: row?.attachment_type ?? null,
-      nodeId: row?.node_id ?? null,
+      attachmentType: row?.attachmentType ?? null,
+      nodeId: row?.nodeId ?? null,
       // The row may be a historical session of a node now bound elsewhere: only a
       // binding whose session IS this name labels pane/occupant; otherwise unknown.
-      pane: row?.binding_session === sessionName ? row?.pane ?? null : null,
-      occupant: row?.binding_session === sessionName ? row?.occupant ?? null : null,
-      resumeToken: row?.resume_token ?? null,
-      rotation: claudeResumeRotation(row),
+      pane: row?.bindingSession === sessionName ? row?.pane ?? null : null,
+      occupant: row?.bindingSession === sessionName ? row?.occupant ?? null : null,
+      resumeToken: row?.resumeToken ?? null,
+      rotation: row?.rotation ?? null,
     };
   }
 
@@ -1549,10 +1517,8 @@ export class SessionTransport {
 
     // The rows are newest first: the newest node holding the name answers, as in whoami.
     const answer = sessionRows[0]!;
-    const nodeRow = this.db
-      .prepare("SELECT rig_id, logical_id FROM nodes WHERE id = ?")
-      .get(answer.nodeId) as NodeRow | undefined;
-    const rig = nodeRow ? this.rigRepo.getRig(nodeRow.rig_id) : null;
+    const nodeRow = this.seatInventoryFacts.seatOfNode(answer.nodeId);
+    const rig = nodeRow ? this.rigRepo.getRig(nodeRow.rig) : null;
     if (!nodeRow || !rig) {
       return {
         ok: false,
@@ -1562,7 +1528,7 @@ export class SessionTransport {
     }
     return {
       ok: true,
-      sessions: [{ sessionName, rigName: rig.rig.name, nodeLogicalId: nodeRow.logical_id }],
+      sessions: [{ sessionName, rigName: rig.rig.name, nodeLogicalId: nodeRow.logicalId }],
     };
   }
 
@@ -1765,7 +1731,7 @@ export class SessionTransport {
       for (const id of opts.committedOutboxIds) this.outboxPorts.outbox.countAttempt(id);
       return this.attempt(sessionName, text, opts);
     }
-    const ledger = new MessageLedger(this.db, this.outboxPorts.outbox);
+    const ledger = this.outboxPorts.messageLedger();
     const sender = opts?.actorSession ?? "unknown";
     let accepted;
     try {
@@ -1860,7 +1826,7 @@ export class SessionTransport {
       const now = this.now();
       const resolved = store.resolveSession({ sessionName });
       // A seat that is not running left its hook behind; that says nothing about busy.
-      const status = resolved ? (this.db.prepare("SELECT status FROM sessions WHERE id = ?").get(resolved.sessionId) as { status: string } | undefined)?.status : undefined;
+      const status = resolved ? this.sessionRecords.statusOfSession(resolved.sessionId) : undefined;
       if (status !== "running") return undefined;
       const runtime = resolved?.runtime ?? null;
       const openCalls = runtime === "codex" ? this.codexOpenCalls?.openToolCalls({ sessionName }) ?? [] : store.openToolCalls({ sessionName });
@@ -1970,7 +1936,7 @@ export class SessionTransport {
         : this.sendUnguarded(sessionName, text, sendOpts), async target => {
         if (targetChanged()) return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was retained." };
         if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
-        this.db.transaction(() => {
+        outbox.atomically(() => {
           for (const id of ids) {
             const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
             if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
@@ -1978,7 +1944,7 @@ export class SessionTransport {
               outboxId: id, senderSession: opts?.actorSession ?? "unknown", destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
             }, target, !!opts?.committedOutboxIds);
           }
-        })();
+        });
         // P2: observed only after the retention above committed; a submit-only
         // refusal or a failed retention never reaches here. Never delivery evidence.
         if (this.captureObserver) {

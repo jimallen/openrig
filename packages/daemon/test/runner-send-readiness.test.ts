@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // fixture L0 (fixture-runtime-design-9l Rev 2 D7/A3; review nits D1 and A3): the runner send-readiness seam in
 // SessionTransport. A runner-hosted seat's readiness comes from its runner (RuntimeAdapter.sendReadiness,
 // wired as the `runnerSendReadiness` dep), consulted before any hook or pane heuristic, and believed only
@@ -95,8 +96,8 @@ describe("fixture L0: runner send readiness at the SessionTransport seam", () =>
     // A bare ask is wrapped as a fixture source. A built source is passed as is: it is callable too, so test for
     // `runtimes`, not for a function (battery R5 survived while this re-wrapped every source as fixture-only).
     const runnerSendReadiness = dep === undefined ? undefined : "runtimes" in dep ? dep : source(dep);
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, agentActivityStore, eventBus,
+    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, agentActivityStore, eventBus,
       waitForIdlePollMs: 1,
       ...(runnerSendReadiness ? { runnerSendReadiness } : {}),
     });

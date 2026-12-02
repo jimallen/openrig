@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // a5 / y4 review N2: a `--dangerously-interact` message that carries a paste-end sequence, sent to a seat whose typing guard
 // is on. Pins today's behaviour; nothing here changes it.
 //   * send() exempts dangerouslyInteract from the entry refusal (it may turn out to be unbracketed prompt input), so the
@@ -43,7 +44,7 @@ function fixture() {
   });
   tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: new SqliteSessionRecords(db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: new SqliteSessionRecords(db), sleep: async () => {} });
   return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 

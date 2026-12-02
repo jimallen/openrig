@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -28,7 +29,7 @@ function compose(db: Database.Database, transportDb?: Database.Database, outboxD
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
   const setup = createTestApp(db, { tmux });
   const sessionTransport = transportDb
-    ? new SessionTransport({ seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), db: transportDb, tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(transportDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb)).db), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
+    ? new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(transportDb), seatWriter: new SqliteSeatWriter(transportDb, new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb))), host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(transportDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(transportDb, new SqliteSessionRecords(transportDb)).db), outboxPorts: testOutboxPorts(transportDb), sleep: async () => {} })
     : undefined;
   return () => createApp({ ...setup, sessionTransport, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }

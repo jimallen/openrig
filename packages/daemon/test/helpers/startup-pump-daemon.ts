@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../../src/domain/native-permission-store.js";
 // A real daemon for startup-pump.real.test.ts: the real createDaemon on a database file and a private core, with a real StartupOrchestrator on the daemon's own
@@ -85,7 +86,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(daemon.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

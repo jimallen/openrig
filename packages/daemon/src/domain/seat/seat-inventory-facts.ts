@@ -11,7 +11,7 @@ import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Snapshot } from "../snapshot-repository.js";
 import type { Binding, NodeOriented, SeatIdentityVerdictKind } from "../types.js";
-import type { SeatIdentity } from "./seat.js";
+import type { SeatId, SeatIdentity } from "./seat.js";
 
 /** The persisted identity evidence the generation-record gate needs, with its stored time spelling retained. */
 export interface GenerationIdentity {
@@ -146,6 +146,8 @@ export interface SeatInventoryFacts {
   latestSessionClaudeConfigDir(node: NodeId): string | null;
   /** The node id of the seat this rig knows by `logicalId`, or null. */
   nodeIdOf(rig: RigId, logicalId: LogicalId): NodeId | null;
+  /** The seat identified by a stored node, or null when the node is absent. */
+  seatOfNode(node: NodeId): SeatId | null;
   /** The node ids of every seat of the rig, by logical id. */
   nodeIdsOfRig(rig: RigId): Map<LogicalId, NodeId>;
   binding(node: NodeId): Binding | null;

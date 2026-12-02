@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -554,8 +555,8 @@ describe("SessionTransport", () => {
     waitForIdlePollMs?: number;
     now?: () => Date;
   }) {
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db,
+    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+
       rigRepo,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: tmux ?? mockTmux(),
@@ -2907,8 +2908,8 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
       getPanePid: async () => null,
       listPanes: async () => [],
     };
-    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as unknown as TmuxAdapter,
+    transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as unknown as TmuxAdapter,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
       seatHistory: new SqliteSeatHistoryFacts(db),

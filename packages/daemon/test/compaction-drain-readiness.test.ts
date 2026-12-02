@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // A post-compact stage that drains without a usage sample must not trust the hook that came before
 // /compact. Managed /compact relays no hook of its own, so until compaction ends the newest hook
@@ -133,8 +134,8 @@ describe("post-compact drain readiness without a usage sample", () => {
       listWindows: async () => [],
       listPanes: async () => [],
     };
-    realTransport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore: activity,
+    realTransport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore: activity,
       now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
     } as never);
     // Preparation and /compact go to a recording fake; after /compact the real transport delivers.

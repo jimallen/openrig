@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-pocg.9 U12d-3a: the SeatInventory service over the SeatInventoryFacts port and its SQLite adapter, and SeatReader.identityOfAllRigs.
@@ -257,7 +258,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const eventBus = new EventBus(a, new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(a)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(a), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(a)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: a, inventory, rigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,

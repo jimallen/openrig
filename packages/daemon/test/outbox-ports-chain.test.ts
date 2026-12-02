@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-pocg.17 (pocg.9 U11a-3): the outbox ports are injected through RestoreOrchestrator -> StartupOrchestrator -> SessionTransport, and no domain code builds the
@@ -46,13 +47,13 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 
   it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: testOutboxPorts(w.db).messageLedger };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
   });
 
   it("refuses a bundle whose seat-message lane is on another connection", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: testOutboxPorts(w.db).messageLedger };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
   });
 });
@@ -75,7 +76,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
   it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator builds records through the writer it was handed", () => {
     const w = world();
     const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
-    const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    const orchestrator = new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(w.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
     expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });

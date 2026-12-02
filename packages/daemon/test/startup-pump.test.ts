@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -118,7 +119,7 @@ describe("startup text through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
     db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });

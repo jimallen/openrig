@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S3: for a gated seat only the pump drives a row. SessionTransport hands off and never races it. Real database and real
 // SessionTransport; the send adapters fail if touched, so "the transport wrote nothing" is measured.
@@ -80,7 +81,7 @@ describe("SessionTransport and the pump", () => {
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     activityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
-    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
+    transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
     return { store, pump, tmuxAdapter };
   }
 

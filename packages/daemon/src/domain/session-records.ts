@@ -126,6 +126,8 @@ export interface PreviewStoredSession {
 }
 
 export interface SessionRecords {
+  /** Status of exactly this session row, or undefined when it no longer exists. */
+  statusOfSession(id: string): string | undefined;
   /** Resolve an adopted session by exact id before considering its name. */
   claimedSessions(ref: string): { exact: boolean; matches: ClaimedSession[] };
   /** The newest session id by creation time, with id breaking ties. */
@@ -290,11 +292,14 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   hasOtherLiveSessionNamed: () => { throw new SessionRecordsUnavailableError("hasOtherLiveSessionNamed"); },
   claimedLiveNamesExcept: () => { throw new SessionRecordsUnavailableError("claimedLiveNamesExcept"); },
   fallbackSession: () => { throw new SessionRecordsUnavailableError("fallbackSession"); },
+  statusOfSession: () => { throw new SessionRecordsUnavailableError("statusOfSession"); },
   sessionNameLookup: {
     sharesConnectionWith: () => true,
     matches: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.matches"); },
     latest: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.latest"); },
     newestRunningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.newestRunningSeat"); },
+    absenceTarget: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.absenceTarget"); },
+    deliveryMeta: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.deliveryMeta"); },
     bindingNode: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.bindingNode"); },
     running: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.running"); },
     runningSeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.runningSeat"); },

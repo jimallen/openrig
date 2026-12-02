@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -78,8 +79,8 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
     sendKeys: vi.fn(async (_: string, k: string[]) => { keys.push(k); return { ok: true }; }),
   };
-  const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: tmux,
+  const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+     rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: tmux,
     sleep: async ms => { clock += ms; }, now: () => new Date(clock), waitForIdlePollMs: 5,
   });
   // Physical input and native activity are offline boundaries. SQL metadata,

@@ -5,6 +5,7 @@
 import type { OutboxCustody } from "./outbox-handler.js";
 import type { SeatMessages } from "./seat-messaging/message-store.js";
 import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
+import type { MessageLedger } from "./seat-messaging/message-ledger.js";
 
 export interface OutboxPorts {
   /** The delivery lifecycle (delivery_state, attempts, wake intents): OutboxCustody. */
@@ -12,6 +13,8 @@ export interface OutboxPorts {
   /** The seat-message lifecycle (message_state, the per-seat queue): SeatMessages. */
   readonly seatMessages: SeatMessages;
   readonly seatDirectory: SeatDirectory;
+  /** A fresh ledger for each send; construction checks the store at that moment. */
+  messageLedger(): MessageLedger;
 }
 
 /** A class that runs the bundle's calls inside its OWN database's transaction must refuse a bundle on another connection (the guard U11a-1 put on

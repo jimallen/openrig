@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // Mechanics-gate fix (desk BLOCKING ruling qitem-20260825153441-d9b3989a) — the two daemon
 // primitives behind `rig walk`'s per-piece consumption verification:
 //   1. SessionTransport submitOnly — the single bare-Enter retry for staged text, safe by
@@ -101,7 +102,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 

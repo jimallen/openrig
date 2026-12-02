@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-o9o.4, verify-qa FAIL 11:50Z (attempt 1/3): three findings, each replayed here in production terms through the real
 // AgentActivityStore and attachAgentActivity (the `rig ps` rows), on a 2031 clock far from wall clock.
 //  F1  a stale tool start was shown as a confirmed running tool when hc said the run was working (hc status is run-level).
@@ -337,7 +338,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const activityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
+    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
     for (const [provider, ms] of [
       [{ hook_event_name: "UserPromptSubmit", prompt: "go" }, 0],
       [{ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, MIN],

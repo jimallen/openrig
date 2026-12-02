@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Delivery S4d: the wake ladder's retry half moves to the pump. On a seat the pump serves a wake's row is the record: the ladder reads it and
 // never sends, its cap ends nothing but the notice, and the item stays the obligation, so a closed item ends its wake at the next attempt.
@@ -97,7 +98,7 @@ describe("a wake on a seat the pump serves", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
     });
     tmuxAdapter.messageHandOff = handOff;
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, tmuxAdapter, sleep: async () => undefined });
     repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
     repo.attachTransport(transport);

@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { decodeTime } from "ulid";
@@ -114,8 +115,8 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   function transportOver(make: () => Error, now?: () => Date): SessionTransport {
     // The REAL adapter over an injected failing exec — the diagnosis repro
     // shape, not a stubbed error at the seam under test.
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db,
+    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+
       rigRepo,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: new TmuxAdapter(failingExec(make)),
@@ -175,7 +176,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql);
       db.exec(seatDeliveryGuardSchema.sql);
       guarded.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const sentAfterWait = await new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
+      const sentAfterWait = await new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
       const captured = await transportOver(NO_SERVER).capture(SEAT);
       for (const result of [sent, sentAfterWait, captured]) {
         expect(result.ok).toBe(false);

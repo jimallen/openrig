@@ -269,6 +269,10 @@ export interface OutboxCustody {
   /** TRANSITIONAL (build-arch 03:33Z): true when this custody writes on the given database connection. The queue repository refuses an outbox on another
    *  connection, because a wake intent must commit INSIDE a close's transaction. Deleted with the guards by U12d. */
   sharesConnectionWith(handle: object): boolean;
+  /** Whether another port participates on the custody connection. */
+  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
+  /** Group custody operations into one atomic write. */
+  atomically<T>(work: () => T): T;
   record(input: OutboxRecordInput, target: TargetNode): OutboxEntry;
   /**
    * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so

@@ -1,4 +1,5 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-o9o.31: a Codex seat names its running tool, read from its rollout, because Codex relays no tool hook. The rollout lines here
 // have the shape measured (structure only) on this host's codex-cli 0.137 to 0.158 rollouts and one 0.166.0 turn: a `custom_tool_call`
 // (name `exec`) with a call_id, closed by a `custom_tool_call_output` with the same call_id, inside `task_started` .. `task_complete`.
@@ -256,8 +257,8 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
-    const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
+    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });
     const posture = await transport.seatPostureFor(SEAT);

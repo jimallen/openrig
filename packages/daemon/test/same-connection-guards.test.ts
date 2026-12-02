@@ -5,6 +5,7 @@ import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-obse
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
 import { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
@@ -548,7 +549,7 @@ const ROWS: Row[] = [
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
-      const sessionTransport = new SessionTransport({ seatWriter: on(db).seatWriter, host: fixedHostEnvironment(), db, tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
+      const sessionTransport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
       return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },

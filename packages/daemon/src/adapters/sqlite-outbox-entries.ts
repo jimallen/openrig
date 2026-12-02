@@ -105,6 +105,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   /** TRANSITIONAL: the same-connection question the queue repository asks (see OutboxCustody.sharesConnectionWith). */
   sharesConnectionWith(handle: object): boolean { return handle === this.db; }
+  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
+  atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */

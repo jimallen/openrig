@@ -1,3 +1,4 @@
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -113,8 +114,8 @@ describe("SessionTransport stage timing", () => {
   afterEach(() => db.close());
 
   function transport(tmux: TmuxAdapter, timer: RecordingStageTimer): SessionTransport {
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db,
+    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+
       rigRepo,
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       tmuxAdapter: tmux,

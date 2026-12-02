@@ -2,6 +2,7 @@
 // database the test already hands that class (a plain function of the db, never a hidden global).
 import type Database from "better-sqlite3";
 import { MessageStore, OutboxHandler } from "../../src/adapters/sqlite-outbox-entries.js";
+import { MessageLedger } from "../../src/domain/seat-messaging/message-ledger.js";
 import type { OutboxPorts } from "../../src/domain/outbox-ports.js";
 import { DbSeatDirectory } from "../../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
@@ -14,7 +15,8 @@ export const noSeatBindingsDirectory: SeatDirectory = { fate: () => ({ kind: "go
 export const noSeatRecordsDirectory: SeatDirectory = { fate: () => ({ kind: "gone", reason: "fixture has no seat-directory records" }) };
 
 export function testOutboxPorts(db: Database.Database): OutboxPorts {
-  return { outbox: new OutboxHandler(db), seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))) };
+  const outbox = new OutboxHandler(db);
+  return { outbox, seatMessages: new MessageStore(db), seatDirectory: new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), messageLedger: () => new MessageLedger(db, outbox) };
 }
 
 /** For a fixture whose database is a hand-made stand-in typed `any` (compaction-preparation.test.ts): the same bundle, over whatever that stand-in is. */

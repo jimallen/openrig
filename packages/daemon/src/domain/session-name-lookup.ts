@@ -23,6 +23,27 @@ export interface SessionBindingCandidate { nodeId: NodeId; archived: boolean }
 
 /** The running native-delivery seat selected by the store in one read. */
 export interface RunningSessionSeat { nodeId: NodeId; runtime: string | null }
+/** The current registered session and pane frozen before a terminal absence probe. */
+export interface SessionAbsenceTarget {
+  sessionId: string;
+  nodeId: NodeId;
+  rigId: RigId;
+  logicalId: import("./logical-id.js").LogicalId;
+  sessionName: SessionName;
+  pane: string | null;
+}
+
+/** Facts about a session's runtime, binding and current occupant. */
+export interface SessionDeliveryMeta {
+  runtime: string | null;
+  attachmentType: string | null;
+  nodeId: NodeId | null;
+  bindingSession: string | null;
+  pane: string | null;
+  occupant: string | null;
+  resumeToken: string | null;
+  rotation: import("./native-process-lineage.js").ClaudeResumeRotation | null;
+}
 
 /** Questions anchored on a session name, its binding and the topology needed to interpret it. */
 export interface SessionNameLookup {
@@ -32,6 +53,8 @@ export interface SessionNameLookup {
   latest(name: string): SessionNameCandidate | null;
   /** Native inbox selection: running rows only, creation time then id descending, regardless of archive state. */
   newestRunningSeat(name: string): RunningSessionSeat | null;
+  absenceTarget(name: string, node: NodeId): SessionAbsenceTarget | undefined;
+  deliveryMeta(sessionId: string): SessionDeliveryMeta | undefined;
   bindingNode(name: string): NodeId | null;
   running(name: string): boolean;
   runningSeat(name: string): string | null;

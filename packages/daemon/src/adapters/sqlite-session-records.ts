@@ -156,6 +156,10 @@ function callerFrame(stack: string | undefined): string {
 }
 
 export class SqliteSessionRecords implements SessionRecords {
+  statusOfSession(id: string): string | undefined {
+    return (this.db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: string } | undefined)?.status;
+  }
+
   /** `watchdogObserver` is read at each registration, not once: the composition root builds the observer after these records (it needs them for its
    *  jobs repository), so it hands a thunk that answers undefined until the observer exists. */
   readonly sessionNameLookup: import("../domain/session-name-lookup.js").SessionNameLookup;
