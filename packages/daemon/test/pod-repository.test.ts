@@ -187,10 +187,14 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
   // T6: repository methods use the shared DB handle correctly
   it("repository methods use the shared DB handle", () => {
-    expect(db).toBe(db);
-    expect(podRepo.sharesConnectionWith(db)).toBe(true);
+    expect(rigRepo.sharesConnectionWith(db)).toBe(true);
     expect(podRepo.sharesConnectionWith(db)).toBe(true);
     const other = createFullTestDb();
-    try { expect(podRepo.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
+    try {
+      expect(rigRepo.sharesConnectionWith(other)).toBe(false);
+      expect(podRepo.sharesConnectionWith(other)).toBe(false);
+      // The two repositories answer alike for every handle: they are on one connection, not merely each on some connection.
+      for (const handle of [db, other]) expect(rigRepo.sharesConnectionWith(handle)).toBe(podRepo.sharesConnectionWith(handle));
+    } finally { other.close(); }
   });
 });
