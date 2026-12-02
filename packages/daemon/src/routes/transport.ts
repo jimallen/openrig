@@ -11,6 +11,7 @@ import { operatorSeatName } from "./operator-seat-name.js";
 import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cancel.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { ReplaceKeyError, replaceKeyOf, type ReplaceKey } from "../domain/seat-messaging/replace-key.js";
+import { setOff } from "../domain/active-occupant.js";
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
 // unattributed delivery's success payload and surfaced by the CLI renderers.
@@ -76,7 +77,7 @@ export const REPLACE_KEY_NEEDS_SENDER: BodyRefusal = {
 
 /** A route that cannot honour a key refuses a body that carries one, rather than ignore it (the Supersession's rule 5). */
 export function replaceKeyNotHere(raw: unknown, where: string): BodyRefusal | null {
-  return raw === undefined ? null : { ok: false, reason: "replace_key_unsupported", error: `A replace key applies only to a single local send (rig send <seat> --replace-key); ${where} cannot honour one. No text was sent.` };
+  return raw === undefined ? null : { ok: false, reason: "replace_key_unsupported", error: `A replace key applies only to a single local send (${setOff("rig send <seat> --replace-key")}); ${where} cannot honour one. No text was sent.` };
 }
 
 /** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */

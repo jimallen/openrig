@@ -366,7 +366,7 @@ key, as the new one is accepted, while they have not left: messages still waitin
 the seat. A message whose bytes have left (typed, pasted, written to the seat's inbox,
 handed to another host) or that a delivery attempt holds right now is never replaced; the
 answer names each one left alone and why. A replaced message is kept, closed, and names
-the message that replaced it (rig queue outbox-list <your seat>). The key is 1-128
+the message that replaced it (${setOff("rig queue outbox-list <your seat>")}). The key is 1-128
 letters, digits and . _ : @ / -, and is scoped to you, the seat and this host: it does
 not cross hosts, and a send with no seat identity cannot use one. It needs a seat the
 message pump serves and an ordinary message: --raw, --dangerously-interact, --host and
