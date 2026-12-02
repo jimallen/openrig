@@ -175,9 +175,11 @@ describe("Send CLI", () => {
           const parsed = JSON.parse(body);
           lastSendBody = parsed;
           sendBodies.push(parsed);
-          if (parsed.session === "keyed-session") {
+          if (sendBodies.at(-1)?.["session"] === "keyed-session" || sendBodies.at(-1)?.["session"] === "keyed-empty-session") {
+            const keyedSession = String(sendBodies.at(-1)?.["session"]);
+            const supersession = keyedSession === "keyed-session" ? KEYED_SUPERSESSION : { key: "build-status", superseded: [], notSuperseded: [] };
             res.writeHead(200, { "Content-Type": "application/json" });
-            res.end(JSON.stringify({ ok: true, sessionName: parsed.session, sent: false, verified: false, outcome: "retained", messageId: "seat-msg-9", reason: "handed_to_pump", warning: "Accepted.", supersession: KEYED_SUPERSESSION }));
+            res.end(JSON.stringify({ ok: true, sessionName: keyedSession, sent: false, verified: false, outcome: "retained", messageId: "seat-msg-9", reason: "handed_to_pump", warning: "Accepted.", supersession }));
             return;
           }
           if (parsed.session === "gated-session" || parsed.session === "held-session") {
@@ -324,6 +326,11 @@ describe("Send CLI", () => {
   it("eb1z.2: --json passes the daemon's supersession through unchanged", async () => {
     const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "keyed-session", "build 42", "--replace-key", "build-status", "--json"]); });
     expect(JSON.parse(must(logs[0]))).toMatchObject({ supersession: KEYED_SUPERSESSION });
+  });
+  it("eb1z.2: a supersession with nothing in the key's scope says nothing was replaced", async () => {
+    const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "keyed-empty-session", "build 42", "--replace-key", "build-status"]); });
+    expect(logs).toContain("Replace key build-status: no earlier open message of yours to keyed-empty-session carried it, so nothing was replaced.");
+    expect(logs.filter((line) => line.startsWith("Replaced:") || line.startsWith("Not replaced:"))).toEqual([]);
   });
   it("eb1z.2: a key that reached nothing says so", async () => {
     const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "gated-session", "build 42", "--replace-key", "build-status"]); });
