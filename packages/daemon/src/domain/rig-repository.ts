@@ -187,6 +187,18 @@ export class RigRepository {
     this.db = db;
   }
 
+  /** TRANSITIONAL (workspaces-yn3o.1): the same-connection question every holder of the repository asks of it, so no code outside
+   *  this class reads its handle. Goes with the handle when the repository's SQL moves behind its port (workspaces-yn3o.2). */
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  /** TRANSITIONAL (workspaces-yn3o.1): asks a collaborator whether it writes through this repository's connection, handing it the
+   *  handle from inside, so a guard between two ports reads no handle off the repository. */
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return collaborator.sharesConnectionWith(this.db);
+  }
+
   createRig(name: string, installRoot?: string): Rig {
     const id = mintRigId(ulid());
     if (installRoot !== undefined) {

@@ -1123,7 +1123,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
@@ -1182,7 +1182,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
     registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
 
     // Member-level provenance: member's own builtin:locked is NOT outranked by rig
     const memberStatus = statusService.getStatus("member-seat@provenance-rig");
@@ -1255,7 +1255,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
     registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
 
     const codexStatus = statusService.getStatus("codex-seat@fallback-rig");
     expect(codexStatus).toMatchObject({

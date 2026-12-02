@@ -1,3 +1,4 @@
+import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -211,7 +212,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const tmuxCalls: string[] = [];
     const tmux: TmuxAdapter = new Proxy(mockTmuxAdapter(), { get: (_t, name) => () => { tmuxCalls.push(String(name)); return Promise.resolve({ ok: true }); } });
-    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { fixture: withholding(), codex: { ...withholding(), runtime: "codex", freshStart: "supported", startupContent: "deliver" } }, sleep: async () => {},
     });

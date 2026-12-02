@@ -17,7 +17,7 @@ import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
   rigRepo: RigRepository; sessionRecords: SessionRecords; eventBus: EventBus; seatWriter: SeatWriter;
 }): SeatLifecycleStore {
-  requireSameConnection(db, { connection: deps.rigRepo.db }, "SeatLifecycleService: rigRepo must share the same db handle");
+  if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
   requireSameConnection(db, { connection: deps.eventBus.db }, "SeatLifecycleService: eventBus must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");

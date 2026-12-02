@@ -3,6 +3,7 @@ import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { nativePermissionsOf } from "./native-permissions-of.js";
+import { launchObservationsOf } from "./launch-observations-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
@@ -52,7 +53,7 @@ seatRoutes.post("/:seatRef/credential/revoke", terminalAuthGuard(), (c) => {
   if (!credentials) return c.json({ error: "Seat credentials unavailable" }, 503);
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const bus = c.get("eventBus" as never) as EventBus;
-  const status = new SeatStatusService({ rigRepo, eventLog: bus.eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c) }).getStatus(c.req.param("seatRef"));
+  const status = new SeatStatusService({ rigRepo, eventLog: bus.eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) }).getStatus(c.req.param("seatRef"));
   if (!status.ok) return c.json(status, status.code === "seat_ambiguous" ? 409 : 404);
   const node = rigRepo.getRig(status.status.rig_id)?.nodes.find((n) => n.logicalId === status.status.logical_id);
   if (!node) return c.json({ error: "Seat no longer exists" }, 404);
@@ -179,7 +180,7 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
 
 seatRoutes.get("/status/:seatRef", (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
-  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c) });
+  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) });
   const result = service.getStatus(c.req.param("seatRef")!);
 
   if (result.ok) {
@@ -206,7 +207,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatHandoverService({
     inventory: seatInventoryOf(c),
-    nativePermissions: nativePermissionsOf(c),
+    nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory,
@@ -644,7 +645,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const service = new SeatSwitchClientService({
     rigRepo,
     inventory: seatInventoryOf(c),
-    nativePermissions: nativePermissionsOf(c),
+    nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
     tmuxAdapter,
     host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),

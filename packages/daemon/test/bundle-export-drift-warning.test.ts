@@ -52,7 +52,7 @@ describe("bundle export — spec-vs-live drift warning", () => {
 
   /** What the create route says: the structured assessment against the persisted topology, then its one-line banner. */
   function warningFor(rawParsed: unknown, rigRepo: RigRepository | undefined): string | null {
-    const result = assessSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo) : undefined);
+    const result = assessSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo.db, rigRepo) : undefined);
     return result ? bundleExportWarning(result) : null;
   }
 

@@ -220,7 +220,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   // observation is allowed here. It is deliberately absent from the list path.
   const observer = c.get("permissionDriftObserver" as never) as PermissionDriftReader | undefined;
   if (observer) {
-    const row = deps.rigRepo.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?")
+    const row = deps.sessionRegistry.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?")
       .get(rigId, logicalId) as { id: NodeId } | undefined;
     if (row) detail.permissionDrift = observer.diagnose(row.id);
   }

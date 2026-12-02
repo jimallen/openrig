@@ -490,7 +490,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
       .filter((s): s is SessionName => Boolean(s))
   );
 
-  const pods = getRepo(c).db
+  const pods = (c.get("eventBus" as never) as EventBus).db
     .prepare("SELECT id, rig_id, namespace, label, summary, continuity_policy_json, created_at FROM pods WHERE rig_id = ? ORDER BY created_at")
     .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
   const overlay: InventoryOverlay[] = inventoryWithActivity.map((n) => ({

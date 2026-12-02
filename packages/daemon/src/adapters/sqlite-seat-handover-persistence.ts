@@ -5,7 +5,7 @@ import { SqliteSeatHandoverTransitions } from "./sqlite-seat-handover-transition
 
 export function sqliteSeatHandoverPersistence(db: Database.Database): SeatHandoverPersistenceFactory {
   return (deps) => {
-    if (db !== deps.rigRepo.db) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
+    if (!deps.rigRepo.sharesConnectionWith(db)) throw new Error("SeatHandoverService: rigRepo must share the same db handle");
     if (db !== deps.sessionRegistry.db) throw new Error("SeatHandoverService: sessionRegistry must share the same db handle");
     if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle");
     if (!deps.discoveryRepo.sharesConnectionWith(db)) throw new Error("SeatHandoverService: discoveryRepo must share the same db handle");

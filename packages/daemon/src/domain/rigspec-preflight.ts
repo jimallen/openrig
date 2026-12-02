@@ -1,5 +1,4 @@
 import { existsSync, statSync } from "node:fs";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -31,16 +30,20 @@ interface RigSpecPreflightDeps {
 
 // TODO: AS-T12 — rename to LegacyRigSpecPreflight when routes are migrated
 export class RigSpecPreflight {
-  readonly db: Database.Database;
   private rigRepo: RigRepository;
   private tmuxAdapter: SessionLifecycle;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
 
+  /** The same-connection question RigInstantiator and createApp ask of the preflight: it reads through the rig repository it was
+   *  given, so it answers for that repository (workspaces-yn3o.1; it held the repository's handle as `db` before). */
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.rigRepo.sharesConnectionWith(handle);
+  }
+
   constructor(deps: RigSpecPreflightDeps) {
     this.host = deps.host;
-    this.db = deps.rigRepo.db;
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.exec = deps.exec;

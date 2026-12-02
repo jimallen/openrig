@@ -15,7 +15,7 @@ export class SqliteRigRecords implements RigRecords {
 
   constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {
     // The check the spec-source service used to make over the repository and the event bus (same text), now over the one connection this adapter writes on.
-    if (rigRepo.db !== db) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
+    if (!rigRepo.sharesConnectionWith(db)) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
     this.podRepo = new SqlitePodRepository(db);
   }
 
@@ -89,6 +89,6 @@ export class SqliteRigRecords implements RigRecords {
 
   /** TRANSITIONAL (see RigRecords.servesRepository). */
   servesRepository(repo: RigRepository): boolean {
-    return repo.db === this.db;
+    return repo.sharesConnectionWith(this.db);
   }
 }

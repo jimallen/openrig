@@ -49,7 +49,7 @@ describe("index wake ladder delivery config", () => {
     const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const nameConnection = vi.spyOn(queueRepo.sessionNames, "sharesConnectionWith");
     const dispatch = vi.fn(() => ({ ok: true as const, decisionId: "decision" }));
-    const scheduler = startWakeLadderScheduler({ rigRepo: { db }, queueRepo, gatewaySubsystem: { dispatch } });
+    const scheduler = startWakeLadderScheduler(db, { queueRepo, gatewaySubsystem: { dispatch } });
     try {
       expect(seen.engine).toBeDefined();
       await scheduler!.runTickNow();

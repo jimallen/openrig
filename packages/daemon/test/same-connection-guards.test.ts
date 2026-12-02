@@ -1,3 +1,4 @@
+import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
@@ -68,7 +69,8 @@ import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { PodRigInstantiator, RigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
@@ -157,7 +159,13 @@ function on(db: DB) {
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+    launchObservations: new AppliedLaunchObservationStore(db),
   };
+}
+
+/** A preflight reading through the rig repository on `db`: the question RigInstantiator asks of it is answered by that repository. */
+function preflightOn(db: DB): RigSpecPreflight {
+  return new RigSpecPreflight(partial<ConstructorParameters<typeof RigSpecPreflight>[0]>({ rigRepo: on(db).rigRepo }));
 }
 
 interface Row {
@@ -201,7 +209,7 @@ const ROWS: Row[] = [
     text: "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
     act: (db, other) => new SqliteMissionControlWriteStore(partial<ConstructorParameters<typeof SqliteMissionControlWriteStore>[0]>({
       ...on(db), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(other)) })) },
-  ...(["sessionRecords", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-handover-persistence.ts", text: `SeatHandoverService: ${member} must share the same db handle`,
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -224,7 +232,7 @@ const ROWS: Row[] = [
   { site: "domain/event-bus.ts", text: "EventBus: the event log must write through the same database connection as the bus's own (db)",
     act: (db, other) => new EventBus(db, on(other).eventLog) },
   { site: "domain/seat-status-service.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
-    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)) }) },
+    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db) }) },
 
   // ---- watchdog jobs readers ----
   { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
@@ -310,6 +318,22 @@ const ROWS: Row[] = [
   // ---- seat inventory, launch and sessions ----
   { site: "adapters/sqlite-seat-inventory-facts.ts", text: "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)",
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
+  // workspaces-yn3o.1: these guards compared a handle with rigRepo.db; they ask the repository now, and each has its row.
+  { site: "domain/node-launcher.ts", text: "NodeLauncher: rigRepo must share the same db handle",
+    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), rigRepo: on(other).rigRepo })) },
+  { site: "domain/rigspec-exporter.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
+    act: (db, other) => new RigSpecExporter({ ...on(db), rigRepo: on(other).rigRepo }) },
+  { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
+    act: (db, other) => new SqliteRigRecords(db, on(other).rigRepo) },
+  { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: rigRepo must share the same db handle",
+    act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },
+  { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: preflight must share the same db handle",
+    act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
+  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
+    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo })) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
@@ -318,7 +342,7 @@ const ROWS: Row[] = [
     act: (db, other) => new RigSpecExporter({ ...on(db), podRepo: on(other).podRepo }) },
   { site: "domain/session-registry.ts", text: "SessionRegistry: the session records must share the registry's db handle",
     act: (db, other) => new SessionRegistry(db, on(other).sessionRecords) },
-  ...(["sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({
     site: "domain/session-reconciler.ts", text: `SessionReconciler: ${member} must share the same db handle`,
     act: (db, other) => new SessionReconciler(partial<ConstructorParameters<typeof SessionReconciler>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -333,6 +357,15 @@ const ROWS: Row[] = [
     act: (db, other) => new SeatHandoverPlanner({ ...on(db), nativePermissions: on(other).nativePermissions }) },
   { site: "domain/seat-handover-service.ts", text: "SeatHandoverService: nativePermissions must share the same db handle",
     act: (db, other) => new SeatHandoverService(partial<ConstructorParameters<typeof SeatHandoverService>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  // workspaces-yn3o.1: the launch-observation store SeatStatusService read through rigRepo.db is handed in; each holder refuses one on another connection.
+  { site: "domain/seat-status-service.ts", text: "SeatStatusService: launchObservations must share the same db handle",
+    act: (db, other) => new SeatStatusService({ ...on(db), launchObservations: on(other).launchObservations }) },
+  { site: "domain/seat-switch-client-service.ts", text: "SeatSwitchClientService: launchObservations must share the same db handle",
+    act: (db, other) => new SeatSwitchClientService(partial<ConstructorParameters<typeof SeatSwitchClientService>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
+  { site: "domain/seat-handover-planner.ts", text: "SeatHandoverPlanner: launchObservations must share the same db handle",
+    act: (db, other) => new SeatHandoverPlanner({ ...on(db), launchObservations: on(other).launchObservations }) },
+  { site: "domain/seat-handover-service.ts", text: "SeatHandoverService: launchObservations must share the same db handle",
+    act: (db, other) => new SeatHandoverService(partial<ConstructorParameters<typeof SeatHandoverService>[0]>({ ...on(db), launchObservations: on(other).launchObservations })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   ...(["rigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
@@ -341,12 +374,12 @@ const ROWS: Row[] = [
   })),
 
   // ---- rig records, teardown, snapshot and restore ----
-  ...(["sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "domain/restore-orchestrator.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
-  ...(["snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
+  ...(["rigRepo", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -358,7 +391,7 @@ const ROWS: Row[] = [
     act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
   { site: "domain/rig-edge-service.ts", text: "RigEdgeService: rigRecords must share the same db handle",
     act: (db, other) => new RigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
-  ...(["sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
     site: "domain/rig-lifecycle-service.ts", text: `RigLifecycleService: ${member} must share the same db handle`,
     act: (db, other) => new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -368,7 +401,7 @@ const ROWS: Row[] = [
       Object.defineProperty(queueRepo, "itemReads", { value: on(other).items });
       return new RigLifecycleService(partial<ConstructorParameters<typeof RigLifecycleService>[0]>({ ...on(db), queueRepo }));
     } },
-  ...(["sessionRecords", "rigRecords"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "rigRecords"] as const).map((member): Row => ({
     site: "domain/rig-teardown.ts", text: `RigTeardownOrchestrator: ${member} must share the same db handle`,
     act: (db, other) => new RigTeardownOrchestrator(partial<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ db }), [member]: on(other)[member] })),
@@ -430,6 +463,16 @@ const ROWS: Row[] = [
   ...(["snapshotRepo", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
     act: (db, other) => createApp({ ...createTestApp(db), [member]: on(other)[member] }),
+  })),
+  // workspaces-yn3o.1: these compared each member's handle with rigRepo.db; they ask the repository now. The member is the test app's own, on the other database.
+  ...(["eventBus", "sessionRegistry"] as const).map((member): Row => ({
+    site: "server.ts", text: `createApp: rigRepo and ${member} must share the same db handle`,
+    act: (db, other) => createApp({ ...createTestApp(db), [member]: createTestApp(other)[member] }),
+  })),
+  ...(["snapshotCapture", "restoreOrchestrator", "rigSpecExporter", "rigSpecPreflight", "rigInstantiator", "packageRepo", "installRepo", "bootstrapRepo",
+    "sessionReconciler", "psProjectionService", "teardownOrchestrator", "podInstantiator"] as const).map((member): Row => ({
+    site: "server.ts", text: `createApp: ${member} must share the same db handle`,
+    act: (db, other) => createApp({ ...createTestApp(db), [member]: createTestApp(other)[member] }),
   })),
   { site: "server.ts", text: "createApp: attentionBoard and queueRepo must share the same db handle",
     act: (db, other) => createApp({ ...createTestApp(db), attentionBoard: new SqliteAttentionBoard(other) }) },
@@ -812,7 +855,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot"]);
+    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 

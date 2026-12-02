@@ -137,7 +137,7 @@ export class NodeLauncher {
     this.host = deps.host;
     // Hard runtime invariant: all domain services must share the same db handle.
     // Without this, db.transaction() in launchNode cannot span all writes atomically.
-    if (deps.db !== deps.rigRepo.db) {
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
       throw new Error("NodeLauncher: rigRepo must share the same db handle");
     }
     if (deps.db !== deps.sessionRegistry.db) {

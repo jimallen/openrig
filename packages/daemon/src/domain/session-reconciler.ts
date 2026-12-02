@@ -118,7 +118,7 @@ export class SessionReconciler {
   private ompRunnerStateStore: SessionReconcilerDeps["ompRunnerStateStore"] | null;
 
   constructor(deps: SessionReconcilerDeps) {
-    if (deps.db !== deps.rigRepo.db) throw new Error("SessionReconciler: rigRepo must share the same db handle");
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: rigRepo must share the same db handle");
     if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionNames must share the same db handle");
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("SessionReconciler: eventBus must share the same db handle");

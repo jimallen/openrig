@@ -55,7 +55,7 @@ export class RigInstantiator {
   private tmuxAdapter?: SeatTerminal;
 
   constructor(deps: RigInstantiatorDeps) {
-    if (deps.db !== deps.rigRepo.db) {
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
       throw new Error("RigInstantiator: rigRepo must share the same db handle");
     }
     if (deps.db !== deps.sessionRegistry.db) {
@@ -67,7 +67,7 @@ export class RigInstantiator {
     if (deps.db !== deps.nodeLauncher.db) {
       throw new Error("RigInstantiator: nodeLauncher must share the same db handle");
     }
-    if (deps.db !== deps.preflight.db) {
+    if (!deps.preflight.sharesConnectionWith(deps.db)) {
       throw new Error("RigInstantiator: preflight must share the same db handle");
     }
 
@@ -579,7 +579,7 @@ export class PodRigInstantiator {
   private deps: PodInstantiatorDeps;
 
   constructor(deps: PodInstantiatorDeps) {
-    if (deps.db !== deps.rigRepo.db) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
     if (deps.db !== deps.nodeLauncher.db) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
@@ -2421,7 +2421,7 @@ export class PodRigInstantiator {
       model: configResult.config.model,
       // The seat's saved effort choice wins over the authored value just written by
       // updateNodeResolvedConfig; a seat without one launches with exactly that authored value.
-      effort: (readSeatEffort(this.deps.rigRepo.db, input.nodeId) ?? { effective: configResult.config.effort ?? null }).effective ?? undefined,
+      effort: (readSeatEffort(this.deps.db, input.nodeId) ?? { effective: configResult.config.effort ?? null }).effective ?? undefined,
       ...(input.member.remoteControl ? { remoteControl: true } : {}),
       ...(input.member.askInModal ? { askInModal: true } : {}),
       ...(input.member.codeMode ? { codeMode: true } : {}),
@@ -2738,7 +2738,7 @@ export class PodRigInstantiator {
       // clears a previously-stored effort so spec changes take effect on next launch.
       // OPR.0.7.0.7: a seat's saved effort choice is a separate value; whether a refresh keeps
       // it is the founder's open precedence decision, asked of the one seam.
-      const before = readSeatEffort(this.deps.rigRepo.db, nodeId);
+      const before = readSeatEffort(this.deps.db, nodeId);
       if (before?.choice && effortPrecedence.specRefreshChoice({
         choice: before.choice, authoredBefore: before.authored, authoredAfter: config.effort?.trim() || null,
       }) === "clear") {

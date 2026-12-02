@@ -95,7 +95,6 @@ src/domain/rig-teardown.ts node:fs value upstream
 src/domain/rigspec-exporter.ts better-sqlite3 type upstream
 src/domain/rigspec-instantiator.ts better-sqlite3 type upstream
 src/domain/rigspec-instantiator.ts node:fs value fork
-src/domain/rigspec-preflight.ts better-sqlite3 type upstream
 src/domain/rigspec-preflight.ts node:fs value upstream
 src/domain/running-name-guard.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts better-sqlite3 type upstream

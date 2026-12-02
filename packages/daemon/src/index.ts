@@ -140,15 +140,14 @@ export function startPeriodicSnapshotScheduler(deps: {
  *  event-loop yields. Reads the `retention.*` settings (baked defaults via
  *  RETENTION_DEFAULTS). Fire-and-forget with error logging — a sweep failure must
  *  never crash the daemon. Returns the daily interval handle (cleared on
- *  shutdown), or null when disabled. */
-export function startQueueRetentionScheduler(deps: {
-  rigRepo: { db: import("better-sqlite3").Database };
+ *  shutdown), or null when disabled.
+ *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
+export function startQueueRetentionScheduler(db: import("better-sqlite3").Database, deps: {
   settingsStore?: { resolveOne(key: string): { value: unknown } };
 }): ReturnType<typeof setInterval> | null {
   const store = deps.settingsStore;
   const enabled = store ? store.resolveOne("retention.enabled").value === true : true;
   if (!enabled) return null;
-  const db = deps.rigRepo.db;
   const sweepService = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
   const num = (key: DaemonRetentionNumericKey, fallback: number): number => {
     const v = store ? store.resolveOne(key).value : fallback;
@@ -172,9 +171,9 @@ export function startQueueRetentionScheduler(deps: {
  *  owning seats; a clean sweep records only the healthz heartbeat; a failing sweep is loud
  *  on that surface and the log, never a silent skip. Boot sweep + interval, retention
  *  pattern. Returns the interval handle (cleared on shutdown), or null when the queue
- *  repository is absent (direct-construction harnesses). */
-export function startStuckSweepScheduler(deps: {
-  rigRepo: { db: import("better-sqlite3").Database };
+ *  repository is absent (direct-construction harnesses).
+ *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
+export function startStuckSweepScheduler(db: import("better-sqlite3").Database, deps: {
   queueRepo?: import("./domain/queue-repository.js").QueueRepository;
   stuckSweepStatus?: import("./domain/queue-stuck-sweep.js").StuckSweepStatus;
 }): ReturnType<typeof setInterval> | null {
@@ -182,7 +181,6 @@ export function startStuckSweepScheduler(deps: {
   if (!queueRepo) return null;
   const status = createStuckSweepStatus();
   deps.stuckSweepStatus = status; // healthz reads this snapshot
-  const db = deps.rigRepo.db;
   const runOnce = (): void => {
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
@@ -199,9 +197,9 @@ export function startStuckSweepScheduler(deps: {
  *  (destination's orchestrator — aggregated per destination — then the operator surface).
  *  Ladder state derives entirely from the row's transitions, so a daemon restart resumes
  *  every ladder at its exact position with no recovery step. Returns the scheduler
- *  (stopped on shutdown), or null when the queue repository is absent. */
-export function startWakeLadderScheduler(deps: {
-  rigRepo: { db: import("better-sqlite3").Database };
+ *  (stopped on shutdown), or null when the queue repository is absent.
+ *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
+export function startWakeLadderScheduler(db: import("better-sqlite3").Database, deps: {
   queueRepo?: import("./domain/queue-repository.js").QueueRepository;
   wakeLadderStatus?: import("./domain/queue-wake-ladder.js").WakeLadderStatus;
   providerService?: Pick<ProviderService, "getReadModel">;
@@ -214,7 +212,6 @@ export function startWakeLadderScheduler(deps: {
   if (!queueRepo) return null;
   const status = createWakeLadderStatus();
   deps.wakeLadderStatus = status; // healthz reads this snapshot
-  const db = deps.rigRepo.db;
   // OPR.0.5.6.1 (R2/R1 B-2): the PRODUCTION operator rung dispatches through the
   // engine — the port is built from the live gateway subsystem, which exists by
   // the time the scheduler starts (post-bind). Absence (a gateway-less daemon
@@ -382,7 +379,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   let currentBindPlan: BindPlan = bindPlan;
   // workspaces-s4jl: own the database before createDaemon opens it, so nothing moves or removes it while this daemon runs.
   claimDaemonDatabase(dbPath);
-  const { app, contextMonitor, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
+  const { app, contextMonitor, db, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
     bearerToken,
     terminalBearerToken,
@@ -455,9 +452,9 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         // Polls every running tmux-bound seat's window_activity timestamp so
         // PsProjectionService + node-inventory enrichment serve
         // fresh data on each request.
-        deps.seatActivityService?.start(deps.rigRepo.db);
+        deps.seatActivityService?.start(db);
         // 5b82324b — the structural pane-activity cache, on the same 1Hz cadence.
-        deps.seatStructuralActivityService?.start(deps.rigRepo.db);
+        deps.seatStructuralActivityService?.start(db);
         // OPR.0.4.3.19 — start the liveness identity reconciler (5s default).
         // Persists the per-seat pane PID/command verdict so node-inventory
         // gates the running/active projection on verified process identity.
@@ -475,14 +472,14 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         startPeriodicSnapshotScheduler(deps);
         // OPR.0.4.6.FS-1 W2 — boot sweep + daily retention tick (bounded,
         // yields between batches; a sweep failure is logged, never fatal).
-        retentionTimer = startQueueRetentionScheduler(deps);
+        retentionTimer = startQueueRetentionScheduler(db, deps);
         // S02 — the standing stuck sweep: nobody has to remember to run the verbs.
-        stuckSweepTimer = startStuckSweepScheduler(deps);
+        stuckSweepTimer = startStuckSweepScheduler(db, deps);
         // OF-208 — the simulator size-cap sweep (boot sweep, then every 10 minutes; never started off darwin).
         simulatorSweepTimer = deps.simulatorLifecycle?.startSweepTimer() ?? null;
         // S01 — wake-or-escalate on batons: a failed baton wake retries on schedule,
         // then escalates through recorded rungs; never a silent park.
-        wakeLadderScheduler = startWakeLadderScheduler(deps);
+        wakeLadderScheduler = startWakeLadderScheduler(db, deps);
         // P7 — lifecycle heartbeat (advances last-seen). A write failure logs and
         // continues (the render degrades to an older last-seen honestly); the
         // store guards not-stopped so a tick can never pass stopped_at.

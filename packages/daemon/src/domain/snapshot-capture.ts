@@ -62,7 +62,7 @@ export class SnapshotCapture {
   private podRepo: PodRepository;
 
   constructor(deps: SnapshotCaptureDeps) {
-    if (deps.db !== deps.rigRepo.db) {
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
       throw new Error("SnapshotCapture: rigRepo must share the same db handle");
     }
     if (deps.db !== deps.sessionRegistry.db) {

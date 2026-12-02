@@ -1,3 +1,4 @@
+import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -121,7 +122,7 @@ describe('restore proof binding in the inventory batch', () => {
     f.db.prepare("UPDATE sessions SET startup_status='ready'").run();
     reconcile(f,receipt(f));
     expect(both(f)).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:'resumed',lifecycleState:'running'});
-    const status=new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name);
+    const status=new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), launchObservations: new AppliedLaunchObservationStore(f.repo.db), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name);
     expect(status).toMatchObject({ok:true,status:{continuity_outcome:'resumed',restore_outcome:'operator_recovered'}});
   });
   it.each([
@@ -156,7 +157,7 @@ describe('restore proof binding in the inventory batch', () => {
     reconcile(f,id);
     reconcile(f,0,{evidence:{source:'operator_attestation',runtimeCwdVerified:false}});
     expect(both(f).continuityOutcome).toBeNull();
-    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
+    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), launchObservations: new AppliedLaunchObservationStore(f.repo.db), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
   });
   it('keeps newer failures and newer reconciliations ordered per node', () => {
     const f=fixture('subset');

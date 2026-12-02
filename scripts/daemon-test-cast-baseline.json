@@ -328,7 +328,7 @@
   "test/rigspec-preflight-shipped-culture.test.ts": 1,
   "test/rigspec-preflight.test.ts": 1,
   "test/rigspec-role-plumb.test.ts": 2,
-  "test/rigspec-routes.test.ts": 3,
+  "test/rigspec-routes.test.ts": 2,
   "test/rigspec-schema.test.ts": 4,
   "test/role-orientation.test.ts": 1,
   "test/runner-pane-guard.test.ts": 5,

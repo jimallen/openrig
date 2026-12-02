@@ -25,13 +25,13 @@ export class RigSpecExporter {
   private podRepo: PodRepository | null;
 
   constructor(deps: RigSpecExporterDeps) {
-    if (deps.rigRepo.db !== deps.sessionRegistry.db) {
+    if (!deps.rigRepo.sharesConnectionWith(deps.sessionRegistry.db)) {
       throw new Error("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
     }
-    if (deps.podRepo && !deps.podRepo.sharesConnectionWith(deps.rigRepo.db)) {
+    if (deps.podRepo && !deps.rigRepo.isConnectionSharedBy(deps.podRepo)) {
       throw new Error("RigSpecExporter: podRepo must share the same db handle");
     }
-    this.db = deps.rigRepo.db;
+    this.db = deps.sessionRegistry.db;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;

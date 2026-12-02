@@ -94,8 +94,8 @@ export class RigSpecSourceService {
      *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
   }) {
-    if (!deps.broadcast.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
-    if (deps.rigRecords && !deps.rigRecords.sharesConnectionWith(deps.rigRepo.db)) throw new Error("RigSpecSourceService: rigRecords must share the rig repository's db handle");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.broadcast)) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
+    if (deps.rigRecords && !deps.rigRepo.isConnectionSharedBy(deps.rigRecords)) throw new Error("RigSpecSourceService: rigRecords must share the rig repository's db handle");
   }
 
   show(rigId: RigId): SpecSourceShow | { ok: false; code: "rig_not_found"; message: string } {

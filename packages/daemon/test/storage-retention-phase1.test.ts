@@ -488,8 +488,7 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect(summary.watchdogQuietSkipsDeleted).toBe(0);
 
       // 2. Real composition entrypoint: startQueueRetentionScheduler boot sweep
-      const handle = startQueueRetentionScheduler({
-        rigRepo: { db },
+      const handle = startQueueRetentionScheduler(db, {
         settingsStore: {
           resolveOne(key: string) {
             if (key === "retention.enabled") return { value: true };

@@ -280,7 +280,7 @@ export class RestoreOrchestrator {
     this.rigNames = deps.startupStore.rigNames;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.settings = deps.settings;
-    if (deps.db !== deps.rigRepo.db) {
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
     }
     if (!deps.nativePermissions.sharesConnectionWith(deps.db)) {

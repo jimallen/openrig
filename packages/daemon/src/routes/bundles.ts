@@ -695,7 +695,7 @@ bundleRoutes.post("/create", async (c) => {
     // point: an enforcement path that swallows a DB error would report "no drift" and export, which
     // is the fail-OPEN this guard exists to remove. It fails closed through the 500 below.
     const liveRigs = getDeps(c).rigRepo;
-    const drift = assessSpecLiveDrift(rawParsed, liveRigs ? new SqliteLiveRigTopology(liveRigs) : undefined);
+    const drift = assessSpecLiveDrift(rawParsed, liveRigs ? new SqliteLiveRigTopology(getDeps(c).eventBus.db, liveRigs) : undefined);
     const driftWarning = drift ? bundleExportWarning(drift) : null;
     if (driftWarning) console.warn(`[bundle-create] ${driftWarning}`);
 

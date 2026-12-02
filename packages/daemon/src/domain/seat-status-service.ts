@@ -5,7 +5,7 @@ import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.j
 import { parseSessionName } from "./session-name.js";
 import type { NodeInventoryEntry, SeatIdentityVerdict } from "./types.js";
 import type { NativePermissionStore, StoredNativePermissionSelection, ResolvedSeatPermission } from "./native-permission-store.js";
-import { AppliedLaunchObservationStore, type StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationStore, StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -62,14 +62,18 @@ export class SeatStatusService {
   private eventLog: RigEventLog;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
   private readonly nativePermissions: NativePermissionStore;
+  /** The last launch's applied arguments (workspaces-yn3o.1): handed in, never built from the rig repository's handle in the domain. */
+  private readonly launchObservations: AppliedLaunchObservationStore;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationStore }) {
     this.rigRepo = deps.rigRepo;
     this.nativePermissions = deps.nativePermissions;
+    this.launchObservations = deps.launchObservations;
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
-    if (!deps.eventLog.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
-    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: nativePermissions must share the same db handle");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.eventLog)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatStatusService: nativePermissions must share the same db handle");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatStatusService: launchObservations must share the same db handle");
   }
 
   getStatus(seatRef: string): SeatStatusResult {
@@ -162,7 +166,7 @@ export class SeatStatusService {
   }
 
   private permissionStatus(nodeId: NodeId, runtime?: string | null): SeatStatus["permissions"] {
-    const lastLaunchArguments = new AppliedLaunchObservationStore(this.rigRepo.db).readCurrent(nodeId);
+    const lastLaunchArguments = this.launchObservations.readCurrent(nodeId);
     try {
       const store = this.nativePermissions;
       const desired = store.read(nodeId);

@@ -118,7 +118,7 @@ describe("SqliteLiveRigTopology: the adapter of the port, against a real databas
     };
     seedRig("r", ["orch.lead", "dev.driver"]);
     seedRig("other", ["x.y"]);
-    return { db, adapter: new SqliteLiveRigTopology(new RigRepository(db)) };
+    return { db, adapter: new SqliteLiveRigTopology(db, new RigRepository(db)) };
   }
   it("reads the logical ids of the rig of that name, and only that rig's", () => {
     const { db, adapter } = seeded();

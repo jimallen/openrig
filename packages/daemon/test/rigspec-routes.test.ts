@@ -250,7 +250,7 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched preflight db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    expect(() => createTestApp(db1, { appDeps: { rigSpecPreflight: { db: db2 } as any } })).toThrow(/rigSpecPreflight.*same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { rigSpecPreflight: createTestApp(db2).rigSpecPreflight } })).toThrow(/rigSpecPreflight.*same db handle/);
     db1.close();
     db2.close();
   });

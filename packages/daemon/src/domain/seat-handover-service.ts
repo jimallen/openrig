@@ -6,6 +6,7 @@ import type { SeatInventory } from "./node-inventory.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
+import type { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
 import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
@@ -148,6 +149,8 @@ interface SeatHandoverServiceDeps {
   inventory: SeatInventory;
   /** The seat's native permission decisions (workspaces-pocg.15.4), for the seat status the planner and the service read. */
   nativePermissions: NativePermissionStore;
+  /** The last launch's applied arguments (workspaces-yn3o.1), for the seat status the planner and the service read. */
+  launchObservations: AppliedLaunchObservationStore;
   /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
@@ -286,7 +289,8 @@ export class SeatHandoverService {
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
 
   constructor(deps: SeatHandoverServiceDeps) {
-    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatHandoverService: nativePermissions must share the same db handle");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatHandoverService: nativePermissions must share the same db handle");
+    if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatHandoverService: launchObservations must share the same db handle");
     ({ facts: this.facts, transitions: this.transitions } = deps.seatHandoverPersistence(deps));
     this.rigRepo = deps.rigRepo;
     this.launchGenerations = deps.launchGenerations;
@@ -305,8 +309,8 @@ export class SeatHandoverService {
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions });
-    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions });
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
+    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {

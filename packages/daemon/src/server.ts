@@ -4,6 +4,7 @@ import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.
 import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
+import { AppliedLaunchObservationStore } from "./domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
@@ -612,49 +613,52 @@ export function createApp(deps: CreateAppDeps): Hono {
   // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports.test census).
   const seatMessages: SeatMessages | undefined = deps.seatMessages
     ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
-  // The preview continuity reader is built on the rig repository connection.
-  const rigDb = deps.rigRepo.db;
+  // The preview continuity reader is built on the rig repository's connection, taken from the event bus that the first check below
+  // holds to it (workspaces-yn3o.1: server.ts reads no handle off the repository; a mismatch still refuses before any route is built).
+  const rigDb = deps.eventBus.db;
   const continuityStates = new SqliteContinuityStates(rigDb);
   // The seat routes' native permission store, on the rig database the seat status read used before it was handed in (workspaces-pocg.15.4).
   const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));
+  // The seat routes' launch-observation store, on the rig database the seat status read built it on before it was handed in (workspaces-yn3o.1).
+  const launchObservations = new AppliedLaunchObservationStore(rigDb);
   // Hard runtime invariant: all domain services must share the same db handle.
-  if (deps.rigRepo.db !== deps.eventBus.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.eventBus.db)) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
-  if (rigDb !== deps.sessionRegistry.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.sessionRegistry.db)) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
   if (deps.queueRepo !== undefined && !deps.attentionBoard.servesRepository(deps.queueRepo)) {
     throw new Error("createApp: attentionBoard and queueRepo must share the same db handle");
   }
-  if (!deps.snapshotRepo.sharesConnectionWith(deps.rigRepo.db)) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.snapshotRepo)) {
     throw new Error("createApp: snapshotRepo must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.snapshotCapture.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.snapshotCapture.db)) {
     throw new Error("createApp: snapshotCapture must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.restoreOrchestrator.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.restoreOrchestrator.db)) {
     throw new Error("createApp: restoreOrchestrator must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.rigSpecExporter.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.rigSpecExporter.db)) {
     throw new Error("createApp: rigSpecExporter must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.rigSpecPreflight.db) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.rigSpecPreflight)) {
     throw new Error("createApp: rigSpecPreflight must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.rigInstantiator.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
     throw new Error("createApp: rigInstantiator must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.packageRepo.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.packageRepo.db)) {
     throw new Error("createApp: packageRepo must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.installRepo.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.installRepo.db)) {
     throw new Error("createApp: installRepo must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.bootstrapRepo.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.bootstrapRepo.db)) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
-  if (!deps.discoveryRepo.sharesConnectionWith(deps.rigRepo.db)) {
+  if (!deps.rigRepo.isConnectionSharedBy(deps.discoveryRepo)) {
     throw new Error("createApp: discoveryRepo must share the same db handle");
   }
   // workspaces-pocg.9 U12a-2 (verify-screen2): the rig routes write through rigRecords and broadcast through eventBus; a rigRecords on another
@@ -677,16 +681,16 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.sessionTransport !== undefined && deps.outboxHandler !== undefined && !deps.sessionTransport.servesOutbox(deps.outboxHandler)) {
     throw new Error("createApp: sessionTransport and outboxHandler must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.sessionReconciler.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.sessionReconciler.db)) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.psProjectionService.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.psProjectionService.db)) {
     throw new Error("createApp: psProjectionService must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.teardownOrchestrator.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.teardownOrchestrator.db)) {
     throw new Error("createApp: teardownOrchestrator must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.podInstantiator.db) {
+  if (!deps.rigRepo.sharesConnectionWith(deps.podInstantiator.db)) {
     throw new Error("createApp: podInstantiator must share the same db handle");
   }
 
@@ -700,7 +704,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Outside every route and every route-level catch-all: a write that waited out SQLite's busy_timeout answers one named, retryable 503.
   app.use("*", upgradeBusyToRetryable);
   const permissionDriftObserver = deps.permissionDriftObserver
-    ?? new PermissionDriftObserver({ db: deps.rigRepo.db, env: process.env });
+    ?? new PermissionDriftObserver({ db: rigDb, env: process.env });
 
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {
@@ -713,6 +717,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("continuityStates" as never, continuityStates);
     c.set("nativePermissions" as never, nativePermissions);
+    c.set("launchObservations" as never, launchObservations);
     c.set("startupReadPorts" as never, deps.restoreOrchestrator.startupStore);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);

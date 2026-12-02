@@ -27,6 +27,11 @@ interface ObservationRow {
 export class AppliedLaunchObservationStore {
   constructor(private readonly db: Database.Database) {}
 
+  /** TRANSITIONAL (workspaces-yn3o.1): the same-connection question a holder of the store asks, as of the other stores. */
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
   recordGeneration(generationUuid: string, observation: AppliedLaunchObservation): boolean {
     try {
       const result = this.db.prepare(`

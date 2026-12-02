@@ -11969,13 +11969,13 @@
   },
   "packages/daemon/test/rigspec-routes.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 27
+      "count": 26
     },
     "@typescript-eslint/no-unsafe-call": {
       "count": 3
