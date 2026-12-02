@@ -14,6 +14,11 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
+/** workspaces-eb1z.2: a daemon answer to a keyed send, one id of each kind. */
+const KEYED_SUPERSESSION = { key: "build-status", superseded: ["seat-msg-1"], notSuperseded: [
+  { id: "seat-msg-2", reason: "departed", markers: ["socket_write"] }, { id: "seat-msg-3", reason: "in_attempt", markers: [] },
+] };
+
 /**
  * workspaces-o9o.169: a loopback port nothing listens on, so a request to it is REFUSED (ECONNREFUSED): provably never sent.
  * Port 1 is not that here: the test fetch guard intercepts it before any connection (a plain error with no cause), and real
@@ -170,6 +175,11 @@ describe("Send CLI", () => {
           const parsed = JSON.parse(body);
           lastSendBody = parsed;
           sendBodies.push(parsed);
+          if (parsed.session === "keyed-session") {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: true, sessionName: parsed.session, sent: false, verified: false, outcome: "retained", messageId: "seat-msg-9", reason: "handed_to_pump", warning: "Accepted.", supersession: KEYED_SUPERSESSION }));
+            return;
+          }
           if (parsed.session === "gated-session" || parsed.session === "held-session") {
             const handed = parsed.session === "gated-session";
             res.writeHead(200, { "Content-Type": "application/json" });
@@ -282,6 +292,42 @@ describe("Send CLI", () => {
     await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "--pod", "dev", "x"]); });
     expect(lastBody()).not.toBeNull();
     expect(lastBody()).not.toHaveProperty("urgent");
+  });
+
+  // workspaces-eb1z.2: --replace-key reaches the send route, and the sender is told what was and was not replaced.
+  it("eb1z.2: --replace-key carries replaceKey to the daemon; a send without it carries none", async () => {
+    sendBodies = [];
+    await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "build 42 running", "--replace-key", "build-status"]); });
+    await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "dev-impl@my-rig", "later"]); });
+    expect(sendBodies.map((b) => b["replaceKey"])).toEqual(["build-status", undefined]);
+    expect(sendBodies[1]).not.toHaveProperty("replaceKey");
+  });
+  it.each([
+    [["dev-impl@my-rig", "x", "--replace-key", ""], "--replace-key needs a key; an empty one names nothing. Nothing was sent."],
+    [["dev-impl@my-rig", "x", "--replace-key", "k", "--raw"], "--replace-key applies to an ordinary message; --raw and --dangerously-interact cannot carry one. Nothing was sent."],
+    [["dev-impl@my-rig", "x", "--replace-key", "k", "--dangerously-interact", "--reason", "r"], "--replace-key applies to an ordinary message; --raw and --dangerously-interact cannot carry one. Nothing was sent."],
+    [["--pod", "dev", "x", "--replace-key", "k"], "--replace-key applies to a single seat, not --to/--pod/--rig. Nothing was sent."],
+  ])("eb1z.2: %j is refused before any send", async (args, message) => {
+    sendBodies = []; lastBroadcastBody = null;
+    const { logs, exitCode } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", ...args]); });
+    expect(exitCode).toBe(1);
+    expect(logs).toContain(message);
+    expect(sendBodies).toEqual([]);
+    expect(lastBroadcastBody).toBeNull();
+  });
+  it("eb1z.2: the answer names what was replaced and what was not, and why", async () => {
+    const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "keyed-session", "build 42", "--replace-key", "build-status"]); });
+    expect(logs).toContain("Replaced: seat-msg-1 (replace key build-status); it is closed and will not be delivered.");
+    expect(logs).toContain("Not replaced: seat-msg-2; some of it already left for the seat.");
+    expect(logs).toContain("Not replaced: seat-msg-3; a delivery attempt holds it (it may already have been sent).");
+  });
+  it("eb1z.2: --json passes the daemon's supersession through unchanged", async () => {
+    const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "keyed-session", "build 42", "--replace-key", "build-status", "--json"]); });
+    expect(JSON.parse(must(logs[0]))).toMatchObject({ supersession: KEYED_SUPERSESSION });
+  });
+  it("eb1z.2: a key that reached nothing says so", async () => {
+    const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "send", "gated-session", "build 42", "--replace-key", "build-status"]); });
+    expect(logs).toContain("Replace key build-status: the daemon did not report a supersession, so nothing is known to have been replaced.");
   });
 
   it.each(["", "  \t\n"])("refuses an empty or whitespace-only direct message before transport", async (message) => {
@@ -739,6 +785,21 @@ describe("Send CLI", () => {
       await send(w.deps);
       expect(w.near().map((p) => p.body["urgent"])).toEqual([true, undefined]);
       expect(w.far()).toEqual([]);
+    });
+    // workspaces-eb1z.2: the key is scoped to this host; it never crosses, by --host or by the agent@rig@host sugar.
+    it("eb1z.2: --replace-key with --host is refused, and nothing is posted anywhere", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
+      const out = await send(w.deps, "--replace-key", "build-status");
+      expect(out.exitCode).toBe(1);
+      expect(out.stderr).toContain("--replace-key is scoped to this host and does not cross hosts; this send goes to sparky. Nothing was sent.");
+      expect(w.posts).toEqual([]);
+    });
+    it("eb1z.2: --replace-key with an agent@rig@host target is refused the same way", async () => {
+      const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
+      const out = await captureChannels(async () => { await makeCmd(w.deps).parseAsync(["node", "rig", "send", "dev@rig@sparky", "hello", "--replace-key", "build-status"]); });
+      expect(out.exitCode).toBe(1);
+      expect(out.stderr.join("\n")).toContain("does not cross hosts; this send goes to sparky. Nothing was sent.");
+      expect(w.posts).toEqual([]);
     });
     it("q9sc: warns on each urgent send when the far urgency is unconfirmed, but not for routine sends", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));

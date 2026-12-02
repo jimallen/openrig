@@ -17,6 +17,7 @@ import { resolveOperatorLabel, resolveRelayedShellOrigin, resolveSenderSession, 
 import { COMPOSER_PROMPT_CLASS } from "@openrig/daemon/composer-prompts";
 import { transportFanoutBudgetMs, transportSendBudgetMs } from "@openrig/daemon/transport-budget";
 import { resolveContextRef, walkSizedWarning } from "../context-resolve.js";
+import { replaceKeyLines } from "../lib/replace-key-report.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 /** The shared composer glyph set (Claude `❯`, Codex `›`, Codex 0.153 `»`) from the daemon's
@@ -288,6 +289,7 @@ export function sendCommand(depsOverride?: SendDeps): Command {
     .option("--file <path>", "Read the message text from a file (UTF-8; '-' reads stdin) instead of a positional argument. Bytes are sent exactly, never shell-interpreted: use it with a quoted heredoc for any text containing $(...), backticks, or a leading '---'.")
     .option("--urgent", "Urgent: goes ahead of the seat's routine messages not yet tried. A working Codex seat can take either priority inside its current turn; a draft, a dialog or an unreadable screen still holds it. On a fan-out every recipient's message is urgent; across hosts the far daemon carries it, and a far build older than this flag takes the message as routine.")
     .option("--id <id>", "Name this message's id. A repeat under the same id is the same message: one row, one more attempt. It must be the same text, and it carries no Sent stamp, so every attempt is the same bytes. Until the seat has a gate, a repeat is typed again.")
+    .option("--replace-key <key>", "Replace your own earlier message to this seat that carries the same key and has not left yet (a status line you keep current, say). A message already sent, or held by a delivery attempt, is never replaced; the answer says which were and which were not. Single local seat only: the key does not cross hosts.")
     .option("--json", "JSON output for agents")
     .addHelpText("after", `
 Examples:
@@ -305,6 +307,7 @@ Examples:
   rig send dev-impl@my-rig 'message' --json
   rig send --host remote-dev dev-impl@my-rig 'remote message' --verify
   rig send dev-impl@my-rig@vps-b 'host-qualified target sugar (suffix must be a registered host id)'
+  rig send dev-impl@my-rig 'Build 42: tests running' --replace-key build-status
 
 WARNING: never double-quote a body that contains backticks or $(...). The shell runs them
 before rig sees the text (a double-quoted body once ran 'rig down'; ids vanish and 'command
@@ -356,8 +359,19 @@ single-hop ssh (SSH success is NOT verify success: the remote rig's
 result and verify verdict are the REMOTE's, verbatim. A target of the form
 agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
 (explicit --host > target sugar > persisted selection; a conflict between
---host and the sugar is an error).`)
-    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string; from?: string; context?: string; file?: string; id?: string; urgent?: boolean; json?: boolean }) => {
+--host and the sugar is an error).
+
+--replace-key <key> closes your own earlier messages to the same seat under the same
+key, as the new one is accepted, while they have not left: messages still waiting for
+the seat. A message whose bytes have left (typed, pasted, written to the seat's inbox,
+handed to another host) or that a delivery attempt holds right now is never replaced; the
+answer names each one left alone and why. A replaced message is kept, closed, and names
+the message that replaced it (rig queue outbox-list <your seat>). The key is 1-128
+letters, digits and . _ : @ / -, and is scoped to you, the seat and this host: it does
+not cross hosts, and a send with no seat identity cannot use one. It needs a seat the
+message pump serves and an ordinary message: --raw, --dangerously-interact, --host and
+--to/--pod/--rig refuse it, and nothing is sent.`)
+    .action(async (session: string | undefined, text: string | undefined, opts: { to?: string[]; pod?: string; rig?: string; verify?: boolean; force?: boolean; waitForIdle?: string; raw?: boolean; dangerouslyInteract?: boolean; reason?: string; host?: string; from?: string; context?: string; file?: string; id?: string; urgent?: boolean; replaceKey?: string; json?: boolean }) => {
       // OPR.0.4.6.MH1 FR-2: selected-host routing — explicit --host wins;
       // else the persisted selection feeds the SHIPPED --host path; no
       // selection = today exactly. OPR.0.4.6.MH4 §4: the raw flag is kept
@@ -396,6 +410,18 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
         return;
       }
 
+      // workspaces-eb1z.2: the daemon holds the key's rules; an empty one, and the modes that can never honour one, are refused here first.
+      if (opts.replaceKey !== undefined) {
+        const keyRefusal = opts.replaceKey.length === 0 ? "--replace-key needs a key; an empty one names nothing."
+          : opts.raw || opts.dangerouslyInteract ? "--replace-key applies to an ordinary message; --raw and --dangerously-interact cannot carry one."
+          : null;
+        if (keyRefusal) {
+          console.error(`${keyRefusal} Nothing was sent.`);
+          process.exitCode = 1;
+          return;
+        }
+      }
+
       // OPR.0.4.3.30 — targeting-mode resolution. Exactly one of: a bare seat, --to, --pod, --rig.
       const toList = opts.to && opts.to.length > 0 ? opts.to : undefined;
       const fanModes = [toList ? "to" : null, opts.pod ? "pod" : null, opts.rig ? "rig" : null].filter(Boolean);
@@ -405,6 +431,11 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
         return;
       }
       const isFanOut = fanModes.length === 1;
+      if (isFanOut && opts.replaceKey !== undefined) {
+        console.error("--replace-key applies to a single seat, not --to/--pod/--rig. Nothing was sent.");
+        process.exitCode = 1;
+        return;
+      }
 
       // Slice-03 Atom 6b: --context is single-seat LOCAL in v1 (fan-out and
       // cross-host --context are follow-ons). Reject loudly rather than silently
@@ -529,6 +560,12 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
         process.exitCode = 1;
         return;
       }
+      // workspaces-eb1z.2: after the sugar host folds in, as --context above: the key is scoped to this host and does not cross.
+      if (opts.replaceKey !== undefined && opts.host) {
+        console.error(`--replace-key is scoped to this host and does not cross hosts; this send goes to ${opts.host}. Nothing was sent.`);
+        process.exitCode = 1;
+        return;
+      }
 
       // --- Cross-host short-circuit (CLI-side; ssh shell-out or the MH-4 http branch; daemon untouched) ---
       if (opts.host) {
@@ -585,6 +622,7 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
           dangerouslyInteract: opts.dangerouslyInteract, reason: opts.reason, actorSession: senderSession ?? null,
           ...(relayed ? { origin: { host: relayed.host, sender: "unknown" } } : {}),
           ...(opts.urgent ? { urgent: true } : {}),
+          ...(opts.replaceKey !== undefined ? { replaceKey: opts.replaceKey } : {}),
         }, transportRequestOptions(waitForIdleMs));
       } catch (err) {
         if (err instanceof DaemonConnectionError) {
@@ -601,6 +639,7 @@ agent@rig@host is sugar for --host when the suffix is a REGISTERED host id
 
       if (res.data["outcome"] === "retained") {
         console.log(opts.json ? JSON.stringify(res.data) : `${res.data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${String(res.data["messageId"] ?? "")}).` : `Retained, not delivered to ${session}.`} ${String(res.data["warning"] ?? "")}`);
+        if (!opts.json && opts.replaceKey !== undefined) for (const line of replaceKeyLines(res.data, session, opts.replaceKey)) console.log(line);
         return;
       }
 
