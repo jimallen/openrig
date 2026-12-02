@@ -4,7 +4,7 @@ import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { Instant, TimeText } from "./time-values.js";
+import type { Instant, StoredTime, TimeText } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType, Vendor } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -83,8 +83,8 @@ export interface Node {
   continuityOutcome: ContinuityOutcome | null;
   handoverResult: HandoverResult;
   previousOccupant: string | null;
-  handoverAt: string | null;
-  createdAt: string;
+  handoverAt: TimeText | null;
+  createdAt: TimeText;
 }
 
 export interface Edge {
@@ -1100,8 +1100,9 @@ export interface RigServicesRecord {
   composeFile: string;
   projectName: string;
   latestReceiptJson: string | null;
-  createdAt: string;
-  updatedAt: string;
+  /** The row's text, read through storedTimeOf in the adapter (workspaces-yn3o.3). */
+  createdAt: StoredTime;
+  updatedAt: StoredTime;
 }
 
 export interface ValidationResult {

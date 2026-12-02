@@ -1,3 +1,4 @@
+import type { StoredTime } from "./time-values.js";
 import type { ClaudeManagedBlockFile } from "./managed-blocks.js";
 import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
 import type { Snapshot } from "./snapshot-repository.js";
@@ -204,7 +205,7 @@ export interface RigRepositoryRecords {
   findRigByIdText(ref: string): { rig: Rig; archived: boolean } | null;
   /** #174: seat-ref resolution sees only unarchived rigs, as default reads do since migration 042. */
   findUnarchivedRigsByName(name: string): Rig[];
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: string | null }>;
+  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }>;
   /**
    * OPR.0.3.3.19 - soft-archive a rig: sets `archived_at`. The rigs row,
    * topology rows, and snapshots are all RETAINED (this is NOT the delete

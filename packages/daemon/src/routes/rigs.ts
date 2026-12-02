@@ -299,7 +299,8 @@ rigsRoutes.get("/summary", (c) => {
       const restoreLifecycleState = deriveRigLifecycleState(inventory.map((entry) => entry.lifecycleState));
       // Presence is separate from lifecycle/attention, and uses this same inventory fold (workspaces-qtwx: an ended session is not live).
       const hasLiveAgents = deriveRigAgentPresence(inventory);
-      return { ...s, lifecycleState, restoreLifecycleState, hasLiveAgents };
+      // The summary row's times are StoredTime; the wire carries their stored text, in the same key positions (workspaces-yn3o.3).
+      return { ...s, latestSnapshotAt: s.latestSnapshotAt?.text ?? null, archivedAt: s.archivedAt?.text ?? null, lifecycleState, restoreLifecycleState, hasLiveAgents };
     });
     return c.json(enriched);
   });

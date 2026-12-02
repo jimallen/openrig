@@ -1,3 +1,4 @@
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { testStateHost } from "./helpers/host-environment.js";
 import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
@@ -22,7 +23,7 @@ function data(): SnapshotData {
 }
 
 function services(): RigServicesRecord {
-  return { rigId: mintRigId("rig-1"), kind: "compose", specJson: "{}", rigRoot: "/services", composeFile: "/services/compose.yaml", projectName: "test", latestReceiptJson: null, createdAt: "", updatedAt: "" };
+  return { rigId: mintRigId("rig-1"), kind: "compose", specJson: "{}", rigRoot: "/services", composeFile: "/services/compose.yaml", projectName: "test", latestReceiptJson: null, createdAt: storedTimeOf(""), updatedAt: storedTimeOf("") };
 }
 
 function node(rigId = "rig-1", running = false): NodeInventoryEntry {

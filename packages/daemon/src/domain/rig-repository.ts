@@ -1,3 +1,4 @@
+import type { StoredTime } from "./time-values.js";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
 import { resolve } from "node:path";
 import { ulid } from "ulid";
@@ -518,7 +519,7 @@ export class RigRepository {
     return this.records.findUnarchivedRigsByName(name);
   }
 
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: string | null }> {
+  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }> {
     return this.records.getRigSummaries(filter);
   }
 

@@ -1,3 +1,4 @@
+import { storedTimeOf, timeTextOf, type StoredTime } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
 import type { RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
@@ -710,7 +711,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return rows.map((r) => this.rowToRig(r));
   }
 
-  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: string | null }> {
+  getRigSummaries(filter?: RigArchiveFilter): Array<{ id: RigId; name: string; nodeCount: number; latestSnapshotAt: StoredTime | null; latestSnapshotId: string | null; hasServices: boolean; archivedAt: StoredTime | null }> {
     const cond = archiveWhereClause("r.archived_at", filter);
     const where = cond ? `WHERE ${cond}` : "";
     const rows = this.db.prepare(`
@@ -738,9 +739,9 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       name: r.name,
       nodeCount: r.node_count,
       hasServices: r.has_services === 1,
-      latestSnapshotAt: r.latest_snapshot_at,
+      latestSnapshotAt: r.latest_snapshot_at === null ? null : storedTimeOf(r.latest_snapshot_at),
       latestSnapshotId: r.latest_snapshot_id,
-      archivedAt: r.archived_at,
+      archivedAt: r.archived_at === null ? null : storedTimeOf(r.archived_at),
     }));
   }
 
@@ -861,8 +862,8 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       continuityOutcome: row.continuity_outcome as Node["continuityOutcome"] ?? null,
       handoverResult: row.handover_result as Node["handoverResult"] ?? null,
       previousOccupant: row.previous_occupant ?? null,
-      handoverAt: row.handover_at ?? null,
-      createdAt: row.created_at,
+      handoverAt: row.handover_at == null ? null : timeTextOf(row.handover_at),
+      createdAt: timeTextOf(row.created_at),
     };
   }
 
@@ -900,8 +901,8 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       composeFile: row.compose_file,
       projectName: row.project_name,
       latestReceiptJson: row.latest_receipt_json ?? null,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
+      createdAt: storedTimeOf(row.created_at),
+      updatedAt: storedTimeOf(row.updated_at),
     };
   }
 
