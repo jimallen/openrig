@@ -297,31 +297,31 @@ export class RigRepository {
 
     if (opts?.askInModal) {
       // No silent skip: a seat whose declaration was not stored would lose its guard at the next restore.
-      if (!this.records.hasNodeColumn("ask_in_modal")) throw new Error("nodes.ask_in_modal is missing (migration 131 has not run); the seat's ask_in_modal declaration cannot be stored");
+      if (!this.records.canStore("askInModal")) throw new Error("nodes.ask_in_modal is missing (migration 131 has not run); the seat's ask_in_modal declaration cannot be stored");
       this.records.storeAskInModal(id);
     }
 
     if (opts?.codeMode) {
       // No silent skip: a Code Mode seat whose declaration was not stored would be resumed without the variable, and exit.
-      if (!this.records.hasNodeColumn("code_mode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
+      if (!this.records.canStore("codeMode")) throw new Error("nodes.code_mode is missing (migration 133 has not run); the seat's code_mode declaration cannot be stored");
       this.records.storeCodeMode(id);
     }
 
     if (opts?.taskRef !== undefined) {
       // No silent skip: an admitted seat whose task was not stored would look like a seat no task admitted.
-      if (!this.records.hasNodeColumn("task_ref")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
+      if (!this.records.canStore("taskRef")) throw new Error("nodes.task_ref is missing (migration 139 has not run); the seat's task cannot be stored");
       this.records.storeTaskRef(id, opts.taskRef);
     }
 
     if (opts?.claudeConfigDir) {
       // No silent skip: a seat whose home was not stored would launch on the daemon's account.
-      if (!this.records.hasNodeColumn("claude_config_dir")) throw new Error("nodes.claude_config_dir is missing (migration 129 has not run); the seat's Claude config home cannot be stored");
+      if (!this.records.canStore("claudeConfigDir")) throw new Error("nodes.claude_config_dir is missing (migration 129 has not run); the seat's Claude config home cannot be stored");
       this.records.storeClaudeConfigDir(id, opts.claudeConfigDir);
     }
 
     if (opts?.envPassthrough && opts.envPassthrough.length > 0) {
       // No silent skip: a seat whose names were not stored would launch without the variables its spec names.
-      if (!this.records.hasNodeColumn("env_passthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
+      if (!this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing (migration 120 has not run); the env_passthrough names cannot be stored");
       this.records.storeEnvPassthrough(id, opts.envPassthrough);
     }
 
@@ -330,13 +330,13 @@ export class RigRepository {
       // model has by default, and a malformed value stored would be refused at every launch.
       const normalized = normalizePiModelOverrides(opts.modelOverrides);
       if (!normalized) throw new Error(`model_overrides is not valid: ${piModelOverridesErrors(opts.modelOverrides).join("; ")}`);
-      if (!this.records.hasNodeColumn("model_overrides")) throw new Error("nodes.model_overrides is missing (migration 126 has not run); the model_overrides cannot be stored");
+      if (!this.records.canStore("modelOverrides")) throw new Error("nodes.model_overrides is missing (migration 126 has not run); the model_overrides cannot be stored");
       this.records.storeModelOverrides(id, normalized);
     }
 
     if (opts?.piLinkOperatorModels === true) {
       // No silent skip: a seat whose declaration was not stored would launch without the models link its spec asks for.
-      if (!this.records.hasNodeColumn("pi_link_operator_models")) throw new Error("nodes.pi_link_operator_models is missing (migration 127 has not run); pi.link_operator_models cannot be stored");
+      if (!this.records.canStore("linkOperatorModels")) throw new Error("nodes.pi_link_operator_models is missing (migration 127 has not run); pi.link_operator_models cannot be stored");
       this.records.storeLinkOperatorModels(id);
     }
 
@@ -354,11 +354,11 @@ export class RigRepository {
    *  FAILS LOUD: a stored value that is not valid throws, so the launch that asks refuses instead of starting a seat with
    *  a window other than the one its spec stated. */
   getNodeModelOverrides(nodeId: NodeId): PiModelOverrides | undefined {
-    if (!this.records.hasNodeColumn("model_overrides")) return undefined;
+    if (!this.records.canStore("modelOverrides")) return undefined;
     const stored = this.records.storedModelOverrides(nodeId);
-    if (!stored) return undefined;
-    let parsed: unknown;
-    try { parsed = JSON.parse(stored); } catch { throw new Error(`nodes.model_overrides for node ${nodeId} is not JSON; repair the row or re-declare model_overrides`); }
+    if (stored.kind === "absent") return undefined;
+    if (stored.kind === "undecodable") throw new Error(`nodes.model_overrides for node ${nodeId} is not JSON; repair the row or re-declare model_overrides`);
+    const parsed = stored.value;
     const normalized = normalizePiModelOverrides(parsed);
     if (!normalized) throw new Error(`nodes.model_overrides for node ${nodeId} is not valid (${piModelOverridesErrors(parsed).join("; ")}); repair the row or re-declare model_overrides`);
     return normalized;
@@ -368,10 +368,10 @@ export class RigRepository {
    *  linked); a stored value other than 1 is a damaged row and FAILS LOUD, so that launch refuses instead of starting a seat
    *  without the link its spec asked for. */
   getNodeLinkOperatorModels(nodeId: NodeId): boolean {
-    if (!this.records.hasNodeColumn("pi_link_operator_models")) return false;
+    if (!this.records.canStore("linkOperatorModels")) return false;
     const stored = this.records.storedLinkOperatorModels(nodeId);
-    if (stored === null) return false;
-    if (stored !== 1) throw new Error(`nodes.pi_link_operator_models for node ${nodeId} is not 1; repair the row or re-declare pi.link_operator_models`);
+    if (stored === "absent") return false;
+    if (stored === "damaged") throw new Error(`nodes.pi_link_operator_models for node ${nodeId} is not 1; repair the row or re-declare pi.link_operator_models`);
     return true;
   }
 
@@ -379,11 +379,10 @@ export class RigRepository {
    *  column, a NULL, or anything that is not a JSON array of names reads as none (the baseline only), and an
    *  individual name the runner would refuse is left out. Names only; values come from the seat pane at launch. */
   getNodeEnvPassthrough(nodeId: NodeId): string[] {
-    if (!this.records.hasNodeColumn("env_passthrough")) return [];
+    if (!this.records.canStore("envPassthrough")) return [];
     const stored = this.records.storedEnvPassthrough(nodeId);
-    if (!stored) return [];
-    let parsed: unknown;
-    try { parsed = JSON.parse(stored); } catch { return []; }
+    if (stored.kind !== "decoded") return [];
+    const parsed = stored.value;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter((name): name is string => typeof name === "string" && piEnvPassthroughRefusal(name) === null)
       .slice(0, PI_ENV_PASSTHROUGH_MAX);
@@ -396,8 +395,8 @@ export class RigRepository {
    * transaction rolls back rather than store two of three. The values are re-validated here with the validators addNode uses.
    */
   setNodePiRetainedFields(nodeId: NodeId, fields: PiRetainedFields): boolean {
-    for (const column of ["env_passthrough", "model_overrides", "pi_link_operator_models"]) {
-      if (!this.records.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
+    for (const [declaration, column] of [["envPassthrough", "env_passthrough"], ["modelOverrides", "model_overrides"], ["linkOperatorModels", "pi_link_operator_models"]] as const) {
+      if (!this.records.canStore(declaration)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
     for (const name of fields.envPassthrough) {
       const refusal = piEnvPassthroughRefusal(name);
@@ -441,8 +440,8 @@ export class RigRepository {
    * a missing column throws, so the caller's transaction rolls back rather than store some of the three.
    */
   setNodeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean {
-    for (const column of ["remote_control", "ask_in_modal", "code_mode"]) {
-      if (!this.records.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
+    for (const [declaration, column] of [["remoteControl", "remote_control"], ["askInModal", "ask_in_modal"], ["codeMode", "code_mode"]] as const) {
+      if (!this.records.canStore(declaration)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
     return this.records.writeClaudeRetainedFields(nodeId, fields);
   }

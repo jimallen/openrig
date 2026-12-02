@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { archiveWhereClause, readSavedPackageRefs, readSavedSessionSource, usableSnapshotOrNull, type NodeOptions, type RigArchiveFilter } from "../domain/rig-repository.js";
-import type { RigRepositoryRecords, ServicesRecordWrite } from "../domain/rig-repository-records.js";
+import type { RigRepositoryRecords, ServicesRecordWrite, StorableSeatDeclaration, StoredFlag, StoredJson } from "../domain/rig-repository-records.js";
 import type { ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import type { Rig, Node, Edge, Binding, NodeWithBinding, RigWithRelations, RigServicesRecord } from "../domain/types.js";
 import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
@@ -50,6 +50,18 @@ export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<
 /** The rig repository's records on SQLite (workspaces-yn3o.2): every statement RigRepository ran on its own connection, moved
  *  here with its text unchanged. The repository keeps its policy (id mints, the same-rig guard, validation, the usable-snapshot
  *  rule, the creation hook) and asks this adapter for rows. */
+/** The nodes column that holds each storable seat declaration: the translation behind RigRepositoryRecords.canStore. */
+const NODE_COLUMN_OF: Readonly<Record<StorableSeatDeclaration, string>> = {
+  askInModal: "ask_in_modal", codeMode: "code_mode", taskRef: "task_ref", claudeConfigDir: "claude_config_dir",
+  envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", remoteControl: "remote_control",
+};
+
+/** A JSON text column as the port reports it: nothing stored (NULL or empty), text that is not JSON, or the decoded value. */
+function decodeStoredJson(text: string | null): StoredJson {
+  if (!text) return { kind: "absent" };
+  try { return { kind: "decoded", value: JSON.parse(text) as unknown }; } catch { return { kind: "undecodable" }; }
+}
+
 export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   constructor(private readonly db: Database.Database) {}
 
@@ -223,19 +235,21 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     );
   }
 
-  storedModelOverrides(nodeId: NodeId): string | null {
+  storedModelOverrides(nodeId: NodeId): StoredJson {
     const row = this.db.prepare("SELECT model_overrides AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
-    return row?.v ?? null;
+    return decodeStoredJson(row?.v ?? null);
   }
 
-  storedLinkOperatorModels(nodeId: NodeId): number | null {
+  storedLinkOperatorModels(nodeId: NodeId): StoredFlag {
     const row = this.db.prepare("SELECT pi_link_operator_models AS v FROM nodes WHERE id = ?").get(nodeId) as { v: number | null } | undefined;
-    return row?.v ?? null;
+    const stored = row?.v ?? null;
+    if (stored === null) return "absent";
+    return stored === 1 ? "declared" : "damaged";
   }
 
-  storedEnvPassthrough(nodeId: NodeId): string | null {
+  storedEnvPassthrough(nodeId: NodeId): StoredJson {
     const row = this.db.prepare("SELECT env_passthrough AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
-    return row?.v ?? null;
+    return decodeStoredJson(row?.v ?? null);
   }
 
   writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean }): boolean {
@@ -891,7 +905,11 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     };
   }
 
-  hasNodeColumn(columnName: string): boolean {
+  canStore(declaration: StorableSeatDeclaration): boolean {
+    return this.hasNodeColumn(NODE_COLUMN_OF[declaration]);
+  }
+
+  private hasNodeColumn(columnName: string): boolean {
     return this.db.prepare("PRAGMA table_info(nodes)").all()
       .some((row) => (row as { name?: string }).name === columnName);
   }

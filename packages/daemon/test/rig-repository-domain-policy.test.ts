@@ -27,7 +27,7 @@ function fake(over: Partial<RigRepositoryRecords> = {}): { records: RigRepositor
   const records = partial<RigRepositoryRecords>({
     insertRig: (id, name, installRoot) => { calls.insertRig.push({ id, name, installRoot }); return partial<Rig>({ id, name }); },
     insertNode: () => { calls.insertNode++; },
-    hasNodeColumn: () => true,
+    canStore: () => true,
     rigExists: () => true,
     getServicesRecord: () => null,
     upsertServicesRecord: (rigId, record) => { calls.upserts.push({ rigId, record }); return partial<RigServicesRecord>({ rigId, projectName: record.projectName }); },
@@ -74,15 +74,31 @@ describe("RigRepository's policy over an in-memory RigRepositoryRecords (workspa
   });
 
   it("addNode fails loud when the store cannot hold a declared ask_in_modal", () => {
-    const { records } = fake({ podRigOf: () => RIG, hasNodeColumn: (c) => c !== "ask_in_modal", storeAskInModal: () => undefined });
+    const { records } = fake({ podRigOf: () => RIG, canStore: (declaration) => declaration !== "askInModal", storeAskInModal: () => undefined });
     expect(() => new RigRepository(records).addNode(RIG, mintLogicalId("seat"), { podId: "pod-a", askInModal: true }))
       .toThrow("nodes.ask_in_modal is missing (migration 131 has not run)");
   });
 
-  it("getNodeModelOverrides reads nothing without the column, and fails loud on a stored value that is not JSON", () => {
-    expect(new RigRepository(fake({ hasNodeColumn: () => false, storedModelOverrides: () => "{}" }).records).getNodeModelOverrides(NODE)).toBeUndefined();
-    expect(() => new RigRepository(fake({ storedModelOverrides: () => "not json" }).records).getNodeModelOverrides(NODE))
+  it("getNodeModelOverrides reads nothing the store cannot hold, and fails loud on a stored value that does not decode", () => {
+    expect(new RigRepository(fake({ canStore: () => false, storedModelOverrides: () => ({ kind: "decoded", value: {} }) }).records).getNodeModelOverrides(NODE)).toBeUndefined();
+    expect(new RigRepository(fake({ storedModelOverrides: () => ({ kind: "absent" }) }).records).getNodeModelOverrides(NODE)).toBeUndefined();
+    expect(() => new RigRepository(fake({ storedModelOverrides: () => ({ kind: "undecodable" }) }).records).getNodeModelOverrides(NODE))
       .toThrow(`nodes.model_overrides for node ${NODE} is not JSON`);
+    expect(() => new RigRepository(fake({ storedModelOverrides: () => ({ kind: "decoded", value: { nope: 1 } }) }).records).getNodeModelOverrides(NODE))
+      .toThrow(`nodes.model_overrides for node ${NODE} is not valid`);
+  });
+
+  it("getNodeLinkOperatorModels reads absent as not declared and fails loud on a damaged flag", () => {
+    expect(new RigRepository(fake({ storedLinkOperatorModels: () => "absent" }).records).getNodeLinkOperatorModels(NODE)).toBe(false);
+    expect(new RigRepository(fake({ storedLinkOperatorModels: () => "declared" }).records).getNodeLinkOperatorModels(NODE)).toBe(true);
+    expect(() => new RigRepository(fake({ storedLinkOperatorModels: () => "damaged" }).records).getNodeLinkOperatorModels(NODE))
+      .toThrow(`nodes.pi_link_operator_models for node ${NODE} is not 1`);
+  });
+
+  it("getNodeEnvPassthrough fails closed on a value that does not decode or is not a list, and keeps only names the runner takes", () => {
+    expect(new RigRepository(fake({ storedEnvPassthrough: () => ({ kind: "undecodable" }) }).records).getNodeEnvPassthrough(NODE)).toEqual([]);
+    expect(new RigRepository(fake({ storedEnvPassthrough: () => ({ kind: "decoded", value: "A" }) }).records).getNodeEnvPassthrough(NODE)).toEqual([]);
+    expect(new RigRepository(fake({ storedEnvPassthrough: () => ({ kind: "decoded", value: ["MY_VAR", 7] }) }).records).getNodeEnvPassthrough(NODE)).toEqual(["MY_VAR"]);
   });
 
   it("findLatestUsableSnapshot applies the active-occupant token rule to what the port returns", () => {

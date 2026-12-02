@@ -11,6 +11,16 @@ import type { TaskRef } from "./seat-tasks/seat-tasks.js";
 
 /** A services record as the repository stores it: the compose file already resolved against the rig root, the project name
  *  already chosen. */
+/** A seat declaration the store must hold rather than silently skip, in the domain's words (workspaces-yn3o.2). */
+export type StorableSeatDeclaration =
+  | "askInModal" | "codeMode" | "taskRef" | "claudeConfigDir" | "envPassthrough" | "modelOverrides" | "linkOperatorModels" | "remoteControl";
+
+/** A JSON-valued declaration as stored: none (no row, nothing stored), a stored value that does not decode, or the decoded value. */
+export type StoredJson = { readonly kind: "absent" } | { readonly kind: "undecodable" } | { readonly kind: "decoded"; readonly value: unknown };
+
+/** A flag declaration as stored: none (no row, nothing stored), declared, or a damaged value. */
+export type StoredFlag = "absent" | "declared" | "damaged";
+
 export interface ServicesRecordWrite {
   kind: "compose";
   specJson: string;
@@ -35,15 +45,15 @@ export interface RigRepositoryRecords {
   insertRig(id: RigId, name: string, installRoot?: string): Rig;
   /** The rig a pod belongs to, or null when there is no such pod. */
   podRigOf(podId: string): RigId | null;
-  /** Whether the nodes table carries a column (the declarations that must not be silently skipped refuse without it). */
-  hasNodeColumn(columnName: string): boolean;
+  /** Whether the store can hold a declaration (an older store cannot; the declarations that must not be silently skipped refuse without it). */
+  canStore(declaration: StorableSeatDeclaration): boolean;
   /** Stores a node's row under an id the repository minted. */
   insertNode(id: NodeId, rigId: RigId, logicalId: LogicalId, opts?: NodeOptions): void;
   /** A declaration stored only where its column exists (an older database skips it). */
   storeSessionSource(id: NodeId, sessionSource: SessionSourceSpec): void;
   storeEffort(id: NodeId, effort: string): void;
   storeRemoteControl(id: NodeId): void;
-  /** A declaration the repository has already checked its column for. */
+  /** A declaration the repository has already checked the store can hold. */
   storeAskInModal(id: NodeId): void;
   storeCodeMode(id: NodeId): void;
   storeTaskRef(id: NodeId, taskRef: TaskRef): void;
@@ -53,12 +63,12 @@ export interface RigRepositoryRecords {
   storeLinkOperatorModels(id: NodeId): void;
   /** The node as stored. */
   nodeById(id: NodeId): Node;
-  /** The stored text of a node's model overrides, or null (no row, or none stored). */
-  storedModelOverrides(nodeId: NodeId): string | null;
-  /** The stored pi.link_operator_models value, or null (no row, or none stored). */
-  storedLinkOperatorModels(nodeId: NodeId): number | null;
-  /** The stored text of a node's env_passthrough names, or null (no row, or none stored). */
-  storedEnvPassthrough(nodeId: NodeId): string | null;
+  /** A node's stored model overrides, decoded; the repository judges the value. */
+  storedModelOverrides(nodeId: NodeId): StoredJson;
+  /** A node's stored pi.link_operator_models declaration. */
+  storedLinkOperatorModels(nodeId: NodeId): StoredFlag;
+  /** A node's stored env_passthrough names, decoded; the repository judges the value. */
+  storedEnvPassthrough(nodeId: NodeId): StoredJson;
   /** Rewrites a Pi seat's three retained fields, already validated, in one write; false when no row matched. */
   writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean }): boolean;
   /** Rewrites a Claude Code seat's three retained declarations in one write; false when no row matched. */
