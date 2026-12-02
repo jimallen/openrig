@@ -34,6 +34,10 @@ import ts from "typescript";
 // the stored identity is read by SQL in four domain modules (restore-orchestrator, seat-attention-reconciler, seat-identity-reconciler,
 // session-transport). StoredNativePermissionSelection.updatedAt stays PENDING: NativePermissionStore runs its own SQL in domain/.
 const PENDING_OWNER = "workspaces-pocg.15";
+// The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
+// the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
+// with its own PENDING line, and every other row here would still pass.
+const PENDING_LENGTH = 17;
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
   "agent-activity.ts#AgentActivity.eventAt",
@@ -250,6 +254,10 @@ describe("port time-field census (pocg.9.9)", () => {
       const present = new Set(found.offenders);
       const gone = PENDING.filter((p) => !present.has(p));
       expect(gone, `these are no longer bare-string time fields on a port type: delete them from PENDING: ${gone.join(", ")}`).toEqual([]);
+    });
+
+    it("the pending list cannot grow: its length is exactly PENDING_LENGTH, which each retiring slice lowers (workspaces-pocg.15.2)", () => {
+      expect(PENDING.length, `PENDING holds ${PENDING.length} entries, PENDING_LENGTH says ${PENDING_LENGTH}: a retiring slice lowers PENDING_LENGTH by what it deleted; nothing may add an entry`).toBe(PENDING_LENGTH);
     });
 
     it("the pending list is sorted and has no duplicate", () => {
