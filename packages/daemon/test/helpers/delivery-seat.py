@@ -62,6 +62,9 @@ def draw():
             for line in lines[1:]:
                 text += "\r\n  " + line
         text += "\r\n\r\n  stub low · /work\r\n"
+        # The cursor where Codex leaves it (workspaces-12nr, as stub-codex-tui.cjs): at the text's start when empty, else after the last character.
+        rows = ["[Pasted Content %d chars]" % len(composer)] if len(composer) > 1000 else (lines if composer else [""])
+        text += "\x1b[%d;%dH" % (1 + len(rows), 3 + len(rows[-1]))
     else:
         text = "\x1b[2J\x1b[H\r\n" + "─" * 40 + "\r\n❯ "
         text += ("[Pasted text #1 +%d lines]" % len(lines)) if len(lines) > 2 else composer.decode("utf8", "replace").replace("\n", "\r\n  ")

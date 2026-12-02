@@ -57,6 +57,9 @@ def draw():
     for line in lines[1:]:
         text += "\\r\\n  " + line
     text += "\\r\\n\\r\\n  stub low \\u00b7 /work\\r\\n"
+    # The cursor where Codex leaves it (workspaces-12nr, as stub-codex-tui.cjs): at the text's start when empty, else after the last character.
+    rows = lines if composer else [""]
+    text += "\\x1b[%d;%dH" % (1 + len(rows), 3 + len(rows[-1]))
     os.write(1, text.encode("utf8"))
 def submit():
     global composer
