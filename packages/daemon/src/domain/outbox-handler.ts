@@ -1,5 +1,5 @@
 
-import type { SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
+import type { MessageId, SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
 import type { NodeId } from "./node-id.js";
 import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant } from "./time-values.js";
@@ -180,6 +180,8 @@ export interface OutboxEntry {
   retiredAtText?: string | null;
   retiredBy?: string | null;
   retirementReason?: string | null;
+  /** workspaces-eb1z.2: the message that superseded this one under its sender's replace key (the Supersession). Absent on any other row. */
+  supersededBy?: MessageId;
   /** Native comms step 1 (migration 117): present only on a database that has the columns; null = settled unlabelled. */
   deliveryPath?: OutboxDeliveryPath | null;
   ackEvidence?: OutboxAckEvidence | null;

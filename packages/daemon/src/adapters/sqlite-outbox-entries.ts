@@ -38,6 +38,8 @@ interface OutboxEntryRow {
   retired_at?: string | null;
   retired_by?: string | null;
   retirement_reason?: string | null;
+  /** Migration 142 (workspaces-eb1z.1). */
+  superseded_by?: string | null;
   delivery_path?: string | null;
   ack_evidence?: string | null;
   ack_detail?: string | null;
@@ -804,6 +806,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       ...(row.far_requested_seat ? { farRequestedSeat: row.far_requested_seat } : {}),
       targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
       previousOccupant: row.message_previous_occupant ?? null,
+      // Only on a superseded row: every other entry reads exactly as it did before migration 142.
+      ...(row.superseded_by ? { supersededBy: messageId(row.superseded_by) } : {}),
       ...(row.guard_binding !== undefined ? {
         guardBinding,
         retiredAt: storedInstantOrNull(row.retired_at),

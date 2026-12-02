@@ -9,7 +9,7 @@ import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
-import { requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
+import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 
 /** How long `send-far` waits for the far accept before it says `accepted`. Over the pump's tick, so a far daemon that answers is `held` at once. */
@@ -153,13 +153,16 @@ export function messageRoutes(opts?: { bearerToken?: string | null; far?: FarDae
   router.post("/send-far", async (c) => {
     const transport = transportOf(c);
     const handOff = transport.messageHandOff;
-    const body = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown }>().catch(() => ({} as Record<string, unknown>));
+    const body = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown; replaceKey?: unknown }>().catch(() => ({} as Record<string, unknown>));
     const { host, session, text } = body;
     if (typeof host !== "string" || typeof session !== "string" || typeof text !== "string" || !host || !session || !text) return c.json({ error: "Missing required fields: host, session, text" }, 400);
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
     const urgentRefusal = refusedUrgent(body.urgent);
     if (urgentRefusal) return c.json(urgentRefusal, 400);
+    // workspaces-eb1z.2: the key does not cross hosts (the Supersession's scope is the sender's own daemon).
+    const keyHere = replaceKeyNotHere(body.replaceKey, "a cross-host send");
+    if (keyHere) return c.json(keyHere, 400);
     const legacy = (reason: string, unbound = false) => c.json({ outcome: "far_legacy", reason, ...(unbound ? { binding: "far_unbound" } : {}) });
     const far = opts?.far;
     if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");

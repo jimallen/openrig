@@ -10,6 +10,7 @@ import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messag
 import { operatorSeatName } from "./operator-seat-name.js";
 import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cancel.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
+import { ReplaceKeyError, replaceKeyOf, type ReplaceKey } from "../domain/seat-messaging/replace-key.js";
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
 // unattributed delivery's success payload and surfaced by the CLI renderers.
@@ -48,6 +49,36 @@ export function refusedMessageId(id: unknown): string | null {
   return null;
 }
 
+/** A route's answer to a body that cannot be sent as written: 400, nothing sent. */
+type BodyRefusal = { ok: false; reason: string; error: string };
+
+/**
+ * workspaces-eb1z.2: `rig send --replace-key` (the Supersession, workspaces-eb1z.1). The key is minted here, at the route, the
+ * anti-corruption point: past it nothing holds the bare string. Absent, it is undefined; anything that is not a valid key refuses the send.
+ */
+export function replaceKeyFromBody(raw: unknown): { key: ReplaceKey | undefined } | { refusal: BodyRefusal } {
+  if (raw === undefined) return { key: undefined };
+  if (typeof raw !== "string") return { refusal: { ok: false, reason: "invalid_replace_key", error: "replaceKey must be a string. No text was sent." } };
+  try {
+    return { key: replaceKeyOf(raw) };
+  } catch (error) {
+    if (error instanceof ReplaceKeyError) return { refusal: { ok: false, reason: "invalid_replace_key", error: `${error.message} No text was sent.` } };
+    throw error;
+  }
+}
+
+/** A replace key's scope is its sender. A send with no seat identity records "unknown", which every unsigned sender shares, so one could
+ *  replace another's message: the key is refused rather than scoped to nobody in particular. */
+export const REPLACE_KEY_NEEDS_SENDER: BodyRefusal = {
+  ok: false, reason: "replace_key_needs_sender",
+  error: "A replace key needs the sender's seat identity (the X-OpenRig-Session header a seat shell stamps): an unsigned send has no sender of its own, so its key could replace another unsigned sender's message. Send from a seat shell. No text was sent.",
+};
+
+/** A route that cannot honour a key refuses a body that carries one, rather than ignore it (the Supersession's rule 5). */
+export function replaceKeyNotHere(raw: unknown, where: string): BodyRefusal | null {
+  return raw === undefined ? null : { ok: false, reason: "replace_key_unsupported", error: `A replace key applies only to a single local send (rig send <seat> --replace-key); ${where} cannot honour one. No text was sent.` };
+}
+
 /** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */
 export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
 /** workspaces-kzjz D2: a request with no seat identity is the person at the shell only when it presents a bearer this daemon holds. */
@@ -79,6 +110,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       origin?: { host?: unknown; sender?: unknown } | null;
       /** `rig send --urgent` (workspaces-mn5k): the sender names it; nothing else makes a message urgent. */
       urgent?: unknown;
+      /** `rig send --replace-key` (workspaces-eb1z.2): the sender's earlier message under this key that has not departed is superseded. */
+      replaceKey?: unknown;
     }>();
 
     // submitOnly (mechanics-gate fix d9b3989a) sends NO text — the Enter-only retry for staged
@@ -90,6 +123,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (urgentRefusal) return c.json(urgentRefusal, 400);
     const idRefusal = refusedMessageId(body.deliveryId);
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
+    const keyRead = replaceKeyFromBody(body.replaceKey);
+    if ("refusal" in keyRead) return c.json(keyRead.refusal, 400);
     // OPR.0.4.1.10 — the danger override and wait mode are contradictory; reject before transport.
     if (body.dangerouslyInteract && body.waitForIdleMs !== undefined) {
       return c.json({
@@ -132,6 +167,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     // already-nullable audit actor records null (projected "unknown"), and the response carries
     // the sign-it notice below.
     const derivedActor = transportSenderSession(c) ?? null;
+    if (keyRead.key !== undefined && !derivedActor) return c.json(REPLACE_KEY_NEEDS_SENDER, 400);
 
     // Check for ambiguity first
     const resolved = await transport.resolveSessions({ session: body.session });
@@ -157,6 +193,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       expectedStagedText: body.expectedStagedText,
       expectedStagedLineCount: body.expectedStagedLineCount,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
+      ...(keyRead.key !== undefined ? { replaceKey: keyRead.key } : {}),
     });
 
     const stored = messageId ? (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(messageId) : null;
@@ -169,6 +206,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
         guard_target_unknown: 409,
         guard_target_changed: 409,
         delivery_identity_conflict: 409,
+        // workspaces-eb1z.2: the seat or the send cannot honour a replace key (the pump does not carry it): a target-state refusal.
+        replace_key_unsupported: 409,
         message_not_recorded: 500,
         empty_message: 400,
         message_too_large: 413,
@@ -365,6 +404,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
       envelopeSender?: string | null;
       /** `rig send --urgent` on a fan-out (workspaces-45hp): every recipient's message is urgent. */
       urgent?: unknown;
+      /** Refused here (workspaces-eb1z.2): a replace key applies to a single send only. */
+      replaceKey?: unknown;
     }>();
 
     if (!body.text) {
@@ -374,6 +415,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (idRefusal) return c.json({ ok: false, reason: "invalid_delivery_id", error: idRefusal }, 400);
     const urgentRefusal = refusedUrgent(body.urgent);
     if (urgentRefusal) return c.json(urgentRefusal, 400);
+    const keyHere = replaceKeyNotHere(body.replaceKey, "a fan-out");
+    if (keyHere) return c.json(keyHere, 400);
 
     // P21 I4 + S2 (OPR.0.5.4.3): the --dangerously-interact override AUDIT actor is DERIVED from the
     // transport header (see /send). An absent header no longer refuses — the send proceeds and the

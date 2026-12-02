@@ -599,6 +599,15 @@ describe("the sender's daemon", () => {
     near.pump.stop();
   });
 
+  // workspaces-eb1z.2: the Supersession is scoped to the sender's own daemon; a cross-host send refuses a key rather than drop it.
+  it.each([["status"], [""]])("eb1z.2: send-far refuses replaceKey %j, and commits nothing", async (replaceKey) => {
+    const res = await sendFar({ deliveryId: "k1", replaceKey });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ reason: "replace_key_unsupported" });
+    expect(rowOf(near.db, "k1")).toBeUndefined();
+    near.pump.stop();
+  });
+
   it("decision 36: the local row stays open while the far row is, under a named wait, and is received when the far row is", async () => {
     farSide.pump.stop();
     farSide = side({ gated: true, seatTakes: false });
