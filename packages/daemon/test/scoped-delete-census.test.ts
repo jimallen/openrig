@@ -169,6 +169,7 @@ const OTHER_LANGUAGE_REST: Record<string, string> = {
   "scripts/build-package.sh": "rm -rf only the CLI package's own vendored daemon/ui/tui copies and node_modules/@openrig/daemon, under $REPO_ROOT found from the script's own location",
   "scripts/build-testbed-image.sh": "rm -rf only its own CONTEXT=$(mktemp -d) and rm -f its own INPUTS=$(mktemp); docker rm -f of its own container",
   "scripts/install.sh": "deletes nothing",
+  "scripts/run-merge-gate.sh": "non-recursive rm -f of its own suite-cli.meta and suite-tui.meta files inside --log-dir; deletes no trees",
   "scripts/run-pr-scenarios.sh": "rm -rf only its own CONTEXT=$(mktemp -d); docker rm -f of its own container",
   "scripts/smoke-fresh-install.sh": "rm -rf only its own WORK=$(mktemp -d), and rm -f only the one tarball this run packed, by the exact name npm pack printed (a plain name, a regular file, not a link)",
   "scripts/vm-bootstrap/two-daemon-start.sh": "deletes nothing: its rm -rf is text in the printed reset instructions (a heredoc), never run",

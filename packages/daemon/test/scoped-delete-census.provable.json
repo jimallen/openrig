@@ -915,6 +915,7 @@
     "scripts/prepare-workspace-build.test.mjs": 4,
     "scripts/product-control-plane.test.mjs": 1,
     "scripts/rewrite-daemon-imports.test.mjs": 4,
+    "scripts/run-merge-gate.test.mjs": 3,
     "scripts/scenario-executor.test.mjs": 1,
     "scripts/scratch-leaks.test.mjs": 1,
     "scripts/smoke-fresh-install.test.mjs": 3,
