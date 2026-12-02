@@ -8,7 +8,7 @@ import test from "node:test";
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
 
-function makeFixtureRepo(root) {
+function makeFixtureRepo(root, censusNames = ["sample-census.test.ts"]) {
   const wt = join(root, "wt");
   const logs = join(root, "logs");
   mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
@@ -18,7 +18,9 @@ function makeFixtureRepo(root) {
     join(wt, "package.json"),
     JSON.stringify({ scripts: { "test:repo": "echo repo-ok" } }),
   );
-  writeFileSync(join(wt, "packages", "daemon", "test", "sample-census.test.ts"), "// census\n");
+  for (const name of censusNames) {
+    writeFileSync(join(wt, "packages", "daemon", "test", name), "// census\n");
+  }
   execFileSync("git", ["init", "-q"], { cwd: wt });
   execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
   execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
@@ -72,7 +74,7 @@ test("run-merge-gate fails fast on build or lint failure without starting test s
   }
 });
 
-test("run-merge-gate runs test-repo serially before parallel cli+tui, finishes all suites on daemon failure, and scrubs mixed-case env (F1/F5)", () => {
+test("run-merge-gate runs test-repo serially before parallel cli+tui, finishes all suites on daemon failure, and scrubs ALL OPENRIG_*/RIGGED_* prefixes (F1/F5)", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-bnxp-par-"));
   try {
     const { wt, logs } = makeFixtureRepo(root);
@@ -80,13 +82,14 @@ test("run-merge-gate runs test-repo serially before parallel cli+tui, finishes a
     const res = runGate(wt, logs, {
       OPENRIG_SESSION_NAME: "leak@test",
       OPENRIG_mixed: "mixed-leak",
+      "OPENRIG_bad.name": "dot-leak",
+      "RIGGED_bad-name": "dash-leak",
       RIGGED_Port: "9999",
       MERGE_GATE_BUILD_CMD: "echo build-ok",
       MERGE_GATE_LINT_CMD: "echo lint-ok",
-      // test-repo writes marker only when done; cli asserts marker ALREADY exists (proves serial ordering before cli+tui!)
       MERGE_GATE_TEST_REPO_CMD: `sleep 0.15; touch "${marker}"; echo repo-done`,
       MERGE_GATE_DAEMON_CMD:
-        'echo "✓ test/sample-census.test.ts (1 test) 5ms"; echo " FAIL  test/x.test.ts > boom"; echo " ENV=${OPENRIG_SESSION_NAME:-clean}/${OPENRIG_mixed:-clean}/${RIGGED_Port:-clean}"; exit 1',
+        'echo "✓ test/sample-census.test.ts (1 test) 5ms"; echo " FAIL  test/x.test.ts > boom"; node -e \'console.log("LEAKED=" + JSON.stringify(Object.keys(process.env).filter(k => k.startsWith("OPENRIG_") || k.startsWith("RIGGED_"))))\'; exit 1',
       MERGE_GATE_CLI_CMD: `test -f "${marker}" || exit 44; sleep 0.35; echo ' Test Files  1 passed (1)'; echo '      Tests  2 passed (2)'`,
       MERGE_GATE_TUI_CMD: `test -f "${marker}" || exit 45; sleep 0.35; echo ' Test Files  1 passed (1)'; echo '      Tests  3 passed (3)'`,
     });
@@ -98,35 +101,48 @@ test("run-merge-gate runs test-repo serially before parallel cli+tui, finishes a
     assert.match(res.stdout, /suite-tui exit=0/);
     assert.match(res.stdout, /census files in the daemon run: 1 {2}of 1 on disk/);
     const daemonLog = readFileSync(join(logs, "suite-daemon.log"), "utf8");
-    assert.match(daemonLog, /ENV=clean\/clean\/clean/);
+    assert.match(daemonLog, /LEAKED=\[\]/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("run-merge-gate enforces census completeness and worker bounds 1..6 (F3/F4)", () => {
-  const root = mkdtempSync(join(tmpdir(), "openrig-bnxp-f34-"));
+test("run-merge-gate rejects whitespace-only overrides, checks distinct census SETS, and enforces worker bounds 1..6 (F2/F3/F4)", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-bnxp-f234-"));
   try {
-    const { wt, logs } = makeFixtureRepo(root);
-    // F3: daemon exits 0 without printing the census file -> gate MUST fail closed!
-    const rNoCensus = runGate(wt, logs, {
+    const { wt, logs } = makeFixtureRepo(root, ["alpha-census.test.ts", "beta-census.test.ts"]);
+
+    // F2: whitespace-only overrides on repo, CLI, or TUI MUST fail closed (exit 2), never exit 0!
+    for (const varName of ["MERGE_GATE_TEST_REPO_CMD", "MERGE_GATE_CLI_CMD", "MERGE_GATE_TUI_CMD"]) {
+      const rWs = runGate(wt, join(root, `logs-${varName}`), {
+        MERGE_GATE_BUILD_CMD: "true",
+        MERGE_GATE_LINT_CMD: "true",
+        [varName]: "   \t  ",
+      });
+      assert.equal(rWs.status, 2, `${varName} whitespace-only must exit 2`);
+      assert.match(rWs.stderr, new RegExp(varName));
+    }
+
+    // F3: 2 duplicate lines for alpha-census.test.ts with beta-census.test.ts missing MUST fail closed!
+    const rDupCensus = runGate(wt, logs, {
       MERGE_GATE_BUILD_CMD: "true",
       MERGE_GATE_LINT_CMD: "true",
       MERGE_GATE_TEST_REPO_CMD: "true",
-      MERGE_GATE_DAEMON_CMD: "echo ' Test Files  1 passed (1)'",
+      MERGE_GATE_DAEMON_CMD:
+        'echo "✓ test/alpha-census.test.ts (1 test) 5ms"; echo "✓ test/alpha-census.test.ts (1 test) 5ms"',
       MERGE_GATE_CLI_CMD: "true",
       MERGE_GATE_TUI_CMD: "true",
     });
-    assert.equal(rNoCensus.status, 1);
-    assert.match(rNoCensus.stdout, /census files in the daemon run: 0 {2}of 1 on disk/);
-    assert.match(rNoCensus.stdout, /census check FAIL/);
+    assert.equal(rDupCensus.status, 1);
+    assert.match(rDupCensus.stdout, /census files in the daemon run: 1 {2}of 2 on disk/);
+    assert.match(rDupCensus.stdout, /census check FAIL/);
 
-    // F4: --workers 7 exceeds the 6-worker heavy-run slot -> refused with exit 2!
+    // F4: --workers 7 exceeds 6-worker slot -> refused exit 2
     const rTooMany = runGate(wt, join(root, "logs7"), {}, "7");
     assert.equal(rTooMany.status, 2);
     assert.match(rTooMany.stderr, /1\.\.6/);
 
-    // F4: --workers 1 runs cli and tui serially (never exceeding 1 active worker)!
+    // F4: --workers 1 runs cli and tui serially and succeeds when both distinct census files ran!
     const cliDone = join(root, "cli-done.flag");
     const rOne = runGate(
       wt,
@@ -135,7 +151,8 @@ test("run-merge-gate enforces census completeness and worker bounds 1..6 (F3/F4)
         MERGE_GATE_BUILD_CMD: "true",
         MERGE_GATE_LINT_CMD: "true",
         MERGE_GATE_TEST_REPO_CMD: "true",
-        MERGE_GATE_DAEMON_CMD: 'echo "✓ test/sample-census.test.ts (1 test) 5ms"',
+        MERGE_GATE_DAEMON_CMD:
+          'echo "✓ test/alpha-census.test.ts (1 test) 5ms"; echo "✓ test/beta-census.test.ts (1 test) 5ms"',
         MERGE_GATE_CLI_CMD: `sleep 0.1; touch "${cliDone}"; echo "CLI_W=$VITEST_MAX_WORKERS"`,
         MERGE_GATE_TUI_CMD: `test -f "${cliDone}" || exit 55; echo "TUI_W=$VITEST_MAX_WORKERS"`,
       },
