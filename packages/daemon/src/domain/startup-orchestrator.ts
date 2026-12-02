@@ -24,7 +24,7 @@ import type { ProjectionPlan } from "./projection-planner.js";
 import { issueStartupChallenge, STARTUP_PROOF_INSTRUCTION_LINE } from "./startup-proof.js";
 import { resolveStartupProof } from "./startup-resolver.js";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
-import { NativePermissionStore } from "./native-permission-store.js";
+import type { NativePermissionStore } from "./native-permission-store.js";
 import { RigRepository } from "./rig-repository.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { SessionTransport, inspectStartupStagedText, type SendOpts } from "./session-transport.js";
@@ -234,6 +234,8 @@ export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, 
 interface StartupOrchestratorDeps {
   seatHistory?: SeatHistory;
   db: Database.Database;
+  /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
+  nativePermissions: NativePermissionStore;
   /** Handed on to the SessionTransport this builds (workspaces-pocg.10.5.4). */
   seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
@@ -283,6 +285,7 @@ interface StartupOrchestratorDeps {
  */
 export class StartupOrchestrator {
   readonly db: Database.Database;
+  private readonly nativePermissions: NativePermissionStore;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
@@ -301,6 +304,7 @@ export class StartupOrchestrator {
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
     this.db = deps.db;
+    this.nativePermissions = deps.nativePermissions;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -365,7 +369,7 @@ export class StartupOrchestrator {
       return guard.lifecycle([input.nodeId], () => this.startNodeWithWarnings(input, warnings));
     }
     try {
-      input = { ...input, binding: new NativePermissionStore(this.db).apply(input.binding, input.adapter.runtime) };
+      input = { ...input, binding: this.nativePermissions.apply(input.binding, input.adapter.runtime) };
     } catch (error) {
       return this.fail(input, "failed", [`Permission selection: ${(error as Error).message}`]);
     }

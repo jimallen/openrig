@@ -14,7 +14,7 @@ import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { guardedReadOpsFrom } from "./credential-file.js";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
-import { NativePermissionStore } from "./native-permission-store.js";
+import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { resolvePermissionPolicyAttachment } from "./permission-policy/policy-ref.js";
 import type { SessionRecords } from "./session-records.js";
@@ -188,6 +188,8 @@ interface RestoreOrchestratorDeps {
   /** The workspace repository the restored guidance's generated-file hygiene asks git through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   db: Database.Database;
+  /** The seat's native permission decisions (workspaces-pocg.15.4): handed in and passed on to the StartupOrchestrator a restore builds, never built from a database handle in the domain. */
+  nativePermissions: NativePermissionStore;
   continuityStates: ContinuityStates;
   /** Both startup readers must use this instance's store; compose them with sqliteStartupReadPorts. */
   startupStore: StartupReadPorts;
@@ -237,6 +239,7 @@ type RestoreSeatOpts = {
 
 export class RestoreOrchestrator {
   readonly db: Database.Database;
+  private readonly nativePermissions: NativePermissionStore;
   private readonly continuityStates: ContinuityStates;
   readonly startupStore: StartupReadPorts;
   readonly startupRecords: SeatStartupRecords;
@@ -300,6 +303,7 @@ export class RestoreOrchestrator {
     }
 
     this.db = deps.db;
+    this.nativePermissions = deps.nativePermissions;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.seatWriter = deps.seatWriter;
@@ -1830,7 +1834,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });
             const replayAsRestore = baseStatus !== "fresh-primed";
@@ -2164,7 +2168,7 @@ export class RestoreOrchestrator {
       const runtime = this.claudeResume.canResume(resumeType, resumeToken) ? "claude-code"
         : this.codexResume.canResume(resumeType, resumeToken) ? "codex"
         : this.ompResume?.canResume(resumeType, resumeToken) ? "omp" : "pi";
-      const override = new NativePermissionStore(this.db).launchOverride(nodeId, runtime);
+      const override = this.nativePermissions.launchOverride(nodeId, runtime);
       kernelAuthority = override.kernelAuthority === true;
       teamPermissionDefault = override.teamPermissionDefault === true;
       resolvedPosture = override.launchPosture ?? resolvedPosture;

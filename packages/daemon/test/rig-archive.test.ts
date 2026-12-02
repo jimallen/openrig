@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OPR.0.3.3.19 - rig archive affordance.
 //
@@ -80,7 +81,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
   function createOrchestrator() {
     const tmux = mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    return new RestoreOrchestrator({ ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: mockResume(),

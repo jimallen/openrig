@@ -5,6 +5,7 @@ import type { LaunchGenerations } from "./launch-ledger.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
+import type { NativePermissionStore } from "./native-permission-store.js";
 import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
@@ -145,6 +146,8 @@ export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capture
 interface SeatHandoverServiceDeps {
   /** The seat inventory (U12d-3a): the seat status the planner and the service read. */
   inventory: SeatInventory;
+  /** The seat's native permission decisions (workspaces-pocg.15.4), for the seat status the planner and the service read. */
+  nativePermissions: NativePermissionStore;
   /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
@@ -301,8 +304,8 @@ export class SeatHandoverService {
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory });
-    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory });
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions });
+    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions });
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {

@@ -3,6 +3,7 @@ import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compact
 import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.js";
 import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
+import { NativePermissionStore } from "./domain/native-permission-store.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
@@ -613,6 +614,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   // The preview continuity reader is built on the rig repository connection.
   const rigDb = deps.rigRepo.db;
   const continuityStates = new SqliteContinuityStates(rigDb);
+  // The seat routes' native permission store, on the rig database the seat status read used before it was handed in (workspaces-pocg.15.4).
+  const nativePermissions = new NativePermissionStore(rigDb);
   // Hard runtime invariant: all domain services must share the same db handle.
   if (deps.rigRepo.db !== deps.eventBus.db) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
@@ -708,6 +711,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("generationThreadIds" as never, deps.generationThreadIds);
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("continuityStates" as never, continuityStates);
+    c.set("nativePermissions" as never, nativePermissions);
     c.set("startupReadPorts" as never, deps.restoreOrchestrator.startupStore);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);

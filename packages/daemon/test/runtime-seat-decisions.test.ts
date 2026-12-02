@@ -1,3 +1,4 @@
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { MemorySeatStartupRecords, memoryStartupRigNames } from "./helpers/memory-seat-startup-records.js";
@@ -73,7 +74,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       sendText, sendKeys, hasSession: vi.fn(() => Promise.resolve(true)),
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")), listPanes: vi.fn(() => Promise.resolve([])),
     });
-    const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => {},
     });
     const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
@@ -209,7 +210,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const tmuxCalls: string[] = [];
     const tmux: TmuxAdapter = new Proxy(mockTmuxAdapter(), { get: (_t, name) => () => { tmuxCalls.push(String(name)); return Promise.resolve({ ok: true }); } });
-    const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { fixture: withholding(), codex: { ...withholding(), runtime: "codex", freshStart: "supported", startupContent: "deliver" } }, sleep: async () => {},
     });

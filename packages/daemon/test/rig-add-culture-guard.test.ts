@@ -1,3 +1,4 @@
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -104,7 +105,7 @@ async function runningRig() {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();
   const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const readLog: string[] = [];
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => { readLog.push(p); return fs.readFileSync(p, "utf-8"); }, exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
@@ -623,7 +624,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
   describe("ORCHESTRATOR reads", () => {
     const makeOrch = (db: never) => {
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
+      const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const sent: string[] = [];
       (orch as unknown as { sendInteractiveText: unknown }).sendInteractiveText = async (_i: unknown, text: string) => { sent.push(text); return null; };
       return { orch: orch as unknown as Record<string, (...a: unknown[]) => Promise<{ ok: boolean; remainingFiles: ResolvedStartupFile[] }>>, sent };
@@ -667,7 +668,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       // '# SKILL' content would classify the file as skill_install (pre-launch) if it were read plainly.
       fs.writeFileSync(real, BIG("# SKILL\n"));
       const sessionRegistry = new SessionRegistry(f.db, new SqliteSessionRecords(f.db));
-      const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
+      const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(f.db), seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const preLaunch: string[][] = [];
       const adapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return { delivered: 0, failed: [] }; }) };
       const file: ResolvedStartupFile = { ...sendTextFile(real, true), deliveryHint: "auto" };

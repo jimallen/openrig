@@ -1,3 +1,4 @@
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-o9o.3, on a real tmux server (a private socket directory, never the operator's; the session's TMUX is not
 // passed on): on Sparky an oh-my-zsh "update? [Y/n]" prompt swallowed a seat's launch command and OpenRig reported only
 // "Readiness timeout after 30s". Here a controlled script stands in for that shell: it prints the prompt, reads one line
@@ -87,7 +88,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(database), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });

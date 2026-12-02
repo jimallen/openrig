@@ -1,3 +1,4 @@
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-pocg.17 (pocg.9 U11a-3): the outbox ports are injected through RestoreOrchestrator -> StartupOrchestrator -> SessionTransport, and no domain code builds the
 // concrete classes. What is pinned here: (1) the bundle's connection guard, and that SessionTransport and StartupOrchestrator refuse a split bundle at construction;
 // (2) the wiring of RestoreOrchestrator (its own guard, the bundle and `startupSleep` handed to the StartupOrchestrator it builds inline), as CODE LINES, because a full
@@ -64,7 +65,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
 
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
     const w = world();
-    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, nativePermissions: new NativePermissionStore(w.db), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
   });
@@ -72,7 +73,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
   it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator builds records through the writer it was handed", () => {
     const w = world();
     const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
-    const orchestrator = new StartupOrchestrator({ seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(w.db), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
     expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });

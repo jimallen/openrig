@@ -1,3 +1,4 @@
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -24,12 +25,12 @@ describe("SeatStatusService", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    service = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    service = new SeatStatusService({ nativePermissions: new NativePermissionStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
   });
 
   it("refuses, at construction, an event log that writes through another connection than the rig repository's", () => {
     const other = createFullTestDb();
-    expect(() => new SeatStatusService({ eventLog: new SqliteRigEventLog(other), rigRepo, inventory: inventoryOver(rigRepo.db) })).toThrow(/same database connection/);
+    expect(() => new SeatStatusService({ nativePermissions: new NativePermissionStore(rigRepo.db), eventLog: new SqliteRigEventLog(other), rigRepo, inventory: inventoryOver(rigRepo.db) })).toThrow(/same database connection/);
     other.close();
   });
 

@@ -4,7 +4,7 @@ import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";
 import { parseSessionName } from "./session-name.js";
 import type { NodeInventoryEntry, SeatIdentityVerdict } from "./types.js";
-import { NativePermissionStore, type StoredNativePermissionSelection, type ResolvedSeatPermission } from "./native-permission-store.js";
+import type { NativePermissionStore, StoredNativePermissionSelection, ResolvedSeatPermission } from "./native-permission-store.js";
 import { AppliedLaunchObservationStore, type StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
@@ -60,9 +60,12 @@ export class SeatStatusService {
   private rigRepo: RigRepository;
   private readonly inventory: SeatInventory;
   private eventLog: RigEventLog;
+  /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
+  private readonly nativePermissions: NativePermissionStore;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore }) {
     this.rigRepo = deps.rigRepo;
+    this.nativePermissions = deps.nativePermissions;
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
     if (!deps.eventLog.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
@@ -160,7 +163,7 @@ export class SeatStatusService {
   private permissionStatus(nodeId: NodeId, runtime?: string | null): SeatStatus["permissions"] {
     const lastLaunchArguments = new AppliedLaunchObservationStore(this.rigRepo.db).readCurrent(nodeId);
     try {
-      const store = new NativePermissionStore(this.rigRepo.db);
+      const store = this.nativePermissions;
       const desired = store.read(nodeId);
       const effective = runtime ? store.resolve(nodeId, runtime) : undefined;
       return { selectionState: desired ? "explicit" : "inherit", desired, lastLaunchArguments, nativeEffect: "unverified", ...(effective ? { effective } : {}) };

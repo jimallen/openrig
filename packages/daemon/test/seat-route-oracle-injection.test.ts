@@ -31,6 +31,7 @@ vi.mock("../src/domain/seat-handover-service.js", () => ({
 import { seatLifecycleService, seatRoutes } from "../src/routes/seat.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { setContextValue } from "./helpers/context.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   const app = new Hono();
@@ -38,6 +39,7 @@ function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   app.use("*", seatWriterMiddleware(new InMemorySeats()));
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, { db: {} });
+    setContextValue(c, "nativePermissions", {});
     c.set("sessionRegistry" as never, {});
     c.set("discoveryRepo" as never, {});
     c.set("eventBus" as never, {});
