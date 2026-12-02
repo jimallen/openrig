@@ -21,6 +21,7 @@ import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import type { ProviderUsageAllowance, UsageWindowRow } from "../src/domain/provider/provider-types.js";
 import { configuredSeatAccounts } from "../src/domain/provider/provider-seat-accounts.js";
 import { closedPortUrl, redirectingRelay, UsageHost, type UsageHostOptions } from "./helpers/usage-hosts-harness.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
 
@@ -609,9 +610,9 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
 
   it("today's real rows and seat accounts all pass the checks", async () => {
     const h = await host("real", { now: () => NOW, samples: [
-      { seatSession: "a@r", window: "five_hour", usedPercent: 40, resetsAt: "2026-10-14T03:00:00.000Z", sampledAt: NOW },
-      { seatSession: "b@r", window: "five_hour", usedPercent: 10, resetsAt: "2026-10-14T06:00:00.000Z", sampledAt: NOW },
-      { seatSession: "a@r", window: "weekly", usedPercent: 90, resetsAt: "2026-10-18T00:00:00.000Z", sampledAt: NOW },
+      { seatSession: "a@r", window: "five_hour", usedPercent: 40, resetsAt: storedTimeOf("2026-10-14T03:00:00.000Z"), sampledAt: storedTimeOf(NOW) },
+      { seatSession: "b@r", window: "five_hour", usedPercent: 10, resetsAt: storedTimeOf("2026-10-14T06:00:00.000Z"), sampledAt: storedTimeOf(NOW) },
+      { seatSession: "a@r", window: "weekly", usedPercent: 90, resetsAt: storedTimeOf("2026-10-18T00:00:00.000Z"), sampledAt: storedTimeOf(NOW) },
     ] });
     const before = await servedRows(h);
     await refreshDirect(h, "codex");

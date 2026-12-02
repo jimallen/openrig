@@ -16,13 +16,15 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
-import type { ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
+import { providerWindowSamplesFromSignals, type ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
+import type { ProviderSignal } from "../src/domain/provider/provider-types.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -114,10 +116,23 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     expect(cu.n).toBe(1);
   });
 
+  // workspaces-pocg.15: the sidecar's and the signal's times are written without milliseconds; the series holds them as written.
+  it("the series holds the sidecar's sample time and the signal's reset time as the text they carried (workspaces-pocg.15)", async () => {
+    writeSidecar({ sampled_at: "2026-08-07T09:00:00Z" });
+    const signal: ProviderSignal = { provider: "claude", seatSession: sessionName, sourceClass: "provider_statusline", authority: "device_local",
+      window: "five_hour", usedPercent: 41, resetsAt: "2026-08-07T12:00:00Z", asOf: "2026-08-07T09:00:00.000Z", automationUse: "advisory_only" };
+    providerRows = providerWindowSamplesFromSignals([signal]);
+    await monitor.pollOnce();
+    expect(db.prepare("SELECT lane, sampled_at, resets_at FROM usage_samples ORDER BY id").all()).toEqual([
+      { lane: "context", sampled_at: "2026-08-07T09:00:00Z", resets_at: null },
+      { lane: "provider_window", sampled_at: "2026-08-07T09:00:00.000Z", resets_at: "2026-08-07T12:00:00Z" },
+    ]);
+  });
+
   it("the provider-window supplier is drained on the same tick, advance-only", async () => {
     writeSidecar();
     providerRows = [
-      { seatSession: sessionName, window: "five_hour", usedPercent: 41, resetsAt: "2026-08-07T12:00:00.000Z", asOf: "2026-08-07T09:00:00.000Z" },
+      { seatSession: sessionName, window: "five_hour", usedPercent: 41, resetsAt: storedTimeOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:00:00.000Z" },
       { seatSession: sessionName, window: "weekly", usedPercent: 12, resetsAt: null, asOf: "2026-08-07T09:00:00.000Z" },
     ];
     await monitor.pollOnce();
@@ -125,7 +140,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     await monitor.pollOnce(); // unchanged supplier output → no growth
     expect(seriesCount("provider_window")).toBe(2);
     providerRows = [
-      { seatSession: sessionName, window: "five_hour", usedPercent: 44, resetsAt: "2026-08-07T12:00:00.000Z", asOf: "2026-08-07T09:05:00.000Z" },
+      { seatSession: sessionName, window: "five_hour", usedPercent: 44, resetsAt: storedTimeOf("2026-08-07T12:00:00.000Z"), asOf: "2026-08-07T09:05:00.000Z" },
     ];
     await monitor.pollOnce();
     expect(seriesCount("provider_window")).toBe(3);

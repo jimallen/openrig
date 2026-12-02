@@ -6,12 +6,13 @@ import { computeCostView, computeTopBurn } from "../src/domain/usage-series.js";
 import type { ContextCostSample, UsageSeriesRow } from "../src/domain/usage-samples.js";
 import { fakeUsageSamples } from "./helpers/usage-samples-fake.js";
 import { noPi } from "./helpers/usage-ledgers-fake.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse("2026-08-07T11:00:00.000Z") + minutes * 60_000).toISOString();
 
 const row = (id: number, seat: string, lane: "context" | "provider_window", minutes: number, extra: Partial<UsageSeriesRow>): UsageSeriesRow => ({
-  id, lane, seatSession: seat, nodeId: "n", source: "fixture", sampledAt: at(minutes), capturedAt: at(minutes),
+  id, lane, seatSession: seat, nodeId: "n", source: "fixture", sampledAt: storedTimeOf(at(minutes)), capturedAt: storedTimeOf(at(minutes)),
   totalInputTokens: null, totalOutputTokens: null, usedPercentage: null, window: null, windowUsedPercent: null, resetsAt: null, ...extra,
 });
 
@@ -53,7 +54,7 @@ describe("computeTopBurn asks the usage series port (workspaces-pocg.9 U6a)", ()
 
 describe("computeCostView asks the usage series port (workspaces-pocg.9 U6a)", () => {
   const cost = (id: number, seat: string, source: string, minutes: number, native: string | null, usd: number | null): ContextCostSample => ({
-    id, seatSession: seat, source, sampledAt: at(minutes), capturedAt: at(minutes), totalInputTokens: 10, totalOutputTokens: 5,
+    id, seatSession: seat, source, sampledAt: storedTimeOf(at(minutes)), capturedAt: storedTimeOf(at(minutes)), totalInputTokens: 10, totalOutputTokens: 5,
     nativeSessionId: native, clientCostEstimateUsd: usd,
   });
 

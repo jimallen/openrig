@@ -328,17 +328,17 @@ export class LiveContextHealthSource implements HealthObservationSource {
               })
                 .filter((sample) => sample.nodeId === node.id
                   && sample.sampledAt !== null
-                  && Date.parse(sample.sampledAt) >= parseSqliteUtcMs(tenureStartedAt)
-                  && Date.parse(sample.sampledAt) <= Date.parse(usage.sampledAt!))
+                  && Date.parse(sample.sampledAt.text) >= parseSqliteUtcMs(tenureStartedAt)
+                  && Date.parse(sample.sampledAt.text) <= Date.parse(usage.sampledAt!))
                 .map((sample, sourceOrder): HealthEvidenceReference => ({
                   type: "context-usage",
                   sourceOrder,
-                  observedAt: sample.sampledAt,
+                  observedAt: sample.sampledAt?.text ?? null,
                   nodeId: node.id,
                   sessionId: liveSession.sessionId,
                   usedPercentage: sample.usedPercentage,
                   available: true,
-                  fresh: Date.parse(evaluatedAt) - Date.parse(sample.sampledAt!)
+                  fresh: Date.parse(evaluatedAt) - Date.parse(sample.sampledAt!.text)
                     <= LIVE_CONTEXT_FRESHNESS_SECONDS * 1000,
                 })),
               { ...currentEvidence, sourceOrder: Number.MAX_SAFE_INTEGER },

@@ -6,6 +6,7 @@ import type {
   ContextCostSample, ContextSampleInput, ProviderWindowSampleInput, UsageSamples, UsageSeriesQuery, UsageSeriesRow,
 } from "../domain/usage-samples.js";
 import type { ClaudeWindowSample } from "../domain/provider/claude-usage-windows.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 /** Whether migration 105's cost columns exist (a database built from 062 alone has none). */
 function hasClientCostColumns(db: Database): boolean {
@@ -56,7 +57,8 @@ export class SqliteUsageSamples implements UsageSamples {
     const cost = this.withCost();
     const nativeSessionId = s.nativeSessionId ?? null;
     const estimate = s.clientCostEstimateUsd ?? null;
-    const row = [s.sampledAt, s.totalInputTokens, s.totalOutputTokens, s.usedPercentage, ...(cost ? [nativeSessionId, estimate] : [])];
+    const sampledAt = s.sampledAt?.text ?? null;
+    const row = [sampledAt, s.totalInputTokens, s.totalOutputTokens, s.usedPercentage, ...(cost ? [nativeSessionId, estimate] : [])];
     const result = this.db
       .prepare(
         `INSERT INTO usage_samples
@@ -68,13 +70,14 @@ export class SqliteUsageSamples implements UsageSamples {
             WHERE id = (SELECT MAX(id) FROM usage_samples WHERE lane = 'context' AND seat_session = ? AND node_id = ?)
               AND sampled_at IS ? AND total_input_tokens IS ? AND total_output_tokens IS ? AND used_percentage IS ?${cost ? " AND native_session_id IS ? AND client_cost_estimate_usd IS ?" : ""})`,
       )
-      .run(s.seatSession, s.nodeId, s.source, s.sampledAt, capturedAt, s.totalInputTokens, s.totalOutputTokens, s.usedPercentage,
+      .run(s.seatSession, s.nodeId, s.source, sampledAt, capturedAt, s.totalInputTokens, s.totalOutputTokens, s.usedPercentage,
         ...(cost ? [nativeSessionId, estimate] : []), s.seatSession, s.nodeId, ...row);
     return result.changes > 0;
   }
 
   /** Append the provider-window sample IFF it advanced past the seat's latest row for that window. One statement, for the same reason. */
   appendProviderWindowSample(s: ProviderWindowSampleInput, capturedAt: string): boolean {
+    const resetsAt = s.resetsAt?.text ?? null;
     const result = this.db
       .prepare(
         `INSERT INTO usage_samples
@@ -86,7 +89,7 @@ export class SqliteUsageSamples implements UsageSamples {
             WHERE id = (SELECT MAX(id) FROM usage_samples WHERE lane = 'provider_window' AND seat_session = ? AND window = ?)
               AND sampled_at IS ? AND window_used_percent IS ? AND resets_at IS ?)`,
       )
-      .run(s.seatSession, s.asOf, capturedAt, s.window, s.usedPercent, s.resetsAt, s.seatSession, s.window, s.asOf, s.usedPercent, s.resetsAt);
+      .run(s.seatSession, s.asOf, capturedAt, s.window, s.usedPercent, resetsAt, s.seatSession, s.window, s.asOf, s.usedPercent, resetsAt);
     return result.changes > 0;
   }
 
@@ -128,14 +131,14 @@ export class SqliteUsageSamples implements UsageSamples {
       seatSession: r.seat_session as string,
       nodeId: (r.node_id as string | null) ?? null,
       source: (r.source as string | null) ?? null,
-      sampledAt: (r.sampled_at as string | null) ?? null,
-      capturedAt: r.captured_at as string,
+      sampledAt: r.sampled_at === null || r.sampled_at === undefined ? null : storedTimeOf(r.sampled_at as string),
+      capturedAt: storedTimeOf(r.captured_at as string),
       totalInputTokens: (r.total_input_tokens as number | null) ?? null,
       totalOutputTokens: (r.total_output_tokens as number | null) ?? null,
       usedPercentage: (r.used_percentage as number | null) ?? null,
       window: (r.window as string | null) ?? null,
       windowUsedPercent: (r.window_used_percent as number | null) ?? null,
-      resetsAt: (r.resets_at as string | null) ?? null,
+      resetsAt: r.resets_at === null || r.resets_at === undefined ? null : storedTimeOf(r.resets_at as string),
       ...(withCost ? { nativeSessionId: (r.native_session_id as string | null) ?? null,
         clientCostEstimateUsd: (r.client_cost_estimate_usd as number | null) ?? null } : {}),
     }));
@@ -158,7 +161,7 @@ export class SqliteUsageSamples implements UsageSamples {
       total_input_tokens: number | null; total_output_tokens: number | null; native_session_id: string | null; client_cost_estimate_usd: number | null;
     }>;
     return rows.map((r) => ({
-      id: r.id, seatSession: r.seat_session, source: r.source, sampledAt: r.sampled_at, capturedAt: r.captured_at,
+      id: r.id, seatSession: r.seat_session, source: r.source, sampledAt: r.sampled_at === null ? null : storedTimeOf(r.sampled_at), capturedAt: storedTimeOf(r.captured_at),
       totalInputTokens: r.total_input_tokens, totalOutputTokens: r.total_output_tokens,
       nativeSessionId: r.native_session_id, clientCostEstimateUsd: r.client_cost_estimate_usd,
     }));
@@ -187,7 +190,8 @@ export class SqliteUsageSamples implements UsageSamples {
     const out: ClaudeWindowSample[] = [];
     for (const r of rows) {
       if ((r.window !== "five_hour" && r.window !== "weekly") || r.window_used_percent === null || r.sampled_at === null) continue;
-      out.push({ seatSession: r.seat_session, window: r.window, usedPercent: r.window_used_percent, resetsAt: r.resets_at, sampledAt: r.sampled_at });
+      out.push({ seatSession: r.seat_session, window: r.window, usedPercent: r.window_used_percent,
+        resetsAt: r.resets_at === null ? null : storedTimeOf(r.resets_at), sampledAt: storedTimeOf(r.sampled_at) });
     }
     return out;
   }

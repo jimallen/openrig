@@ -48,7 +48,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
     claudeSampled = new Map();
     for (const s of input.claudeSamples) {
       const prev = claudeSampled.get(s.seatSession);
-      if (prev === undefined || Date.parse(s.sampledAt) > Date.parse(prev)) claudeSampled.set(s.seatSession, s.sampledAt);
+      if (prev === undefined || Date.parse(s.sampledAt.text) > Date.parse(prev)) claudeSampled.set(s.seatSession, s.sampledAt.text);
     }
   }
   const claudeDiffers = currentDisagreements(input.usage);

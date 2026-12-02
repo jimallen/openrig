@@ -5,6 +5,7 @@ import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "../domain/pi-u
 import type { PiProviderCharge } from "../domain/openrouter-charge.js";
 import type { PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/pi-usage-ledger.js";
 import type { NodeId } from "../domain/node-id.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 function hasTable(db: Database, name: string): boolean {
   try {
@@ -147,7 +148,7 @@ export class SqlitePiUsage implements PiUsage {
       origin: PiUsageOrigin;
     }>;
     return rows.map((r) => ({
-      id: r.id, seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: r.entry_timestamp, kind: r.kind,
+      id: r.id, seatSession: r.seat_session, piSessionId: r.pi_session_id, entryTimestamp: storedTimeOf(r.entry_timestamp), kind: r.kind,
       inputTokens: r.input_tokens, outputTokens: r.output_tokens, cacheReadTokens: r.cache_read_tokens, cacheWriteTokens: r.cache_write_tokens,
       costTotal: r.cost_total, stopReason: r.stop_reason, origin: r.origin,
     }));

@@ -117,7 +117,7 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
       unknown.push({ seatSession: seat, reason: "insufficient_samples" });
       continue;
     }
-    const spanHours = hoursBetween(ctx[0]!.capturedAt, ctx[ctx.length - 1]!.capturedAt);
+    const spanHours = hoursBetween(ctx[0]!.capturedAt.text, ctx[ctx.length - 1]!.capturedAt.text);
     const tokensPerHour = spanHours > 0 ? tokensDelta / spanHours : 0;
 
     const windows: WindowVelocity[] = [];
@@ -129,7 +129,7 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
       if (rows.length === 0) continue;
       const first = rows[0]!;
       const last = rows[rows.length - 1]!;
-      const wSpan = hoursBetween(first.capturedAt, last.capturedAt);
+      const wSpan = hoursBetween(first.capturedAt.text, last.capturedAt.text);
       const measurable =
         rows.length >= 2 && wSpan > 0 && first.windowUsedPercent !== null && last.windowUsedPercent !== null;
       windows.push({
@@ -137,7 +137,7 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
         usedPercentFirst: first.windowUsedPercent,
         usedPercentLast: last.windowUsedPercent,
         percentPerHour: measurable ? (last.windowUsedPercent! - first.windowUsedPercent!) / wSpan : null,
-        resetsAt: last.resetsAt,
+        resetsAt: last.resetsAt?.text ?? null,
       });
     }
 
@@ -275,7 +275,7 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
   for (const [seatSession, seatRows] of bySeat) {
     const latest = seatRows[seatRows.length - 1]!;
     const tokens = { input: latest.totalInputTokens, output: latest.totalOutputTokens };
-    const asOf = latest.sampledAt ?? latest.capturedAt;
+    const asOf = (latest.sampledAt ?? latest.capturedAt).text;
     if (latest.source === "codex_token_count_jsonl") {
       seats.push({ seatSession, runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,
         window: { nativeSessionId: latest.nativeSessionId, asOf }, tokens });
@@ -297,15 +297,15 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
       continue;
     }
     let resets = 0;
-    let since = estimates[0]!.sampledAt ?? estimates[0]!.capturedAt;
+    let since = (estimates[0]!.sampledAt ?? estimates[0]!.capturedAt).text;
     for (let i = 1; i < estimates.length; i += 1) {
       if (estimates[i]!.clientCostEstimateUsd! < estimates[i - 1]!.clientCostEstimateUsd!) {
         resets += 1;
-        since = estimates[i]!.sampledAt ?? estimates[i]!.capturedAt;
+        since = (estimates[i]!.sampledAt ?? estimates[i]!.capturedAt).text;
       }
     }
     const last = estimates[estimates.length - 1]!;
-    const lastAt = last.sampledAt ?? last.capturedAt;
+    const lastAt = (last.sampledAt ?? last.capturedAt).text;
     const age = Number.isNaN(now) || Number.isNaN(Date.parse(lastAt)) ? null : Math.max(0, Math.round((now - Date.parse(lastAt)) / 1000));
     seats.push({
       seatSession, runtime: "claude-code", status: "reported", kind: "client-side estimate", source: "Claude statusline cost.total_cost_usd",
@@ -393,7 +393,7 @@ function piSeatCosts(pi: PiUsage, seatSession?: string): PiSeatCost[] {
       ...(ownCost === null
         ? { reason: own.length === 0 ? "no own entries with usage are stored for this Pi session yet" : "Pi recorded no cost on this session's own entries" }
         : { costUsd: ownCost }),
-      window: { piSessionId: piSession, since: own[0]?.entryTimestamp ?? null, asOf: own.at(-1)?.entryTimestamp ?? null },
+      window: { piSessionId: piSession, since: own[0]?.entryTimestamp.text ?? null, asOf: own.at(-1)?.entryTimestamp.text ?? null },
       coverage: charged ? PI_COST_COVERAGE_WITH_CHARGE : PI_COST_COVERAGE,
       kinds,
       entries: {

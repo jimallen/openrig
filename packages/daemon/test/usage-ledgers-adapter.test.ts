@@ -38,6 +38,11 @@ describe("SqlitePiUsage answers the ledger's read questions (workspaces-pocg.9 U
   it("sessionEntries lists a session's entries by entry time, then arrival, whatever order they were recorded in", () => {
     const pi = new SqlitePiUsage(migrated());
     pi.record(piInput([piFact("late", 9), piFact("early", 1), piFact("mid", 5)]), at(20));
-    expect(pi.sessionEntries("p@r", "s1").map((e) => e.entryTimestamp)).toEqual([at(1), at(5), at(9)]);
+    expect(pi.sessionEntries("p@r", "s1").map((e) => e.entryTimestamp.text)).toEqual([at(1), at(5), at(9)]);
+  });
+  it("sessionEntries hands back each entry's time as the text Pi wrote, not its parsed instant (workspaces-pocg.15)", () => {
+    const pi = new SqlitePiUsage(migrated());
+    pi.record(piInput([piFact("e1", 1, { entryTimestamp: "2026-11-23T09:00:01Z" })]), at(20));
+    expect(pi.sessionEntries("p@r", "s1").map((e) => e.entryTimestamp)).toEqual([{ at: "2026-11-23T09:00:01.000Z", text: "2026-11-23T09:00:01Z" }]);
   });
 });

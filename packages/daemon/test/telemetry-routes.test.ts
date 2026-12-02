@@ -11,6 +11,11 @@ import { queryUsageSeries, computeTopBurn, computeCostView } from "../src/domain
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
+import { usageSeriesRowView } from "../src/domain/usage-samples.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -22,7 +27,7 @@ function seeded(): Database {
         nodeId: mintNodeId(`n-${seat}`),
         seatSession: seat,
         source: "claude_statusline_json",
-        sampledAt: at,
+        sampledAt: storedTimeOf(at),
         totalInputTokens: tin,
         totalOutputTokens: 0,
         usedPercentage: 10,
@@ -45,13 +50,40 @@ function appWith(db: Database, nowIso: string): Hono {
 describe("telemetry routes", () => {
   const NOW = "2026-08-07T12:30:00.000Z";
 
+  // workspaces-pocg.15: each time below is stored without milliseconds, the same moment as its canonical spelling, so only a reader that
+  // re-writes the time (its parsed instant reads "...00.000Z") could tell the two apart.
+  it("serves the usage series, top burn and cost times as the text the store holds, each in its own position (workspaces-pocg.15)", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const store = new SqliteUsageSamples(db);
+      for (const [sampled, captured, input, cost] of [["2026-08-07T11:00:00Z", "2026-08-07T11:00:01Z", 100, 1.5], ["2026-08-07T11:30:00Z", "2026-08-07T11:30:01Z", 900, 2.5]] as const) {
+        store.appendContextSample({ nodeId: mintNodeId("n-text"), seatSession: "text@r", source: "claude_statusline_json", sampledAt: storedTimeOf(sampled),
+          totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10, nativeSessionId: "s1", clientCostEstimateUsd: cost }, captured);
+      }
+      store.appendProviderWindowSample({ seatSession: "text@r", window: "five_hour", usedPercent: 40, resetsAt: storedTimeOf("2026-08-07T15:00:00Z"),
+        asOf: "2026-08-07T11:30:00Z" }, "2026-08-07T11:30:02Z");
+      const stored = db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all() as { sampled_at: string | null; captured_at: string; resets_at: string | null }[];
+      expect(stored.map((r) => r.captured_at)).toEqual(["2026-08-07T11:00:01Z", "2026-08-07T11:30:01Z", "2026-08-07T11:30:02Z"]);
+      const app = appWith(db, NOW);
+      const { rows } = await (await app.request("/api/telemetry/usage/series?seat=text%40r")).json() as { rows: Record<string, unknown>[] };
+      expect(rows.map((r) => [r.sampledAt, r.capturedAt, r.resetsAt])).toEqual(stored.map((r) => [r.sampled_at, r.captured_at, r.resets_at]));
+      const domainKeys = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "text@r" }).map((r) => Object.keys(r));
+      expect(rows.map((r) => Object.keys(r))).toEqual(domainKeys);
+      const top = await (await app.request("/api/telemetry/usage/top?window_hours=4")).json() as { ranked: { seatSession: string; windows: { resetsAt: string | null }[] }[] };
+      expect(top.ranked.find((r) => r.seatSession === "text@r")!.windows.map((w) => w.resetsAt)).toEqual(["2026-08-07T15:00:00Z"]);
+      const cost = await (await app.request("/api/telemetry/usage/cost?seat=text%40r")).json() as { seats: { seatSession: string; window: { since: string; asOf: string } }[] };
+      expect(cost.seats.find((r) => r.seatSession === "text@r")!.window).toMatchObject({ since: "2026-08-07T11:00:00Z", asOf: "2026-08-07T11:30:00Z" });
+    } finally { db.close(); }
+  });
+
   it("series, top and cost preserve the complete base projection results in order", async () => {
     const db = seeded();
     try {
       const samples = new SqliteUsageSamples(db);
       const app = appWith(db, NOW);
       const series = await app.request("/api/telemetry/usage/series?seat=burner%40r");
-      expect(await series.json()).toEqual({ rows: queryUsageSeries(samples, { seatSession: "burner@r", lane: undefined, sinceIso: undefined, untilIso: undefined, limit: undefined }) });
+      expect(await series.json()).toEqual({ rows: queryUsageSeries(samples, { seatSession: "burner@r", lane: undefined, sinceIso: undefined, untilIso: undefined, limit: undefined }).map(usageSeriesRowView) });
       const top = await app.request("/api/telemetry/usage/top?window_hours=4&top=2");
       expect(await top.json()).toEqual(computeTopBurn(samples, { windowHours: 4, nowIso: NOW, topN: 2 }));
       const cost = await app.request("/api/telemetry/usage/cost?seat=burner%40r");

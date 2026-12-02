@@ -6,6 +6,7 @@
 import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
 import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge } from "./openrouter-charge.js";
 import type { NodeId } from "./node-id.js";
+import type { StoredTime } from "./time-values.js";
 
 const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
 const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
@@ -79,7 +80,8 @@ export interface PiUsageEntry {
   id: number;
   seatSession: string;
   piSessionId: string;
-  entryTimestamp: string;
+  /** The entry's time as Pi wrote it, stored as that text. */
+  entryTimestamp: StoredTime;
   kind: PiUsageFactKind;
   inputTokens: number;
   outputTokens: number;

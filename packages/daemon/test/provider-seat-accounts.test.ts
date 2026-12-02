@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const ASOF = "2026-10-13T15:00:00.000Z";
 
@@ -46,7 +47,7 @@ function claudeWindow(seatSession: string, resetsAt: string, disagreeing: string
 }
 
 const sampleOf = (seatSession: string): ClaudeWindowSample =>
-  ({ seatSession, window: "five_hour", usedPercent: 40, resetsAt: "2026-10-13T18:00:00Z", sampledAt: ASOF });
+  ({ seatSession, window: "five_hour", usedPercent: 40, resetsAt: storedTimeOf("2026-10-13T18:00:00Z"), sampledAt: storedTimeOf(ASOF) });
 
 function claudeRow(windows: UsageWindowRow[], unresolved = false): ProviderUsageAllowance {
   return {
@@ -139,8 +140,15 @@ describe("configuredSeatAccounts — each state", () => {
     }
   });
 
+  // workspaces-pocg.15: the newest sample's time is stored without milliseconds; only a reader that re-writes it could tell.
+  it("lastSampledAt is the newest sample's time as the text the series holds (workspaces-pocg.15)", () => {
+    const newest = { ...sampleOf("a@r"), sampledAt: storedTimeOf("2026-10-13T16:00:00Z") };
+    const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples: [sampleOf("a@r"), newest] }));
+    expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: "2026-10-13T16:00:00Z" });
+  });
+
   it("lastSampledAt is the seat's newest sample across its windows, whatever their order", () => {
-    const older = { ...sampleOf("a@r"), window: "weekly" as const, sampledAt: "2026-10-13T14:00:00.000Z" };
+    const older = { ...sampleOf("a@r"), window: "weekly" as const, sampledAt: storedTimeOf("2026-10-13T14:00:00.000Z") };
     for (const claudeSamples of [[older, sampleOf("a@r")], [sampleOf("a@r"), older]]) {
       const [row] = configuredSeatAccounts(input({ seats: [seat("a@r", "claude-code")], claudeSamples }));
       expect(row!.observed).toEqual({ windowsSampled: true, lastSampledAt: ASOF });

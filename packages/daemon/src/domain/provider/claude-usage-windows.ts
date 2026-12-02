@@ -26,6 +26,7 @@ import {
   type UsageReadOutcome,
   type UsageRefreshResult,
 } from "./usage-windows.js";
+import type { StoredTime } from "../time-values.js";
 
 /** The status line's only bucket: its session and weekly windows cover all models. */
 export const CLAUDE_STATUSLINE_BUCKET = "all models";
@@ -38,17 +39,25 @@ export interface ClaudeWindowSample {
   seatSession: string;
   window: "five_hour" | "weekly";
   usedPercent: number;
-  resetsAt: string | null;
-  /** The status line's own time for this reading. */
-  sampledAt: string;
+  /** The window's reset as the status line wrote it, read back from the series. */
+  resetsAt: StoredTime | null;
+  /** The status line's own time for this reading, read back from the series. */
+  sampledAt: StoredTime;
 }
 
 /** Another seat's fresh reading of the same window that disagrees with the one shown (its own numbers). */
 export interface DisagreeingSeat {
   seatSession: string;
   usedPercent: number;
-  resetsAt: string | null;
-  observedAt: string;
+  resetsAt: StoredTime | null;
+  observedAt: StoredTime;
+}
+
+/** A disagreeing seat as the provider view serves it: its stored times as text, each in its own position. */
+type DisagreeingSeatView = Omit<DisagreeingSeat, "resetsAt" | "observedAt"> & { resetsAt: string | null; observedAt: string };
+
+function disagreeingSeatView(d: DisagreeingSeat): DisagreeingSeatView {
+  return { ...d, resetsAt: d.resetsAt?.text ?? null, observedAt: d.observedAt.text };
 }
 
 /** One window as shown: the freshest sample, plus the other seats whose fresh samples disagree with it. */
@@ -56,27 +65,27 @@ interface Pick {
   window: string;
   durationMins: number;
   usedPercent: number;
-  resetsAt: string | null;
-  observedAt: string;
+  resetsAt: StoredTime | null;
+  observedAt: StoredTime;
   seatSession: string;
   disagreeing: DisagreeingSeat[];
 }
 
-function sameReset(a: string | null, b: string | null): boolean {
+function sameReset(a: StoredTime | null, b: StoredTime | null): boolean {
   if (a === null || b === null) return a === b;
-  const am = Date.parse(a), bm = Date.parse(b);
-  return Number.isFinite(am) && Number.isFinite(bm) ? Math.abs(am - bm) <= USAGE_CLOCK_TOLERANCE_MS : a === b;
+  const am = Date.parse(a.text), bm = Date.parse(b.text);
+  return Number.isFinite(am) && Number.isFinite(bm) ? Math.abs(am - bm) <= USAGE_CLOCK_TOLERANCE_MS : a.text === b.text;
 }
 
 export function pickClaudeWindows(samples: ClaudeWindowSample[], now: string): Pick[] {
   const picks: Pick[] = [];
   for (const { window, durationMins } of WINDOWS) {
     const forWindow = samples.filter((s) => s.window === window)
-      .sort((a, b) => Date.parse(b.sampledAt) - Date.parse(a.sampledAt) || a.seatSession.localeCompare(b.seatSession));
+      .sort((a, b) => Date.parse(b.sampledAt.text) - Date.parse(a.sampledAt.text) || a.seatSession.localeCompare(b.seatSession));
     const freshest = forWindow[0];
     if (!freshest) continue;
     const disagreeing = forWindow.slice(1)
-      .filter((s) => usageFreshness(s.sampledAt, now, null).freshness === "fresh" && !sameReset(s.resetsAt, freshest.resetsAt))
+      .filter((s) => usageFreshness(s.sampledAt.text, now, null).freshness === "fresh" && !sameReset(s.resetsAt, freshest.resetsAt))
       .map((s) => ({ seatSession: s.seatSession, usedPercent: s.usedPercent, resetsAt: s.resetsAt, observedAt: s.sampledAt }));
     picks.push({ window, durationMins, usedPercent: freshest.usedPercent, resetsAt: freshest.resetsAt, observedAt: freshest.sampledAt, seatSession: freshest.seatSession, disagreeing });
   }
@@ -86,18 +95,18 @@ export function pickClaudeWindows(samples: ClaudeWindowSample[], now: string): P
 function windowRow(p: Pick, now: string, superseded: boolean): UsageWindowRow {
   const level = p.disagreeing.length > 0
     ? { level: "unknown" as const, levelReason: `Claude seats report different windows (possibly different logins): ${[p.seatSession, ...p.disagreeing.map((d) => d.seatSession)].join(", ")}` }
-    : usageLevel({ window: p.window, durationMins: p.durationMins, usedPercent: p.usedPercent, resetsAt: p.resetsAt }, null, now);
+    : usageLevel({ window: p.window, durationMins: p.durationMins, usedPercent: p.usedPercent, resetsAt: p.resetsAt?.text ?? null }, null, now);
   return {
     window: p.window,
     durationMins: p.durationMins,
     usedPercent: p.usedPercent,
     remainingPercent: Math.max(0, 100 - p.usedPercent),
-    resetsAt: p.resetsAt,
-    observedAt: p.observedAt,
+    resetsAt: p.resetsAt?.text ?? null,
+    observedAt: p.observedAt.text,
     seatSession: p.seatSession,
-    ...(p.disagreeing.length > 0 ? { disagreeingSeats: p.disagreeing } : {}),
+    ...(p.disagreeing.length > 0 ? { disagreeingSeats: p.disagreeing.map(disagreeingSeatView) } : {}),
     ...level,
-    ...usageFreshness(p.observedAt, now, null, superseded),
+    ...usageFreshness(p.observedAt.text, now, null, superseded),
   };
 }
 
@@ -237,7 +246,7 @@ export class ClaudeUsageWindows {
         provider: "claude",
         identity,
         source,
-        observedAt: live.map((p) => p.observedAt).sort().at(-1)!,
+        observedAt: live.map((p) => p.observedAt.text).sort().at(-1)!,
         seats: "unknown",
         windows,
         limitEvidence: null,
@@ -264,7 +273,7 @@ export class ClaudeUsageWindows {
         provider: "claude",
         identity: s.identity,
         source,
-        observedAt: s.picks.map((p) => p.observedAt).sort().at(-1) ?? null,
+        observedAt: s.picks.map((p) => p.observedAt.text).sort().at(-1) ?? null,
         seats: "unknown",
         windows,
         limitEvidence: null,

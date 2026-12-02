@@ -6,12 +6,13 @@ import { computeCostView, type PiProviderChargeView, type PiSeatCost, type SeatC
 import type { PiOpenRouterRequest, PiUsageEntry } from "../src/domain/pi-usage-ledger.js";
 import { fakeUsageSamples } from "./helpers/usage-samples-fake.js";
 import { fakePiUsage } from "./helpers/usage-ledgers-fake.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse("2026-08-07T11:00:00.000Z") + minutes * 60_000).toISOString();
 
 const piEntry = (id: number, seat: string, session: string, minutes: number, extra: Partial<PiUsageEntry>): PiUsageEntry => ({
-  id, seatSession: seat, piSessionId: session, entryTimestamp: at(minutes), kind: "assistant", inputTokens: 10, outputTokens: 5,
+  id, seatSession: seat, piSessionId: session, entryTimestamp: storedTimeOf(at(minutes)), kind: "assistant", inputTokens: 10, outputTokens: 5,
   cacheReadTokens: 0, cacheWriteTokens: 0, costTotal: null, stopReason: null, origin: "own", ...extra,
 });
 /** The Pi seat of a cost view, as the typed view the route serves; anything else is a failure of the row, not a cast. */
@@ -39,6 +40,16 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
     });
     expect(pi.asked).toEqual(["latestSessions *", "sessionEntries p@r s1", "hasChargeOutcome s1"]);
     expect((seat as { providerCharge?: unknown }).providerCharge).toBeUndefined();
+  });
+
+  // workspaces-pocg.15: the entries' times are stored without milliseconds; only a reader that re-writes them could serve "...00.000Z".
+  it("the session window's since and as-of are the text the ledger holds (workspaces-pocg.15)", () => {
+    const pi = fakePiUsage({ entries: [
+      piEntry(1, "p@r", "s1", 0, { costTotal: 0.25, entryTimestamp: storedTimeOf("2026-08-07T11:00:00Z") }),
+      piEntry(2, "p@r", "s1", 1, { costTotal: 0.5, entryTimestamp: storedTimeOf("2026-08-07T11:01:00Z") }),
+    ] });
+    const seat = computeCostView(fakeUsageSamples({}), pi, { nowIso: NOW }).seats[0]!;
+    expect(seat).toMatchObject({ window: { piSessionId: "s1", since: "2026-08-07T11:00:00Z", asOf: "2026-08-07T11:01:00Z" } });
   });
 
   it("a session with no costed own entry is absent, naming why: none stored, or none priced", () => {
@@ -72,7 +83,7 @@ describe("a Pi seat's cost comes from the Pi ledger port (workspaces-pocg.9 U6b)
   });
 
   it("a Pi seat replaces the sample-derived row of the same seat in the list", () => {
-    const samples = fakeUsageSamples({ costSamples: [{ id: 1, seatSession: "p@r", source: "codex_token_count_jsonl", sampledAt: at(0), capturedAt: at(0),
+    const samples = fakeUsageSamples({ costSamples: [{ id: 1, seatSession: "p@r", source: "codex_token_count_jsonl", sampledAt: storedTimeOf(at(0)), capturedAt: storedTimeOf(at(0)),
       totalInputTokens: 1, totalOutputTokens: 1, nativeSessionId: null, clientCostEstimateUsd: null }] });
     const pi = fakePiUsage({ entries: [piEntry(1, "p@r", "s1", 0, { costTotal: 0.25 })] });
     expect(computeCostView(samples, pi, { nowIso: NOW }).seats.map((s) => [s.seatSession, s.runtime])).toEqual([["p@r", "pi"]]);

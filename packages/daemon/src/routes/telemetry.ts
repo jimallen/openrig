@@ -3,7 +3,7 @@
 // decision 4) — facts only; thresholds and judgments live at the edge (the
 // oversight detector). Option-A bar: no account identity in any response.
 import { Hono } from "hono";
-import type { UsageSamples } from "../domain/usage-samples.js";
+import { usageSeriesRowView, type UsageSamples } from "../domain/usage-samples.js";
 import type { PiUsage } from "../domain/pi-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
@@ -62,7 +62,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
       untilIso,
       limit,
     });
-    return c.json({ rows });
+    return c.json({ rows: rows.map(usageSeriesRowView) });
   });
 
   // OPR.0.7.0.2: what each seat's harness reports about cost, labelled; absent and stale stay visible.

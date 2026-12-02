@@ -13,6 +13,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
+import { usageSeriesRowView } from "../src/domain/usage-samples.js";
 
 describe("finite telemetry app registration", () => {
   it("preserves legacy app construction and reports an unavailable epoch honestly", async () => {
@@ -63,7 +65,7 @@ describe("finite telemetry app registration", () => {
     try {
       const samples = new SqliteUsageSamples(usageDb);
       for (const [at, input] of [["2026-10-04T09:00:00.000Z", 10], ["2026-10-04T09:01:00.000Z", 25]] as const) {
-        samples.appendContextSample({ nodeId: mintNodeId("node-a"), seatSession: "seat@rig", source: "claude_statusline_json", sampledAt: at, totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10 }, at);
+        samples.appendContextSample({ nodeId: mintNodeId("node-a"), seatSession: "seat@rig", source: "claude_statusline_json", sampledAt: storedTimeOf(at), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10 }, at);
       }
       const baseline = new SqliteUsageSamples(usageDb).series({ seatSession: "seat@rig" });
       expect(baseline).toHaveLength(2);
@@ -75,7 +77,7 @@ describe("finite telemetry app registration", () => {
       } });
       const usage = await app.request("/api/telemetry/usage/series?seat=seat%40rig");
       expect(usage.status).toBe(200);
-      expect(await usage.json()).toEqual({ rows: baseline });
+      expect(await usage.json()).toEqual({ rows: baseline.map(usageSeriesRowView) });
       expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
     } finally { db.close(); usageDb.close(); }
   });

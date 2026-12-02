@@ -21,11 +21,12 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-10-12T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
 const sample = (seatSession: string, window: "five_hour" | "weekly", usedPercent: number, sampledAt: string, resetsAt = window === "weekly" ? at(2 * 1440) : at(120)): ClaudeWindowSample =>
-  ({ seatSession, window, usedPercent, resetsAt, sampledAt });
+  ({ seatSession, window, usedPercent, resetsAt: storedTimeOf(resetsAt), sampledAt: storedTimeOf(sampledAt) });
 const authOk = (auth: Record<string, unknown> = {}, observedAt = NOW): UsageReadOutcome<ClaudeAuthAnswer> =>
   ({ ok: true, observedAt, auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: "org-1", orgName: "Example Org", subscriptionType: "team", ...auth } as ClaudeAuthAnswer["auth"] });
 
@@ -65,6 +66,27 @@ describe("Claude windows: the seats' status-line samples", () => {
     expect(later!.windows[0]).not.toHaveProperty("disagreeingSeats");
   });
 
+  // workspaces-pocg.15: each time is stored without milliseconds, the same moment as its canonical spelling, so the level and freshness are
+  // unchanged and only a reader that re-writes the time (its parsed instant reads "...00.000Z") could tell the two apart.
+  it("serves each window's, each disagreeing seat's and each row's times as the text the series holds (workspaces-pocg.15)", async () => {
+    const T = { aSampled: "2026-10-12T11:59:00Z", aReset: "2026-10-13T20:00:00Z", bSampled: "2026-10-12T11:58:00Z", bReset: "2026-10-15T00:00:00Z" };
+    const samples = [sample("a@rig", "weekly", 10, T.aSampled, T.aReset), sample("b@rig", "weekly", 90, T.bSampled, T.bReset)];
+    const [row] = windowsWith(() => samples).project(NOW);
+    expect(row!.observedAt).toBe(T.aSampled);
+    expect(row!.windows[0]).toMatchObject({ resetsAt: T.aReset, observedAt: T.aSampled });
+    expect(row!.windows[0]!.disagreeingSeats).toEqual([{ seatSession: "b@rig", usedPercent: 90, resetsAt: T.bReset, observedAt: T.bSampled }]);
+    expect(Object.keys(row!.windows[0]!.disagreeingSeats![0]!)).toEqual(["seatSession", "usedPercent", "resetsAt", "observedAt"]);
+    // A row frozen by a later login keeps its windows' times as the text too.
+    let live = [sample("a@rig", "weekly", 50, T.aSampled, T.aReset)];
+    const w = windowsWith(() => live, [authOk(), authOk({ email: "e***@example.test" }, at(5))]);
+    await w.refresh();
+    live = [sample("a@rig", "weekly", 70, at(4))];
+    await w.refresh();
+    const frozen = w.project(at(5))[1]!;
+    expect(frozen.observedAt).toBe(T.aSampled);
+    expect(frozen.windows[0]).toMatchObject({ resetsAt: T.aReset, observedAt: T.aSampled });
+  });
+
   it("no seat has reported: one explicit unavailable row", () => {
     expect(windowsWith(() => []).project(NOW)).toEqual([expect.objectContaining({
       provider: "claude", identity: null, windows: [], currentAvailability: "unknown", unavailableReason: "no Claude seat has reported status-line rate limits yet",
@@ -87,8 +109,8 @@ describe("Claude windows: the seats' status-line samples", () => {
     insert.run("provider_window", "b@rig", null, at(-1), "weekly", 50, at(2000));
     db.prepare(`INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 'a@rig', ?, 12)`).run(at(-1));
     expect(new SqliteUsageSamples(db).latestWindowSamples().sort((x, y) => x.window.localeCompare(y.window))).toEqual([
-      { seatSession: "a@rig", window: "five_hour", usedPercent: 5, resetsAt: at(100), sampledAt: at(-2) },
-      { seatSession: "a@rig", window: "weekly", usedPercent: 32, resetsAt: at(2000), sampledAt: at(-2) },
+      { seatSession: "a@rig", window: "five_hour", usedPercent: 5, resetsAt: storedTimeOf(at(100)), sampledAt: storedTimeOf(at(-2)) },
+      { seatSession: "a@rig", window: "weekly", usedPercent: 32, resetsAt: storedTimeOf(at(2000)), sampledAt: storedTimeOf(at(-2)) },
     ]);
     db.close();
   });

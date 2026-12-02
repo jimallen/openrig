@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -143,7 +144,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       t.db.prepare(`INSERT INTO context_usage(node_id,session_id,session_name,availability,source,used_percentage,sampled_at)
         VALUES(?,?,?,'known','codex_token_count_jsonl',?,?) ON CONFLICT(node_id) DO UPDATE SET used_percentage=excluded.used_percentage,sampled_at=excluded.sampled_at`)
         .run(node.id, session.id, session.sessionName, percent, at);
-      samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: at, totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
+      samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: storedTimeOf(at), totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
     }
   })();
   const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: new SqliteSessionRecords(sessions.db), contextUsageStore: new ContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });

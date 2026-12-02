@@ -12,12 +12,14 @@
 import type { ClaudeWindowSample } from "./provider/claude-usage-windows.js";
 import type { ProviderSignal } from "./provider/provider-types.js";
 import type { NodeId } from "./node-id.js";
+import { storedTimeOf, type StoredTime } from "./time-values.js";
 
 export interface ContextSampleInput {
   nodeId: NodeId;
   seatSession: string;
   source: string | null;
-  sampledAt: string | null;
+  /** The reading's own time as its source wrote it, stored as that text. */
+  sampledAt: StoredTime | null;
   totalInputTokens: number | null;
   totalOutputTokens: number | null;
   usedPercentage: number | null;
@@ -31,7 +33,8 @@ export interface ProviderWindowSampleInput {
   seatSession: string;
   window: "five_hour" | "weekly";
   usedPercent: number | null;
-  resetsAt: string | null;
+  /** The window's reset as the status line wrote it, stored as that text. */
+  resetsAt: StoredTime | null;
   asOf: string;
 }
 
@@ -42,17 +45,29 @@ export interface UsageSeriesRow {
   seatSession: string;
   nodeId: string | null;
   source: string | null;
-  sampledAt: string | null;
-  capturedAt: string;
+  sampledAt: StoredTime | null;
+  capturedAt: StoredTime;
   totalInputTokens: number | null;
   totalOutputTokens: number | null;
   usedPercentage: number | null;
   window: string | null;
   windowUsedPercent: number | null;
-  resetsAt: string | null;
+  resetsAt: StoredTime | null;
   /** Present once the cost columns exist: the sample's native session and Claude's cost estimate for it (history). */
   nativeSessionId?: string | null;
   clientCostEstimateUsd?: number | null;
+}
+
+/** A usage-series row as the telemetry route serves it: each time is the text the store holds, in its own position. */
+export type UsageSeriesRowView = Omit<UsageSeriesRow, "sampledAt" | "capturedAt" | "resetsAt"> & {
+  sampledAt: string | null;
+  capturedAt: string;
+  resetsAt: string | null;
+};
+
+/** The served form of a row: the stored texts, each key where the row has it. */
+export function usageSeriesRowView(row: UsageSeriesRow): UsageSeriesRowView {
+  return { ...row, sampledAt: row.sampledAt?.text ?? null, capturedAt: row.capturedAt.text, resetsAt: row.resetsAt?.text ?? null };
 }
 
 export interface UsageSeriesQuery {
@@ -68,8 +83,8 @@ export interface ContextCostSample {
   id: number;
   seatSession: string;
   source: string | null;
-  sampledAt: string | null;
-  capturedAt: string;
+  sampledAt: StoredTime | null;
+  capturedAt: StoredTime;
   totalInputTokens: number | null;
   totalOutputTokens: number | null;
   nativeSessionId: string | null;
@@ -115,7 +130,7 @@ export function providerWindowSamplesFromSignals(signals: ProviderSignal[]): Pro
       seatSession: sig.seatSession,
       window,
       usedPercent: typeof sig.usedPercent === "number" ? sig.usedPercent : null,
-      resetsAt: sig.resetsAt ?? null,
+      resetsAt: sig.resetsAt === undefined ? null : storedTimeOf(sig.resetsAt),
       asOf: sig.asOf,
     });
   }

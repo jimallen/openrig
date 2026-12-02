@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { Instant } from "../src/domain/time-values.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 interface ReplayCorpus {
   cases: {
@@ -573,7 +574,7 @@ describe("daemon health projection route", () => {
           nodeId: node.id,
           seatSession: session.sessionName,
           source: "codex_token_count_jsonl",
-          sampledAt,
+          sampledAt: storedTimeOf(sampledAt),
           totalInputTokens: 205000,
           totalOutputTokens: 5000,
           usedPercentage,
@@ -583,7 +584,7 @@ describe("daemon health projection route", () => {
         nodeId: node.id,
         seatSession: session.sessionName,
         source: "codex_token_count_jsonl",
-        sampledAt: sampleAt(-20),
+        sampledAt: storedTimeOf(sampleAt(-20)),
         totalInputTokens: 200000,
         totalOutputTokens: 5000,
         usedPercentage: 99,
@@ -675,6 +676,42 @@ describe("daemon health projection route", () => {
       expect((await setup.app.request("/api/health?limit=0")).status).toBe(400);
       expect((await setup.app.request("/api/health?limit=201")).status).toBe(400);
       expect((await setup.app.request("/api/health?scope_type=seat")).status).toBe(400);
+    } finally {
+      db.close();
+    }
+  });
+
+  // workspaces-pocg.15: the episode's first sample is stored in the series without milliseconds (a whole second, so the same text parses to
+  // one moment either way); only a reader that re-writes the time could serve "...00.000Z" for it.
+  it("an episode that starts at a series sample starts at the text the series holds (workspaces-pocg.15)", async () => {
+    const db = createFullTestDb();
+    try {
+      db.exec(usageSamplesSchema.sql);
+      const setup = createTestApp(db);
+      const rig = setup.rigRepo.createRig("health-text-rig");
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("worker@health-text-rig"));
+      forceSessionStatus(setup.sessionRegistry, session.id, "running");
+      const baseMs = Math.floor((Date.now() - 60_000) / 1000) * 1000;
+      const iso = (offsetSeconds: number) => new Date(baseMs + offsetSeconds * 1000).toISOString();
+      db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(iso(-10), node.id);
+      const firstText = iso(0).replace(".000Z", "Z");
+      expect(firstText).not.toBe(iso(0));
+      const samples = new SqliteUsageSamples(db);
+      samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl",
+        sampledAt: storedTimeOf(firstText), totalInputTokens: 205000, totalOutputTokens: 5000, usedPercentage: 96 }, firstText);
+      samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl",
+        sampledAt: storedTimeOf(iso(10)), totalInputTokens: 206000, totalOutputTokens: 5000, usedPercentage: 97 }, iso(10));
+      db.prepare(`INSERT INTO context_usage (
+          node_id, session_id, session_name, availability, reason, source,
+          used_percentage, remaining_percentage, context_window_size,
+          total_input_tokens, total_output_tokens, current_usage,
+          transcript_path, sampled_at, updated_at
+        ) VALUES (?, ?, ?, 'known', NULL, 'codex_token_count_jsonl', 97, 3, 250000, 206000, 5000, NULL, NULL, ?, ?)`)
+        .run(node.id, session.id, session.sessionName, iso(10), iso(10));
+      const body = (await (await setup.app.request(`/api/health?scope_type=seat&scope_id=${node.id}`)).json()) as { records: Array<{ startedAt: string }> };
+      expect(body.records).toHaveLength(1);
+      expect(body.records[0]!.startedAt).toBe(firstText);
     } finally {
       db.close();
     }
