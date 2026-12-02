@@ -11,7 +11,7 @@ import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { StartupStatus } from "../startup-status.js";
-import type { SeatBinding, SeatId, SeatIdentity, StopIntent } from "./seat.js";
+import type { SeatBindingUpdate, SeatId, SeatIdentity, StopIntent } from "./seat.js";
 import type { PersistedEvent, RigEvent } from "../types.js";
 import type { Instant } from "../time-values.js";
 import type { NativePermissionSelection } from "../native-permission-selection.js";
@@ -94,7 +94,7 @@ export interface SeatWriter {
   /** SEAT-INV-5: move the current occupant's startup status along StartupStatus's table. */
   markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome;
   /** SEAT-INV-2: attach the seat. A field given as null keeps the stored value (the registry's upsert never clears one). */
-  bindTo(id: SeatId, binding: SeatBinding): SeatWriteOutcome;
+  bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome;
   /** Record what the identity reconciler observed about the seat; the last observation wins. `no-seat` when the rig has no such seat: nothing is
    *  written (workspaces-pocg.10.5: the store this replaces inserted a verdict for a node row that was gone, which no reader could see). A stored
    *  table that is absent is the caller's failure, not a silent skip: the write throws, as the store's did. */

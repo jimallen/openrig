@@ -8,7 +8,7 @@ import type { StartupStatus } from "../../src/domain/startup-status.js";
 import type { SessionStatus } from "../../src/domain/session-status.js";
 import {
   currentOccupant, planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent, seatKey,
-  type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
+  bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../../src/domain/seat/seat-reader.js";
@@ -109,8 +109,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
 
   /** SEAT-INV-NAME (seat-reader.ts), the steps the SQLite adapter takes, decided by the same pure rule (answeringAttachment): the seat of the
    *  newest session row of that name, live rigs first (findSessionNameMatches); every seat whose canonical <member>@<rig> composes to the name
-   *  (rig name, dash-form logical id: findComposedSeatNodes); live rigs decide, archived ones only when no live seat answers. A binding naming
-   *  a tmux session is a pane (the binding carries no attachment kind yet: workspaces-7iiw). */
+   *  (rig name, dash-form logical id: findComposedSeatNodes); live rigs decide, archived ones only when no live seat answers. The binding pane rule lives in the seat domain. */
   attachmentAnswering(name: string): NameAttachment {
     if (this.seats.size === 0) return { kind: "no-seats" };
     const held = [...this.seats.values()];
@@ -124,7 +123,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
       const rigName = name.slice(at + 1);
       answering.push(...held.filter((h) => this.rigs.get(h.seat.id.rig)?.name === rigName && composeSeatName(h.seat.id.logicalId, rigName) === name));
     }
-    return answeringAttachment(answering.map((h) => ({ archived: archived(h), paneBound: h.binding?.tmuxSession != null })));
+    return answeringAttachment(answering.map((h) => ({ archived: archived(h), paneBound: bindingCarriesPane(h.binding) })));
   }
 
   currentOccupant(id: SeatId): SeatSession | null {
@@ -156,7 +155,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return this.move(id, (seat) => planStartup(seat, to), (s) => { s.startupStatus = to; });
   }
 
-  bindTo(id: SeatId, binding: SeatBinding): SeatWriteOutcome {
+  bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome {
     const held = this.seats.get(seatKey(id));
     const seat = this.snapshot(id);
     if (!held || !seat) return { kind: "no-seat" };
@@ -164,6 +163,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
     const old = held.binding;
     held.binding = {
+      attachmentKind: old?.attachmentKind ?? "tmux",
       tmuxSession: binding.tmuxSession ?? old?.tmuxSession ?? null,
       tmuxWindow: binding.tmuxWindow ?? old?.tmuxWindow ?? null,
       tmuxPane: binding.tmuxPane ?? old?.tmuxPane ?? null,

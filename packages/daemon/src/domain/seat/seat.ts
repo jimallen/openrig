@@ -51,11 +51,23 @@ export interface SeatSession {
   readonly stoppedOnPurpose: boolean;
 }
 
+/** How a seat is attached; unknown preserves an unrecognised stored kind without claiming it has a pane. */
+export type SeatAttachmentKind = "tmux" | "hc" | "external_cli" | "unknown";
+
 /** Where the seat's current session is attached. Absent fields are unknown, not empty. */
 export interface SeatBinding {
+  readonly attachmentKind: SeatAttachmentKind;
   readonly tmuxSession: string | null;
   readonly tmuxWindow: string | null;
   readonly tmuxPane: string | null;
+}
+
+/** The current binding write changes only the three address fields; it does not change attachment kind. */
+export type SeatBindingUpdate = Omit<SeatBinding, "attachmentKind">;
+
+/** A tmux or hc attachment carries a pane exactly when its session field is non-null. */
+export function bindingCarriesPane(binding: Pick<SeatBinding, "attachmentKind" | "tmuxSession"> | null): boolean {
+  return binding !== null && (binding.attachmentKind === "tmux" || binding.attachmentKind === "hc") && binding.tmuxSession !== null;
 }
 
 /** The seat as a value: consistent at the moment it was read, never a live handle. `sessions` is the full history, oldest first. */
@@ -153,7 +165,7 @@ export function planStartup(seat: Seat, to: StartupStatus): SeatMovePlan {
 }
 
 /** SEAT-INV-2: a binding is refused when it names a session whose every row is closed, or one that is not the seat's current occupant. */
-export function planBinding(seat: Seat, binding: SeatBinding): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
+export function planBinding(seat: Seat, binding: SeatBindingUpdate): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
   const breach = binding.tmuxSession === null ? null : bindingBreach(seat, binding.tmuxSession);
   return breach === null ? { kind: "bind" } : { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
 }

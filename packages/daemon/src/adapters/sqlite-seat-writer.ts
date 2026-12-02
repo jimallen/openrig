@@ -9,7 +9,7 @@
 // No operation here composes an event: a launch or a stop records its event when its first writing consumer adopts the port, where it can be
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
 import type Database from "better-sqlite3";
-import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
+import type { Seat, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
 import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
   DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, OlderSessionEnd, PermissionSelectionResult, SeatCommandOutcome,
@@ -103,7 +103,7 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.move(id, (seat) => planStartup(seat, to), (sessionId) => this.sessions.transitionStartup(sessionId, to));
   }
 
-  bindTo(id: SeatId, binding: SeatBinding): SeatWriteOutcome {
+  bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome {
     return this.db.transaction((): SeatWriteOutcome => {
       const node = nodeOfSeat(this.db, id);
       const seat = this.reader.seat(id);

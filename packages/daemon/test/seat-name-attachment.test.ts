@@ -73,6 +73,13 @@ describe("SqliteSeatReader.attachmentAnswering", () => {
     db.exec("DROP TABLE bindings");
     expect(reader.attachmentAnswering("dev-impl@team")).toEqual({ kind: "unreadable" });
   });
+  it("a minimal binding schema with only the fields needed for pane classification still answers", () => {
+    seat(LIVE, "dev.impl", { session: "dev-impl@team" });
+    db.exec("DROP TABLE bindings; CREATE TABLE bindings (node_id TEXT, tmux_session TEXT, attachment_type TEXT)");
+    db.prepare("INSERT INTO bindings VALUES (?, ?, ?)").run("N-R-LIVE-dev.impl", "dev-impl@team", "external_cli");
+    db.prepare("INSERT INTO bindings VALUES (?, ?, ?)").run("N-R-LIVE-dev.impl", "dev-impl@team", "tmux");
+    expect(reader.attachmentAnswering("dev-impl@team")).toEqual({ kind: "answered", paneBound: true });
+  });
   it("tmux and hc bindings with a session are panes; external_cli and a binding without a session are not", () => {
     seat(LIVE, "dev.tmux", { attachment: "tmux", tmuxSession: "dev-tmux@team" });
     seat(LIVE, "dev.hc", { attachment: "hc", tmuxSession: "dev-hc@team" });

@@ -10,7 +10,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { composeSeatName, sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
-import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
+import { currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
@@ -31,12 +31,13 @@ const NAME = sessionName("dev-impl@r1");
 function session(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
   return { sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`, sessionName: NAME, status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
 }
-function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | null = null): Seat {
-  return { id, runtime: "claude-code", sessions, binding };
+function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | SeatBindingUpdate | null = null): Seat {
+  const snapshot = binding === null ? null : "attachmentKind" in binding ? binding : { ...binding, attachmentKind: "tmux" as const };
+  return { id, runtime: "claude-code", sessions, binding: snapshot };
 }
 
 interface Harness {
-  reader: SeatReader; writer: SeatWriter; seed(seat: Seat): void; identify(id: SeatId, identity: SeatIdentity): void; close(): void;
+  reader: SeatReader; writer: SeatWriter; seed(seat: Seat, rawAttachment?: string | null): void; identify(id: SeatId, identity: SeatIdentity): void; close(): void;
   /** A rig's name and archive state; call before seeding its seats. A rig seeded without it is live, named `name-<id>`. */
   rig(id: RigId, facts: { name: string; archived: boolean }): void;
 }
@@ -54,7 +55,7 @@ function sqliteHarness(): Harness {
   return {
     reader: new SqliteSeatReader(db),
     writer: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))),
-    seed(seat) {
+    seed(seat, rawAttachment) {
       if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
       const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(node, seat.id.rig, seat.id.logicalId, seat.runtime);
@@ -63,8 +64,14 @@ function sqliteHarness(): Harness {
           .run(s.sessionId, node, s.sessionName, s.status, s.startupStatus, s.stoppedOnPurpose ? 1 : 0);
       }
       if (seat.binding) {
-        db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_window, tmux_pane) VALUES (?, ?, ?, ?, ?)")
-          .run(`B-${node}`, node, seat.binding.tmuxSession, seat.binding.tmuxWindow, seat.binding.tmuxPane);
+        // A legacy/partial store may hold NULL despite the current migration's NOT NULL constraint.
+        if (rawAttachment === null) {
+          expect(db.prepare("SELECT COUNT(*) AS n FROM bindings").get()).toEqual({ n: 0 });
+          db.exec("DROP TABLE bindings; CREATE TABLE bindings (id TEXT PRIMARY KEY, node_id TEXT UNIQUE, tmux_session TEXT, tmux_window TEXT, tmux_pane TEXT, attachment_type TEXT)");
+        }
+        const kind = rawAttachment === undefined ? (Reflect.get(seat.binding, "attachmentKind") ?? "tmux") : rawAttachment;
+        db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_window, tmux_pane, attachment_type) VALUES (?, ?, ?, ?, ?, ?)")
+          .run(`B-${node}`, node, seat.binding.tmuxSession, seat.binding.tmuxWindow, seat.binding.tmuxPane, kind);
       }
     },
     identify(id, v) {
@@ -97,7 +104,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(seat.id).toEqual(DEV);
       expect(seat.runtime).toBe("claude-code");
       expect(seat.sessions.map((s) => [s.status, s.startupStatus])).toEqual([["superseded", "pending"], ["running", "ready"]]);
-      expect(seat.binding).toEqual(binding);
+      expect(seat.binding).toEqual({ ...binding, attachmentKind: "tmux" });
     });
 
     it("answers null for a seat the rig does not have, and for the same logical id in another rig", () => {
@@ -120,6 +127,31 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.reader.attachmentAnswering("nobody@r1")).toEqual({ kind: "unanswered" });
       expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
       expect(h.reader.attachmentAnswering("dev-qa@r1")).toEqual({ kind: "answered", paneBound: false });
+    });
+
+    it.each([
+      ["tmux", "tmux", undefined, true],
+      ["hc", "hc", undefined, true],
+      ["external cli", "external_cli", undefined, false],
+      ["legacy NULL", "tmux", null, true],
+      ["unrecognised storage", "unknown", "future-kind", false],
+    ] as const)("attachmentAnswering shares pane rule: %s", (_label, attachmentKind, rawAttachment, paneBound) => {
+      const binding = { attachmentKind, tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%1" };
+      h.seed(seatOf(DEV, [session(1, "running")], binding), rawAttachment);
+      expect(h.reader.seat(DEV)?.binding).toMatchObject({ attachmentKind });
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound });
+    });
+
+    it.each(["tmux", "hc", "external_cli", "unknown"] as const)("%s without a session is not pane-bound", (attachmentKind) => {
+      const binding = { attachmentKind, tmuxSession: null, tmuxWindow: null, tmuxPane: "%1" };
+      h.seed(seatOf(DEV, [session(1, "running")], binding), attachmentKind === "unknown" ? "future-kind" : attachmentKind);
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: false });
+    });
+
+    it("an empty non-null tmux session remains a pane", () => {
+      const binding = { attachmentKind: "tmux" as const, tmuxSession: "", tmuxWindow: null, tmuxPane: null };
+      h.seed(seatOf(DEV, [session(1, "running")], binding));
+      expect(h.reader.attachmentAnswering(NAME)).toEqual({ kind: "answered", paneBound: true });
     });
 
     // workspaces-egy6.14 F001 (verify-qa): SEAT-INV-NAME runs against the fake and the SQLite adapter alike. A name is answered by the newest
@@ -315,15 +347,22 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
     });
 
+    it.each(["hc", "external_cli", "unknown"] as const)("binding update preserves an existing %s attachment kind", (attachmentKind) => {
+      const binding = { attachmentKind, tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null };
+      h.seed(seatOf(DEV, [session(1, "running")], binding), attachmentKind === "unknown" ? "future-kind" : attachmentKind);
+      expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "1", tmuxPane: null })).toEqual({ kind: "done" });
+      expect(h.reader.seat(DEV)?.binding).toMatchObject({ attachmentKind, tmuxWindow: "1" });
+    });
+
     it("SEAT-INV-2: a binding is written for a seat with none, merges with the stored one, and is refused when it names only a closed session", () => {
       const old = sessionName("old-name@r1");
       h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null })).toEqual({ kind: "done" });
       expect(h.writer.bindTo(DEV, { tmuxSession: null, tmuxWindow: null, tmuxPane: "%9" })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
       // A null field keeps the stored one (verify-screen N1): re-binding the session with no pane or window leaves the stored pane and window alone.
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
       expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
     });

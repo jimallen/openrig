@@ -17,7 +17,7 @@ import { isRuntime, type Runtime } from "../domain/runtime.js";
 import { isSessionStatus } from "../domain/session-status.js";
 import { isStartupStatus } from "../domain/startup-status.js";
 import type { Seat, SeatBinding, SeatId, SeatIdentity, SeatSession } from "../domain/seat/seat.js";
-import { currentOccupant, seatId } from "../domain/seat/seat.js";
+import { bindingCarriesPane, currentOccupant, seatId, type SeatAttachmentKind } from "../domain/seat/seat.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../domain/seat/seat-reader.js";
 import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.js";
@@ -36,7 +36,16 @@ interface IdentityRow {
   logical_id: string; verdict: string; evidence_source: string | null; reason: string | null; registered_pane: string | null;
   observed_pid: number | null; observed_command: string | null; matched_layer: number | null; session_name: string | null; observed_at: string;
 }
-interface BindingRow { tmux_session: string | null; tmux_window: string | null; tmux_pane: string | null }
+interface PaneBindingRow { tmux_session: string | null; attachment_type: string | null }
+interface BindingRow extends PaneBindingRow { tmux_window: string | null; tmux_pane: string | null }
+
+function attachmentKindOf(value: string | null): SeatAttachmentKind {
+  return value === null || value === "tmux" ? "tmux" : value === "hc" || value === "external_cli" ? value : "unknown";
+}
+
+function bindingOf(row: BindingRow): SeatBinding {
+  return { attachmentKind: attachmentKindOf(row.attachment_type), tmuxSession: row.tmux_session, tmuxWindow: row.tmux_window, tmuxPane: row.tmux_pane };
+}
 
 function identityOf(row: Omit<IdentityRow, "logical_id" | "rig_id">): SeatIdentity {
   return {
@@ -71,9 +80,9 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
   const sessions = (db.prepare(
     "SELECT id, session_name, status, startup_status, intentionally_stopped FROM sessions WHERE node_id = ? ORDER BY id",
   ).all(node.id) as SessionRow[]).map(toSession);
-  const bindingRow = db.prepare("SELECT tmux_session, tmux_window, tmux_pane FROM bindings WHERE node_id = ?").get(node.id) as BindingRow | undefined;
+  const bindingRow = db.prepare("SELECT tmux_session, tmux_window, tmux_pane, attachment_type FROM bindings WHERE node_id = ?").get(node.id) as BindingRow | undefined;
   const binding: SeatBinding | null = bindingRow
-    ? { tmuxSession: bindingRow.tmux_session, tmuxWindow: bindingRow.tmux_window, tmuxPane: bindingRow.tmux_pane }
+    ? bindingOf(bindingRow)
     : null;
   const runtime: Runtime | null = isRuntime(node.runtime) ? node.runtime : null;
   return { id: seatId(rig, logicalId(node.logical_id)), runtime, sessions, binding };
@@ -241,13 +250,11 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
             nodes.push({ nodeId: composed.nodeId, archived: composed.archived });
           }
         }
-        const paneBinding = this.db.prepare(
-          `SELECT 1 FROM bindings b
-            WHERE b.node_id = ?
-              AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-              AND b.tmux_session IS NOT NULL LIMIT 1`,
-        );
-        const candidates: AttachmentCandidate[] = nodes.map((n) => ({ archived: n.archived, paneBound: paneBinding.get(n.nodeId) !== undefined }));
+        const bindingsOfNode = this.db.prepare("SELECT tmux_session, attachment_type FROM bindings WHERE node_id = ?");
+        const candidates: AttachmentCandidate[] = nodes.map((n) => ({
+          archived: n.archived,
+          paneBound: (bindingsOfNode.all(n.nodeId) as PaneBindingRow[]).some((row) => bindingCarriesPane({ attachmentKind: attachmentKindOf(row.attachment_type), tmuxSession: row.tmux_session })),
+        }));
         return answeringAttachment(candidates);
       })();
     } catch {
