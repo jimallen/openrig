@@ -24,7 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -136,7 +136,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     let hop: StubHop;
     let pump: MessagePump;
     let now: number;
-    const launcher = () => new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
+    const launcher = () => new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
     const bodies = () => hop.calls.map((c) => c.body);
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {

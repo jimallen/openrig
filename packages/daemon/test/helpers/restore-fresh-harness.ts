@@ -33,7 +33,7 @@ import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-rea
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
-import { fixedHostEnvironment } from "./host-environment.js";
+import { fixedHostEnvironment, launchHostOf } from "./host-environment.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./outbox-ports.js";
@@ -171,7 +171,7 @@ export function createRestoreHarness(): RestoreHarness {
     launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
     checkReady: async () => ({ ready: true }),
   };
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   const startupOrchestrator = new StartupOrchestrator({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),

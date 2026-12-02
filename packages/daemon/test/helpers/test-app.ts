@@ -12,7 +12,7 @@ import { getLegacyRiggedHome, getOpenRigHome } from "../../src/openrig-compat.js
 import { getDaemonVersion } from "../../src/domain/daemon-version.js";
 import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
-import { hostOfAdapter } from "./host-environment.js";
+import { hostOfAdapter, launchHostOf } from "./host-environment.js";
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
 import { rigInstallRootSchema } from "../../src/db/migrations/096_rig_install_root.js";
@@ -401,7 +401,7 @@ export function createTestApp(
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });

@@ -27,6 +27,14 @@ export function fixedHostEnvironment(over: Partial<{ homeDir: string; accountHom
   };
 }
 
+/** workspaces-o5hv: the host for a test that launches or hands over a seat, which may be a Codex seat. A Codex seat's own CODEX_HOME is made
+ *  under the OpenRig home, and a launch now refuses when it cannot be made (it no longer falls back to the shared home), so this host answers
+ *  the run's fixture-scoped OpenRig home (test/hermetic-env.setup.ts: a fresh temp folder, read per call) instead of the fixed "/fixture"
+ *  folder that does not exist. Every other answer is the fixed one, and an hc double still answers hc. */
+export function launchHostOf(adapter: object = {}): HostEnvironment {
+  return { ...hostOfAdapter(adapter), openrigHome: () => getOpenRigHome() };
+}
+
 /** The HostEnvironment a test terminal double answers as: its own `hostKind` when it carries one (an hc stand-in), tmux otherwise. Startup builds the same
  *  from the real adapter (createNodeHostEnvironment(() => tmuxAdapter.hostKind)). */
 export function hostOfAdapter(adapter: object): HostEnvironment {

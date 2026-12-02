@@ -917,7 +917,7 @@ describe("NodeLauncher", () => {
       return home;
     }
 
-    function launchWith(runtime: "codex" | "claude-code", home: string, createSession?: () => Promise<TmuxResult>) {
+    function launchWith(runtime: "codex" | "claude-code", home: string, createSession?: (name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>) {
       const rig = rigRepo.createRig(`warn-${runtime}`);
       rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime });
       const launcher = createLauncher(mockTmuxAdapter(createSession ? { createSession } : undefined), { OPENRIG_HOME: home }, undefined, nodeShimFiles);

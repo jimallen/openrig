@@ -749,7 +749,7 @@
     "daemon/test/stub-runner-mid-turn-death-e2e.test.ts": 1,
     "daemon/test/stub-runner-restore-e2e.test.ts": 1,
     "daemon/test/stub-runner-slow-output-e2e.test.ts": 1,
-    "daemon/test/successor-session-launcher.test.ts": 6,
+    "daemon/test/successor-session-launcher.test.ts": 7,
     "daemon/test/system-world.test.ts": 1,
     "daemon/test/terminal-remote-shell-quoting.test.ts": 1,
     "daemon/test/terminal-tile-tmux-path.test.ts": 1,
