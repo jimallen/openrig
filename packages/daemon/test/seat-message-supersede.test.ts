@@ -1,6 +1,6 @@
 // workspaces-eb1z.1: a replace key lets a sender replace its own message that has not left for the seat. Accepting the new message closes, in the
 // same transaction, every earlier open message from the same sender to the same seat with the same key that has not departed and is not in an
-// attempt now (the Supersession, domain/seat-messaging/supersession.ts; the SQL in MessageStore.accept). These rows run over a real migrated
+// attempt now (the Supersession, decideSupersession in domain/seat-messaging/supersession.ts; MessageStore.accept reads the facts and closes the rows it names). These rows run over a real migrated
 // database through the store's own writers wherever one exists, so each departure is the state the real pump leaves.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -11,7 +11,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type MessageId } from "../src/domain/seat-messaging/ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { replaceKeyOf, ReplaceKeyError, REPLACE_KEY_MAX_LENGTH, type ReplaceKey } from "../src/domain/seat-messaging/replace-key.js";
-import { DEPARTURE_MARKERS, describeNotSuperseded, supersededReason, whyNotSuperseded, type DepartureMarker } from "../src/domain/seat-messaging/supersession.js";
+import { DEPARTURE_MARKERS, decideSupersession, describeNotSuperseded, supersededReason, whyNotSuperseded, type DepartureMarker, type SupersessionCandidate } from "../src/domain/seat-messaging/supersession.js";
 import type { AcceptedMessage } from "../src/domain/seat-messaging/message-store.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
@@ -250,6 +250,31 @@ describe("the ReplaceKey value and the Supersession policy (domain, no store)", 
     expect(code("status\n")).toBe("replace_key_charset");
     expect(code("x".repeat(REPLACE_KEY_MAX_LENGTH))).toBeNull();
     expect(replaceKeyOf("build/42:status@lead_rig-1.0")).toBe("build/42:status@lead_rig-1.0");
+  });
+
+  // The decision alone, over facts as the store would read them: no database.
+  it("decides over the facts: free rows are superseded, a held or departed row is left with why, in the order given", () => {
+    const candidate = (id: string, facts: Omit<SupersessionCandidate, "id">): SupersessionCandidate => ({ id: messageId(id), ...facts });
+    const key = replaceKeyOf("status");
+    const decision = decideSupersession(key, [
+      candidate("never-claimed", { state: "accepted", paused: false, attempts: 0, evidence: [] }),
+      candidate("held-now", { state: "attempting", paused: false, attempts: 1, evidence: [] }),
+      candidate("paused-free", { state: "attempting", paused: true, attempts: 0, evidence: [] }),
+      candidate("held-after-a-send", { state: "attempting", paused: false, attempts: 2, evidence: [] }),
+      candidate("paused-after-a-send", { state: "attempting", paused: true, attempts: 1, evidence: [] }),
+      candidate("paused-socket", { state: "attempting", paused: true, attempts: 0, evidence: ["socket_write", "settled"] }),
+    ]);
+    expect(decision).toEqual({
+      key: "status",
+      superseded: ["never-claimed", "paused-free"],
+      notSuperseded: [
+        { id: "held-now", reason: "in_attempt", markers: [] },
+        { id: "held-after-a-send", reason: "departed", markers: ["hop_attempted"] },
+        { id: "paused-after-a-send", reason: "departed", markers: ["hop_attempted"] },
+        { id: "paused-socket", reason: "departed", markers: ["socket_write", "settled"] },
+      ],
+    });
+    expect(decideSupersession(key, [])).toEqual({ key: "status", superseded: [], notSuperseded: [] });
   });
 
   it("names the reason a row was left alone, and the closed reason a superseded one carries", () => {
