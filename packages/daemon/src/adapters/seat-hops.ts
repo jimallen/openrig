@@ -574,7 +574,7 @@ export class CodexSeatHop implements LastHop {
       if (holds.size === 0) this.pendingSocket.delete(message.seat);
       if (before.every((r) => r.onFile === true)) return { kind: "sent" };
       if (before.some((r) => decideCodexSocketAttempt({ conversation: null, marker: r.key, inRollout: r.onFile,
-        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind !== "enqueue_unknown" && holds.has(r.key) && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
+        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind === "steer" && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
     }
     const found = await server.look(message.seat);
     if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
@@ -591,7 +591,8 @@ export class CodexSeatHop implements LastHop {
     if (recorded.every((r) => r.onFile === true)) return { kind: "sent" };
     if (recorded.some((r) => r.onFile === true)) return { kind: "paused", reason: "busy" };
     const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,
-      inRollout: onFile, urgency: message.urgency ?? "routine", enqueuePending: holds?.get(key)?.kind === "enqueue_unknown" }));
+      inRollout: onFile, urgency: message.urgency ?? "routine", steerPending: holds?.get(key)?.kind === "enqueue_written",
+      enqueuePending: holds?.get(key)?.kind === "enqueue_unknown" }));
     if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
     if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "wait")) return { kind: "paused", reason: "busy" };

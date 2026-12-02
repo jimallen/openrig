@@ -47,6 +47,16 @@ describe("Codex socket hop", () => {
     expect(paste).not.toHaveBeenCalled();
     expect(server.enqueue).toHaveBeenCalledOnce();
   });
+  it("reports sent when a successfully enqueued marker remains in the server queue", async () => {
+    const { deps, server, queued, paste } = fixture();
+    server.enqueue = vi.fn((_seat: string, _conversation: ReturnType<typeof conversationId>, text: string) => { queued.push(text); return Promise.resolve("written" as const); });
+    const hop = new CodexSeatHop(deps);
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(server.look).toHaveBeenCalledTimes(2);
+    expect(server.enqueue).toHaveBeenCalledOnce();
+    expect(paste).not.toHaveBeenCalled();
+  });
   it("keeps a successful enqueue held at an empty idle input point until recorded", async () => {
     const { deps, server, paste } = fixture();
     let recorded = false;
