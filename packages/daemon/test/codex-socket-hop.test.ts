@@ -111,6 +111,46 @@ describe("Codex socket hop", () => {
     expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
     expect(server.steer).toHaveBeenCalledTimes(1);
   });
+  it("keeps a steer hold for the same occupant and clears it for a positively identified replacement", async () => {
+    let occupant = "old";
+    const steer = vi.fn(() => Promise.resolve("written" as const));
+    const server: CodexSeatServer = {
+      look: () => Promise.resolve({ kind: "open", conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [], atInputPoint: false } }),
+      enqueue: () => Promise.resolve("written"), steer,
+    };
+    const deps: CodexHopDeps = {
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      guard: { target: () => ({ ...target(), occupant }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+      client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
+    };
+    const hop = new CodexSeatHop(deps); const urgent = { ...message, urgency: "urgent" as const };
+    expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(urgent)).toEqual({ kind: "paused", reason: "busy" });
+    occupant = "new";
+    expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
+    expect(steer).toHaveBeenCalledTimes(2);
+  });
+  it("keeps an uncertain enqueue hold until a known replacement is seated", async () => {
+    let occupant: string | null = "old"; let reachable = true;
+    const enqueue = vi.fn(() => Promise.resolve("outcome_unknown" as const));
+    const server: CodexSeatServer = {
+      look: () => Promise.resolve(reachable ? { kind: "open", conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [], atInputPoint: false } }
+        : { kind: "unreachable", reason: "stopped" }),
+      enqueue, steer: () => Promise.resolve("written"),
+    };
+    const deps: CodexHopDeps = {
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      guard: { target: () => ({ ...target(), occupant }), operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+      client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
+    };
+    const hop = new CodexSeatHop(deps);
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    occupant = null; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    occupant = "new"; reachable = false; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    reachable = true; expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(enqueue).toHaveBeenCalledTimes(2);
+  });
   it("queues an urgent message when its turn ends before steering", async () => {
     const server: CodexSeatServer = {
       look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [], atInputPoint: false } })),
