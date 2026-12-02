@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
-import { ProjectionManifestStore } from "../src/domain/projection-manifest-store.js";
+import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqlitePluginCopyClaims } from "../src/adapters/sqlite-plugin-copy-claims.js";
 import Database from "better-sqlite3";
 import { pluginCopyClaimsSchema } from "../src/db/migrations/132_plugin_copy_claims.js";
@@ -59,10 +60,10 @@ function world(runtime: Runtime) {
   put("hooks/scripts/kept.cjs", "kept\n");
   put("hooks/scripts/dropped.cjs", "dropped\n");
   const db = createFullTestDb(); dbs.push(db);
-  const store = new ProjectionManifestStore(db);
+  const store = new SqliteProjectionManifest(db);
   const deps = {
     fsOps, tmux: {} as TmuxAdapter,
-    recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: "2026-11-17T06:00:00Z", category: "plugin" }),
+    recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T06:00:00Z"), category: "plugin" }),
     projectionLedger: store, pluginCopyClaims: new SqlitePluginCopyClaims(db),
   };
   const adapter = runtime === "claude" ? new ClaudeCodeAdapter(deps) : new CodexRuntimeAdapter(deps);
@@ -151,9 +152,9 @@ describe.each(["claude", "codex"] as const)("o9o.25 review (%s): seats sharing a
     };
     const sources = { A: sourceFor("A"), B: sourceFor("B") };
     const db = createFullTestDb(); dbs.push(db);
-    const store = new ProjectionManifestStore(db);
+    const store = new SqliteProjectionManifest(db);
     const deps = { fsOps, tmux: {} as TmuxAdapter,
-      recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: "2026-11-17T09:00:00Z", category: "plugin" }),
+      recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T09:00:00Z"), category: "plugin" }),
       projectionLedger: store, pluginCopyClaims: new SqlitePluginCopyClaims(db) };
     const adapter = runtime === "claude" ? new ClaudeCodeAdapter(deps) : new CodexRuntimeAdapter(deps);
     const project = async (seat: "A" | "B") => {
@@ -193,9 +194,9 @@ describe("o9o.25 review r2: the claim check and the delete are one unit", () => 
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, "shared\n");
     const db = fileDb(root);
-    const ledger = new ProjectionManifestStore(db);
+    const ledger = new SqliteProjectionManifest(db);
     const claims = new SqlitePluginCopyClaims(db);
-    ledger.record({ targetPath: target, lastHash: hashContent("shared\n"), writtenAt: "2026-11-17T10:00:00Z", category: "plugin" });
+    ledger.record({ targetPath: target, lastHash: hashContent("shared\n"), writtenAt: timeTextOf("2026-11-17T10:00:00Z"), category: "plugin" });
     claims.setClaims(dir, "node-A", new Set([target]), "2026-11-17T10:00:00Z");
     // A's hash read is inside the window between its first claimants check and its unlink: seat B writes the same
     // bytes and claims the file right there.
@@ -247,7 +248,7 @@ describe.each(["claude", "codex"] as const)("o9o.25 review r2 (%s): the adapter 
       fs.mkdirSync(path.dirname(path.join(source, rel)), { recursive: true }); fs.writeFileSync(path.join(source, rel), content);
     }
     const db = createFullTestDb(); dbs.push(db);
-    const store = new ProjectionManifestStore(db);
+    const store = new SqliteProjectionManifest(db);
     const real = new SqlitePluginCopyClaims(db);
     let held = 0;
     const outside: string[] = [];
@@ -261,7 +262,7 @@ describe.each(["claude", "codex"] as const)("o9o.25 review r2 (%s): the adapter 
     const deps = { fsOps, tmux: {} as TmuxAdapter, projectionLedger: store, pluginCopyClaims: claims,
       recordProjection: (targetPath: string, content: string) => {
         if (held === 0) outside.push(`record ${targetPath}`);
-        store.record({ targetPath, lastHash: hashContent(content), writtenAt: "t", category: "plugin" });
+        store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("t"), category: "plugin" });
       } };
     const adapter = runtime === "claude" ? new ClaudeCodeAdapter(deps) : new CodexRuntimeAdapter(deps);
     const entry: ProjectionEntry = { category: "plugin", effectiveId: "openrig-core", sourceSpec: "base", sourcePath: root, resourcePath: "source",

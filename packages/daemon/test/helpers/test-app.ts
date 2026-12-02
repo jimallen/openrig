@@ -148,7 +148,8 @@ import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehyd
 import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
 import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
 import { RigSpecPreflight } from "../../src/domain/rigspec-preflight.js";
-import { RigInstantiator, PodRigInstantiator } from "../../src/domain/rigspec-instantiator.js";
+import { RigInstantiator } from "../../src/domain/rigspec-instantiator.js";
+import { PodRigInstantiator } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";

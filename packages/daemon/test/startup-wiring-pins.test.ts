@@ -407,3 +407,27 @@ describe("chat port startup composition", () => {
     }
   }, 60000);
 });
+
+describe("projection manifest startup composition", () => {
+  it("warns when the composed manifest is unreadable", async () => {
+    const { SqliteProjectionManifest } = await import("../src/adapters/sqlite-projection-manifest.js");
+    const readable = vi.spyOn(SqliteProjectionManifest.prototype, "isReadable").mockReturnValue(false);
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const savedHome = process.env.OPENRIG_HOME;
+    process.env.OPENRIG_HOME = path.join(scratch, "projection-unreadable");
+    try {
+      const result = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath: path.join(scratch, "projection-unreadable.sqlite") });
+      try {
+        expect(warning).toHaveBeenCalledWith(expect.stringContaining("projection-manifest UNREADABLE at boot"));
+      } finally {
+        result.contextMonitor.stop();
+        result.eventLoopMonitor.stop();
+        result.db.close();
+      }
+    } finally {
+      readable.mockRestore();
+      warning.mockRestore();
+      if (savedHome === undefined) delete process.env.OPENRIG_HOME; else process.env.OPENRIG_HOME = savedHome;
+    }
+  }, 60000);
+});

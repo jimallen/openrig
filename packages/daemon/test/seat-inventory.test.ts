@@ -18,7 +18,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService } from "../src/domain/node-inventory.js";
-import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
 import { WorkflowProjector } from "../src/domain/workflow-projector.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { EventBus } from "../src/domain/event-bus.js";

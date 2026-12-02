@@ -57,7 +57,6 @@ src/domain/post-restart-wiring.ts better-sqlite3 type fork
 src/domain/profile-resolver.ts node:fs value upstream
 src/domain/project-lifecycle-compiler.ts node:fs value upstream
 src/domain/project-rig.ts node:fs value fork
-src/domain/projection-manifest-store.ts better-sqlite3 type upstream
 src/domain/proof/judgments.ts node:fs value upstream
 src/domain/provider/claude/claude-managed-launch.ts better-sqlite3 type upstream
 src/domain/provider/claude/claude-managed-launch.ts node:fs value upstream

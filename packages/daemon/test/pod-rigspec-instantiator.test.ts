@@ -18,7 +18,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
-import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
@@ -138,6 +138,32 @@ describe("PodRigInstantiator", () => {
 
     return { db, rigRepo, podRepo, sessionRegistry, eventBus, inst, adapter, codexAdapter, tmux };
   }
+
+  it("consults the injected manifest for a divergent projected skill", async () => {
+    const target = `${RIG_ROOT}/.claude/skills/a/SKILL.md`;
+    const files = {
+      [`${RIG_ROOT}/agents/impl/agent.yaml`]: `name: impl
+version: "1.0.0"
+resources:
+  skills:
+    - id: a
+      path: skills/a
+profiles:
+  default:
+    uses:
+      skills: [a]`,
+      [`${RIG_ROOT}/agents/impl/skills/a`]: "new source",
+      [target]: "operator content",
+    };
+    const lastHash = vi.fn(() => "different-hash");
+    const projectionManifest = { sharesConnectionWith: () => true, lastHash, record: () => {}, get: () => null, forget: () => {}, isReadable: () => true };
+    const { db, inst } = setup(files, undefined, undefined, undefined, undefined, { projectionManifest });
+    try {
+      const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
+      expect(result.ok).toBe(true);
+      expect(lastHash).toHaveBeenCalledWith(target);
+    } finally { db.close(); }
+  });
 
   // T1: valid rig instantiates pods + nodes + edges
   it("instantiates pods + nodes correctly", async () => {

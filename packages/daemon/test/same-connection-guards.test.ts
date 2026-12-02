@@ -1,3 +1,4 @@
+import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
@@ -78,7 +79,8 @@ import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { PodRigInstantiator, RigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { PodRigInstantiator } from "./helpers/pod-instantiator.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
@@ -355,6 +357,8 @@ const ROWS: Row[] = [
   { site: "domain/rigspec-instantiator.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => new RigInstantiator(partial<ConstructorParameters<typeof RigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(other) })) },
+  { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: projectionManifest must share the same db handle",
+    act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) })) },
   { site: "domain/rigspec-instantiator.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => new PodRigInstantiator(partial<ConstructorParameters<typeof PodRigInstantiator>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo })) },

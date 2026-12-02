@@ -16,14 +16,14 @@ describe("P20 wiring pin — rigspec-instantiator injects the REAL manifest look
     "utf-8",
   );
 
-  it("constructs a ProjectionManifestStore on the real db (this.db), not a mock", () => {
-    expect(src).toMatch(/new ProjectionManifestStore\(this\.db\)/);
+  it("requires a same-connection injected manifest", () => {
+    expect(src).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
   });
 
   it("the planProjection call wires lastHashLookup to that store's lastHash (the enable path)", () => {
     // the planProjection({ host: fixedHostEnvironment(),...}) options object carries a lastHashLookup that calls
     // the store — a drop of this line reverts to P17-fallback-forever (dead invalidator).
-    expect(src).toMatch(/lastHashLookup:\s*\(targetPath\)\s*=>\s*projectionManifest\.lastHash\(targetPath\)/);
+    expect(src).toMatch(/lastHashLookup:\s*\(targetPath\)\s*=>\s*this\.deps\.projectionManifest\.lastHash\(targetPath\)/);
   });
 });
 
@@ -65,7 +65,7 @@ describe("P20 record-at-apply wiring pin — startup wires recordProjection to t
   );
 
   it("constructs a ProjectionManifestStore on the real db", () => {
-    expect(src).toMatch(/new ProjectionManifestStore\(db\)/);
+    expect(src).toMatch(/new SqliteProjectionManifest\(db\)/);
   });
 
   it("passes recordProjection that records the written hash to that store (the enable path)", () => {

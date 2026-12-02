@@ -327,7 +327,7 @@ import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
 import { resolveNodeConfig, type ResolvedNodeConfig } from "./profile-resolver.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, filterProtectedProjections, type ProjectionPlan } from "./projection-planner.js";
-import { ProjectionManifestStore } from "./projection-manifest-store.js";
+import type { ProjectionManifest } from "./projection-manifest-store.js";
 import { StartupOrchestrator } from "./startup-orchestrator.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
@@ -373,6 +373,7 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 }
 
 interface PodInstantiatorDeps {
+  projectionManifest: ProjectionManifest;
   db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
@@ -579,6 +580,7 @@ export class PodRigInstantiator {
   private deps: PodInstantiatorDeps;
 
   constructor(deps: PodInstantiatorDeps) {
+    if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
     if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
     if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
@@ -2859,9 +2861,8 @@ export class PodRigInstantiator {
     const { resolveResult, adapter } = input;
     // P20 — the projection manifest: consulted so a divergent target is
     // discriminated operator-modified (protect) vs stale-projection (safe
-    // overwrite). REAL store-backed lookup on this.db (never a mock/null — the
-    // uninjected-service dead-invalidator class the P17 comment below records).
-    const projectionManifest = new ProjectionManifestStore(this.db);
+    // overwrite). The required port is checked against this.db in the constructor,
+    // so the lookup reads the same connection as the instantiator.
     const planResult = planProjection({
       host: this.deps.host,
       config: input.config,
@@ -2882,7 +2883,7 @@ export class PodRigInstantiator {
               category, effectiveId, cwd, sourcePath,
               input.member.runtime === "claude-code" ? this.deps.rigRepo.getRigClaudeManagedBlockFile(input.rigId) ?? undefined : undefined,
             ),
-      lastHashLookup: (targetPath) => projectionManifest.lastHash(targetPath),
+      lastHashLookup: (targetPath) => this.deps.projectionManifest.lastHash(targetPath),
     });
     if (!planResult.ok) return { ok: false, errors: planResult.errors };
     const conflictWarnings = projectionConflictWarnings(planResult.plan);
