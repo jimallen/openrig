@@ -22,6 +22,7 @@ import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
 import { writeSeatMcpServer, type StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
 import { RigRepository } from "../domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
 import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat-lifecycle-decisions.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
@@ -65,7 +66,7 @@ export class SqliteSeatWriter implements SeatWriter {
     if (sessions.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
     this.records = sessions.sessionRecords;
-    this.rigs = new RigRepository(db);
+    this.rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   }
 
   /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a caller that runs this writer inside its own db.transaction checks it here. */

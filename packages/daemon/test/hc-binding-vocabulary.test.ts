@@ -34,6 +34,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -246,7 +247,7 @@ describe("ContextMonitor polls hc seats", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });

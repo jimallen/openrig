@@ -25,6 +25,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createApp } from "../src/server.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const AUDIT = { operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" } as const;
 const GUARD_TEXT = "RigSpecSourceService: eventBus must share the rig repository's db handle";
@@ -35,7 +36,7 @@ const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   return { db, rigRepo, records: new SqliteRigRecords(db, rigRepo) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });

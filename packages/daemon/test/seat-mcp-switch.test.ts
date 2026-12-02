@@ -35,6 +35,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -66,7 +67,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),

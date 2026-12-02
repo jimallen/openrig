@@ -408,6 +408,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expected/actual in the body (guard blocker 1)", () => {
   it("POST /project as the stale concurrent loser returns 409, never 500", async () => {
@@ -746,7 +747,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
     tmp = mkdtempSync(join(tmpdir(), "wf-routes-boundrig-"));
   });

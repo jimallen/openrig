@@ -15,6 +15,7 @@ import {
   makeLocalCliCapabilityProbe,
 } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of graceful degradation)", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-alpha')`).run();
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-2', 'rig-beta')`).run();
     bus = new EventBus(db, new SqliteRigEventLog(db));
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => db.close());

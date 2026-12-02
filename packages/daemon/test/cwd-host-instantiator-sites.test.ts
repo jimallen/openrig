@@ -34,6 +34,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * workspaces-ilu0 N1 (review of slice 1): every site in the instantiator that expands an authored cwd hands the host the instantiator
@@ -66,7 +67,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
   function build(io: PathJudgeIo = NODE_PATH_JUDGE_IO, specRoots: string[] = []) {
     vi.stubEnv(VAR, nodePath.join(root, "from-process"));
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const commands: string[] = [];
@@ -77,7 +78,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io, specRoots: () => specRoots }, testSharedDocsRigsRoot),
       db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
       adapters: { terminal: readyAdapter },
     });

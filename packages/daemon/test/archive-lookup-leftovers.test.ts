@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -38,7 +39,7 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
@@ -104,7 +105,7 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
 
   beforeEach(() => {
     db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     // Live first, archived second: the archived node's session carries the newest id.
     const liveNode = rigRepo.addNode(rigRepo.createRig("alpha").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -147,7 +148,7 @@ describe("the oversight seat probe and the classifier-lease liveness share one m
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());

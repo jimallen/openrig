@@ -54,6 +54,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -129,7 +130,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
     fs.mkdirSync(workdir);
 
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -181,7 +182,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
       checkReady: async () => ({ ready: true }),
     };
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const startupOrchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,

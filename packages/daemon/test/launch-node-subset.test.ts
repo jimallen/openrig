@@ -33,6 +33,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
   const sendKeys = vi.fn(async () => {});
@@ -81,7 +82,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);

@@ -41,6 +41,7 @@ import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 const scratch: string[] = [];
@@ -75,7 +76,7 @@ const REQUESTS: Record<SeatActingRoute, { method: "GET" | "POST"; path: string; 
 
 function world(enforce: ReadonlySet<SeatActingRoute>) {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("rig").id;
   const me = rigRepo.addNode(rig, mintLogicalId("me")).id;
   const other = rigRepo.addNode(rig, mintLogicalId("other")).id;

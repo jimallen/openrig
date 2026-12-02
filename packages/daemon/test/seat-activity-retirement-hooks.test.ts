@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { setContextValue } from "./helpers/context.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcAdapter wires none), which is a product call not made here. The
 // first row's subject is the sweep's reading of the core's real membership, so it passes a clock of its own: the seat last moved in
@@ -33,7 +34,7 @@ function fixture(
 ) {
   const db = createFullTestDb();
   cleanups.push(() => db.close());
-  const rigs = new RigRepository(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigs.createRig("retirement-hooks");
   const node = rigs.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "claude-code" });
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));

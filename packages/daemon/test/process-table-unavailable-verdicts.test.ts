@@ -27,6 +27,7 @@ import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -98,7 +99,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
 describe("o9o.67 review: the attention rebind records unavailable, never mismatch, on an unreadable table", () => {
   async function rebind(runtime: "codex" | "claude-code", command: string, strict: boolean) {
     const db = createFullTestDb(); dbs.push(db);
-    const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("o9o67"), name = "worker@o9o67";
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime });
     registry.registerSession(node.id, mintSessionName(name));

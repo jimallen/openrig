@@ -24,6 +24,7 @@ import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEATS = ["exec.cos", "build.arch", "build.impl", "build.ux", "verify.ops", "verify.qa", "verify.screen", "verify.sec"];
 const RIG = "cel-identity";
@@ -50,7 +51,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   /** An 8-seat hc rig whose sessions rows all read status='running' (as the specimen did), with each seat's verdict as given. */
   function seed(kinds: Kind[], name = RIG): string {
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig(name);
     kinds.forEach((kind, i) => {
       const logical = SEATS[i]!;
@@ -78,7 +79,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   }
 
   const guard = () => checkRunningNameGuard({
-    findRigsByName: (n) => new RigRepository(db).findRigsByName(n),
+    findRigsByName: (n) => new RigRepository(new SqliteRigRepositoryRecords(db)).findRigsByName(n),
     countRunningSessions: makeRunningSessionCounter(db, inventoryOver(db)),
   }, RIG);
 
@@ -128,14 +129,14 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
     const refused = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect(refused).toMatchObject({ ok: false, code: "generation_unconfirmed" });
-    expect(new RigRepository(db).archiveRig(mintRigId(rigId))).toBe(true);
+    expect(new RigRepository(new SqliteRigRepositoryRecords(db)).archiveRig(mintRigId(rigId))).toBe(true);
     const again = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect(again.ok, JSON.stringify(again)).toBe(true);
-    expect(new RigRepository(db).findUnarchivedRigsByName(RIG).map((r) => r.id)).not.toContain(rigId);
+    expect(new RigRepository(new SqliteRigRepositoryRecords(db)).findUnarchivedRigsByName(RIG).map((r) => r.id)).not.toContain(rigId);
   });
 
   it("a rig that was STOPPED (no running row) is still replaced on YAML import, as before (#196)", async () => {
-    const stopped = new RigRepository(db).createRig(RIG);
+    const stopped = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig(RIG);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n-st', ?, 'crew.a', 'terminal', '/tmp')").run(stopped.id);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-st', 'n-st', 'crew-a@x', 'exited', '2026-11-10 12:00:00')").run();
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
@@ -151,7 +152,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     const held = new Set([nodeIds[3]!]);
     expect(makeRunningSessionCounter(db, inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(1);
     const verdict = checkRunningNameGuard({
-      findRigsByName: (n) => new RigRepository(db).findRigsByName(n),
+      findRigsByName: (n) => new RigRepository(new SqliteRigRepositoryRecords(db)).findRigsByName(n),
       countRunningSessions: makeRunningSessionCounter(db, inventoryOver(db), (id) => held.has(id)),
     }, RIG);
     expect(verdict.ok).toBe(false);
@@ -255,7 +256,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
   // OF-287 review F4/F5: the refusal's commands are pasted into a shell, and the recorded install folder comes from the caller.
   describe("goneGenerationRefusal, called directly", () => {
-    const seedNamed = (name: string) => { const id = seed(Array(8).fill("missing"), name); return { id, repo: new RigRepository(db) }; };
+    const seedNamed = (name: string) => { const id = seed(Array(8).fill("missing"), name); return { id, repo: new RigRepository(new SqliteRigRepositoryRecords(db)) }; };
 
     it("F4: a rig whose name has a space: 'rig up <name> --existing' pasted into a shell is four words, the name one of them (spec and bundle routes)", () => {
       const { id, repo } = seedNamed("my rig");
@@ -293,7 +294,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n-id', 'rig 1', 'crew.a', 'terminal', '/tmp')").run();
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-id', 'n-id', 'crew-a@idrig', 'running', '2026-11-10 12:00:00')").run();
       for (const bundle of [undefined, { targetRoot: "/t/x", canonicalTargetRoot: "/t/x", installRootOf: () => null }]) {
-        const refusal = goneGenerationRefusal(db, new RigRepository(db), "idrig", [mintRigId("rig 1")], bundle)!;
+        const refusal = goneGenerationRefusal(db, new RigRepository(new SqliteRigRepositoryRecords(db)), "idrig", [mintRigId("rig 1")], bundle)!;
         const command = commandIn(refusal.message, "rig archive", "'rig 1'");
         expect(shellArgv(command.slice("rig ".length))).toEqual(["archive", "rig 1"]);
       }

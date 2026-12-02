@@ -39,7 +39,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   ] as const;
 
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return { result, damage: result.checks.find((c) => c.check === "rig.team.saved-rows") };
   }

@@ -29,6 +29,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
 type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[3]>["transport"]>["send"];
 
@@ -185,7 +186,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   });
   it.each(["project", "overdue"] as const)("%s preserves capability, preferred and no-match routing while exposing read faults", async (channel) => {
     add("owner-one");
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const pod = new SqlitePodRepository(db).createPod(mintRigId("r"), "dev", "dev");
     const node = rigs.addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
@@ -255,7 +256,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   it("reports the selected owner, no-match, and read faults without converting an unknown to human fallback", async () => {
     add("owner-one");
     const pod = new SqlitePodRepository(db).createPod(mintRigId("r"), "dev", "dev");
-    const node = new RigRepository(db).addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
+    const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
     db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES('reader-orch',?,'dev-orch@rig','running')").run(node.id);
     writeFileSync(specPath, spec.replace("  roles:", "  target: { rig: rig }\n  roles:\n    orch: {}") + "  exception_routing: { orchestrator_role: orch }\n");

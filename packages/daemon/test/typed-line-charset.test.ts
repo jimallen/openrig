@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -170,7 +171,7 @@ describe("a claimed session name is one shell word (OF-75)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     nodeId = repo.addNode(repo.createRig("rig").id, mintLogicalId("impl"), { runtime: "claude-code" }).id;
   });
   afterEach(() => { db.close(); });

@@ -55,6 +55,7 @@ while True:
 `;
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "dev@ucf-rig";
 
@@ -86,7 +87,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
   const stdin = () => readFileSync(stdinLog, "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join("");
 
   it("send, core restart, lost prompt: the row is there, the sweep leaves it waiting, health names it, an operator closes it", async () => {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("ucf-rig");

@@ -30,6 +30,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -74,7 +75,7 @@ describe("RigInstantiator", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
@@ -262,7 +263,7 @@ describe("RigInstantiator", () => {
 
   it("constructor throws on mismatched db handles", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const tmux = mockTmux();
     expect(() => new RigInstantiator({
       db, inventory: inventoryOver(db), rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
@@ -274,7 +275,7 @@ describe("RigInstantiator", () => {
 
   it("constructor throws on mismatched preflight db handle", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const tmux = mockTmux();
     const otherPreflight = new RigSpecPreflight({ host: fixedHostEnvironment(), rigRepo: otherRepo, tmuxAdapter: tmux, exec: async () => "" });
     expect(() => new RigInstantiator({

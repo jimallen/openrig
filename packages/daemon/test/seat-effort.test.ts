@@ -29,6 +29,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -54,7 +55,7 @@ describe("resolveSeatEffort: the one resolver for managed continuations", () => 
 
   it("reads a node row, and an older database without the choice column from nodes.effort alone", () => {
     const db = createFullTestDb();
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = repo.addNode(repo.createRig("r").id, mintLogicalId("dev.a"), { runtime: "codex", effort: "low" });
     repo.setNodeEffortChoice(node.id, "high");
     expect(readSeatEffort(db, node.id)).toMatchObject({ effective: "high", source: "seat_choice" });
@@ -201,7 +202,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     rows = [];
     transcript = null;

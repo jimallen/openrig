@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -15,7 +16,7 @@ describe("RigRepository", () => {
 
   beforeEach(() => {
     db = setupDb();
-    repo = new RigRepository(db);
+    repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => {
@@ -220,7 +221,7 @@ describe("RigRepository.findLatestUsableSnapshot (L2)", () => {
 
   beforeEach(() => {
     db = setupDb();
-    repo = new RigRepository(db);
+    repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => {

@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[5]>;
 
@@ -41,7 +42,7 @@ describe("ContextMonitor", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "context-monitor-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });

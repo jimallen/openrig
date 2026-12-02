@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("ContextMonitor readiness write reservation", () => {
   let db: Database.Database;
@@ -32,7 +33,7 @@ describe("ContextMonitor readiness write reservation", () => {
     // These connections share an event loop: never wait for the fixture itself.
     db.pragma("busy_timeout = 0"); writer.pragma("busy_timeout = 0");
     db.exec("CREATE TABLE unrelated_write (value INTEGER); INSERT INTO unrelated_write VALUES (0)");
-    const repo = new RigRepository(db); const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("fixture");
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime: "codex" });
     const session = registry.registerSession(node.id, mintSessionName("dev-agent@fixture")); sessionId = session.id;

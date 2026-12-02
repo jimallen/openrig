@@ -14,6 +14,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
@@ -100,7 +101,7 @@ describe("SessionTransport stage timing", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("timing-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });

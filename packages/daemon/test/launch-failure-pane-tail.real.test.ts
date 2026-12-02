@@ -28,6 +28,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -73,7 +74,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     tmux("new-session", "-d", "-s", SESSION, "-x", "200", "-y", "20", `/bin/sh ${script}`);
     for (let i = 0; i < 100 && !tmux("capture-pane", "-p", "-t", `=${SESSION}:`).includes("[Y/n]"); i++) await new Promise((r) => setTimeout(r, 50));
 
-    const rigRepo = new RigRepository(database);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(database));
     const sessionRegistry = new SessionRegistry(database, new SqliteSessionRecords(database));
     const rig = rigRepo.createRig("o9o3-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
@@ -89,7 +90,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(database)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });

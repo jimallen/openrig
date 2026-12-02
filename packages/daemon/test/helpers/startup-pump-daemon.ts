@@ -24,6 +24,8 @@ import { testOutboxPorts } from "./outbox-ports.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./gate-record.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
+import { RigRepository } from "../../src/domain/rig-repository.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -83,7 +85,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

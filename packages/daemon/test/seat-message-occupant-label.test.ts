@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
@@ -75,8 +76,8 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const rig = new RigRepository(db).createRig("r");
-    nodeId = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
+    nodeId = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
     store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };
@@ -120,7 +121,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "a1").occupant_generation).toBeNull();
     });
     it("not when two live nodes answer to the seat's name: which agent it is for cannot be told (review F2)", () => {
-      const other = new RigRepository(db).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
+      const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
       registry.updateBinding(other.id, { tmuxSession: SEAT });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("unknown");

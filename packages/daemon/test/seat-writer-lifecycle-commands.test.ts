@@ -16,6 +16,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { RigEvent } from "../src/domain/types.js";
 import { parseInstant, type Instant } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); });
@@ -24,7 +25,7 @@ afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); })
 function world(handle?: (db: Database.Database) => Database.Database) {
   const raw = createFullTestDb(); opened.push(raw);
   const db = handle ? handle(raw) : raw;
-  const rigs = new RigRepository(raw);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(raw));
   const rig = rigs.createRig("cmd-rig");
   const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/seat" });
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));

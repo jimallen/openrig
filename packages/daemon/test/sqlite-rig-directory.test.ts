@@ -13,12 +13,13 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   return { db, rigRepo, registry: new SessionRegistry(db, new SqliteSessionRecords(db)), pods: new SqlitePodRepository(db), directory: new SqliteRigDirectory(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });

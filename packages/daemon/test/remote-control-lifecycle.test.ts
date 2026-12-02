@@ -38,6 +38,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -58,7 +59,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     ["not declared", false, ""],
   ])("seat %s -> the restored launch command is exact", async (_label, remoteControl, flag) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -118,7 +119,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
 
   it.each([[true], [false]])("remote_control=%s", async (remoteControl) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

@@ -38,6 +38,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
@@ -57,7 +58,7 @@ function runtimeAdapter(launchOk = true): RuntimeAdapter {
 
 function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?: boolean } = {}) {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = {
@@ -73,7 +74,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     ...(probe ? { probeSession: vi.fn(probe) } : {}),
   } as unknown as TmuxAdapter;
-  const startupOrchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
   if (opts.attention) {
     startupOrchestrator.startNode = async (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");

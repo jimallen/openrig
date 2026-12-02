@@ -10,13 +10,14 @@ import { SessionRecordsUnavailableError, UNAVAILABLE_SESSION_RECORDS } from "../
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("SessionRecords", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
   let records: SqliteSessionRecords;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); records = new SqliteSessionRecords(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); records = new SqliteSessionRecords(db); });
   afterEach(() => db.close());
 
   const seatIn = (rigName: string, logical = "seat"): NodeId => rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId(logical)).id;

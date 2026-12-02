@@ -6,6 +6,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-records.js";
 import { readStoredStartupContext } from "../src/domain/seat-startup-source.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const parseJson = (value: string): unknown => JSON.parse(value);
 
@@ -13,7 +14,7 @@ describe("seat startup records", () => {
   it("decodes the selected seat's row and preserves malformed JSON as the same refusal", () => {
     const db = createFullTestDb();
     try {
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigs.createRig("startup-records");
       const seat = rigs.addNode(rig.id, logicalId("one"));
       const excluded = rigs.addNode(rig.id, logicalId("two"));

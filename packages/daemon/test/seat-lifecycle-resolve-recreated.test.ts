@@ -20,11 +20,12 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import type { SeatInventory } from "../src/domain/node-inventory.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("a seat recreated between the inventory listing and the resolve", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => db.close());
 
   function serviceOver(inventory: SeatInventory) {

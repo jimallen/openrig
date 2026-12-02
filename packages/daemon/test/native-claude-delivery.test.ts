@@ -18,6 +18,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
@@ -50,7 +51,7 @@ const shimChild: Record<string, string> = {
 it.each(modes)("selector and ordinary transport: %s", async (mode) => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("native-test"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@native-test", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");

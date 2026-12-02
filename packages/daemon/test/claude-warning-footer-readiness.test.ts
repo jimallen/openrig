@@ -16,6 +16,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
@@ -264,7 +265,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
 
   function setup(content: string, event = "SessionStart", ageMs = 16_000, priorGeneration = false) {
     db = createFullTestDb();
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("footer-test");
     const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });

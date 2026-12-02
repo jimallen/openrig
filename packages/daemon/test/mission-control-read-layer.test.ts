@@ -23,6 +23,7 @@ import {
   type CompactStatusRow,
 } from "../src/domain/mission-control/mission-control-read-layer.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   let db: Database.Database;
@@ -43,7 +44,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     streamStore = new StreamStore(db, bus);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     readLayer = new MissionControlReadLayer({
       db,

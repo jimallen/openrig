@@ -29,6 +29,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { PARKED_OWNER_POLICY_NAME } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -183,7 +184,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
   let seeded: { liveNodeId: string; liveSessionId: string } | undefined;
   function seedLiveAndArchived() {
     if (seeded) return seeded;
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const liveRig = rigRepo.createRig("of2wire");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -283,7 +284,7 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
   const SESSION = "verify-qa@of270wire";
 
   it("the launch adapter and the resume adapter each look up the seat's overrides by session name; a seat without them gets undefined", () => {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("of270wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: OVERRIDES });
@@ -307,7 +308,7 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
   const SESSION = "build-arch@of279wire";
 
   it("each adapter reads pi.operator_login_dir at call time (env here) and looks up the seat's declaration by session name", () => {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("of279wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true });
@@ -343,7 +344,7 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
 describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the real structural activity (composed createDaemon)", () => {
   it("evaluating the composed parked-owner policy reads each running seat's structural observation from seatStructuralActivityService", async () => {
     const SESSION = "dev-impl@cit5wire";
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("cit5wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });

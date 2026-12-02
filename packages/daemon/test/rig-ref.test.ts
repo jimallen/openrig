@@ -12,11 +12,12 @@ import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("rig refs and the rig advice names (OF-135)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => db.close());
 
   it.each(["repository", "database"] as const)("advice by %s: the name while it reaches this rig alone, else the id", (via) => {

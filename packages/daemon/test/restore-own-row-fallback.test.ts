@@ -80,7 +80,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   const tmuxSessions = async () => (await h.tmux.listSessions()).map((s) => s.name);
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom }) {
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),

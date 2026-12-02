@@ -17,6 +17,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeSimctlExec } from "../src/adapters/node-simctl.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const GB = BYTES_PER_GB;
 
@@ -113,7 +114,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     const savedPath = process.env["PATH"];
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("eztrack");
       const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
       const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
@@ -183,7 +184,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     log = [];
   });

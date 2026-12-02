@@ -35,6 +35,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -69,7 +70,7 @@ describe("compaction through the pump", () => {
   function build(gated: boolean): void {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("demo");
@@ -362,7 +363,7 @@ describe("compaction through the pump", () => {
   it("manual skipMap refuses an unknown node before admitting a preparation", async () => {
     build(true);
     const old = db.prepare("SELECT id FROM nodes WHERE logical_id = 'writer'").get() as { id: string };
-    new RigRepository(db).deleteNode(mintNodeId(old.id));
+    new RigRepository(new SqliteRigRepositoryRecords(db)).deleteNode(mintNodeId(old.id));
     const e = enforcer();
     const done = e.triggerManualCompact(high, { skipMap: true });
     await new Promise((r) => setTimeout(r, 30));
@@ -380,7 +381,7 @@ describe("compaction through the pump", () => {
     const waitUntilIdle = transport.waitUntilIdle.bind(transport);
     vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
       const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       rigs.deleteNode(mintNodeId(old.id));
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
       const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -434,7 +435,7 @@ describe("compaction through the pump", () => {
     const waitUntilIdle = transport.waitUntilIdle.bind(transport);
     vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
       const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       rigs.deleteNode(mintNodeId(old.id));
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
       const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));

@@ -35,6 +35,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -69,7 +70,7 @@ describe("transcript routes", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-"));
   });
@@ -517,7 +518,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-archived-"));
     store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });

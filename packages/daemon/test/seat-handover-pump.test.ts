@@ -38,6 +38,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -59,7 +60,7 @@ describe("handover packets through the pump", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
@@ -108,7 +109,7 @@ describe("handover packets through the pump", () => {
       launchHarness: async () => { launching(); return { ok: true as const, resumeToken: "tok", resumeType: "codex_id" }; }, checkReady: async () => ({ ready: true }),
     });
     const handovers = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
-      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), rigRepo: new RigRepository(db), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
+      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
       now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => {},
       contextUsageStore: { readSidecar: () => null } as never, resumeTokenCapturer: { captureCodexThreadId: async () => null } as never, packetWaitMs: waitMs,
     });

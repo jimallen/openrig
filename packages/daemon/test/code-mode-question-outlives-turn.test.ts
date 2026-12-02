@@ -27,6 +27,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -111,7 +112,7 @@ for (const mode of ["code", "plain"] as const) {
     beforeEach(() => {
       clock = T0;
       db = createFullTestDb();
-      const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
       const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");

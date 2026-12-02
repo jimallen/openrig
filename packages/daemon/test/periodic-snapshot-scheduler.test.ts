@@ -20,6 +20,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -32,7 +33,7 @@ describe("PeriodicSnapshotScheduler", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
@@ -246,7 +247,7 @@ describe("PsProjectionService periodic snapshot status", () => {
   it("periodicSnapshotActive=false and interval=0 by default (scheduler not started)", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
     const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
-    const rig = new RigRepository(db).createRig("test-rig");
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("test-rig");
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
     expect(entry).toBeDefined();
@@ -259,7 +260,7 @@ describe("PsProjectionService periodic snapshot status", () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
     const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     svc.setPeriodicSnapshotState(true, 300);
-    const rig = new RigRepository(db).createRig("active-rig");
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("active-rig");
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
     expect(entry!.periodicSnapshotActive).toBe(true);
@@ -268,7 +269,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
   it("autoPeriodicSnapshotCount reflects actual auto-periodic snapshots", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionReg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

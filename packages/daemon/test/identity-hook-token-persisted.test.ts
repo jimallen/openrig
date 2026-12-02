@@ -11,6 +11,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cases = [
   { runtime: "claude-code", resumeType: "claude_id", otherType: "codex_id", incoming: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -22,7 +23,7 @@ type Seed = { type: string; token: string } | null;
 async function postIdentity(runtime: string, incoming: string, seed: Seed) {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("protected");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));

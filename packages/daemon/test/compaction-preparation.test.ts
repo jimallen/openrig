@@ -27,6 +27,7 @@ import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createDb } from "../src/db/connection.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -295,8 +296,8 @@ for(const expiry of ['missing map','idle after completed map'])it(`route reports
 // rigs/nodes/sessions; a real seeded database replaces the former canned-row prepare() stub.
 function seatDb(cwd?:string){
  const db=createFullTestDb();
- const rig=new RigRepository(db).createRig('demo');
- const node=new RigRepository(db).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
+ const rig=new RigRepository(new SqliteRigRepositoryRecords(db)).createRig('demo');
+ const node=new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
  new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id,mintSessionName(seat));
  return db;
 }

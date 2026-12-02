@@ -26,6 +26,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const open: Database.Database[] = [];
@@ -34,7 +35,7 @@ afterEach(() => { for (const db of open.splice(0)) if (db.open) db.close(); });
 function world() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
   const other = createDb(); migrate(other, ALL_MIGRATIONS); open.push(other);
-  return { db, other, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
+  return { db, other, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
 }
 
 describe("assertOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
@@ -66,7 +67,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
 
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
     const w = world();
-    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    const deps = { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
   });
@@ -74,7 +75,7 @@ describe("the chain's classes refuse a split bundle at construction", () => {
   it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator builds records through the writer it was handed", () => {
     const w = world();
     const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
-    const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
     expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });

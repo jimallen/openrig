@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -55,7 +56,7 @@ function restoreEnv(saved: Record<string, string | undefined>): void {
 function seedDbWithStaleSessions(dbPath: string, rigs: { rigName: string; logicalId: string; sessionName: string }[]) {
   const db = createDb(dbPath);
   migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, nodeSpecFieldsSchema, checkpointsSchema, agentspecRebootSchema]);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
   for (const r of rigs) {
@@ -73,7 +74,7 @@ function seedDbWithStaleSessions(dbPath: string, rigs: { rigName: string; logica
 function seedArchivedZombie(dbPath: string) {
   const db = createDb(dbPath);
   migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, nodeSpecFieldsSchema, checkpointsSchema, agentspecRebootSchema, rigArchiveSchema]);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   for (const [rigName, sessionName] of [["cel-track", "exec-cos@cel-track"], ["live-rig", "dev@live-rig"]] as const) {
     const rig = rigRepo.createRig(rigName);

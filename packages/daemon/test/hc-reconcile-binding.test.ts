@@ -23,6 +23,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -50,7 +51,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => { db.close(); });

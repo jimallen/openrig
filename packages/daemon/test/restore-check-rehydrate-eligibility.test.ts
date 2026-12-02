@@ -155,7 +155,7 @@ describe("restore-check current-state eligibility correction", () => {
     if (failure === "eligibility-read") vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
-    const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.rigRepo.db), inventoryOver(setup.rigRepo.db), setup.snapshotRepo, new SqliteRigEventLog(setup.rigRepo.db), undefined, testSeatStartupPorts(setup.db)).check({ noQueue: true, noHooks: true });
+    const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.db), inventoryOver(setup.db), setup.snapshotRepo, new SqliteRigEventLog(setup.db), undefined, testSeatStartupPorts(setup.db)).check({ noQueue: true, noHooks: true });
     expect(result.rigs[0].status).toBe("unknown");
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);

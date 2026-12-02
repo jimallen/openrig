@@ -7,7 +7,9 @@
 //           object whose `rigRepo` field is one, up to three properties deep). The read there has a receiver whose type is not the
 //           class, so READ alone cannot see it; this row finds it at the place the repository is handed over.
 // Instrument: the TypeScript checker over the daemon's own tsconfig (every file under packages/daemon/src), not a name match, so a
-// receiver of any name is counted. workspaces-yn3o.2 moves the SQL behind a port and the handle with it; this file goes then.
+// receiver of any name is counted. workspaces-yn3o.2 moved the SQL behind the RigRepositoryRecords port and the handle with it:
+// the class now holds no handle, so a read is also a compile error; the census stays as the named pin, and a row below pins that
+// the class declares no `db` member while its SQLite adapter does.
 import { describe, expect, it } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +20,7 @@ const SRC = nodePath.join(DAEMON, "src");
 const TSCONFIG = nodePath.join(DAEMON, "tsconfig.json");
 const REPOSITORY_FILE = nodePath.join(SRC, "domain", "rig-repository.ts");
 
-interface Census { files: number; reads: string[]; escapes: string[]; inside: number }
+interface Census { files: number; reads: string[]; escapes: string[]; inside: number; repositoryHasDb: boolean | null; adapterHasDb: boolean | null }
 
 function census(program: ts.Program, root: string): Census {
   const checker = program.getTypeChecker();
@@ -63,7 +65,16 @@ function census(program: ts.Program, root: string): Census {
     }
     return null;
   };
-  const out: Census = { files: 0, reads: [], escapes: [], inside: 0 };
+  const out: Census = { files: 0, reads: [], escapes: [], inside: 0, repositoryHasDb: null, adapterHasDb: null };
+  const memberDb = (fileName: string, className: string): boolean | null => {
+    const file = program.getSourceFile(fileName);
+    const decl = file?.statements.find((s): s is ts.ClassDeclaration => ts.isClassDeclaration(s) && s.name?.text === className);
+    if (!decl?.name) return null;
+    const sym = checker.getSymbolAtLocation(decl.name);
+    return sym ? checker.getDeclaredTypeOfSymbol(sym).getProperty("db") !== undefined : null;
+  };
+  out.repositoryHasDb = memberDb(REPOSITORY_FILE, "RigRepository");
+  out.adapterHasDb = memberDb(nodePath.join(SRC, "adapters", "sqlite-rig-repository-records.ts"), "SqliteRigRepositoryRecords");
   for (const file of program.getSourceFiles()) {
     if (file.isDeclarationFile || !file.fileName.startsWith(root + nodePath.sep)) continue;
     out.files++;
@@ -113,9 +124,14 @@ const options = { ...config.options, noEmit: true };
 const found = census(ts.createProgram({ rootNames: config.fileNames, options }), SRC);
 
 describe("no code outside RigRepository reads its database handle (workspaces-yn3o.1)", () => {
-  it("positive control: the census read the source tree, and the repository's own reads of its handle", () => {
+  it("positive control: the census read the source tree; the repository holds no handle and reads none (workspaces-yn3o.2)", () => {
     expect(found.files, "src files read").toBeGreaterThan(1000);
-    expect(found.inside, "the repository's own this.db reads").toBeGreaterThan(50);
+    expect(found.inside, "the repository's own this.db reads: none since its SQL moved to SqliteRigRepositoryRecords").toBe(0);
+  });
+
+  it("RigRepository declares no db member; its SQLite adapter does (workspaces-yn3o.2)", () => {
+    expect(found.adapterHasDb, "positive control: the instrument finds the adapter's db member").toBe(true);
+    expect(found.repositoryHasDb, "the domain class holds no database handle").toBe(false);
   });
 
   it("no src file reads .db off a RigRepository", () => {

@@ -11,6 +11,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { SessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
@@ -18,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close();
 function world() {
   const db = createFullTestDb();
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("rig-r").id;
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;

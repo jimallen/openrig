@@ -9,6 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import * as resumeProof from "../src/domain/resume-proof.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -16,7 +17,7 @@ afterEach(() => { while (open.length) open.pop()!.close(); });
 function unprovenSeat() {
   const db = createFullTestDb();
   open.push(db);
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const node = repo.addNode(repo.createRig("r").id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at, resume_type, resume_token, resume_last_probe_status) VALUES ('s1', ?, 'dev-impl@r', 'running', '2020-01-01 00:00:01', 'claude_id', 'tok', 'unproven')").run(node);
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));

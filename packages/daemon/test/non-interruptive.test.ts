@@ -28,6 +28,7 @@ import { GUARD_FLAG, GUARD_JSON } from "./helpers/claude-guard.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const NI_JSON = JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: JSON.parse(GUARD_JSON).hooks });
 
 const roots: string[] = [];
@@ -52,12 +53,12 @@ describe("non-interruptive launch choice", () => {
   it("migration preserves existing rigs as off, survives reopen, and is explicitly clearable", () => {
     const file = join(root(), "rig.db"); let db = createDb(file);
     migrate(db, ALL_MIGRATIONS.filter(m => m.name !== rigNonInterruptiveSchema.name));
-    let repo = new RigRepository(db); const rig = repo.createRig("kept");
+    let repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = repo.createRig("kept");
     migrate(db, ALL_MIGRATIONS);
     expect(repo.getRigNonInterruptive(rig.id)).toBe(false);
     expect(repo.getRig(rig.id)?.rig.name).toBe("kept");
     repo.setRigNonInterruptive(rig.id, true); db.close();
-    db = createDb(file); migrate(db, ALL_MIGRATIONS); repo = new RigRepository(db);
+    db = createDb(file); migrate(db, ALL_MIGRATIONS); repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     expect(repo.getRigNonInterruptive(rig.id)).toBe(true);
     expect(repo.getRigNonInterruptive(repo.createRig("other").id)).toBe(false);
     repo.setRigNonInterruptive(rig.id, false); expect(repo.getRigNonInterruptive(rig.id)).toBe(false);

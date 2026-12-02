@@ -18,6 +18,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
@@ -47,7 +48,7 @@ it.runIf(process.platform === "linux" && !!findHc())("launch does not call an ex
     daemon = await spawnScenarioDaemon({ ...scaffold, env: { ...scaffold.env, HC_SOCKET: scratch.socketPath } }, { rigBin });
     db = new Database(join(scaffold.stateDir, "scenario.db"));
     db.pragma("busy_timeout = 5000");
-    const rigs = new RigRepository(db), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("launch-exit");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.build"), { role: "build", runtime: "claude-code" });
     await scratch.client().call("terminal.run", {

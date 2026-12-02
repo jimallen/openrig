@@ -39,6 +39,7 @@ import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RIG = "test-rig";
 const SEAT = `dev-planner@${RIG}`;
@@ -736,7 +737,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   });
 
   it("late-rig hard check (born-armed): createRig arms the supervisor job in the same act, no restart", () => {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const jobsRepo = new WatchdogJobsRepository(db);
     rigRepo.onRigCreated = (rig) => {
       const anchor = makeRigAnchor(rig.name);

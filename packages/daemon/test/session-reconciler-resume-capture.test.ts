@@ -26,6 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -55,7 +56,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     claudeProcessStartedAt = undefined;
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));

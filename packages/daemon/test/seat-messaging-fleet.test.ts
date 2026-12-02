@@ -24,11 +24,12 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
   let rigs: RigRepository;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigs = new RigRepository(db); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); });
 
   const seat = (rigName: string, logical = "dev") => {
     const rig = rigs.createRig(rigName);

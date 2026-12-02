@@ -26,6 +26,7 @@ import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
@@ -49,7 +50,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pi-held-"));
     now = T0; typed = []; open = []; dropped = 0;
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });
     new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const piRoot = join(home, "pi");

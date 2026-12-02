@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
@@ -29,7 +30,7 @@ describe("explicit prompt answer delivery", () => {
 
   function fixture(mode: "choice" | "text" | "ordinary" = "choice", runtime: "claude-code" | "codex" = "claude-code") {
     const marker = runtime === "codex" ? "›" : "❯";
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("answer-test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime });

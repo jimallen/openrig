@@ -19,6 +19,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { assessSpecLiveDrift } from "../src/domain/bundle/bundle-export-conformance.js";
 import { bundleExportWarning } from "../src/domain/spec-live-conformance.js";
 import { SqliteLiveRigTopology } from "../src/adapters/sqlite-live-rig-topology.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SPEC = {
   name: "drift-rig",
@@ -37,7 +38,7 @@ describe("bundle export — spec-vs-live drift warning", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new RigRepository(db);
+    repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
   afterEach(() => db.close());
 
@@ -52,7 +53,7 @@ describe("bundle export — spec-vs-live drift warning", () => {
 
   /** What the create route says: the structured assessment against the persisted topology, then its one-line banner. */
   function warningFor(rawParsed: unknown, rigRepo: RigRepository | undefined): string | null {
-    const result = assessSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo.db, rigRepo) : undefined);
+    const result = assessSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(db, rigRepo) : undefined);
     return result ? bundleExportWarning(result) : null;
   }
 

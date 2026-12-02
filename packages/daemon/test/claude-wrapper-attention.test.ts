@@ -23,6 +23,7 @@ import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-fact
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -34,7 +35,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
   const activity = new AgentActivityStore({ db, eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });

@@ -42,6 +42,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -87,16 +88,16 @@ describe("OF-32 rigs.spec_source_path", () => {
     let db = createDb(file);
     try {
       migrate(db, ALL_MIGRATIONS.filter((m) => m.name !== rigSpecSourceSchema.name));
-      const old = new RigRepository(db).createRig("before");
+      const old = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("before");
       migrate(db, ALL_MIGRATIONS);
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       expect(repo.getRigSpecSource(old.id)).toBeNull();
       const recorded = repo.createRig("after");
       repo.setRigSpecSource(recorded.id, "/library/team/rig.yaml");
       db.close();
       db = createDb(file);
-      const reopened = new RigRepository(db);
+      const reopened = new RigRepository(new SqliteRigRepositoryRecords(db));
       expect(reopened.getRigSpecSource(old.id)).toBeNull();
       expect(reopened.getRigSpecSource(recorded.id)).toBe("/library/team/rig.yaml");
     } finally { db.close(); }
@@ -106,7 +107,7 @@ describe("OF-32 rigs.spec_source_path", () => {
 describe("OF-32 PodRigInstantiator records the spec source when it creates the rig", () => {
   function setup() {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = {
@@ -133,7 +134,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       adapters: { "claude-code": adapter },

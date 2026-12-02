@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under a root over HOME", () => {
   const scratch: string[] = [];
@@ -141,7 +142,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     const { app, db } = await bootOver(userHome, false);
     try {
       expect(await answer(app, rel)).toBe("200 served");
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       repo.addNode(repo.createRig("conversation").id, logicalId("dev.impl"), { claudeConfigDir: seatHome });
       expect(await answer(app, rel)).toBe("403 path_protected");
       expect((await app.request("/api/files/read?root=user&path=plain.md")).status).toBe(200);
@@ -214,7 +215,7 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
     const { app, db } = await bootOver(userHome, false);
     try {
       expect(await answer(app, "seat-claude/.credentials.json")).toBe("200 served");
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       repo.addNode(repo.createRig("oqgv").id, logicalId("dev.impl"), { claudeConfigDir: seatClaude });
       expect(await answer(app, "seat-claude/.credentials.json")).toBe("403 path_protected");
       expect(await answer(app, "plain.md")).toBe("200 ");

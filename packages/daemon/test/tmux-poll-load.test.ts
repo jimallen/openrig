@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
@@ -53,7 +54,7 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
 
 function dbWithRunningSeats(names: string[], runtime = "claude-code") {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const nodeIds: Record<string, string> = {};

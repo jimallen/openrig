@@ -16,6 +16,7 @@ import { trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
 
@@ -45,7 +46,7 @@ it("observes actual root handler and SQLite boundaries, response finish, and nor
   const app = new Hono<{ Variables: { rigRepo: RigRepository } }>(); app.use("*", requestPhaseMiddleware(observer));
   const db = createFullTestDb();
   cleanups.push(() => { if (db.open) db.close(); });
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   repo.createRig("fixture");
   const { rigEdges } = createTestApp(db);
   app.use("*", async (c, next) => { c.set("rigRepo", repo); setContextValue(c, "rigEdges", rigEdges); await next(); }); app.route("/api/rigs", rigsRoutes);
@@ -83,7 +84,7 @@ it("distinguishes a pre-handler barrier from a handler barrier without changing 
 });
 
 it("places a real private SQLite lock wait inside the root query span", async () => {
-  const file = path.join(scratch(), "locked.sqlite"); const repo = new RigRepository(database(file));
+  const file = path.join(scratch(), "locked.sqlite"); const handle = database(file); const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
   const worker = new Worker(`const {parentPort,workerData}=require('node:worker_threads'); const DB=require(workerData.module); const db=new DB(workerData.file); db.exec('BEGIN EXCLUSIVE'); parentPort.postMessage('locked'); setTimeout(()=>{db.exec('COMMIT');db.close();},200);`, { eval: true, workerData: { file, module: createRequire(import.meta.url).resolve("better-sqlite3") } });
   cleanups.push(() => worker.terminate()); await once(worker, "message");
   const phases: Array<{ phase: string; at: number }> = [];
@@ -91,7 +92,7 @@ it("places a real private SQLite lock wait inside the root query span", async ()
   expect(phases.map(p => p.phase)).toEqual(["begin", "end"]);
   expect(phases[1]!.at - phases[0]!.at).toBeGreaterThan(75);
   expect(repo.listRigs(undefined, () => { throw Error("observer"); })[0]?.name).toBe("fixture");
-  repo.db.close(); // The original query error survives a throwing diagnostic callback.
+  handle.close(); // The original query error survives a throwing diagnostic callback.
   expect(() => repo.listRigs(undefined, () => { throw Error("observer"); })).toThrow();
 });
 

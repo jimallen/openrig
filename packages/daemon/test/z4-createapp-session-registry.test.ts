@@ -19,7 +19,7 @@ describe("OF-158: createApp requires rigRepo and sessionRegistry to share one db
   it("throws, naming the session registry, when the registry sits on another handle", () => {
     const { app: _app, ...services } = createTestApp(createFullTestDb());
     const foreign = createTestApp(createFullTestDb());
-    expect(foreign.sessionRegistry.db).not.toBe(services.rigRepo.db);
+    expect(foreign.sessionRegistry.db).not.toBe(services.db);
     expect(() => createApp({ ...services, sessionRegistry: foreign.sessionRegistry }))
       .toThrow("createApp: rigRepo and sessionRegistry must share the same db handle");
   });

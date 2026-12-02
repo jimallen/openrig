@@ -281,7 +281,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     expect(RESTORE_CHECK_PROBE_TIMEOUT_MS).toBeLessThanOrEqual(3000);
     const { adapter } = tmuxWith({ "up@partly": "hang", "down@partly": "absent" });
     build(adapter);
-    const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter, { ...testSeatStartupPorts(rigRepo.db), probeTimeoutMs: 50, sessionRecords: new SqliteSessionRecords(rigRepo.db) });
+    const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), adapter, { ...testSeatStartupPorts(db), probeTimeoutMs: 50, sessionRecords: new SqliteSessionRecords(db) });
     const started = Date.now();
     const settled = await Promise.race([
       service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true }),
@@ -303,7 +303,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     try {
       const { adapter } = tmuxWith({ "up@partly": "hang", "down@partly": "absent" });
       build(adapter);
-      const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter, { ...testSeatStartupPorts(rigRepo.db), sessionRecords: new SqliteSessionRecords(rigRepo.db) });
+      const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), adapter, { ...testSeatStartupPorts(db), sessionRecords: new SqliteSessionRecords(db) });
       let result: Awaited<ReturnType<typeof service.checkWithLiveness>> | undefined;
       const pending = service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true }).then((r) => { result = r; });
       await vi.advanceTimersByTimeAsync(1999);
@@ -322,7 +322,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     try {
       const { adapter } = tmuxWith({ "up@partly": "present", "down@partly": "throw" });
       build(adapter);
-      const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), adapter, { ...testSeatStartupPorts(rigRepo.db), sessionRecords: new SqliteSessionRecords(rigRepo.db) });
+      const service = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), adapter, { ...testSeatStartupPorts(db), sessionRecords: new SqliteSessionRecords(db) });
       await service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -391,7 +391,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     }).classifyRunningSessions(rigId);
     expect({ live: classified.live.length, stale: classified.stale.length, unknown: classified.unknown.length })
       .toEqual({ live: bucket === "live" ? 1 : 0, stale: bucket === "stale" ? 1 : 0, unknown: bucket === "unknown" ? 1 : 0 });
-    const result = await createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), realTmux(kind), { ...testSeatStartupPorts(rigRepo.db), sessionRecords: new SqliteSessionRecords(rigRepo.db) }).checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
+    const result = await createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), realTmux(kind), { ...testSeatStartupPorts(db), sessionRecords: new SqliteSessionRecords(db) }).checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
     const evidence = result.checks.find((c) => c.check === "seat.up@partly.readiness")!;
     if (liveness === "dead") expect(evidence.evidence).toContain("is absent");
     else if (liveness === "unreadable") expect(evidence.evidence).toContain("tmux liveness unknown");

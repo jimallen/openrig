@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -128,7 +129,7 @@ it("bounds recursive traversal even when the handoff family exceeds the admitted
 });
 
 it("100 live-source context seats remain quiet below 95, clear naturally, and never compete with delegated ceremony admission", async () => {
-  const t = await setup(); const rigs = new RigRepository(t.db); const sessions = new SessionRegistry(t.db, new SqliteSessionRecords(t.db));
+  const t = await setup(); const rigs = new RigRepository(new SqliteRigRepositoryRecords(t.db)); const sessions = new SessionRegistry(t.db, new SqliteSessionRecords(t.db));
   const rig = rigs.createRig("context-scale"); const samples = new SqliteUsageSamples(t.db);
   const base = Date.now() - 60000;
   const seats = Array.from({ length: 100 }, (_, i) => {

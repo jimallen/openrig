@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 
 describe("ContextUsageStore", () => {
@@ -22,7 +23,7 @@ describe("ContextUsageStore", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
   });
 

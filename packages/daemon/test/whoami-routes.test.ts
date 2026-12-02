@@ -27,6 +27,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -39,7 +40,7 @@ describe("whoami routes", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
 

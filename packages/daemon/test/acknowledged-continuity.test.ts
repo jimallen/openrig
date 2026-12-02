@@ -25,11 +25,12 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = repo.createRig('attention-specimen');
   const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';
@@ -122,7 +123,7 @@ describe('restore proof binding in the inventory batch', () => {
     f.db.prepare("UPDATE sessions SET startup_status='ready'").run();
     reconcile(f,receipt(f));
     expect(both(f)).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:'resumed',lifecycleState:'running'});
-    const status=new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), launchObservations: new AppliedLaunchObservationStore(f.repo.db), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name);
+    const status=new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new AppliedLaunchObservationStore(f.db), eventLog: new SqliteRigEventLog(f.db),rigRepo:f.repo, inventory: inventoryOver(f.db)}).getStatus(f.name);
     expect(status).toMatchObject({ok:true,status:{continuity_outcome:'resumed',restore_outcome:'operator_recovered'}});
   });
   it.each([
@@ -157,7 +158,7 @@ describe('restore proof binding in the inventory batch', () => {
     reconcile(f,id);
     reconcile(f,0,{evidence:{source:'operator_attestation',runtimeCwdVerified:false}});
     expect(both(f).continuityOutcome).toBeNull();
-    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.repo.db)), launchObservations: new AppliedLaunchObservationStore(f.repo.db), eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo, inventory: inventoryOver(f.repo.db)}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
+    expect(new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), launchObservations: new AppliedLaunchObservationStore(f.db), eventLog: new SqliteRigEventLog(f.db),rigRepo:f.repo, inventory: inventoryOver(f.db)}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
   });
   it('keeps newer failures and newer reconciliations ordered per node', () => {
     const f=fixture('subset');

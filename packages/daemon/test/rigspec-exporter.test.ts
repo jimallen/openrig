@@ -27,6 +27,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -49,7 +50,7 @@ describe("RigSpecExporter", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
   });
@@ -255,7 +256,7 @@ describe("RigSpecExporter", () => {
 
   it("constructor throws on mismatched db handles", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
 
     expect(() => new RigSpecExporter({ rigRepo: otherRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) }))
       .toThrow(/same db handle/);
@@ -273,7 +274,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     podRepo = new SqlitePodRepository(db);
     exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });

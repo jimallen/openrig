@@ -12,12 +12,13 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("rigChiefOfStaff", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   /** A rig with these seats (each with a session named `<member>@<rig>`) and these delegates_to edges. */

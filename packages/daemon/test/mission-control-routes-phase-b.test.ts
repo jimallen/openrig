@@ -36,6 +36,7 @@ import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-c
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { objectOf, objectsOf } from "./helpers/json-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -56,7 +57,7 @@ function buildApp(opts: {
   const db = (opts.bus as unknown as { db: Database.Database }).db;
   const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, opts.bus);
   const streamStore = new StreamStore(db, opts.bus);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({

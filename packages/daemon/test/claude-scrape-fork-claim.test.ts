@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
@@ -39,7 +40,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   fs.writeFileSync(file, JSON.stringify({ name: SEAT, sessionId: site === "session-file" ? observed : "not-a-session-id" }));
   fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
   cleanups.push(() => { fs.unlinkSync(file); fs.rmdirSync(path.dirname(file)); fs.rmdirSync(configDir); fs.rmdirSync(root); });
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("kpp-scrape");
   const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));

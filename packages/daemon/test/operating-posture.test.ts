@@ -37,6 +37,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import type { Instant } from "../src/domain/time-values.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -47,7 +48,7 @@ const record = (mode: "human-led" | "delegated" | "focus", scope: OperatorContex
 async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const rigs = new RigRepository(db), rig = rigs.createRig("demo");
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home);
@@ -162,7 +163,7 @@ it("preserves legacy binding bytes through migration and never infers delegation
   const store = new RigModeStore(new SqliteRigModeBindingStore(db)); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
   const before = db.prepare("SELECT * FROM operator_context_mode_bindings").all();
   migrate(db, ALL_MIGRATIONS); expect(db.prepare("SELECT * FROM operator_context_mode_bindings").all()).toEqual(before);
-  const rig = new RigRepository(db).createRig("legacy");
+  const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("legacy");
   const result = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, store, createNodeFileIo().reader, () => "unreadable").resolve({ rigId: rig.id });
   expect(result).toMatchObject({ posture: "human-led", source: "product-default" });
 });
@@ -329,7 +330,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
 async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine}]\n") {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const rigs = new RigRepository(db), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);

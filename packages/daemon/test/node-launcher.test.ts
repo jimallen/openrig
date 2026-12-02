@@ -40,6 +40,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -88,7 +89,7 @@ describe("NodeLauncher", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
@@ -776,7 +777,7 @@ describe("NodeLauncher", () => {
   it("constructor throws if services use mismatched db handles", () => {
     const otherDb = createDb();
     migrate(otherDb, [coreSchema, bindingsSessionsSchema, eventsSchema]);
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
 
     expect(
       () =>
@@ -1235,7 +1236,7 @@ describe("NodeLauncher", () => {
 
       db.close();
       db = setupDb();
-      rigRepo = new RigRepository(db);
+      rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const noCwd = seatWithCwd(undefined);

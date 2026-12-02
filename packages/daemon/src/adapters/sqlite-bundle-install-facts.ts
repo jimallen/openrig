@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { RigRepository } from "../domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { makeRunningSessionCounter, type LifecycleHeld } from "../domain/running-name-guard.js";
 import type { SeatInventory } from "../domain/node-inventory.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
@@ -11,7 +12,7 @@ export class SqliteBundleInstallFacts implements BundleInstallFacts {
 
   contextOf(rigName: string, offered: BundleInstallContext["offered"], lifecycleHeld?: LifecycleHeld): BundleInstallContext {
     const running = makeRunningSessionCounter(this.db, this.inventory, lifecycleHeld);
-    const rigs = new RigRepository(this.db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(this.db));
     const unarchived = new Set(rigs.findUnarchivedRigsByName(rigName).map(rig => rig.id));
     return bundleInstallContextFromRows(rigName, offered, rigs.findRigsByName(rigName), unarchived, running,
       rigId => (this.db.prepare("SELECT source_ref FROM bootstrap_runs WHERE rig_id = ? ORDER BY created_at DESC LIMIT 1")

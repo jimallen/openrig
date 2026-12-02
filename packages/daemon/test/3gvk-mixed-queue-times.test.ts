@@ -18,6 +18,7 @@ import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Same day, but the SQLite spelling is one hour later: lexicographic order is reversed.
 const older = "2026-01-01T10:00:00.000Z";
@@ -95,7 +96,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
     row("qitem-old", older); row("qitem-new", newer);
     db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = 'qitem-new'").run();
-    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(db) });
+    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     const result = await service.rollupFleet();
     expect(result.rows.find((r) => r.rigName === "rig")).toMatchObject({ lifecycleState: "blocked", lastUpdate: newer });
   });

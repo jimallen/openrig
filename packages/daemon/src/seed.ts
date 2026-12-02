@@ -8,6 +8,7 @@ import { coreSchema } from "./db/migrations/001_core_schema.js";
 import { bindingsSessionsSchema } from "./db/migrations/002_bindings_sessions.js";
 import { eventsSchema } from "./db/migrations/003_events.js";
 import { RigRepository } from "./domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "./adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "./domain/session-registry.js";
 import { SqliteSessionRecords } from "./adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "./domain/logical-id.js";
@@ -19,7 +20,7 @@ console.log(`Seeding database: ${dbPath}`);
 const db = createDb(dbPath);
 migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema]);
 
-const repo = new RigRepository(db);
+const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
 
 // Create a sample rig
 const rig = repo.createRig("r99");

@@ -10,6 +10,7 @@ import { isCodex013xOrLater } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const require = createRequire(import.meta.url);
 
@@ -20,7 +21,7 @@ describe("resume provenance + precedence", () => {
   beforeEach(() => {
     db = createFullTestDb();
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@test-rig"));
@@ -143,7 +144,7 @@ describe("clearResumeToken clears provenance", () => {
   beforeEach(() => {
     db = createFullTestDb();
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@test-rig"));

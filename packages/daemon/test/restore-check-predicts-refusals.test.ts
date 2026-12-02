@@ -49,7 +49,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   };
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom; noAdapters?: boolean }) {
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
@@ -204,7 +204,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const seat = await h.launchRig();
     await h.down(seat.rigId);
     const exploding = { readSeatStartupFromSpec: async () => { throw new Error("spec reader exploded (injected)"); } };
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.db) });
 
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });
 

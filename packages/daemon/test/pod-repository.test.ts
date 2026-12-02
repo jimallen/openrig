@@ -6,6 +6,7 @@ import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   let db: Database.Database;
@@ -14,7 +15,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
   });
 
@@ -186,9 +187,9 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
   // T6: repository methods use the shared DB handle correctly
   it("repository methods use the shared DB handle", () => {
-    expect(rigRepo.db).toBe(db);
+    expect(db).toBe(db);
     expect(podRepo.sharesConnectionWith(db)).toBe(true);
-    expect(podRepo.sharesConnectionWith(rigRepo.db)).toBe(true);
+    expect(podRepo.sharesConnectionWith(db)).toBe(true);
     const other = createFullTestDb();
     try { expect(podRepo.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
   });

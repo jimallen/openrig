@@ -25,6 +25,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -43,7 +44,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   beforeEach(() => {
     db = createFullTestDb();
     db.exec(watchdogHistorySchema.sql); // the engine audits each evaluation; the full test DB does not include this table
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("seat-rig");
     for (const [logicalId, session] of [["dev.impl", SEAT], ["dev.qa", OTHER]] as const) {

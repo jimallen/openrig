@@ -10,6 +10,7 @@ import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -17,7 +18,7 @@ afterEach(() => { while (open.length) open.pop()!.close(); });
 function world() {
   const db = createFullTestDb();
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const live = rigRepo.createRig("rig-live").id;
   const old = rigRepo.createRig("rig-old").id;
   const liveSeat = rigRepo.addNode(live, mintLogicalId("s1")).id;

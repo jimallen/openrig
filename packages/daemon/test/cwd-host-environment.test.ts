@@ -39,6 +39,7 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import type { RigSpecPodMember } from "../src/domain/types.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * workspaces-ilu0, group C (HEX-005): the domain's cwd resolution asks the host for the environment its `$VAR` references name. It reads no
@@ -121,7 +122,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         killSession: ok, respawnPane: ok, finishLaunchBinding: () => undefined, startServer: ok, listSessions: () => Promise.resolve([]),
         setRemainOnExit: ok, signalPaneProcess: ok, signalPid: ok,
       };
-      const pf = new RigSpecPreflight({ host: h, rigRepo: new RigRepository(db), tmuxAdapter, exec: () => Promise.resolve("") });
+      const pf = new RigSpecPreflight({ host: h, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, exec: () => Promise.resolve("") });
       const result = await pf.check({ schemaVersion: 1, name: "r98", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
       return result.errors.filter((e) => e.includes("cwd"));
     } finally { db.close(); }
@@ -156,7 +157,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
     vi.stubEnv(VAR, "/process/only/nowhere");
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
@@ -166,7 +167,7 @@ describe("a $VAR in an authored cwd names the host's environment, whatever the p
         specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
         db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: instHost, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-        startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: instHost, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
+        startupOrchestrator: new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: instHost, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
         adapters: {},
       });

@@ -7,6 +7,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("restore continuity gate port", () => {
   it("the restore parity wiring passes no repository database handle", () => {
@@ -34,7 +35,7 @@ describe("restore continuity gate port", () => {
   it("reads live and absent continuity through the port and keeps removed seats and rig advice", () => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const pods = new SqlitePodRepository(db);
       const rig = rigRepo.createRig("restore-port");
       const live = rigRepo.addNode(rig.id, logicalId("dev.live"));

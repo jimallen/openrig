@@ -11,6 +11,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -19,7 +20,7 @@ interface World { db: Database.Database; records: SqliteSessionRecords; seat: No
 
 function world(db: Database.Database): World {
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("rig-cm").id;
   const seat = rigRepo.addNode(rig, mintLogicalId("s1")).id;
   return { db, records: new SqliteSessionRecords(db), seat };

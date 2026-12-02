@@ -1837,7 +1837,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+            const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, rigRepo: this.rigRepo, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });
             const replayAsRestore = baseStatus !== "fresh-primed";

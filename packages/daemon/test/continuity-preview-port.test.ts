@@ -5,12 +5,13 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { previewContinuity } from "../src/domain/restore-plan-preview.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("preview continuity port", () => {
   it("matches each base pair query, ignoring rows for another pod or seat", () => {
     const db = createFullTestDb();
     try {
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const pods = new SqlitePodRepository(db);
       const rig = rigs.createRig("continuity-parity");
       const a = rigs.addNode(rig.id, logicalId("a"));

@@ -37,6 +37,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -132,7 +133,7 @@ describe("the claude_config_dir member field", () => {
 describe("persistence and the fresh launch env", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => db.close());
 
   it("stores the home on the node, reads it back, and clears it to absent", () => {
@@ -299,7 +300,7 @@ if (process.argv.includes('--help')) { console.log('--permission-mode <mode> (ch
 console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ?? null }));\n`);
     fs.chmodSync(executable, 0o700);
     const db = createFullTestDb(); cleanup.push(() => db.close());
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd, ...(opts.seatHome !== "none" ? { claudeConfigDir: seatHome } : {}) });
     const managed = new ClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
@@ -361,7 +362,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   beforeEach(() => {
     delete hostEnv.HOME;
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment({ environment: hostEnv }), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       claudeHomeRead: { exists: fs.existsSync, isDirectory: (p) => fs.statSync(p).isDirectory(), readFile: (p) => fs.readFileSync(p, "utf8") },
@@ -514,7 +515,7 @@ describe("a native fork across Claude homes is refused up front", () => {
     fs.writeFileSync(path.join(home, ".claude", "projects", "-w", "parent-1.jsonl"), "{}\n");
     fs.mkdirSync(cel);
     const db = createFullTestDb(); cleanup.push(() => db.close());
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: root, claudeConfigDir: cel });
     const typed: string[] = [];
     const tmux = partial<TmuxAdapter>({ sendShellCommand: async (_s: string, cmd: string) => { typed.push(cmd); return { ok: true as const }; } });

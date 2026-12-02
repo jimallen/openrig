@@ -35,6 +35,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
@@ -48,7 +49,7 @@ describe("managed Claude full down/up", () => {
   it.each(["exact", "native", "bare-shell", "wrong-token", "unobserved-pane-process", "ambiguous"])(
     "keeps identity proof separate from ordinary delivery: %s", async (mode) => {
       const db = createFullTestDb(); dbs.push(db);
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -157,7 +158,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
 
   it.each(["generic-exit", "missing", "attention", "success"])("%s", async (mode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

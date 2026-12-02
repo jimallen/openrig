@@ -20,6 +20,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -41,7 +42,7 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
   tmux.hasSession = async () => true;
   tmux.getPaneCommand = async () => "bash";
   tmux.probeSession = async () => ({ state: "present" });
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
   const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
   const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, rigRepo), snapshotCapture: { db, captureSnapshot: () => ({ id: "private" }) } as never });

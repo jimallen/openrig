@@ -14,6 +14,7 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mkTmux(content: string | null, counter?: { captures: number }) {
   return {
@@ -91,7 +92,7 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
 describe("SeatStructuralActivityService — MF2: single-flight, held until settle", () => {
   function dbWith2RunningSeats() {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const m of ["a", "b"]) {

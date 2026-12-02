@@ -43,12 +43,13 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
 function setup() {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -378,7 +379,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
   it("setNodeEffort then clearNodeEffort produces NULL in the DB", () => {
     const ctx = (() => {
       const db = createFullTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       return { db, rigRepo };
     })();
 

@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * Regression harness for the 0.6.x launch-time failure observed in production:
@@ -24,7 +25,7 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
   afterEach(() => db.close());
 

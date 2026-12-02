@@ -18,6 +18,7 @@ import {
 } from "../src/domain/steering/health-summary.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("Operator Surface Reconciliation v0 — health summary", () => {
   let db: Database.Database;
@@ -25,7 +26,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => db.close());

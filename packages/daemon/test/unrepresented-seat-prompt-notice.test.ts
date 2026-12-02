@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T0 = Date.parse("2026-12-01T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -45,7 +46,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   open.push(db);
-  const rigs = new RigRepository(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   const rig = rigs.createRig("openrig");

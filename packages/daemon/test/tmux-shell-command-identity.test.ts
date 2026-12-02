@@ -19,6 +19,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -29,7 +30,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 // is injected. No real tmux server, shell command or runtime is started.
 async function fixture() {
   const db = new Database(":memory:"); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("fixture");
   const nodes = Object.fromEntries(["old", "worker", "sibling"].map((name, i) => {
     const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });

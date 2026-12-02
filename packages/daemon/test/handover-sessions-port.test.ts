@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
@@ -25,7 +26,7 @@ type Row = { id: string; status: string; last_seen_at: string | null; intentiona
 
 function seat() {
   const db: Database.Database = createFullTestDb();
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = repo.createRig("port");
   const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
   const other = repo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "claude-code" });

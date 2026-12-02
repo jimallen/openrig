@@ -26,6 +26,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** A fake of the port that answers only what a row names; any other call is a defect of the reader under test. */
 function portOf(db: Database.Database, over: Partial<PodRepository>): PodRepository {
@@ -57,8 +58,8 @@ describe("SqlitePodRepository.getPodsForRigInRecordOrder (workspaces-4p5j)", () 
   afterEach(() => { db.close(); });
 
   it("returns a rig's pods in the order the store recorded them, not by id or createdAt, with the stored text verbatim", () => {
-    const rig = new RigRepository(db).createRig("record-order");
-    const other = new RigRepository(db).createRig("other-rig");
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("record-order");
+    const other = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("other-rig");
     recordThreePods(db, rig.id);
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-other", other.id, "o", "O");
     const pods = new SqlitePodRepository(db).getPodsForRigInRecordOrder(rig.id);
@@ -73,7 +74,7 @@ describe("SqlitePodRepository.getPodsForRigInRecordOrder (workspaces-4p5j)", () 
 describe("SnapshotCapture reads pods through the port (workspaces-4p5j)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => { db.close(); });
 
   function captureWith(podRepo: PodRepository): SnapshotCapture {
@@ -115,7 +116,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
   afterEach(() => { db.close(); });
 
   it("the identity's pod label and namespace and each peer's pod namespace come from the port", () => {
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("who-rig");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-dev", rig.id, "dev", "Development");

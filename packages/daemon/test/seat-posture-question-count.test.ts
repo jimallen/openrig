@@ -24,6 +24,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -40,7 +41,7 @@ const questionsOf = (q: string) => [{ question: `Question ${q}?`, header: q, mul
 function seat() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = repo.createRig("questions");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });

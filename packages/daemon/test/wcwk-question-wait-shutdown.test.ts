@@ -19,6 +19,7 @@ import { type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { closeHttpServer, createDaemonShutdown, trackHttpServerResponses } from "../src/daemon-shutdown.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // workspaces-wcwk: every release restart on Sparky and stu timed out in phase=connections. A Claude seat with an open AskUserQuestion dialog
 // holds POST /api/activity/question-wait for 55 s at a time (OF-278) and the shutdown waited for it. The hook asks again after a `wait` or a
@@ -47,7 +48,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
   beforeEach(() => {
     clock = T0;
     db = createFullTestDb();
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig";

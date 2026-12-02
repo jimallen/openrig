@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -65,7 +66,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
   async function hookWith(listProcesses: NativeProcessLister) {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("o9o72");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@o9o72";

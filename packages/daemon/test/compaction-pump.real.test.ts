@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
@@ -92,7 +93,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
-    const rigs = new RigRepository(handle);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");

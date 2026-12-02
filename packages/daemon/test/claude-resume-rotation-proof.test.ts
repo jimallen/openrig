@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildSessionIdentityPayload(payload: Record<string, unknown>, env: Record<string, string>): Record<string, unknown> | null;
@@ -43,7 +44,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: typeof launchedClaude | null } = {}) {
   const db = createDb(); databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("rotation");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName("dev-impl@rotation"));

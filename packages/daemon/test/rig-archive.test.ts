@@ -36,6 +36,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -70,7 +71,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
@@ -192,7 +193,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       const dbHostA = db; // host A (from beforeEach)
       const repoA = rigRepo;
       const dbHostB = createFullTestDb(); // host B
-      const repoB = new RigRepository(dbHostB);
+      const repoB = new RigRepository(new SqliteRigRepositoryRecords(dbHostB));
       try {
         const a1 = repoA.createRig("shared-name").id;
         repoA.createRig("a-active");

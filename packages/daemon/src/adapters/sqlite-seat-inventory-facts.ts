@@ -6,7 +6,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { SessionName } from "../domain/session-name.js";
-import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "../domain/rig-repository.js";
+import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "./sqlite-rig-repository-records.js";
 import type {
   AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
 } from "../domain/seat/seat-inventory-facts.js";

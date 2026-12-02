@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { rigServicesSchema } from "../src/db/migrations/020_rig_services.js";
 import type { RigSpec } from "../src/domain/types.js";
 import type { RigServicesRecordInput } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const VALID_RIG_WITH_SERVICES = {
   version: "0.2",
@@ -109,7 +110,7 @@ describe("RigSpec services contract", () => {
 
   it("RigRepository persists and updates a services record", () => {
     const db = createServicesDb();
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("services-rig");
 
     const initial: RigServicesRecordInput = {
@@ -147,7 +148,7 @@ describe("RigSpec services contract", () => {
   it("keeps omitted defaults distinct for names that sanitize to the same slug", () => {
     const db = createServicesDb();
     try {
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const first = repo.createRig("Demo / Rig");
       const second = repo.createRig("Demo - Rig");
       const input = {
@@ -171,7 +172,7 @@ describe("RigSpec services contract", () => {
   it("preserves a legacy project's identity when updating without a project name", () => {
     const db = createServicesDb();
     try {
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("services-rig");
       const input = { kind: "compose" as const, specJson: "{}", rigRoot: "/tmp/services-rig", composeFile: "compose.yaml" };
       repo.setServicesRecord(rig.id, { ...input, projectName: "legacy-name-derived-project" });

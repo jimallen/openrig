@@ -57,6 +57,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -151,7 +152,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     db1.close(); // ── restart boundary ──
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(db2);
+    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -300,7 +301,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     db1.close(); // ── restart; the persisted target path is unreadable on this real fs ──
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(db2);
+    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -447,7 +448,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     db1.close();
 
     const db2 = createDb(dbFile);
-    const rigRepo2 = new RigRepository(db2);
+    const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -523,7 +524,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       db1.close();
 
       const db2 = createDb(dbFile);
-      const rigRepo2 = new RigRepository(db2);
+      const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
       const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -688,7 +689,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       db1.close();
 
       const db2 = createDb(dbFile);
-      const rigRepo2 = new RigRepository(db2);
+      const rigRepo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
       const sessionRegistry2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(db2, new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);

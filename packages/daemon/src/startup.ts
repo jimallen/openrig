@@ -59,6 +59,7 @@ import { migrate } from "./db/migrate.js";
 // never an inline copy that can drift out of sync with the daemon's schema.
 import { ALL_MIGRATIONS } from "./db/all-migrations.js";
 import { RigRepository } from "./domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "./adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "./domain/session-registry.js";
 import { isHumanSeatSessionRef, parseSessionName, type SessionName } from "./domain/session-name.js";
 import { resolveExternal } from "./domain/gateway/external-admission.js";
@@ -519,7 +520,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const daemonBootEpoch = mintBootEpoch(randomUUID());
   daemonLifecycleStore.recordBoot(daemonBootEpoch, instantOf(new Date()));
 
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const seatInventory = new SeatInventoryService({ facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) });
   // The observer is built further down (its jobs repository reads these records), so the records are handed a thunk that answers undefined until then.
@@ -1191,7 +1192,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {

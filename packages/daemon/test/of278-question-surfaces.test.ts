@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -33,7 +34,7 @@ describe("the activity store names a question dialog", () => {
   let db: Database.Database; let store: AgentActivityStore; let nodeId: string; let sessionName: string; let now = T0;
   beforeEach(() => {
     db = createFullTestDb();
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
     now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
@@ -213,7 +214,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   // `heldMessages` reading the MessageStore. Here the same wiring is over a real database.
   function build(withHeld: boolean) {
     const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);

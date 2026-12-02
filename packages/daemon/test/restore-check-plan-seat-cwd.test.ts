@@ -26,7 +26,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
   const exists = (p: string) => fs.existsSync(p);
 
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return { result, cwd: result.checks.find((c) => c.check.endsWith(".cwd")) };
   }
@@ -147,7 +147,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
       fs.rmSync(h.workdir, { recursive: true });
       vi.mocked(h.tmux.hasSession).mockImplementation(async () => { throw new Error("tmux probe failed (injected)"); });
       vi.mocked(h.tmux.probeSession!).mockImplementation(async () => { throw new Error("tmux probe failed (injected)"); });
-      const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), h.tmux, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+      const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), h.tmux, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
       const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
       const readiness = result.checks.find((c) => c.check.endsWith(".readiness"))!;
       expect(readiness.status, "the population: readiness is not green, which is what used to admit the cwd entry").not.toBe("green");
@@ -192,7 +192,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
     return { seat, snapshotId, project, seatDir };
   }
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.rigRepo.db), inventoryOver(h.rigRepo.db), h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { ...testSeatStartupPorts(h.rigRepo.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.rigRepo.db) });
+    const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return result.checks.find((c) => c.check.endsWith(".cwd"));
   }

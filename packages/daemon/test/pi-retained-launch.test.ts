@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const SESSION = "verify-ops@eztrack";
@@ -83,7 +84,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const trust = mcpTrustFixture("pi-launch");
     root = trust.dir;
     mkdirSync(join(root, "spec"));

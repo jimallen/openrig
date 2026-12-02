@@ -23,6 +23,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -85,7 +86,7 @@ function fixture() {
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   vi.spyOn(eventBus, "notifySubscribers").mockImplementation(() => undefined);
   const persistence = seatPersistence(db);

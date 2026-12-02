@@ -14,6 +14,7 @@ import {
   assessSpecLiveDrift, decideBundleExport, specDivergesFromLive, type LiveRigTopology,
 } from "../src/domain/bundle/bundle-export-conformance.js";
 import type { ConformanceResult } from "../src/domain/spec-live-conformance.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const POD_SPEC = { name: "r", pods: [{ id: "orch", members: [{ id: "lead" }] }, { id: "dev", members: [{ id: "driver" }] }] };
 const LEGACY_SPEC = { name: "r", nodes: [{ id: "lead" }, { id: "driver" }] };
@@ -118,7 +119,7 @@ describe("SqliteLiveRigTopology: the adapter of the port, against a real databas
     };
     seedRig("r", ["orch.lead", "dev.driver"]);
     seedRig("other", ["x.y"]);
-    return { db, adapter: new SqliteLiveRigTopology(db, new RigRepository(db)) };
+    return { db, adapter: new SqliteLiveRigTopology(db, new RigRepository(new SqliteRigRepositoryRecords(db))) };
   }
   it("reads the logical ids of the rig of that name, and only that rig's", () => {
     const { db, adapter } = seeded();

@@ -55,6 +55,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function fixture() {
   const db = createDb();
@@ -275,7 +276,7 @@ function queueFixture() {
   const guard = new SeatDeliveryGuard(db, name=>resolveGuardTarget(db,name));
   const writes:string[]=[];
   const tmux = new TmuxAdapter(async command=>{writes.push(command);return "";}); tmux.deliveryGuard=guard;
-  const rigRepo=new RigRepository(db), sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigRepo=new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
   db.exec("INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');");
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
@@ -385,7 +386,7 @@ function httpFixture(withOutbox = true) {
   const { rigEdges } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
     setContextValue(c,"rigEdges",rigEdges);
-    c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.rigRepo.db)));setContextValue(c,"launchObservations",new AppliedLaunchObservationStore(f.rigRepo.db));
+    c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new AppliedLaunchObservationStore(f.db));
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });

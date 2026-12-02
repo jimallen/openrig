@@ -32,6 +32,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 let db: Database.Database;
 let rigRepo: RigRepository;
@@ -53,7 +54,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   ];
   if (withWorkspaceMigration) migs.push(workspacePrimitiveSchema);
   migrate(db, migs);
-  rigRepo = new RigRepository(db);
+  rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
   whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });

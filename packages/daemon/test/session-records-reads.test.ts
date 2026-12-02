@@ -18,6 +18,7 @@ import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { freshOccupantRelations, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { collectPreviewSessionRows, previewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
 
@@ -52,7 +53,7 @@ const ROWS: Row[] = [
 
 function world(db: Database.Database): World {
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const records = new SqliteSessionRecords(db);
   const rigA = rigRepo.createRig("rig-a").id;
@@ -113,7 +114,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     w.db.prepare(`UPDATE sessions SET restore_policy = 'fresh', resume_type = 'native', resume_token = 'token-a',
       resume_provenance = 'hook', resume_last_verified = '2024-01-02', resume_last_probe_status = 'resumable',
       startup_status = 'completed', startup_completed_at = 'damaged-time', fresh_start = 1 WHERE id = 'a1'`).run();
-    const rig = new RigRepository(w.db).getRig(w.rigA)!;
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(w.db)).getRig(w.rigA)!;
     const selected = [w.seat("s1"), w.seat("s3")];
     const selectedRig = { ...rig, nodes: rig.nodes.filter((node) => selected.includes(node.id)) };
     const legacy = collectPreviewSessionRows(w.db, selectedRig, null);

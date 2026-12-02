@@ -32,6 +32,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
@@ -41,7 +42,7 @@ describe("resume launch marker binds the reporting process", () => {
   it.each([true, false])("a child cannot rotate the parent identity (parent first hook delivered: %s)", async delivered => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("process-review");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
       const name = "dev-worker@process-review", session = registry.registerSession(node.id, mintSessionName(name));

@@ -31,6 +31,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -187,7 +188,7 @@ describe("the rollout adapter", () => {
 function codexSeat(runtime = "codex") {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
@@ -266,7 +267,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
   it("GET /nodes and GET /nodes/:logicalId name it, through the app's codexOpenCalls", async () => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
       const reg = new SessionRegistry(db, new SqliteSessionRecords(db));

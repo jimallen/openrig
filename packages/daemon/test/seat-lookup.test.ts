@@ -19,6 +19,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
@@ -26,7 +27,7 @@ afterEach(() => { for (const close of closers.splice(0)) close(); });
 function world(): { db: Database.Database; rigs: RigRepository; sessions: SessionRegistry; lookup: SqliteSeatLookup } {
   const db = createFullTestDb();
   closers.push(() => db.close());
-  return { db, rigs: new RigRepository(db), sessions: new SessionRegistry(db, new SqliteSessionRecords(db)), lookup: new SqliteSeatLookup(db) };
+  return { db, rigs: new RigRepository(new SqliteRigRepositoryRecords(db)), sessions: new SessionRegistry(db, new SqliteSessionRecords(db)), lookup: new SqliteSeatLookup(db) };
 }
 
 describe("workspaces-pocg.9.3: SeatLookup over SQLite", () => {
@@ -82,7 +83,7 @@ describe("workspaces-pocg.9.3: createApp hands the activity routes their ports (
   it("seatLookup: the parked diagnosis asks it for the rig, and answers rig_not_found with the known names rather than parked_query_unconfigured", async () => {
     const db = createFullTestDb();
     closers.push(() => db.close());
-    new RigRepository(db).createRig("wired-rig");
+    new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("wired-rig");
     const oracle = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
     const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { seatActivityService: oracle, queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)) } });
     const res = await Promise.resolve(app.request("/api/activity/parked?rig=missing-rig"));

@@ -29,13 +29,14 @@ import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(runtime = "claude-code") {
   const db = createFullTestDb(); databases.push(db);
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessionRegistry, session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });

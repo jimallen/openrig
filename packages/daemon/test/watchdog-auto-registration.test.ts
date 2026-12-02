@@ -26,6 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
@@ -39,7 +40,7 @@ function autoRows(db: Database.Database, targetSession: string) {
 }
 
 function seedCanonicalNode(db: Database.Database, rigName = "auto-rig") {
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig(rigName);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev-qa"), {
     role: "qa",

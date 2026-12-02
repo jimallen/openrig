@@ -17,6 +17,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Private core and in-memory registry: no agent runtime, credentials or live daemon.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verification through bash on an hc seat", () => {
@@ -41,7 +42,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
         await new Promise(resolve => setTimeout(resolve, 20));
       }
       expect(ready).toBe(true);
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("term-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { role: "ui", runtime: "terminal" });

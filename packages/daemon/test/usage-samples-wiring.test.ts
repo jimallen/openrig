@@ -25,6 +25,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -38,7 +39,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });

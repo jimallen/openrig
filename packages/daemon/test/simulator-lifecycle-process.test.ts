@@ -17,6 +17,7 @@ import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoin
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const HEAVY_LOAD_CEILING_MS = 300_000;
 const tempDirs: string[] = [];
@@ -47,7 +48,7 @@ describe("OF-208 a scenario-daemon-style spawn never calls simctl", () => {
       const db = new Database(dbPath);
       let rigId: string;
       try {
-        const repo = new RigRepository(db);
+        const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
         const rig = repo.createRig("eztrack");
         repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
         rigId = rig.id;

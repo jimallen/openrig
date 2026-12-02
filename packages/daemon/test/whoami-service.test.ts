@@ -33,6 +33,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -47,7 +48,7 @@ describe("WhoamiService", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
@@ -693,7 +694,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
     const db = setupDb();
     migrate(db, [workspacePrimitiveSchema]);
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("repo-rig");
       rigRepo.setRigWorkspace(rig.id, {

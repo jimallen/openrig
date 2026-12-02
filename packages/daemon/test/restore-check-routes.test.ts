@@ -219,7 +219,7 @@ describe("Restore check routes", () => {
       return original(id);
     });
     try {
-      const result = createRestoreCheckService(rigRepo, new SqliteSessionRecords(rigRepo.db), inventoryOver(rigRepo.db), snapshotRepo, new SqliteRigEventLog(rigRepo.db), undefined, testSeatStartupPorts(db)).check({ noQueue: true, noHooks: true });
+      const result = createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), undefined, testSeatStartupPorts(db)).check({ noQueue: true, noHooks: true });
       expect(result.rigs.find((r) => r.rigId === broken.id)?.status).toBe("unknown");
       expect(result.checks.find((c) => c.check === "rig.good-read.restore-preconditions")?.status).toBe("green");
       expect(result.recovery.unknown[0]?.reason).toContain("fixture snapshot read failure");

@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -37,7 +38,7 @@ afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.restoreAllMocks
 /** Two rigs' worth of seats: rig `one` with seats a and b, rig `two` with seat c. Every seat has one running session row. */
 function world(runtime = "codex") {
   const db = createFullTestDb(); dbs.push(db);
-  const rigs = new RigRepository(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const one = rigs.createRig("one");
   const two = rigs.createRig("two");

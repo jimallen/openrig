@@ -33,6 +33,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-10T08:07:12.000Z");
@@ -59,7 +60,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "claude-repeat-"));
     now = T0; writes = []; terminalReads = []; hcStatus = "working";
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));

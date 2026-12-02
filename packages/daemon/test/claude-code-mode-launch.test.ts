@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -372,7 +373,7 @@ describe("the resumability probe types the variable for a code_mode seat", () =>
 describe("finding 4: a session records the mode its conversation was launched in; resumes read that, not the seat (claude-code-mode.ts)", () => {
   it("registerSession records the seat's declaration at the time (a fresh launch's mode); withdrawing later does not change the row", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
@@ -391,7 +392,7 @@ describe("finding 4: a session records the mode its conversation was launched in
 
   it("a conversation's mode is found by its native id on the newest other row; a fresh launch takes the declaration", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
     const first = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
@@ -413,7 +414,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
   // reported to the CoS). It follows the latest conversation's recorded mode, not the seat's declaration.
   it.each([[true], [false]])("launched in Code Mode=%s, then the seat flipped: the list's resumeCommand and the detail's guidance follow the conversation", (launchedInCodeMode) => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });

@@ -37,6 +37,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -70,7 +71,7 @@ describe("startup text through the pump", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     rigId = rig.id;
@@ -117,7 +118,7 @@ describe("startup text through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
     db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });

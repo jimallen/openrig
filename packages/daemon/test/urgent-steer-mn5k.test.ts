@@ -33,6 +33,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type SeatMessage, type SeatMessageUrgency } from "../src/domain/seat-messaging/ports.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const MARKER = "[openrig-msg m-1:0123456789abcdef0123]";
 const BODY = `Stop that checker now\n${MARKER}`;
@@ -227,7 +228,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
   let hopped: SeatMessage[];
   function app() {
     db = createDb(); migrate(db, ALL_MIGRATIONS); hopped = [];
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const node = rigRepo.addNode(rigRepo.createRig("hr").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });

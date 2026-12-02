@@ -24,6 +24,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** The host environment a seat host of that kind answers as (the adapter's own kind is what startup hands the domain). */
 const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapter.hostKind });
@@ -73,7 +74,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function seat() {

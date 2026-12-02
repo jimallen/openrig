@@ -42,6 +42,7 @@ import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // #1077 maintainer review of 6266c2fa (pull/1080#issuecomment-6089024117): a recorded rotation
 // T1 -> T2 vouches only for the process whose first hook qualified it. After the rotation is
@@ -85,7 +86,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     ["late-hook", "replaced-during-readiness"],
   ] as const)("%s, then %s process", async (hookTiming, after) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

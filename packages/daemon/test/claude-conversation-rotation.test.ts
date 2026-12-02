@@ -26,6 +26,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -54,7 +55,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("rotation");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName(name));

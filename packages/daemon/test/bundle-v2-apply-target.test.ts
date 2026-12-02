@@ -35,6 +35,8 @@ import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js"
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -145,7 +147,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   });
 
   function orchestrator(): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
+    return new BootstrapOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),

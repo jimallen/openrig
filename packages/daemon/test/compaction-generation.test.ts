@@ -28,6 +28,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -53,7 +54,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
   // becomes NULL), and this suite is about a seat bound to the pane "%1". Migration 060 never reads bindings.
   db.prepare("INSERT INTO bindings (id,node_id,attachment_type,tmux_session,tmux_pane) VALUES (?,?,?,?,?)")
     .run("test-binding", node, "tmux", seat, "%1");
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rigRepo = new RigRepository(db);
+  const registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   if (kind === "fresh") {
     const s = registry.registerSession(mintNodeId(node), mintSessionName(seat));
     forceSessionStatus(registry, s.id, "running");

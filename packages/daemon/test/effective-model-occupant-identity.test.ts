@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("S13 effective-model identity — repository-shaped causal specimen", () => {
   let db: Database.Database | null = null;
@@ -34,7 +35,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const canonicalId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
     const reserveId = "9e1ac0df-505a-4050-857b-a494b46dabc6";
     db = createFullTestDb();
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const discovery = new SqliteDiscoveryRepository(db);
     const identities = new SeededSeatIdentityStore(db);

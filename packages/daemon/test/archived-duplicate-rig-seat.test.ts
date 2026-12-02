@@ -33,6 +33,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
@@ -59,7 +60,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
@@ -135,7 +136,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat status and handover resolution no longer see the archived duplicate", () => {
-    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) }).getStatus(SEAT);
+    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
 
     expect(status.ok).toBe(true);
     expect(status.ok && status.status.rig_id).toBe(live.rigId);
@@ -151,7 +152,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   it("control: an unarchived duplicate is still reported as ambiguous", () => {
     seat(RIG, "running", "lead.planner");
-    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) }).getStatus(SEAT);
+    const status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(SEAT);
 
     expect(status.ok).toBe(false);
     expect(!status.ok && status.code).toBe("seat_ambiguous");

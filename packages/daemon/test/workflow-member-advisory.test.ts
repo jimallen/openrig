@@ -30,6 +30,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -297,7 +298,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     ]);
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
     const buildRig = rigRepo.createRig("acme-build");
     buildRigId = buildRig.id;

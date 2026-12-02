@@ -1,5 +1,4 @@
-import type Database from "better-sqlite3";
-import { RigRepository } from "../rig-repository.js";
+import type { RigRepository } from "../rig-repository.js";
 import { setOff } from "../running-name-guard.js";
 import { shellWord } from "../active-occupant.js";
 import path from "node:path";
@@ -52,10 +51,9 @@ export function bundleInstallContextFromFacts(
 const EARLIER_DEFAULT_NAMES = new Set(["my-bundle", "github-bundle"]);
 
 /** Require the recorded folder when available; old generations retain the manifest-only check. */
-export function isExistingBundleTarget(reader: BundleFileReader, context: BundleInstallContext, target: string, db: Database.Database): boolean {
+export function isExistingBundleTarget(reader: BundleFileReader, context: BundleInstallContext, target: string, repo: RigRepository): boolean {
   if (context.existing.length === 0) return false;
   try {
-    const repo = new RigRepository(db);
     const recordedRoots = context.existing.flatMap(rig => {
       const root = repo.getRigInstallRoot(rig.rigId);
       return root === null ? [] : [root];

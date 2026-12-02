@@ -14,7 +14,6 @@ src/domain/bootstrap-orchestrator.ts node:fs value upstream
 src/domain/bootstrap-repository.ts better-sqlite3 type upstream
 src/domain/builtin-policy-reference.ts node:fs value upstream
 src/domain/builtin-startup-files.ts node:fs value upstream
-src/domain/bundle/bundle-install-context.ts better-sqlite3 type upstream
 src/domain/chat-repository.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
@@ -89,7 +88,6 @@ src/domain/rig-lifecycle-service.ts better-sqlite3 type upstream
 src/domain/rig-mode/operating-posture.ts better-sqlite3 type upstream
 src/domain/rig-mode/operating-posture.ts node:fs value upstream
 src/domain/rig-ref.ts better-sqlite3 type fork
-src/domain/rig-repository.ts better-sqlite3 type upstream
 src/domain/rig-teardown.ts better-sqlite3 type upstream
 src/domain/rig-teardown.ts node:fs value upstream
 src/domain/rigspec-exporter.ts better-sqlite3 type upstream

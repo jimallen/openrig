@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { rigInstallRootSchema } from "../src/db/migrations/096_rig_install_root.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("rig installation folder persistence", () => {
   const roots: string[] = [];
@@ -18,15 +19,15 @@ describe("rig installation folder persistence", () => {
     let db = createDb(file);
     try {
       migrate(db, ALL_MIGRATIONS.filter(m => m.name !== rigInstallRootSchema.name));
-      const old = new RigRepository(db).createRig("workshop");
+      const old = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("workshop");
       migrate(db, ALL_MIGRATIONS);
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       expect(repo.getRigInstallRoot(old.id)).toBeNull();
       const installed = repo.createRig("workshop", root);
       repo.archiveRig(installed.id);
       db.close(); db = createDb(file);
-      const reopened = new RigRepository(db);
+      const reopened = new RigRepository(new SqliteRigRepositoryRecords(db));
       expect(reopened.getRigInstallRoot(old.id)).toBeNull();
       expect(reopened.getRigInstallRoot(installed.id)).toBe(root);
       reopened.unarchiveRig(installed.id);

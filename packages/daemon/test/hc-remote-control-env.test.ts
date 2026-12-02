@@ -21,6 +21,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const REMOTE_CONTROL = { remoteControl: true };
 /** Every name, valued so that each would turn Remote Control off. The URL's host is the secret a warning must not repeat. */
@@ -219,7 +220,7 @@ describe("HcAdapter", () => {
 describe("NodeLauncher", () => {
   const launch = async (declared: boolean, createResult: TmuxResult = { ok: true }) => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("r01");
     rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { runtime: "claude-code", ...(declared ? REMOTE_CONTROL : {}) });
     const calls: unknown[][] = [];

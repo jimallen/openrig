@@ -29,6 +29,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -69,7 +70,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     delete process.env["OPENRIG_HOME"];
     await fs.rm(homes, { recursive: true, force: true });
   });
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as Array<{ generation: string; kind: string }>;

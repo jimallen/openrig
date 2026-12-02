@@ -15,6 +15,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -68,7 +69,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
   it("a Claude refresh also reads each seat-owned Claude home's login, once per distinct home, and the read model names it per seat", async () => {
     const { RigRepository } = await import("../src/domain/rig-repository.js");
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("ez");
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
     const { SqliteSessionRecords } = await import("../src/adapters/sqlite-session-records.js");

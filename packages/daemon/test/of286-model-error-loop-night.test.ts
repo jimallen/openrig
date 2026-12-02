@@ -17,6 +17,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 type Seg = { from: string; to: string; loop: { since: string } | null; observed: boolean };
 // [seat, segments] — from drive.out (real tracker, real event order); relaunch gaps are unobserved (pending sidecar) for 60 s.
@@ -53,7 +54,7 @@ const relaunches: Record<string, string[]> = { "verify-qa@eztrack": [T("02:21:55
 async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

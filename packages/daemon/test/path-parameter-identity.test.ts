@@ -15,13 +15,14 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { seatRoutes } from "../src/routes/seat.js";
 import { nodesRoutes } from "../src/routes/sessions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture() {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = repo.createRig("owned-path-identity");
   for (const name of ["dev.%", "dev.%20", "dev. ", "dev.%2F", "dev./", "dev.é", "dev.normal"]) {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });

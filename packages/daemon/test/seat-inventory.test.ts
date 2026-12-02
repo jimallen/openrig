@@ -55,12 +55,13 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const opened: Database.Database[] = [];
 function fresh() {
   const db = createFullTestDb();
   opened.push(db);
-  return { db, rigRepo: new RigRepository(db), registry: new SessionRegistry(db, new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)), inventory: inventoryOver(db) };
+  return { db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), registry: new SessionRegistry(db, new SqliteSessionRecords(db)), facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)), inventory: inventoryOver(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); vi.restoreAllMocks(); });
 
@@ -142,7 +143,7 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     const db = createDb();
     opened.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
     const a = rigRepo.createRig("ws-a");
     const b = rigRepo.createRig("ws-b");
@@ -250,12 +251,12 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
 
   it("PodRigInstantiator refuses an inventory on another connection than its db (the running-session count runs inside its create transaction)", () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
-    const rigRepo = new RigRepository(a);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(a));
     const sessionRegistry = new SessionRegistry(a, new SqliteSessionRecords(a));
     const eventBus = new EventBus(a, new SqliteRigEventLog(a));
     const tmux = mockTmuxAdapter();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(a, sessionRegistry), launchGenerations: testLaunchGenerations(a, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: a, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(a)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(a)), seatWriter: new SqliteSeatWriter(a, sessionRegistry), outboxPorts: testOutboxPorts(a), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: a, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
     const build = (inventory: ReturnType<typeof inventoryOver>) => new PodRigInstantiator({
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: a, inventory, rigRepo, podRepo: new SqlitePodRepository(a), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,

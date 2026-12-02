@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function node(logicalId: string, status: RestoreNodeResult["status"], extra: Partial<RestoreNodeResult> = {}): RestoreNodeResult {
   return { nodeId: mintNodeId(`n-${logicalId}`), logicalId: mintLogicalId(logicalId), status, ...extra };
@@ -50,7 +51,7 @@ describe("restoreHeldSeatNotifier", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function queue() {

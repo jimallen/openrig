@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
@@ -36,7 +37,7 @@ interface Call { sessionName: string; text: string; deliveryId?: string }
 
 /** A rig with one running seat started at a fixed, old time, in any database handle. */
 function seed(db: import("better-sqlite3").Database, rigName: string) {
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig(rigName);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));

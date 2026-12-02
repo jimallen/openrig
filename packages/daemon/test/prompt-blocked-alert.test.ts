@@ -37,6 +37,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -501,7 +502,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   });
 
   it("the actual transport refuses the permission prompt without any text or key input", async () => {
-    const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName(seat)); forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: seat });

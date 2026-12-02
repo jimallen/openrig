@@ -15,6 +15,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: mintRigId("r1"), seq: 7, createdAt: "2026-11-22 23:00:00" };
 const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: mintRigId("r1"), seq: 8, createdAt: "t" };
@@ -138,7 +139,7 @@ describe("the commits over the repository and the event bus", () => {
   function real() {
     const db = createFullTestDb();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     return { db, eventBus, rigRepo, transitions: rigRecordTransitionsOver(new SqliteRigRecords(db, rigRepo)) };
   }
   const events = (db: ReturnType<typeof createFullTestDb>, type: string) => db.prepare("SELECT seq FROM events WHERE type = ?").all(type);

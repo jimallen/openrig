@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { mintedResumeProof } from "./helpers/minted-resume-proof.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { while (open.length) open.pop()!.close(); });
@@ -23,7 +24,7 @@ interface World { db: Database.Database; registry: SessionRegistry; records: Sql
 function world(): World {
   const db = createFullTestDb();
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const live = rigRepo.createRig("rig-live").id;
   const arch = rigRepo.createRig("rig-arch").id;
   const a = rigRepo.addNode(live, mintLogicalId("a")).id;

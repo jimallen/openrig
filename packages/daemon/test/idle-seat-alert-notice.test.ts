@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -46,7 +47,7 @@ interface SeatSpec { logicalId: string; runtime: Runtime; startup?: "ready" | "p
 function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } = {}) {
   const db = createFullTestDb();
   open.push({ db, stop: () => db.close() });
-  const rigs = new RigRepository(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });

@@ -21,6 +21,7 @@ import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("the seats the pump serves", () => {
   let db: Database.Database;
@@ -29,7 +30,7 @@ describe("the seats the pump serves", () => {
   let portsDeps: ConstructorParameters<typeof RuntimeSeatPorts>[0];
   let n = 0;
   const seat = (runtime: string) => {
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigs.createRig(`r${++n}`);
     const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
     const name = `dev@r${n}`;
@@ -120,7 +121,7 @@ describe("the seats the pump serves", () => {
   });
 
   it("finds an unbound seat by its dashed logical id and rig, while honoring an explicit binding", () => {
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigs.createRig("fallback");
     const node = rigs.addNode(rig.id, mintLogicalId("build.impl.alpha"), { role: "worker", runtime: "claude-code" });
     declareHook("build-impl-alpha@fallback");
@@ -143,7 +144,7 @@ describe("the seats the pump serves", () => {
   it("a live seat beats an archived one of the same name, and two live ones prove nothing", () => {
     const old = seat("fixture");
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
     declareHook(old.name);

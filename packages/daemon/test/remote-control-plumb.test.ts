@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Claude Code Remote Control as a member field: `remote_control: true`.
 //
@@ -122,7 +123,7 @@ edges: []
 describe("remote_control: persistence on the node (rig repository)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => { db.close(); });
 
   it("addNode persists a declared flag; nodes that never declared it carry no key at all", () => {

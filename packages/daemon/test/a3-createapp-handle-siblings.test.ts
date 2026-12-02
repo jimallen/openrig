@@ -50,8 +50,8 @@ describe("OF-168: every createApp same-handle guard is pinned by its own row", (
   it.each(GUARDED)("throws, naming %s, when only that service sits on another handle", (key) => {
     const { app: _app, ...services } = createTestApp(createFullTestDb());
     const foreign = createTestApp(createFullTestDb());
-    expect(sharesHandle(foreign[key], services.rigRepo.db), "precondition: the foreign service really is on another handle").toBe(false);
-    expect(sharesHandle(services[key], services.rigRepo.db), "control: the service built with the rest shares the handle").toBe(true);
+    expect(sharesHandle(foreign[key], services.db), "precondition: the foreign service really is on another handle").toBe(false);
+    expect(sharesHandle(services[key], services.db), "control: the service built with the rest shares the handle").toBe(true);
     expect(() => createApp(Object.assign({ hostEnvironment: fixedHostEnvironment(),}, services, { [key]: foreign[key] }))).toThrow(MESSAGE[key]);
   });
 });

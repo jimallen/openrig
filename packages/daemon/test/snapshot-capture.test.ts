@@ -36,6 +36,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -52,7 +53,7 @@ describe("SnapshotCapture", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
@@ -327,7 +328,7 @@ describe("SnapshotCapture", () => {
 
   it("constructor throws on mismatched db handles", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
 
     expect(() =>
       new SnapshotCapture({
@@ -348,7 +349,7 @@ describe("SnapshotCapture", () => {
     const other = setupDb();
     try {
       const dependencies = { db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db), podRepo: new SqlitePodRepository(db) };
-      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, rigRepo: new RigRepository(other) })).toThrow("SnapshotCapture: rigRepo must share the same db handle");
+      expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(other)) })).toThrow("SnapshotCapture: rigRepo must share the same db handle");
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) })).toThrow("SnapshotCapture: sessionRegistry must share the same db handle");
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, eventBus: new EventBus(other, new SqliteRigEventLog(other)) })).toThrow("SnapshotCapture: eventBus must share the same db handle");
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, snapshotRepo: new SqliteSnapshotRepository(other) })).toThrow("SnapshotCapture: snapshotRepo must share the same db handle");

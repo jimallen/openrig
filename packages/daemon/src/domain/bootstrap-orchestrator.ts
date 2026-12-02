@@ -1,5 +1,5 @@
 import type { BundleInstallFacts } from "./bundle/bundle-install-facts.js";
-import { RigRepository } from "./rig-repository.js";
+import type { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
@@ -117,7 +117,8 @@ interface BootstrapOrchestratorDeps {
   podInstantiator?: PodRigInstantiator;
   podBundleSourceResolver?: PodBundleSourceResolver;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
-  rigRepo?: import("./rig-repository.js").RigRepository;
+  /** The rig repository (workspaces-yn3o.2): handed in on the same connection, never built from a database handle in the domain. */
+  rigRepo: RigRepository;
   /** Routes a bundle's declared contents; startup wires it to rescan the live context-pack library. */
   routeBundleContents?: (bundlePath: string) => Promise<BundleContentRouting>;
   /** The bundle context's file and archive I/O, built by the composition root (workspaces-egy6.1). */
@@ -159,6 +160,7 @@ export class BootstrapOrchestrator {
     if (deps.runtimeVerifier.db !== deps.db) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
     if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
     if (deps.packageInstallService.db !== deps.db) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
     this.deps = deps;
     this.bundleInstallFacts = deps.bundleInstallFacts;
   }
@@ -259,7 +261,7 @@ export class BootstrapOrchestrator {
               // text and only its own ways forward (the context's "retry to replace the stopped team" would refuse again);
               // plan says the same thing as a warning, so it does not promise a replacement apply will refuse.
               if (opts.onExisting !== "fresh") {
-                const repo = new RigRepository(this.deps.db);
+                const repo = this.deps.rigRepo;
                 const refusal = goneGenerationRefusal(this.deps.db, repo, typeof parsedSpec?.name === "string" ? parsedSpec.name : "",
                   repo.findUnarchivedRigsByName(typeof parsedSpec?.name === "string" ? parsedSpec.name : "").map((rig) => rig.id),
                   { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(opts.targetRoot) : undefined,
@@ -294,7 +296,7 @@ export class BootstrapOrchestrator {
             // otherwise `cwd: "."`, the spec dir and agent refs point at a deleted dir.
             if (opts.mode === "apply" && opts.targetRoot) {
               const targetRoot = nodePath.resolve(opts.targetRoot);
-              const replacingOwnTarget = isExistingBundleTarget(this.deps.bundleIo.reader, context, targetRoot, this.deps.db);
+              const replacingOwnTarget = isExistingBundleTarget(this.deps.bundleIo.reader, context, targetRoot, this.deps.rigRepo);
               const tmux = this.deps.podInstantiator?.["deps"]?.tmuxAdapter;
               if (replacingOwnTarget && tmux?.probeSession) {
                 // The instantiator repeats this under its name lock. This early
@@ -786,7 +788,7 @@ export class BootstrapOrchestrator {
       rigSpecYaml = projectRig.rigSpecYaml;
       opts = { ...opts, cwdOverride: undefined };
       // Only stopped rigs: a running one meets the instantiator's running-name refusal.
-      const repo = new RigRepository(this.deps.db);
+      const repo = this.deps.rigRepo;
       const countRunning = makeRunningSessionCounter(this.deps.db, this.deps.inventory, lifecycleHeldOf(podInstantiator["deps"]?.tmuxAdapter));
       const existing = repo.findUnarchivedRigsByName(projectRig.rigName);
       if (existing.length > 0 && existing.every((rig) => countRunning(rig.id) === 0)) {
@@ -1037,7 +1039,7 @@ export class BootstrapOrchestrator {
     stages: BootstrapStageResult[],
     errors: string[],
   ): Promise<((rigId: RigId, replacedRigIds?: readonly RigId[]) => Promise<{ ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean }>) | undefined> {
-    if (!this.deps.serviceOrchestrator || !this.deps.rigRepo) return undefined;
+    if (!this.deps.serviceOrchestrator) return undefined;
 
     // Parse and normalize via the canonical pod-aware codec/schema path
     let normalizedSpec: import("./types.js").RigSpec;

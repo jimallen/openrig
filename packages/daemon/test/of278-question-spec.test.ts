@@ -14,6 +14,7 @@ import { MAX_AUTO_ANSWER_MINUTES } from "../src/domain/seat-question-policy.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OF-278: `question_policy: { auto_answer_after: <minutes> }` is a top-level rig key (default 15, 0 = off). It persists on the rig row, like
 // non_interruptive, and it is not a rig-mode field.
@@ -59,14 +60,14 @@ describe("question_policy on the rig row", () => {
     const dir = mkdtempSync(join(tmpdir(), "qp-")); roots.push(dir);
     const file = join(dir, "rig.db"); let db = createDb(file);
     migrate(db, ALL_MIGRATIONS.filter((m) => m.name !== seatQuestionsSchema.name));
-    let repo = new RigRepository(db); const rig = repo.createRig("kept");
+    let repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = repo.createRig("kept");
     expect(repo.getRigQuestionAutoAnswerMinutes(rig.id)).toBeNull();   // no column yet: reads as the default, writes nothing
     repo.setRigQuestionAutoAnswerMinutes(rig.id, 3);
     migrate(db, ALL_MIGRATIONS);
     expect(repo.getRigQuestionAutoAnswerMinutes(rig.id)).toBeNull();
     repo.setRigQuestionAutoAnswerMinutes(rig.id, 0);
     db.close();
-    db = createDb(file); migrate(db, ALL_MIGRATIONS); repo = new RigRepository(db);
+    db = createDb(file); migrate(db, ALL_MIGRATIONS); repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     expect(repo.getRigQuestionAutoAnswerMinutes(rig.id)).toBe(0);      // 0 is off, and is not the same as unset
     repo.setRigQuestionAutoAnswerMinutes(rig.id, null);
     expect(repo.getRigQuestionAutoAnswerMinutes(rig.id)).toBeNull();

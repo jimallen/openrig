@@ -25,7 +25,7 @@ import { issueStartupChallenge, STARTUP_PROOF_INSTRUCTION_LINE } from "./startup
 import { resolveStartupProof } from "./startup-resolver.js";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
-import { RigRepository } from "./rig-repository.js";
+import type { RigRepository } from "./rig-repository.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { SessionTransport, inspectStartupStagedText, type SendOpts } from "./session-transport.js";
 import type { OutboxPorts } from "./outbox-ports.js";
@@ -236,6 +236,8 @@ interface StartupOrchestratorDeps {
   db: Database.Database;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
   nativePermissions: NativePermissionStore;
+  /** The rig repository (workspaces-yn3o.2): handed in on the same connection, never built from a database handle in the domain. */
+  rigRepo: RigRepository;
   /** Handed on to the SessionTransport this builds (workspaces-pocg.10.5.4). */
   seatWriter: SeatWriter;
   /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
@@ -291,6 +293,7 @@ export class StartupOrchestrator {
   private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
   private appliedLaunchStore: AppliedLaunchObservationStore;
+  private readonly rigRepo: RigRepository;
   /** Sessions whose startup must end as attention_required because typing was stopped on an unreadable pane. */
   private guardAttention = new Map<string, string>();
   private sessionTransport: SessionTransport;
@@ -304,8 +307,10 @@ export class StartupOrchestrator {
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
     if (!deps.nativePermissions.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
+    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: rigRepo must share the same db handle");
     this.db = deps.db;
     this.nativePermissions = deps.nativePermissions;
+    this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -322,7 +327,7 @@ export class StartupOrchestrator {
       db: deps.db,
       seatWriter: deps.seatWriter,
       outboxPorts: deps.outboxPorts,
-      rigRepo: new RigRepository(deps.db),
+      rigRepo: deps.rigRepo,
       sessionRecords: deps.sessionRecords,
       tmuxAdapter: deps.tmuxAdapter,
       host: deps.host,
@@ -378,7 +383,7 @@ export class StartupOrchestrator {
     // guidance through here, so the rig's managed-block destination is bound once
     // for the adapter. Handover does not come here: the successor launches directly
     // and reads the file already written in its cwd.
-    const rigRepo = new RigRepository(this.db);
+    const rigRepo = this.rigRepo;
     input = { ...input, binding: { ...input.binding, nonInterruptive: rigRepo.getRigNonInterruptive(input.rigId) } };
     const claudeManagedBlockFile = rigRepo.getRigClaudeManagedBlockFile(input.rigId);
     if (claudeManagedBlockFile) input = { ...input, binding: { ...input.binding, claudeManagedBlockFile } };
@@ -962,7 +967,7 @@ export class StartupOrchestrator {
   /** workspaces-l6g3: `rig launch <rig id> <logical id>`, the verb that relaunches one seat of a running rig on its own conversation; null when the seat cannot be named. */
   private relaunchFor(input: StartupInput): string | null {
     try {
-      const rig = new RigRepository(this.db).getRig(input.rigId);
+      const rig = this.rigRepo.getRig(input.rigId);
       const node = rig?.nodes.find((candidate) => candidate.id === input.nodeId);
       return rig && node ? `rig launch ${shellQuote(rig.rig.id)} ${shellQuote(node.logicalId)}` : null;
     } catch { return null; }
@@ -971,7 +976,7 @@ export class StartupOrchestrator {
   /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
   private freshLaunchFor(input: StartupInput): string | null {
     try {
-      const rig = new RigRepository(this.db).getRig(input.rigId);
+      const rig = this.rigRepo.getRig(input.rigId);
       const node = rig?.nodes.find((candidate) => candidate.id === input.nodeId);
       return rig && node ? freshSeatLaunchCommand(node.logicalId, rig.rig.name) : null;
     } catch { return null; }

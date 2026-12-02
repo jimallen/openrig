@@ -17,6 +17,7 @@ import { claudePostureFlag, codexPostureArg, piTrust } from "../src/adapters/yol
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -141,7 +142,7 @@ describe("Seam B R6 — DB-REOPEN restart proof (dev-guard ruling)", () => {
     db1.close(); // ── daemon restart boundary ──
 
     const db2 = createDb(dbFile); // REOPEN: no in-memory RigSpec exists anymore
-    const repo2 = new RigRepository(db2);
+    const repo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const prov = repo2.getNodePolicyProvenance(mintNodeId(nodeId));
     expect(prov).not.toBeNull();
     expect(prov!.launchPosture).toBe("full_bypass"); // persisted posture is restart-stable

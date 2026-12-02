@@ -29,6 +29,7 @@ import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { PodRigInstantiator } from "../src/domain/pod-rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function rigWith(member: Partial<RigSpecPodMember> & { id: string }): RigSpec {
   return {
@@ -152,7 +153,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     mkdirSync(specRoot, { recursive: true });
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => {

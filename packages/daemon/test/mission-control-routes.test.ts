@@ -30,6 +30,7 @@ import { missionControlRoutes } from "../src/routes/mission-control.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -68,7 +69,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     const viewProjector = new ViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     const streamStore = new StreamStore(db, bus);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
@@ -277,7 +278,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
-      rigRepo: new RigRepository(db),
+      rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       probeRig: testCase.probe,
     });
     const readLayer = new MissionControlReadLayer({

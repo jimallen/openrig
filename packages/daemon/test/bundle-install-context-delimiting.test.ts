@@ -9,6 +9,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { shellArgv } from "./helpers/shell-argv.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const OFFERED = { name: "x", version: null, source: "/b.rigbundle" };
 /** The commands of a line as it delimits them: every '...' or `...` span that begins with "rig ". Empty when it sets none off. */
@@ -19,7 +20,7 @@ const wordsOf = (command: string) => shellArgv(command.slice("rig ".length));
 describe("bundle install context resolutions: commands are delimited (OF-287 nits)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => db.close());
   const runningTeam = (name: string) => {
     const rig = rigRepo.createRig(name);

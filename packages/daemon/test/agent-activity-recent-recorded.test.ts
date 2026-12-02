@@ -16,6 +16,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NOW = new Date("2026-11-22T18:00:00.000Z");
 const GEN = "gen-live";
@@ -29,7 +30,7 @@ describe("AgentActivityStore.recentRecorded", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigs = new RigRepository(db);
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });

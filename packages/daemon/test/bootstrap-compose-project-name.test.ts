@@ -10,6 +10,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookAccess = {
@@ -22,7 +23,7 @@ describe("bootstrap Compose project identity", () => {
   it.each(["success", "failure", "explicit", "ambiguous"])("uses exact predecessors and protects retained projects (%s)", async (scenario) => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
       const adapter = new ComposeServicesAdapter(async cmd => {
         commands.push(cmd);
@@ -106,7 +107,7 @@ edges: []
   it.each(["unrelated", "unarchived"])("tears down both live owners sharing an explicit project (%s)", async (scenario) => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
       const adapter = new ComposeServicesAdapter(async cmd => { commands.push(cmd); return ""; });
       const orchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
@@ -132,7 +133,7 @@ edges: []
   it.each([undefined, "explicit-project"])("persists the actual project in both record and spec (%s)", async (explicit) => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
       // Other stages only participate in constructor DB-handle checks here.
       const dbHandle = { db };

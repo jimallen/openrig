@@ -84,6 +84,7 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
 import { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
@@ -98,6 +99,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -113,6 +115,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
  */
 
 /** The members a constructor reads before its connection guard. The guard's own text is what every row asserts, so the cast cannot make a row pass. */
+type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 function partial<T>(members: Partial<T>): T {
   return members as T;
 }
@@ -130,7 +133,7 @@ afterEach(() => {
 
 /** Everything a guard's owner may ask about, on one connection. A row overrides exactly one member with its counterpart on another. */
 function on(db: DB) {
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   const eventLog = new SqliteRigEventLog(db);
@@ -348,6 +351,14 @@ const ROWS: Row[] = [
     act: (db, other) => new SessionReconciler(partial<ConstructorParameters<typeof SessionReconciler>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
   // workspaces-pocg.15.4 N1: every holder of the native permission store refuses one on another database.
+  // workspaces-yn3o.2: the orchestrators no longer build a RigRepository from their handle; each takes one and refuses one on another connection.
+  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
+    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), rigRepo: on(other).rigRepo })) },
+  { site: "domain/bootstrap-orchestrator.ts", text: "BootstrapOrchestrator: rigRepo must share the same db handle",
+    act: (db, other) => new BootstrapOrchestrator(partial<BootstrapDeps>({ db,
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ db }),
+      rigRepo: on(other).rigRepo })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
   { site: "domain/seat-status-service.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
@@ -832,7 +843,7 @@ describe("a native permission store on another database is refused before it dec
   it("a foreign store holding bypassPermissions for a seat with no selection here is refused at construction", () => {
     const db = database();
     const foreign = database();
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const seat = repo.addNode(repo.createRig("home").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     foreign.pragma("foreign_keys = OFF");
     foreign.prepare("INSERT INTO node_permission_selections (node_id, runtime, mode, actor, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?)")

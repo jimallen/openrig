@@ -17,6 +17,7 @@ import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
@@ -69,7 +70,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
   witnesses.clear();
   for (const [pid, path] of Object.entries(paths)) witnesses.set(Number(pid), path);
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = repo.createRig("prod1091"), name = "worker@prod1091";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   registry.registerSession(node.id, mintSessionName(name));

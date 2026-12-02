@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -135,7 +136,7 @@ describe("ordinary transport under current and historical questions", () => {
     for (const hook of hooks) it(`${shape} / ${hook.name}`, async () => {
       const db = createFullTestDb();
       try {
-        const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rig = repo.createRig("picker-test");
+        const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rig = repo.createRig("picker-test");
         const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, mintSessionName(name));

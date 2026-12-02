@@ -60,6 +60,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -144,7 +145,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigs = new RigRepository(db);
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     // The ten archived "eztrack" rigs of the live database, as two: each held a verify.ops node whose binding was never written.
     for (let i = 0; i < 2; i++) {

@@ -16,6 +16,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const tmuxOf = (hasSession: (name: string) => unknown) => ({ hasSession, probeSession: probeSessionFromHasSession } as unknown as Pick<TmuxAdapter, "probeSession" | "hostKind">);
 /** A seat host of the given kind answering one probe. */
@@ -125,7 +126,7 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
 describe("SessionRegistry.runtimeOfSessionName (OF-259)", () => {
   it("reads the runtime of the RUNNING row of a reused session name, not of a newer finished one", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("reuse");
     const agent = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code" });

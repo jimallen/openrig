@@ -14,6 +14,7 @@ import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("handover persistence connection", () => {
   it.each(["watchdog", "queue", "both"] as const)("refuses the %s invalidator participant on another handle before any invalidation", (mismatch) => {
@@ -23,7 +24,7 @@ describe("handover persistence connection", () => {
       const records = new SqliteSessionRecords(db);
       const registry = new SessionRegistry(db, records);
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const deps = { rigRepo: new RigRepository(db), sessionRegistry: registry, sessionRecords: records,
+      const deps = { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment() };
       const queueOn = (handle: typeof db) => {
         const bus = new EventBus(handle, new SqliteRigEventLog(handle));
@@ -63,14 +64,14 @@ describe("handover persistence connection", () => {
       const records = new SqliteSessionRecords(db);
       const registry = new SessionRegistry(db, records);
       const deps = {
-        rigRepo: new RigRepository(db), sessionRegistry: registry, sessionRecords: records,
+        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
         launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(),
       };
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
       const mismatches = [
-        { ...deps, rigRepo: new RigRepository(other) },
+        { ...deps, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(other)) },
         { ...deps, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) },
         { ...deps, sessionRecords: new SqliteSessionRecords(other) },
         { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) },

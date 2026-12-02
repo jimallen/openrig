@@ -25,6 +25,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
 const SUCCESSOR_GEN = "22222222-2222-4222-8222-222222222222";
@@ -68,8 +69,8 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   const db: Database.Database = createFullTestDb();
   cleanups.push(() => db.close());
   const resumeType = runtime === "pi" ? "pi_session_file" : "omp_session_file";
-  const rig = new RigRepository(db).createRig("runner-attr");
-  const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
+  const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("runner-attr");
+  const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
   updateResumeToken(reg, retiree.id, resumeType, retireeFile, "hook");
@@ -130,7 +131,7 @@ for (const runtime of ["pi", "omp"] as const) {
       forceSessionStatus(f.reg, restored.id, "running");
       // workspaces-mo3k: the restore's launch is not a fork, so it clears the fork's 'forked' before the harness starts; the
       // runner's first post can land before that launch records 'resumed', so it meets the cleared column.
-      new RigRepository(f.db).recordNodeContinuityOutcome(f.nodeId, null);
+      new RigRepository(new SqliteRigRepositoryRecords(f.db)).recordNodeContinuityOutcome(f.nodeId, null);
       expect((await f.post(files.own, RESTORED_GEN)).body).toMatchObject({ ok: true, tokenPersisted: true });
       expect(f.rows().find((r) => r.id === restored.id)!.resume_token).toBe(files.own);
     });

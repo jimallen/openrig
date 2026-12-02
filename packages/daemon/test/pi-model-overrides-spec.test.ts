@@ -29,6 +29,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -106,7 +107,7 @@ describe("the node keeps the overrides; a launch reads them back", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     dbs.push(db);
-    const r = new RigRepository(db);
+    const r = new RigRepository(new SqliteRigRepositoryRecords(db));
     return { db, r, rig: r.createRig("r") };
   }
 
@@ -248,7 +249,7 @@ describe("instantiating a spec stores the overrides on the node, on both creatio
   const stored = (logicalId: string) => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(db).getNodeModelOverrides(mintNodeId(row!.id));
+    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeModelOverrides(mintNodeId(row!.id));
   };
 
   it("materialize (createMemberNode)", async () => {

@@ -9,6 +9,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return async (cmd: string) => {
@@ -108,7 +109,7 @@ pods:
       "ps --format json": COMPOSE_PS_HEALTHY,
       "curl": "200",
     }));
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const serviceOrch = new ServiceOrchestrator({ rigRepo, composeAdapter });
 
     const setup = createTestApp(db);
@@ -154,7 +155,7 @@ pods:
 
     // Wire a ServiceOrchestrator that always fails boot
     const composeAdapter = new ComposeServicesAdapter(mockExec());
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const serviceOrch = new ServiceOrchestrator({ rigRepo, composeAdapter });
     // Mock boot() to return immediate failure
     vi.spyOn(serviceOrch, "boot").mockResolvedValue({
@@ -229,7 +230,7 @@ pods:
 `);
 
     const composeAdapter = new ComposeServicesAdapter(mockExec());
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const serviceOrch = new ServiceOrchestrator({ rigRepo, composeAdapter });
 
     vi.spyOn(serviceOrch, "boot").mockResolvedValue({
@@ -289,7 +290,7 @@ pods:
 
     const exec = vi.fn<ExecFn>().mockResolvedValue("");
     const composeAdapter = new ComposeServicesAdapter(exec);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const serviceOrch = new ServiceOrchestrator({ rigRepo, composeAdapter });
 
     const setup = createTestApp(db);

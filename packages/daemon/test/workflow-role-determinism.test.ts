@@ -36,6 +36,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -305,7 +306,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
     rigAId = rigRepo.createRig("factory-a").id;
     tmp = mkdtempSync(join(tmpdir(), "wf-c4-"));

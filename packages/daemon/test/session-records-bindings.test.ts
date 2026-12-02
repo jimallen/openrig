@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { Binding, BindingFields } from "../src/domain/types.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 interface Fixture { db: Database.Database; rigRepo: RigRepository; registry: SessionRegistry; records: SqliteSessionRecords; seat: () => NodeId }
 
@@ -24,7 +25,7 @@ afterEach(() => { while (open.length) open.pop()!.close(); });
 
 function fixture(db: Database.Database): Fixture {
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const records = new SqliteSessionRecords(db);
   let n = 0;

@@ -8,6 +8,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { activeOccupantAmbiguityError } from "../src/domain/active-occupant.js";
 import type { RestoreContextFields } from "../src/domain/seat-startup-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const seat = nodeId("seat-1");
 const decoded = (value: unknown) => ({ ok: true as const, value });
@@ -17,7 +18,7 @@ const probe = (value: RestoreContextFields | null) => probeStoredStartupContext(
 describe("restore-check stored context", () => {
   it("production composes both readers with the rig database and the route reads no handle", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain("const rigRepo = new RigRepository(db)");
+    expect(startup).toContain("const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db))");
     expect(startup).toContain("const sessionRecords = new SqliteSessionRecords(db,");
     expect(startup).toContain("const startupStore = sqliteStartupReadPorts(db)");
     const route = readFileSync(new URL("../src/routes/restore-check.ts", import.meta.url), "utf8");
@@ -50,7 +51,7 @@ describe("restore-check stored context", () => {
   it("uses stopped IDs from the session port to remove an otherwise ambiguous occupant", () => {
     const db = createFullTestDb();
     try {
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("restore-occupants");
       const node = repo.addNode(rig.id, logicalId("dev.impl"));
       const live = repo.getRig(rig.id)!;

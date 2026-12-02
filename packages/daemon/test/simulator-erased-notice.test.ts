@@ -20,6 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -44,7 +45,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigs = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); eventBus = new EventBus(db, new SqliteRigEventLog(db));
     // The destination check (`validateRig`) is the daemon's topology-backed one: member@rig of a rig that exists.
     queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     log = []; created = [];

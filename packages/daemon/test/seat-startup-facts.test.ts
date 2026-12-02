@@ -10,6 +10,7 @@ import { registeredPaneSql } from "../src/domain/binding-pane.js";
 import { findLatestSessionNameMatch } from "../src/domain/latest-session-name-match.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // The oracle is the original 44437f970 SQL, with only its connection receiver translated.
 function baseCandidates(db: Database.Database, nodeId?: NodeId): unknown[] {
@@ -74,7 +75,7 @@ describe("seat startup facts", () => {
   afterEach(() => db.close());
 
   it("retains the latest session, hc pane, and damaged startup error as stored", () => {
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("facts");
     const node = rigs.addNode(rig.id, logicalId("dev.impl"), { runtime: "codex" });
@@ -96,7 +97,7 @@ describe("seat startup facts", () => {
     expect(facts.latestSessionNamed("absent")).toBeUndefined();
   });
   it("matches complete base rows and ordering for a fleet, including hc and damaged error", () => {
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("parity");
     const nodes = ["alpha", "bravo", "charlie"].map((label, i) => {

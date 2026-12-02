@@ -26,6 +26,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -97,7 +98,7 @@ describe("S01/S02 P2 capture observer", () => {
     clock = Date.parse("2026-09-27T03:00:00.000Z");
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
@@ -278,9 +279,9 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("a throwing sink, a full buffer and no observer all give identical results and terminal calls", async () => {
       const baseline = await run(undefined);
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const throwing = await run({ record: () => { throw new Error("sink exploded"); } });
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(db); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const full = new CaptureObserver({ capacity: 1 });
       full.record({ seam: "probe_activity", attemptId: "fill", binding: { sessionName: "x", nodeId: null, occupant: null, pane: null },
         runtime: null, sentHash: null, pre: { state: "not_requested" }, post: { state: "not_requested" }, regexResult: {}, completedAt: "t" });

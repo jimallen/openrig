@@ -14,6 +14,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
 const NO_ROW = "01NOSUCHSESSIONROW";
@@ -25,7 +26,7 @@ const RUNTIMES = [
 
 function fixture() {
   const db: Database.Database = createFullTestDb();
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const node = repo.addNode(repo.createRig("norow").id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n;

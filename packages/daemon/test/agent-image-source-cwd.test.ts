@@ -42,6 +42,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { ulid } from "ulid";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 let tmp: string;
 let userRoot: string;
@@ -82,7 +83,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       contextUsageSchema,
       externalCliAttachmentSchema,
     ]);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     return { db, rigRepo, sessionRegistry };
   }

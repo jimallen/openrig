@@ -29,6 +29,7 @@ import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -161,8 +162,8 @@ describe("the poll tick carries the estimate into the series", () => {
   it("a Claude sidecar's cost lands on the context row with its native session", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rig = new RigRepository(db).createRig("t-rig");
-    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("t-rig");
+    const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
     const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     const dir = scratch();

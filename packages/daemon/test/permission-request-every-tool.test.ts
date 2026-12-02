@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = resolve(HERE, "../assets/plugins/openrig-core/hooks/claude.json");
@@ -114,8 +115,8 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
   const NOW = new Date("2026-11-17T10:00:05.000Z");
   const setup = () => {
     const db = createFullTestDb();
-    const rig = new RigRepository(db).createRig("r");
-    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
+    const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW });

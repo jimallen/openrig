@@ -25,6 +25,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** A fake key the shared policy redacts (`sk-` and 16+ word characters), assembled so the source holds no such literal. */
 const SECRET = ["s", "k-"].join("") + "o9o47fixture" + "Q".repeat(12);
@@ -49,7 +50,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
   beforeEach(() => {
     db = createFullTestDb();
     root = mkdtempSync(join(tmpdir(), "o9o47-"));
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });

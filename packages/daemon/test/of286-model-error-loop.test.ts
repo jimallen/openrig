@@ -48,6 +48,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -598,7 +599,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   function world() {
     const db = createFullTestDb();
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigs.createRig("eztrack");
     const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime }); forceSessionStatus(sessions, sessions.registerSession(n.id, mintSessionName(session)).id, "running"); return n; };
     mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("build.omp", "omp", "build-omp@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
@@ -705,7 +706,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
 
   function setup(opts: { cos?: boolean; queueFails?: { n: number } } = {}) {
     const db = createFullTestDb(); open.push(db);
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

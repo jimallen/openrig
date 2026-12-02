@@ -8,6 +8,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("one lifecycle store", () => {
   it("refuses each collaborator on another connection with its own text", () => {
@@ -17,7 +18,7 @@ describe("one lifecycle store", () => {
       const on = (connection: typeof db) => {
         const sessionRecords = new SqliteSessionRecords(connection);
         const registry = new SessionRegistry(connection, sessionRecords);
-        return { rigRepo: new RigRepository(connection), sessionRecords, eventBus: new EventBus(connection, new SqliteRigEventLog(connection)),
+        return { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(connection)), sessionRecords, eventBus: new EventBus(connection, new SqliteRigEventLog(connection)),
           seatWriter: new SqliteSeatWriter(connection, registry) };
       };
       const deps = on(db);
@@ -37,7 +38,7 @@ describe("one lifecycle store", () => {
   it("records the delivered startup context and spec provenance through the store", () => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigRepo.createRig("startup-map");
       const node = rigRepo.addNode(rig.id, logicalId("dev.impl"), { runtime: "codex", cwd: "/seat" });
       const sessionRecords = new SqliteSessionRecords(db);

@@ -31,6 +31,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -81,7 +82,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     writeFileSync(join(dir, "seat.log"), ""); writeFileSync(join(dir, "hop.log"), "");
     const id = ++serial; const name = `cx${id}@dr${id}`; const db = join(dir, "d.sqlite");
     const h = createDb(db); migrate(h, ALL_MIGRATIONS);
-    const rigs = new RigRepository(h); const rig = rigs.createRig(`dr${id}`);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(h)); const rig = rigs.createRig(`dr${id}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const leadRig = rigs.createRig(`lead${id}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });

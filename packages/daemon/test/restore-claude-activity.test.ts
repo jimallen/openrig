@@ -42,6 +42,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -94,7 +95,7 @@ describe("contained Claude restore activity resources", () => {
     vi.spyOn(adapter, "checkReady").mockResolvedValue({ ready: true });
     vi.spyOn(adapter, "launchHarness").mockImplementation(async (_binding, opts) => ({ ok: true,
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
-    rigs = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db));
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
     capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints, continuityStates: new SqliteContinuityStates(db) });

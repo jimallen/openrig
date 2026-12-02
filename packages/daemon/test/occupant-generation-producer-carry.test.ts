@@ -9,6 +9,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 describe("SessionRegistry — W2a producer generation reservation", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -18,7 +19,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("producer-rig");
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" }).id;

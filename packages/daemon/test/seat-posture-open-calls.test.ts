@@ -34,6 +34,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -47,7 +48,7 @@ const SEAT = "verify-sec@eztrack";
 function seat(runtime: string) {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
@@ -287,7 +288,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
   it("hooks posted to /api/activity/hooks keep their call ids, and GET /nodes names the call still open", async () => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "claude-code" });
       const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -316,7 +317,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
   it("the rig send answer (SessionTransport) names the call still open, not the newest hook", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");

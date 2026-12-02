@@ -30,6 +30,7 @@ import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { gateRecordAt } from "./gate-record.js";
+import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -70,7 +71,7 @@ const db = daemon.db;
 const guard = tmux.deliveryGuard!;
 const reconciler = daemon.deps.seatIdentityReconciler!;
 const verdicts = new SeatIdentityStore(db);
-const rigs = new RigRepository(db);
+const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
 const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
 
 const nodeOfSeat = (name: string): string | null =>

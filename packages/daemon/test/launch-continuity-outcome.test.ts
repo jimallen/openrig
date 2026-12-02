@@ -31,6 +31,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 import { recordHookResumeIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
   { pid: 100, ppid: 1, pgid: 100, tpgid: 102, executableName: "zsh", command: "-zsh", startedAt: T0 },
@@ -58,7 +59,7 @@ const resumes = adapter((opts) => ({ ok: true, ...(opts.resumeToken ? { resumeTo
 /** A seat forked by a handover: the parent's row holds PARENT, the fork's occupant recorded OWN; now the fork's row has ended and a
  *  new occupant's row is registered for the next launch. The node reads 'forked', as the handover service leaves it. */
 function forkedThenEnded() {
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("mo3k");
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
@@ -71,7 +72,7 @@ function forkedThenEnded() {
   db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
-  const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -126,7 +127,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
 
   it("a launch rewrites only its own node: another forked seat in the rig keeps 'forked'", async () => {
     const f = forkedThenEnded();
-    const other = new RigRepository(db).addNode(f.rig.id, mintLogicalId("other"), { runtime: "claude-code" });
+    const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(f.rig.id, mintLogicalId("other"), { runtime: "claude-code" });
     db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(other.id);
     expect((await f.orchestrator.startNode(f.input({ resumeToken: OWN }))).ok).toBe(true);
     expect(db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(other.id)).toEqual({ continuity_outcome: "forked" });
@@ -180,7 +181,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
 function firstFork(parentOn: "another node" | "the fork's node") {
   const f = forkedThenEnded();
   db.prepare("UPDATE nodes SET continuity_outcome = NULL WHERE id = ?").run(f.node.id);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, mintLogicalId("forked-member"), { runtime: "claude-code" });
   const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, mintSessionName("forked-member@mo3k")).id;
   forceSessionStatus(f.registry, row, "running");

@@ -23,6 +23,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000);
@@ -92,7 +93,7 @@ describe("the measured case replayed through the real store", () => {
   function build() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");
@@ -229,7 +230,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     const { store } = (() => {
       const db = createDb();
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = repo.createRig("eztrack");
       for (const [logical, session] of [["arch", "build-arch@eztrack"], ["impl", "build-impl@eztrack"]] as const) {
@@ -277,7 +278,7 @@ describe("a hook dated ahead of the clock never reads busy", () => {
   it("through the real store on an injected clock: busy when the clock reaches it only if it was within the guard", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
@@ -300,7 +301,7 @@ describe("the freshness edge", () => {
   const db = () => {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
-    const repo = new RigRepository(d);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
     const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
@@ -335,7 +336,7 @@ describe("a seat that is not running gets no posture", () => {
   const store = () => {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
-    const repo = new RigRepository(d);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
     const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
@@ -366,7 +367,7 @@ describe("the running tool and how long it has run (workspaces-o9o.4)", () => {
   function seat(runtime: string) {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
-    const repo = new RigRepository(d);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
     const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });

@@ -16,6 +16,7 @@ import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NOW = () => new Date("2026-11-25T09:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
@@ -41,7 +42,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
   function fixture(paneIds: string[]) {
     const panes: TerminalPane[] = paneIds.map((id, index) => ({ id, index, cwd: "/tmp", width: 80, height: 24, active: index === 0 }));
     const db = createFullTestDb(); databases.push(db);
-    const repo = new RigRepository(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = repo.createRig("port-rig"), name = "worker@port-rig";
     const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { role: "worker", runtime: "claude-code" });
     registry.registerSession(node.id, mintSessionName(name));

@@ -31,6 +31,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><body><div id=\"root\">OpenRig UI</div></body></html>";
 
@@ -292,7 +293,7 @@ describe("Hono server (production app)", () => {
     const db2 = createFullTestDb();
 
     // Build a self-consistent snapshotCapture on db2
-    const r2 = new RigRepository(db2);
+    const r2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
@@ -311,7 +312,7 @@ describe("Hono server (production app)", () => {
     const db2 = createFullTestDb();
 
     // Build a self-consistent orchestrator on db2
-    const r2 = new RigRepository(db2);
+    const r2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);

@@ -3,13 +3,14 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Compare the complete value to the base statement and its three optional-column reads.
 describe("handover seat facts", () => {
   it.each([false, true])("preserves the base reads with legacy columns absent=%s", (legacy) => {
     const db = createFullTestDb();
     try {
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigs.createRig("facts-rig");
       const logical = logicalId("dev.impl");
       const node = rigs.addNode(rig.id, logical, { runtime: "codex", cwd: "/seat", model: "model", codexConfigProfile: "profile", remoteControl: true });

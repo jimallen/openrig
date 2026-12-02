@@ -45,6 +45,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { readQueuedBody } from "../src/domain/seat-messaging/queued-messages.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
@@ -66,7 +67,7 @@ interface Side { db: Database.Database; app: Hono; store: MessageStore; hopCalls
 function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; senders?: SenderReturn; seatTakes?: boolean; hosts?: HostDirectory }): Side {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("far");
@@ -281,9 +282,9 @@ describe("the far daemon's accept", () => {
   it("does not accept a bound message after the seat node is removed and recreated", async () => {
     const binding = await (await far.app.fetch(new Request(`http://far/api/messages/accept-bound?seat=${encodeURIComponent(FAR_SEAT)}`))).json() as { seat: string; nodeId: string };
     expect(binding.seat).toBe(FAR_SEAT);
-    const rig = new RigRepository(far.db).findRigsByName("far")[0]!;
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(far.db)).findRigsByName("far")[0]!;
     far.db.prepare("DELETE FROM nodes WHERE id = ?").run(binding.nodeId);
-    const replacement = new RigRepository(far.db).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
+    const replacement = new RigRepository(new SqliteRigRepositoryRecords(far.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(far.db, new SqliteSessionRecords(far.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
@@ -508,9 +509,9 @@ describe("the sender's daemon", () => {
     expect(first.status).toBe(200);
     const old = rowOf(near.db, "replace-before-accept")?.target_node_id;
     expect(old).toEqual(expect.any(String));
-    const rig = new RigRepository(farSide.db).findRigsByName("far")[0]!;
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
-    const replacement = new RigRepository(farSide.db).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
+    const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(farSide.db, new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
@@ -527,9 +528,9 @@ describe("the sender's daemon", () => {
     await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept")) !== undefined, "far bound row was committed");
     const old = rowOf(farSide.db, FAR_ID("replace-after-accept"))?.target_node_id;
     expect(old).toEqual(expect.any(String));
-    const rig = new RigRepository(farSide.db).findRigsByName("far")[0]!;
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
-    const replacement = new RigRepository(farSide.db).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
+    const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(farSide.db, new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });

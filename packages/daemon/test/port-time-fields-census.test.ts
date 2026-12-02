@@ -33,23 +33,34 @@ import ts from "typescript";
 // domain (processStartStampOrNull), not an adapter, naming two debts: the domain parses the ProcessTable port's raw `ps` snapshot, and
 // the stored identity is read by SQL in four domain modules (restore-orchestrator, seat-attention-reconciler, seat-identity-reconciler,
 // session-transport). StoredNativePermissionSelection.updatedAt stays PENDING: NativePermissionStore runs its own SQL in domain/.
+// 2026-12-02 08:24Z (CoS ruling (a) on workspaces-yn3o.2, a dated base-debt reclassification): six existing fields became port types
+// when RigRepository's SQL moved behind the RigRepositoryRecords port: Node.createdAt, Node.handoverAt, RigServicesRecord.createdAt,
+// RigServicesRecord.updatedAt, and getRigSummaries' inline latestSnapshotAt and archivedAt (now on the port's summary row). Their type
+// text is unchanged from base 9c9c9e07a; PENDING_LENGTH rises 14 -> 20 by exactly these six, under that ruling only. workspaces-yn3o.3
+// converts them and lowers PENDING_LENGTH by 6.
 const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
 // with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 14;
+const PENDING_LENGTH = 20;
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
   "agent-activity.ts#AgentActivity.eventAt",
   "agent-activity.ts#AgentActivity.sampledAt",
   "rig-event-log.ts#StoredEvent.createdAt",
+  "rig-repository-records.ts#RigRepositoryRecords.archivedAt", // workspaces-yn3o.2 reclassification, CoS ruling 2026-12-02 08:24Z; workspaces-yn3o.3 converts
+  "rig-repository-records.ts#RigRepositoryRecords.latestSnapshotAt", // as above
   "slices/slice-indexer.ts#SliceRecord.lastActivityAt", // base debt unchanged at 9f3b0bba0 and 4e8d3c016, newly reachable through SliceIndex; CoS ruling 2026-11-30 02:19Z; workspaces-pocg.15 converts it
   "snapshot-repository.ts#Snapshot.createdAt",
   "types.ts#Binding.updatedAt",
   "types.ts#Checkpoint.createdAt",
   "types.ts#Edge.createdAt",
+  "types.ts#Node.createdAt", // workspaces-yn3o.2 reclassification, CoS ruling 2026-12-02 08:24Z; workspaces-yn3o.3 converts
+  "types.ts#Node.handoverAt", // as above
   "types.ts#Rig.createdAt",
   "types.ts#Rig.updatedAt",
+  "types.ts#RigServicesRecord.createdAt", // workspaces-yn3o.2 reclassification, CoS ruling 2026-12-02 08:24Z; workspaces-yn3o.3 converts
+  "types.ts#RigServicesRecord.updatedAt", // as above
   "types.ts#Session.createdAt",
   "types.ts#Session.lastSeenAt",
   "types.ts#Session.startupCompletedAt",

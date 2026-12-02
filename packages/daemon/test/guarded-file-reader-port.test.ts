@@ -24,6 +24,7 @@ import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // ---------------------------------------------------------------------------------------------------------------- fake reader
 
@@ -254,7 +255,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
   beforeEach(() => {
     root = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), "yx6-spec-")));
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     rigId = rigRepo.createRig("team").id;
     rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
   });

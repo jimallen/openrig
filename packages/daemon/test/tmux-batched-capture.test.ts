@@ -12,6 +12,7 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
@@ -168,7 +169,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
   /** A test DB with one running, tmux-bound seat per name (`<name>@r`). */
   function dbWithRunningSeats(names: string[]) {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const n of names) {

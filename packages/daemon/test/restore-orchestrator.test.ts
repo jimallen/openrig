@@ -80,6 +80,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -178,7 +179,7 @@ describe("RestoreOrchestrator", () => {
 
   beforeEach(() => {
     db = setupDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -571,7 +572,7 @@ describe("RestoreOrchestrator", () => {
 
   it("constructor throws on mismatched db handles", () => {
     const otherDb = setupDb();
-    const otherRepo = new RigRepository(otherDb);
+    const otherRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const tmux = mockTmux();
 
     expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
@@ -618,7 +619,7 @@ describe("RestoreOrchestrator", () => {
 
   it("constructor throws on mismatched snapshotCapture handle", () => {
     const otherDb = setupDb();
-    const otherRigRepo = new RigRepository(otherDb);
+    const otherRigRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
     const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
@@ -641,7 +642,7 @@ describe("RestoreOrchestrator", () => {
 
   it("constructor throws on mismatched nodeLauncher handle", () => {
     const otherDb = setupDb();
-    const otherRigRepo = new RigRepository(otherDb);
+    const otherRigRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
     const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
     const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const tmux = mockTmux();
@@ -2963,7 +2964,7 @@ describe("RestoreOrchestrator", () => {
       db.close();
       db = createDb();
       migrate(db, ALL_MIGRATIONS);
-      rigRepo = new RigRepository(db);
+      rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));

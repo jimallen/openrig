@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { classifyClaudePane } from "../src/domain/native-process-lineage.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const HOME = "/home/jima/.claude";
 const COS_DIR = "/work/eztrack/.workspaces/exec-cos";
@@ -29,7 +30,7 @@ describe("BackgroundHeldSeatNotifier", () => {
   let rigId: RigId;
   beforeEach(() => {
     db = createFullTestDb();
-    rigs = new RigRepository(db);
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const r = rigs.createRig("eztrack");
     rigId = r.id;

@@ -27,6 +27,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -62,7 +63,7 @@ describe("RigTeardownOrchestrator", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rig-teardown-"));
@@ -102,7 +103,7 @@ describe("RigTeardownOrchestrator", () => {
     const other = createDb();
     try {
       migrate(other, ALL_MIGRATIONS);
-      const foreign = new SqliteRigRecords(other, new RigRepository(other));
+      const foreign = new SqliteRigRecords(other, new RigRepository(new SqliteRigRepositoryRecords(other)));
       const own = new SqliteRigRecords(db, rigRepo);
       const build = (rigRecords: SqliteRigRecords) => () => new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
       expect(build(foreign)).toThrow("RigTeardownOrchestrator: rigRecords must share the same db handle");

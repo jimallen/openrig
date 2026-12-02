@@ -29,6 +29,7 @@ import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.j
 import type { SeatAdmission, SeatAdmissionVerdict } from "../src/domain/seat-tasks/seat-admission.js";
 import { taskRef, type TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -56,7 +57,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     mkdirSync(specRoot, { recursive: true });
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => {

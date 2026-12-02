@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -31,7 +32,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const outbox = new OutboxHandler(db);
   const rig = rigRepo.createRig("wired-rig");

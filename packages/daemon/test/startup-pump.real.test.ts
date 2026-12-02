@@ -18,6 +18,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/startup-pump-daemon.ts");
@@ -76,7 +77,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
-    const rigs = new RigRepository(handle);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const rig = rigs.createRig(`start-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));

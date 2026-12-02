@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { equalValueEvidenceCertifies } from "../src/domain/resume-token-policy.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const NAME = "dev-impl@ry8a";
@@ -36,7 +37,7 @@ describe("workspaces-ry8a: equal-value evidence never lifts the OF-162 unproven 
   beforeEach(() => {
     db = createFullTestDb();
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const rigs = new RigRepository(db);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("ry8a").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = registry.registerSession(node.id, mintSessionName(NAME)).id;
     forceSessionStatus(registry, sessionId, "running");

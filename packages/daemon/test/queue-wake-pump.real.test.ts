@@ -22,6 +22,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/wake-pump-daemon.ts");
@@ -75,7 +76,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     const db = join(dir, "d.sqlite");
     const setup = createDb(db);
     migrate(setup, ALL_MIGRATIONS);
-    const rigs = new RigRepository(setup);
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(setup));
     const rig = rigs.createRig("wake-rig");
     const sessions = new SessionRegistry(setup, new SqliteSessionRecords(setup));
     for (const [logical, session] of [["dev", seat], ["relay", "relay@wake-rig"], ["sender", "sender@wake-rig"]] as const) {

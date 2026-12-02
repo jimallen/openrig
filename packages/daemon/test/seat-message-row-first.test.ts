@@ -30,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -57,7 +58,7 @@ describe("a seat message's row", () => {
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
       sendKeys: async () => ({ ok: true }),
     });
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
@@ -100,7 +101,7 @@ describe("a seat message's row", () => {
 
     it("refuses a direct send when two nodes answer the destination name", async () => {
       const t = transport();
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const other = rigs.addNode(rigs.createRig("rig").id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
       new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName(SEAT));
       const result = await t.send(SEAT, "hello", { deliveryId: "ambiguous" });

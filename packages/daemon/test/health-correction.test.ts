@@ -25,6 +25,7 @@ import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-bindi
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -37,7 +38,7 @@ async function setup() {
   write("PREFLIGHT.md", "## Historical\nRetain reservations.\n## Current\nNormal interactive planning is not pathology.\n");
   write("trace.md", "# Retained causal testimony\nReservations outlived a corrected premise.\n");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  new RigRepository(db).createRig("rig");
+  new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("rig");
   const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const sends: unknown[] = []; queue.attachTransport({ send: async (...args) => { sends.push(args); return { ok: true, verified: true }; } });
   await queue.create({ qitemId: mintQitemId("plan"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });

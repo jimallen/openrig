@@ -25,6 +25,7 @@ import { messageId, type SeatMessageUrgency } from "../src/domain/seat-messaging
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { HC_HELD_SEND_CAP_MS } from "../src/adapters/hc-held-sends.js";
 import { TRANSPORT_MARGIN_MS } from "../src/transport-budget.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "build-ux@ez";
 const FOOTER = "  GPT-6-Sol low · /work/ez · Run the watch\n  ? for shortcuts";
@@ -49,7 +50,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");

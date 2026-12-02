@@ -29,6 +29,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -49,7 +50,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
-    const repo = new RigRepository(handle);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
     const rig = repo.createRig("sps-rig");
     rigId = rig.id;

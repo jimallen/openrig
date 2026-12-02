@@ -11,6 +11,7 @@ import { HistoryQuery } from "../src/domain/history-query.js";
 import { ChatRepository } from "../src/domain/chat-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 describe("ChatRepository", () => {
   let db: Database.Database;
@@ -21,7 +22,7 @@ describe("ChatRepository", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, chatMessagesSchema]);
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     chatRepo = new ChatRepository(db);
     const rig = rigRepo.createRig("test-rig");
     rigId = rig.id;

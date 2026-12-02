@@ -34,6 +34,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -116,7 +117,7 @@ function world(options: WorldOptions = {}) {
   const shape = options.shape ?? "shell_backed";
   const db = createFullTestDb();
   dbs.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r");
@@ -617,7 +618,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
 
   it("peers sharing the Codex home are reported, not restarted", async () => {
     const w = world();
-    const rigRepo = new RigRepository(w.db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(w.db));
     rigRepo.addNode(rigRepo.findRigsByName("r")[0]!.id, mintLogicalId("dev.peer"), { runtime: "codex", cwd: "/work" });
     const result = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(result).toMatchObject({ peers: [{ logicalId: "dev.peer", home: "unknown", effect: expect.stringContaining("Not restarted; account unverified") }] });

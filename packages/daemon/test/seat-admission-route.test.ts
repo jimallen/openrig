@@ -10,6 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // workspaces-gy8r PR-B (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"). The add_member gate: an added seat names the
 // task it is for (`rig add --task <ref>`), the ref is recorded on the node (nodes.task_ref, migration 139), and the add is refused when the ref is
@@ -193,7 +194,7 @@ describe("RigRepository.addNode: task_ref storage (gy8r, migration 139)", () => 
     const before139 = createDb();
     try {
       migrate(before139, ALL_MIGRATIONS.filter((m) => m.name !== "139_node_task_ref.sql"));
-      const repo = new RigRepository(before139);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(before139));
       const rig = repo.createRig("r");
       expect(() => repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: taskRef("workspaces-gy8r")! })).toThrow(/task_ref is missing/);
       expect(() => repo.addNode(rig.id, mintLogicalId("dev.b"), { runtime: "terminal" })).not.toThrow();
@@ -201,7 +202,7 @@ describe("RigRepository.addNode: task_ref storage (gy8r, migration 139)", () => 
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db);
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("r");
       const node = repo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "terminal", taskRef: taskRef("workspaces-gy8r")! });
       expect((db.prepare("SELECT task_ref FROM nodes WHERE id = ?").get(node.id) as { task_ref: string | null }).task_ref).toBe("workspaces-gy8r");

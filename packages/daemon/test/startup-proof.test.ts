@@ -27,6 +27,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.md" }]);
 
@@ -34,7 +35,7 @@ function setup() {
   const db = createFullTestDb();
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ db, eventBus });
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
@@ -171,7 +172,7 @@ describe("startup-proof — issue + verify", () => {
   it("IDENTITY MISMATCH: nodeId=node-a + sessionName=node-b is rejected; node-a NOT false-verified", () => {
     const challengeA = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     // A second real managed seat in the same rig.
-    const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
+    const nodeB = new RigRepository(new SqliteRigRepositoryRecords(ctx.db)).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
     const sessionNameB = "dev-worker-b@test-rig";
     new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName(sessionNameB));
 
@@ -301,7 +302,7 @@ describe("startup-proof — authenticated route ingestion", () => {
 
   it("rejects a nodeId/sessionName mismatch via the hook (404 identity_mismatch), no false-verify", async () => {
     const challengeA = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
-    const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
+    const nodeB = new RigRepository(new SqliteRigRepositoryRecords(ctx.db)).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
     new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
     const res = await post({ eventFamily: "startup_proof", nodeId: ctx.nodeId, sessionName: "dev-worker-b@test-rig", challengeId: challengeA.challengeId, answer: challengeA.expectedAnswer });
     expect(res.status).toBe(404);

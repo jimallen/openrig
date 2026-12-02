@@ -16,6 +16,7 @@ import { RigSpecExporter as RigSpecExporterClass } from "../src/domain/rigspec-e
 import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { RigRepository as RigRepoClass } from "../src/domain/rig-repository.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -230,7 +231,7 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched exporter db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    const otherRepo = new RigRepoClass(db2);
+    const otherRepo = new RigRepoClass(new SqliteRigRepositoryRecords(db2));
     const otherRegistry = new SessionRegistry(db2, new SqliteSessionRecords(db2));
     const badExporter = new RigSpecExporterClass({ rigRepo: otherRepo, sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db) });
 

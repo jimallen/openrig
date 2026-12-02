@@ -12,6 +12,7 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NODE = nodeId("node-1");
 const RIG = rigId("rig-1");
@@ -75,7 +76,7 @@ describe("SqliteNativePermissionRecords (workspaces-pocg.15.4)", () => {
   afterEach(() => { for (const db of opened.splice(0)) db.close(); });
   function fixture() {
     const db = new Database(":memory:"); opened.push(db); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-    const repo = new RigRepository(db); const rig = repo.createRig("permissions");
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = repo.createRig("permissions");
     const node = repo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "codex", cwd: "/inert/project" });
     return { db, rig: rig.id, node: node.id, store: new NativePermissionStore(new SqliteNativePermissionRecords(db)) };
   }
@@ -94,7 +95,7 @@ describe("SqliteNativePermissionRecords (workspaces-pocg.15.4)", () => {
   it("each seat reads its own selection: a sibling seat with none reads none (workspaces-pocg.15.4 N2)", () => {
     const f = fixture();
     f.store.write(f.node, { runtime: "codex", mode: "full_bypass" }, "op", "first");
-    const sibling = new RigRepository(f.db).addNode(f.rig, mintLogicalId("dev.sibling"), { runtime: "codex", cwd: "/inert/project" });
+    const sibling = new RigRepository(new SqliteRigRepositoryRecords(f.db)).addNode(f.rig, mintLogicalId("dev.sibling"), { runtime: "codex", cwd: "/inert/project" });
     const records = new SqliteNativePermissionRecords(f.db);
     expect(records.selectionOf(sibling.id)).toBeNull();
     expect(records.selectionOf(f.node)).toMatchObject({ runtime: "codex", mode: "full_bypass", actor: "op", reason: "first" });

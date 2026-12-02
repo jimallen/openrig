@@ -23,11 +23,12 @@ import { createMigratedDb, seedHostShaped } from "../helpers/seed-host-shaped.js
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { createTestApp } from "../helpers/test-app.js";
 import { inventoryOver, seatInventoryMiddleware } from "../helpers/seat-inventory.js";
+import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
 function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
 
 export function buildStallApp(db: Database.Database): Hono {
-  const repo = new RigRepository(db);
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ db, eventBus });
   const inventory = inventoryOver(db);

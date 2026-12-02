@@ -30,6 +30,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
   db.prepare("SELECT resume_type, resume_token, resume_last_probe_status AS probe, resume_last_verified IS NULL AS never_verified FROM sessions WHERE id = ?").get(sessionId);
@@ -38,8 +39,8 @@ describe("OF-162: SessionRegistry resume proof", () => {
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string;
   beforeEach(() => {
     db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const rig = new RigRepository(db).createRig("r");
-    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
+    const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = reg.registerSession(node.id, mintSessionName("dev-impl@r")).id;
     forceSessionStatus(reg, sessionId, "running");
   });
@@ -83,7 +84,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
   let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string };
   beforeEach(() => {
     db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db)); bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("r");
     const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const s = reg.registerSession(node.id, mintSessionName("r01-impl")); forceSessionStatus(reg, s.id, "running");
@@ -110,7 +111,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
       sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true), sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: vi.fn(async () => "❯ \n") });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
-    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(reg.db), eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
+    const orch = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(reg.db), eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,
@@ -151,7 +152,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string; let nodeId: string; let generation: string; let post: (event: string, gen: string | null) => Promise<Response>;
   beforeEach(() => {
     db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
     generation = reserveGeneration(reg.sessionRecords)!;

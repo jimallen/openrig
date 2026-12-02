@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -148,7 +149,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   function seat(far: Host) {
     const id = ++serial; const name = `cx${id}@xr${id}`;
     const nodeId = far.withDb((c) => {
-      const rigs = new RigRepository(c); const rig = rigs.createRig(`xr${id}`);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const rig = rigs.createRig(`xr${id}`);
       const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
       const sessions = new SessionRegistry(c, new SqliteSessionRecords(c));
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
@@ -169,7 +170,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   }
   const agentCopies = (far: Host, id: string) => far.lines("seat.log").filter((l) => l.startsWith(`agent ${id} `));
   const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.message_state === want, `${h.name} ${id} ${want}`, ms);
-  const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(c); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
+  const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
   async function pair() {
     // workspaces-tg3o: ports outside the kernel range, which the daemons bind a moment later (one from the kernel range was taken by another process listening on 0: EADDRINUSE)
     const near = host("near", await claimTestPort({ probe: probeStablePort })); const far = host("far", await claimTestPort({ probe: probeStablePort }));

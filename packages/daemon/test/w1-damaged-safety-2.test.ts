@@ -74,6 +74,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NOT_JSON = "{not json";
 
@@ -409,7 +410,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
   describe("reconcileNodeRuntimeTruth (the prior-reconciliation shortcut)", () => {
     function setup(beforeStarted?: (db: Database.Database, rigId: string, nodeId: string) => void) {
       const db = createFullTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);

@@ -22,10 +22,11 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId } from "../src/domain/seat/seat.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function world() {
   const db = createFullTestDb();
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const records = new SqliteSessionRecords(db);
   const registry = new SessionRegistry(db, records);
   const rig = rigRepo.createRig("ports-rig");

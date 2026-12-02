@@ -43,6 +43,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // `code_mode: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.code_mode) and land on the launch binding, so that
@@ -133,7 +134,7 @@ describe("code_mode: schema validation + normalization", () => {
 describe("code_mode: persistence on the node (rig repository) and export", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
   afterEach(() => { db.close(); });
 
   it("addNode persists a declared flag; nodes that never declared it carry no key at all", () => {
@@ -304,7 +305,7 @@ describe("code_mode: legacy (non-pod) restore passes the persisted declaration t
     ["ask_in_modal and code_mode", true, true],
   ])("%s", async (_label, askInModal, codeMode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -359,7 +360,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     ["launched without, then apply-spec declared code_mode -> the resume does not carry it", false],
   ])("legacy (non-pod) restore: %s", async (_label, launchedInCodeMode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -406,7 +407,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     ["launched without, then declared -> the resume does not", false],
   ])("pod-aware restore (startNode resumes with the token): %s", async (_label, launchedInCodeMode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
@@ -470,7 +471,7 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
   // fresh relaunch (the startNode binding in restore-orchestrator) instead of attemptResume.
   it.each([[true], [false]])("declared=%s", async (codeMode) => {
     const db = createFullTestDb(); dbs.push(db);
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);

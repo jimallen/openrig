@@ -35,6 +35,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -62,7 +63,7 @@ describe("a wake on a seat the pump serves", () => {
     migrate(db, ALL_MIGRATIONS);
     writes = []; hopTexts = []; seen = new Map(); gone = false;
     hopResult = { kind: "paused", reason: "seat_stopped" };
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");

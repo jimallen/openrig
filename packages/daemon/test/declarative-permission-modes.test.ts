@@ -36,6 +36,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -60,7 +61,7 @@ function binding(nodeId: string): NodeBinding {
 describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => {
   it("Level 1: explicit per-seat selection overrides member, rig, and system defaults", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -115,7 +116,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Level 2: member-level permission_policy resolves with member_spec source", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "builtin:auto" });
     rigRepo.setNodePolicyProvenance(node.id, {
@@ -136,7 +137,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Precedence: member's own permission_policy is NEVER silently outranked by a rig-wide default", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -199,7 +200,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Level 3: rig-level permission_policy: builtin:auto cascades to seats without member policy", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -222,7 +223,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Heterogeneous rig safety: Codex seats safely fall back to floor on a builtin:auto rig", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("hetero-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -265,7 +266,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Heterogeneous rig safety: Pi seats safely fall back to floor on a builtin:auto rig", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("pi-hetero-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -297,7 +298,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Level 4: system default floor applies when neither member nor rig declares a policy", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("default-rig");
     const claudeNode = rigRepo.addNode(rig.id, mintLogicalId("claude-seat"), { runtime: "claude-code" });
     const codexNode = rigRepo.addNode(rig.id, mintLogicalId("codex-seat"), { runtime: "codex" });
@@ -319,7 +320,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
 
   it("Custom flag policy: policy with launch_posture: auto resolves correctly", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("custom-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("custom-seat"), { runtime: "claude-code", permissionPolicy: "policies/my-auto.policy.md" });
     rigRepo.setNodePolicyProvenance(node.id, {
@@ -407,7 +408,7 @@ edges: []
 
   it("roundtrips permission_policy through RigSpecExporter", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
@@ -428,7 +429,7 @@ edges: []
 describe("StartupOrchestrator Declarative Integration", () => {
   it("delivers declarative permission_policy: builtin:auto to launchHarness on fresh start", async () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("start-rig");
@@ -451,7 +452,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     } as unknown as RuntimeAdapter;
 
-    const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orchestrator = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRecords: new SqliteSessionRecords(registry.db),
       eventBus,
@@ -483,7 +484,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
 describe("Restore & Handover Continuity", () => {
   it("RestoreOrchestrator.attemptResume passes declarative auto mode to Claude resume", async () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("restore-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
@@ -542,7 +543,7 @@ describe("Restore & Handover Continuity", () => {
   describe("Restore custom policy re-reading", () => {
     it("restore re-reads custom member policy changes: floor -> full_bypass", () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
@@ -628,7 +629,7 @@ description: Custom member policy
 
     it("restore re-reads custom member policy changes: full_bypass -> floor", () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
@@ -714,7 +715,7 @@ description: Custom member policy
 
     it("restore re-reads rig-level custom policy changes", () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
@@ -802,7 +803,7 @@ description: Custom rig policy
 
     it("pod-aware restore startNode preserves re-read member policy: floor -> full_bypass", async () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
@@ -864,7 +865,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -900,7 +901,7 @@ description: Custom member policy
 
     it("pod-aware restore startNode preserves re-read member policy: full_bypass -> floor", async () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
@@ -962,7 +963,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -998,7 +999,7 @@ description: Custom member policy
 
     it("pod-aware restore startNode preserves re-read rig-level custom policy changes", async () => {
       const db = createTestDb();
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-rig-policy");
@@ -1062,7 +1063,7 @@ description: Custom rig policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+        const startupOrch = new StartupOrchestrator({ rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
           db,
           sessionRecords: new SqliteSessionRecords(registry.db),
           eventBus,
@@ -1098,7 +1099,7 @@ description: Custom rig policy
 
   it("SeatHandoverService passes declarative auto mode to successor launcher", async () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const discoveryRepo = new SqliteDiscoveryRepository(db);
@@ -1123,7 +1124,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
@@ -1158,7 +1159,7 @@ description: Custom rig policy
 describe("SeatStatusService Provenance Reporting", () => {
   it("reports honest effective permission provenance across cascade levels", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("provenance-rig");
@@ -1182,7 +1183,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
     registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
 
     // Member-level provenance: member's own builtin:locked is NOT outranked by rig
     const memberStatus = statusService.getStatus("member-seat@provenance-rig");
@@ -1238,7 +1239,7 @@ describe("SeatStatusService Provenance Reporting", () => {
 
   it("reports fallbackReason for Codex and Pi seats inheriting or declaring builtin:auto", () => {
     const db = createTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("fallback-rig");
@@ -1255,7 +1256,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
     registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
-    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    const statusService = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
 
     const codexStatus = statusService.getStatus("codex-seat@fallback-rig");
     expect(codexStatus).toMatchObject({

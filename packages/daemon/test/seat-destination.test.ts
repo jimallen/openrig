@@ -16,6 +16,7 @@ import { findUnmatchedDestination, seatMemberOf, type LocalSeatDirectory } from 
 import { SqliteLocalSeatDirectory } from "../src/adapters/sqlite-local-seat-directory.js";
 import { unmatchedDestinationAdvisory } from "../src/routes/queue.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** The closure as it was in startup.ts, verbatim apart from its two inputs. */
 function oldTopologyDestinationAdvisory(db: Database.Database, rigRepo: RigRepository, sessionRef: string) {
@@ -58,7 +59,7 @@ function oldTopologyDestinationAdvisory(db: Database.Database, rigRepo: RigRepos
 function seededDatabase() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = (id: string, name: string, archived = false) => {
     db.prepare("INSERT INTO rigs (id, name, created_at, updated_at) VALUES (?,?,datetime('now'),datetime('now'))").run(id, name);
     if (archived) db.prepare("UPDATE rigs SET archived_at = datetime('now') WHERE id = ?").run(id);

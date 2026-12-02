@@ -19,6 +19,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -420,7 +421,7 @@ describe("ResumeMetadataRefresher", () => {
   it("FR-4: a sidecar token another live seat holds is not written, and the daemon log says so once", async () => {
     const db = createFullTestDb();
     try {
-      const rigs = new RigRepository(db);
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const held = "0199c0de-0000-7000-8000-00000000f5f5";
       const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, mintSessionName("dev-a@one"));

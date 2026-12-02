@@ -43,6 +43,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -68,7 +69,7 @@ function seedSeat(db: Database.Database, opts: {
   tmuxPane?: string;
   terminalAddress?: string;
 }): { nodeId: string; sessionId: string } {
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const existing = db.prepare("SELECT id FROM rigs WHERE name = ?").get(opts.rig ?? "rig") as { id: string } | undefined;
   const rigId = existing?.id ?? rigRepo.createRig(opts.rig ?? "rig").id;
@@ -123,7 +124,7 @@ describe("registeredPaneOf and registeredPaneSql: an hc seat registers its termi
 describe("session registry and rig repository carry terminal_address", () => {
   it("updateBinding writes attachment_type and terminal_address on insert and on update; a partial update keeps both", () => {
     const db = fullDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
 
@@ -145,7 +146,7 @@ describe("session registry and rig repository carry terminal_address", () => {
 
   it("a binding written without a type is still a tmux row with no address (the column default stays 'tmux')", () => {
     const db = fullDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" }))
@@ -156,7 +157,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     const old = createDb();
     databases.push(old);
     migrate(old, ALL_MIGRATIONS.filter((m) => m.name < "121"));
-    const rigRepo = new RigRepository(old);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(old));
     const registry = new SessionRegistry(old, new SqliteSessionRecords(old));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" })).toMatchObject({ tmuxPane: "%1", terminalAddress: null });

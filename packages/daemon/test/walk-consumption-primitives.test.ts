@@ -42,6 +42,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // The generation route reads these two from the app context (startup.ts builds them from the host's process table).
 type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver; seatInventory: SeatInventory } };
@@ -86,7 +87,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
@@ -432,7 +433,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(stateDir, { recursive: true, force: true }); });
 
   function seedCodex(metaId = threadId) {
-    const repo = new RigRepository(db);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("codex-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex" });
     const seat = "dev-codex@codex-rig";

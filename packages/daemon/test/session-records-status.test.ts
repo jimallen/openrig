@@ -16,6 +16,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
@@ -23,7 +24,7 @@ afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close();
 function world() {
   const db = createFullTestDb();
   open.push(db);
-  const rigRepo = new RigRepository(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("rig-s").id;
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
@@ -184,7 +185,7 @@ describe("supersedeLiveSessions", () => {
     open.push(db, other);
     try {
       migrate(db, migrationsForFullTestDb);
-      const rigRepo = new RigRepository(db);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const seat = rigRepo.addNode(rigRepo.createRig("rig-race").id, mintLogicalId("race")).id;
       const id = "session-race";
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, intentionally_stopped, startup_status, last_seen_at) VALUES (?, ?, ?, 'running', 0, 'pending', '2000-01-01 00:00:00')")

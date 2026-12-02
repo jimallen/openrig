@@ -34,6 +34,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -100,7 +101,7 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     dbs.push(db);
-    const r = new RigRepository(db);
+    const r = new RigRepository(new SqliteRigRepositoryRecords(db));
     return { db, r, rig: r.createRig("r") };
   }
   it("migration 127 adds the nullable column; stored as 1; a seat without it reads false", () => {
@@ -128,7 +129,7 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS.filter((m) => !m.name.startsWith("127_")));
     dbs.push(db);
-    const r = new RigRepository(db);
+    const r = new RigRepository(new SqliteRigRepositoryRecords(db));
     expect(() => r.addNode(r.createRig("r").id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true })).toThrow(/migration 127 has not run/);
     expect(r.getNodeLinkOperatorModels(mintNodeId("x"))).toBe(false);
   });
@@ -233,7 +234,7 @@ describe("instantiating a spec stores the declaration on the node, on both creat
   const stored = (logicalId: string) => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(db).getNodeLinkOperatorModels(mintNodeId(row!.id));
+    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeLinkOperatorModels(mintNodeId(row!.id));
   };
   it("materialize (createMemberNode)", async () => {
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("arch", { pi: { link_operator_models: true } }), rawMember("sec")]), RIG_ROOT);

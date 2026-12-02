@@ -14,6 +14,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // Exercise the real adapter classifier over a delayed, inert tmux reply.
 // Send deliberately omits the optional delivery guard to test the shared writer too.
@@ -36,7 +37,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         let now = start + 100;
         let started = false;
         const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-          db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), now: () => new Date(now),
+          db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), now: () => new Date(now),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;
             await pendingProbe;
@@ -98,7 +99,7 @@ describe("absence observation with no registered pane", () => {
       }
       const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
       const transport = new SessionTransport({ seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, rigRepo: new RigRepository(db), sessionRecords: new SqliteSessionRecords(registry.db),
+        db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(registry.db),
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });
       expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });

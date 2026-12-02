@@ -45,6 +45,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -57,7 +58,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     registry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const liveRig = rigRepo.createRig("alpha");
@@ -245,7 +246,7 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
   }
   function seed(archivedFirst: boolean) {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean) => {
       const rig = rigRepo.createRig(rigName);
@@ -304,7 +305,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   const BOUND = "dev-impl@alpha";
   function seed() {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean, pane: string) => {
       const rig = rigRepo.createRig(rigName);
@@ -334,7 +335,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
 
   it("with two live rigs bound to the name, the newest binding answers deterministically", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const bind = (rigName: string) => {
       const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });

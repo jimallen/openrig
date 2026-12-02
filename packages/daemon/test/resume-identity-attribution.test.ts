@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const RUNTIMES = [
   { runtime: "claude-code", resumeType: "claude_id", parent: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", own: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -33,8 +34,8 @@ type Row = { id: string; status: string; resume_token: string | null };
  *  retiree's generation minted first and the successor's current. `forked` marks the node a fork whose own id is pending. */
 function handedOver(runtime: string, resumeType: string, retireeId: string, forked: boolean) {
   const db: Database.Database = createFullTestDb();
-  const rig = new RigRepository(db).createRig("attr");
-  const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
+  const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("attr");
+  const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
   updateResumeToken(reg, retiree.id, resumeType, retireeId, "hook");
@@ -133,7 +134,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
       it("an unreadable occupant ledger on a first-ever launch (the node's only row) is written as today", async () => {
         const db: Database.Database = createFullTestDb();
         try {
-          const repo = new RigRepository(db);
+          const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
           const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running')").run(node.id, SEAT);
           db.exec("DROP TABLE occupant_tenures");
@@ -151,7 +152,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
       it("a pre-ledger node with history (no tenure row, the ledger readable): an unregistered generation is written as today", async () => {
         const db: Database.Database = createFullTestDb();
         try {
-          const repo = new RigRepository(db);
+          const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
           const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW1OLD', ?, ?, 'exited')").run(node.id, SEAT);
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW2NEW', ?, ?, 'running')").run(node.id, SEAT);
@@ -225,7 +226,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
       it("first-ever launch: on a node with no tenure yet, a hook naming its unregistered generation is written as today", async () => {
         const db: Database.Database = createFullTestDb();
         try {
-          const repo = new RigRepository(db);
+          const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
           const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
           const row = db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running') RETURNING id").get(node.id, SEAT) as { id: string };

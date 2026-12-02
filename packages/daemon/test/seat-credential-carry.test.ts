@@ -11,6 +11,7 @@ import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const CRED = `orseat1_${"c".repeat(43)}`;
 const cleanup: Array<() => void> = [];
@@ -28,7 +29,7 @@ if (process.argv.includes('--help')) { console.log('--permission-mode <mode> (ch
 console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? null, actor: process.env.BEADS_ACTOR ?? null }));\n`);
     fs.chmodSync(executable, 0o700);
     const db = createFullTestDb(); cleanup.push(() => db.close());
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev"), { runtime: "claude-code", cwd });
     const managed = new ClaudeManagedLaunch(db, { PATH: bin, HOME: home }, {}, () => [], createNodeCliProbe());
     return { managed, node };

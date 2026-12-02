@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 let dir: string;
 beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(nodePath.join(os.tmpdir(), "seat-refusal-"))); });
@@ -44,7 +45,7 @@ describe("(a) a refused shared Codex login stops the launch: no session is creat
     fs.mkdirSync(codex, { mode: 0o700 });
     put(nodePath.join(codex, "auth.json"), '{"note":"login"}', 0o644);
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
@@ -71,7 +72,7 @@ describe("Jim's edge (CoS 17:47Z): the shared CODEX_HOME/auth.json is judged its
     fs.mkdirSync(seatHome, { recursive: true });
     fs.symlinkSync(nodePath.join(codex, "auth.json"), nodePath.join(seatHome, "auth.json"));
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();

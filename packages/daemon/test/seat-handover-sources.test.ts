@@ -32,6 +32,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const nodePorts = { shelf: createNodeSeatRecapShelf(), markers: createNodeRestorePendingMarkerSource() };
 
@@ -70,7 +71,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(db);
+    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     discoveryRepo = new SqliteDiscoveryRepository(db);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -119,7 +120,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   }
 
   function newService(): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchObservations: new AppliedLaunchObservationStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
@@ -323,7 +324,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       }
       db.close();
       db = createFullTestDb();
-      rigRepo = new RigRepository(db);
+      rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));
@@ -348,7 +349,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       expect(step?.description).toContain(SEAT_HANDOVER_SOURCE_CAPABILITIES[mode as keyof typeof SEAT_HANDOVER_SOURCE_CAPABILITIES].contextCarrier);
       db.close();
       db = createFullTestDb();
-      rigRepo = new RigRepository(db);
+      rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
       eventBus = new EventBus(db, new SqliteRigEventLog(db));

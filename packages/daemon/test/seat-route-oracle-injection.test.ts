@@ -32,6 +32,7 @@ import { seatLifecycleService, seatRoutes } from "../src/routes/seat.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { setContextValue } from "./helpers/context.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   const app = new Hono();
@@ -120,7 +121,7 @@ describe("Wave-O B1 — production handover construction injects the one activit
 describe("P16 A1 — the lifecycle-route construction injects the occupant invalidator", () => {
   it("seatLifecycleService(c) passes the context's occupantInvalidator to SeatLifecycleService", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const invalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant: vi.fn() };
     const writer = new InMemorySeats();
@@ -135,7 +136,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
 
   it("workspaces-pocg.10.5.6: seatLifecycleService(c) hands the context's seat writer on", () => {
     const db = createFullTestDb();
-    const rigRepo = new RigRepository(db);
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
