@@ -24,6 +24,8 @@ describe("readComposer with the cursor from the same read", () => {
   it("a draft that is exactly the placeholder, cursor after it, is a draft: nothing pasted", () => {
     expect(decide(EMPTY, at(PROMPT, 2 + PLACEHOLDER.length))).toBe("draft");
     expect(decide(EMPTY, at(PROMPT, 5))).toBe("draft");
+    // A newline typed after the placeholder-like text: the cursor is at the text's column, but on the line below the prompt.
+    expect(decide(EMPTY, at(PROMPT + 1, 2))).toBe("draft");
   });
 
   it("a bare prompt with the cursor at its start is empty; with it further on, something is there", () => {
@@ -40,6 +42,13 @@ describe("readComposer with the cursor from the same read", () => {
   it("a staged body with a ` · ` line of its own, cursor on its marker: enter_only (the footer is the last such line)", () => {
     const lines = ["› one", "  a · b", `  ${MARKER}`, "", FOOTER];
     expect(decide(lines, at(2, 2 + MARKER.length), `one\na · b\n${MARKER}`)).toBe("enter_only");
+  });
+
+  it("a text reading stands whole when the cursor is in the composer: the cursor adds nothing to it", () => {
+    const lines = ["› one", `  ${MARKER}`, "", FOOTER];
+    const read = readCodexComposer(lines.join("\n"));
+    expect(read).toMatchObject({ kind: "text", lines: ["one", MARKER] });
+    expect(readComposer(snap(lines, at(1, 2 + MARKER.length)))).toEqual(read);
   });
 
   it("someone else's draft with the cursor inside it holds", () => {
