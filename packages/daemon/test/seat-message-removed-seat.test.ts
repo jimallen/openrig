@@ -21,7 +21,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
@@ -764,7 +764,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   describe("rig shrink", () => {
     const POD_SEATS = ["dev-a@eztrack", "dev-b@eztrack"];
     const shrinkFixture = () => {
-      const pod = new PodRepository(db).createPod(mintRigId(liveRigId), "crew", "Crew");
+      const pod = new SqlitePodRepository(db).createPod(mintRigId(liveRigId), "crew", "Crew");
       for (const member of ["a", "b"]) {
         const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId(`dev.${member}`), { runtime: "codex", podId: pod.id });
         // What the launch left in the event log (the removal itself is written by shrinkPod, through removeNode).

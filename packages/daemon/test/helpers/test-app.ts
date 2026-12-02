@@ -148,7 +148,7 @@ import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
 import { RigSpecPreflight } from "../../src/domain/rigspec-preflight.js";
 import { RigInstantiator, PodRigInstantiator } from "../../src/domain/rigspec-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
-import { PodRepository } from "../../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
 import type { RuntimeAdapter } from "../../src/domain/runtime-adapter.js";
 import { ClaudeResumeAdapter } from "../../src/adapters/claude-resume.js";
@@ -420,7 +420,7 @@ export function createTestApp(
     ...(opts?.notifyHeldSeats ? { notifyHeldSeats: opts.notifyHeldSeats } : {}),
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
   });
-  const podRepo = new PodRepository(db);
+  const podRepo = new SqlitePodRepository(db);
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   const exec: ExecFn = async () => "";
   const rigSpecPreflight = new RigSpecPreflight({ rigRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });

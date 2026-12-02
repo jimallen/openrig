@@ -15,7 +15,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./test-app.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
-import { PodRepository } from "../../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
@@ -180,7 +180,7 @@ export function createRestoreHarness(): RestoreHarness {
   const inst = new PodRigInstantiator({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust,
-    db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
+    db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": adapter },
     tmuxAdapter: tmux,

@@ -23,7 +23,7 @@ import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-obse
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -408,7 +408,7 @@ edges: []
   it("roundtrips permission_policy through RigSpecExporter", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("export-rig");

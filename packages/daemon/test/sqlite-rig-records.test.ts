@@ -9,7 +9,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RigId } from "../src/domain/rig-id.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -230,11 +230,11 @@ describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
   it("stores pod.deleted FIRST, then removes the pod, and its seat keeps its row unpodded", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("p1-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     const member = seat(rigRepo, rig.id, "dev.impl", pod.id);
     const event = records.deletePod(rig.id, pod.id);
     expect(event).toMatchObject({ type: "pod.deleted", rigId: rig.id, podId: pod.id });
-    expect(new PodRepository(db).getPodsForRig(rig.id)).toEqual([]);
+    expect(new SqlitePodRepository(db).getPodsForRig(rig.id)).toEqual([]);
     expect(rigRepo.getRig(rig.id)!.nodes.map((node) => [node.id, node.podId])).toEqual([[member.id, null]]);
     expect(orderOf(db)).toEqual(["pod.deleted"]);
   });
@@ -242,19 +242,19 @@ describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
   it("an event that cannot be written leaves the pod in place", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("p2-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     breakEvents(db);
     expect(() => records.deletePod(rig.id, pod.id)).toThrow();
-    expect(new PodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
+    expect(new SqlitePodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
   });
 
   it("a delete that fails after the event was stored takes the event back with it", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("p3-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     db.exec("CREATE TRIGGER refuse_pod_delete BEFORE DELETE ON pods BEGIN SELECT RAISE(ABORT, 'refused'); END");
     expect(() => records.deletePod(rig.id, pod.id)).toThrow(/refused/);
-    expect(new PodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
+    expect(new SqlitePodRepository(db).getPodsForRig(rig.id)).toHaveLength(1);
     expect(eventsOf(db, "pod.deleted")).toEqual([]);
   });
 });
@@ -296,9 +296,9 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
       discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
     });
     const rig = rigRepo.createRig("s-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
     const heard: Array<{ type: string; seq: number; podGone: boolean }> = [];
-    bus.subscribe((event) => { if (event.type === "pod.deleted") heard.push({ type: event.type, seq: event.seq, podGone: new PodRepository(db).getPodsForRig(rig.id).length === 0 }); });
+    bus.subscribe((event) => { if (event.type === "pod.deleted") heard.push({ type: event.type, seq: event.seq, podGone: new SqlitePodRepository(db).getPodsForRig(rig.id).length === 0 }); });
     const result = await lifecycle.shrinkPod(rig.id, pod.id);
     expect(result.ok && result.status, JSON.stringify(result)).toBe("ok");
     const stored = eventsOf(db, "pod.deleted");

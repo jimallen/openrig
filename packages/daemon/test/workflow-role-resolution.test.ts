@@ -25,7 +25,8 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -259,7 +260,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     rigRepo = new RigRepository(db);
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
     const rigA = rigRepo.createRig("factory-a");
     rigAId = rigA.id;
     tmp = mkdtempSync(join(tmpdir(), "wf-fac1-"));

@@ -16,7 +16,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { migrationsForFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -160,7 +160,7 @@ function fixture(managedBlocksYaml: string, opts?: { claudeMd?: string; claudeLo
 
 function wire(db: ReturnType<typeof createDb>, home: string) {
   const rigRepo = new RigRepository(db);
-  const podRepo = new PodRepository(db);
+  const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();

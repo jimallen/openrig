@@ -329,7 +329,7 @@ import { resolveStartup } from "./startup-resolver.js";
 import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, filterProtectedProjections, type ProjectionPlan } from "./projection-planner.js";
 import { ProjectionManifestStore } from "./projection-manifest-store.js";
 import { StartupOrchestrator } from "./startup-orchestrator.js";
-import { PodRepository } from "./pod-repository.js";
+import type { PodRepository } from "./pod-repository.js";
 import type { AttentionNode, Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { StartupAction, StartupFile } from "./startup-block.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";

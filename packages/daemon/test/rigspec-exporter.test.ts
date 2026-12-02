@@ -18,7 +18,8 @@ import { LegacyRigSpecSchema as RigSpecSchema } from "../src/domain/rigspec-sche
 import { LegacyRigSpecCodec as RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec as PodRigSpecCodec } from "../src/domain/rigspec-codec.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { RigNotFoundError } from "../src/domain/errors.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { LegacyRigSpec } from "../src/domain/types.js";
@@ -274,7 +275,7 @@ describe("RigSpecExporter (pod-aware)", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
     exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
   });
 

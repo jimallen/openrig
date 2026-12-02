@@ -2,7 +2,8 @@
 // on one connection, the event through appendEventInTransaction (U7 rule A). The rig repository stays the writer of the rows.
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
-import { PodRepository } from "../domain/pod-repository.js";
+import type { PodRepository } from "../domain/pod-repository.js";
+import { SqlitePodRepository } from "./sqlite-pod-repository.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { Committed, EdgeCommitted, EdgeToAdd, RigRecords, SpecSourceAudit, SpecSourceCommitted, UnarchiveCommitted } from "../domain/rig-records.js";
@@ -15,7 +16,7 @@ export class SqliteRigRecords implements RigRecords {
   constructor(private readonly db: Database.Database, private readonly rigRepo: RigRepository) {
     // The check the spec-source service used to make over the repository and the event bus (same text), now over the one connection this adapter writes on.
     if (rigRepo.db !== db) throw new Error("SqliteRigRecords: the rig repository must share the adapter's db handle");
-    this.podRepo = new PodRepository(db);
+    this.podRepo = new SqlitePodRepository(db);
   }
 
   archiveRig(rigId: RigId): Committed {

@@ -15,7 +15,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -149,7 +149,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
   it("FAILED launch: recordConsumption called once with { incrementForkCount: false } only", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
@@ -187,7 +187,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
   it("SUCCESSFUL launch: recordConsumption called twice — pre-launch (false) + post-launch success (true)", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
@@ -228,7 +228,7 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
   async function launch(library: AgentImageLibraryService) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();

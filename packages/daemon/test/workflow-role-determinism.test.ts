@@ -23,7 +23,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
 import type { WorkflowSpec } from "../src/domain/workflow-types.js";
@@ -305,7 +306,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
     rigRepo = new RigRepository(db);
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
     rigAId = rigRepo.createRig("factory-a").id;
     tmp = mkdtempSync(join(tmpdir(), "wf-c4-"));
     specPath = join(tmp, "replay.yaml");

@@ -7,7 +7,7 @@ import type { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { LegacyRigSpecCodec as RigSpecCodec } from "../src/domain/rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { RigSpecCodec as PodRigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { migrate } from "../src/db/migrate.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -81,7 +81,7 @@ describe("Rigspec export routes", () => {
 
   it("GET /api/rigs/:rigId/spec preserves a persisted pod-aware workspace", async () => {
     const rig = rigRepo.createRig("workspace-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), {
       runtime: "claude-code",
       podId: pod.id,
@@ -638,7 +638,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
 
   it("POST /api/rigs/import/workspace changes only workspace_json and is idempotent", async () => {
     const rig = rigRepo.createRig("host-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "terminal",
       podId: pod.id,

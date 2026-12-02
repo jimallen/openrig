@@ -8,7 +8,7 @@
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
-import { PodRepository } from "../../daemon/src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../../daemon/src/adapters/sqlite-pod-repository.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
 import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../../daemon/src/domain/session-registry.js";
@@ -32,7 +32,7 @@ async function produced(paneCommand: string) {
   const db = createFullTestDb(); dbs.push(db);
   const { app, rigRepo, sessionRegistry } = createTestApp(db);
   const rig = rigRepo.createRig("k3qe-rig");
-  const pod = new PodRepository(db).createPod(rig.id, "dev", "dev");
+  const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "dev");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.odd"), { runtime: "claude-code", podId: pod.id });
   const session = sessionRegistry.registerSession(node.id, mintSessionName(SESSION));
   forceSessionStatus(sessionRegistry, session.id, "running");

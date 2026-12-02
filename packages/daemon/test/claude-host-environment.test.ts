@@ -11,7 +11,7 @@ import { nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/native-claude
 import { claudeAuthReaderEnv, claudeAuthStatusReader } from "../src/domain/provider/claude-auth-status-reader.js";
 import type { ClaudeAuthStatusRequest, RunClaudeAuthStatus } from "../src/domain/provider/claude-auth-status-run.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -144,14 +144,14 @@ describe("the instantiator expands a member's ~/ Claude home against the host's 
       const inst = new PodRigInstantiator({
         catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-        db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+        db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
         fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
         adapters: {},
       });
       const rig = rigRepo.createRig("ilu0b-rig");
-      const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+      const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
       const { node } = db.transaction(() => inst.createMemberNode({
         rigId: rig.id, qualifiedId: mintLogicalId("dev.impl"), podId: pod.id, rigRoot: "/tmp",
         member: { id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "/tmp", claudeConfigDir: "~/.claude-cel" },

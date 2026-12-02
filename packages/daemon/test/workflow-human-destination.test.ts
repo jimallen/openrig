@@ -14,7 +14,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { resolveWorkflowHumanDestination } from "../src/domain/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -186,7 +186,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   it.each(["project", "overdue"] as const)("%s preserves capability, preferred and no-match routing while exposing read faults", async (channel) => {
     add("owner-one");
     const rigs = new RigRepository(db);
-    const pod = new PodRepository(db).createPod(mintRigId("r"), "dev", "dev");
+    const pod = new SqlitePodRepository(db).createPod(mintRigId("r"), "dev", "dev");
     const node = rigs.addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
     db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES('orch-session',?,'dev-orch@rig','running')").run(node.id);
@@ -254,7 +254,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
 
   it("reports the selected owner, no-match, and read faults without converting an unknown to human fallback", async () => {
     add("owner-one");
-    const pod = new PodRepository(db).createPod(mintRigId("r"), "dev", "dev");
+    const pod = new SqlitePodRepository(db).createPod(mintRigId("r"), "dev", "dev");
     const node = new RigRepository(db).addNode(mintRigId("r"), mintLogicalId("dev.orch"), { role: "orch", runtime: "codex", cwd: dir,
       podId: pod.id, agentRef: "local:agents/fixture", profile: "default" });
     db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES('reader-orch',?,'dev-orch@rig','running')").run(node.id);

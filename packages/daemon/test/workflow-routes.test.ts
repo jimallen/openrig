@@ -27,7 +27,8 @@ import { workflowRoutes } from "../src/routes/workflow.js";
 // regressions for the new bound-rig HTTP status mapping.
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
@@ -746,7 +747,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
     runtime = new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     app = buildApp({ eventBus: bus, runtime });
     rigRepo = new RigRepository(db);
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
     tmp = mkdtempSync(join(tmpdir(), "wf-routes-boundrig-"));
   });
 

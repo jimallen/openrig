@@ -4,7 +4,7 @@ import ts from "typescript";
 import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 
@@ -35,7 +35,7 @@ describe("restore continuity gate port", () => {
     const db = createFullTestDb();
     try {
       const rigRepo = new RigRepository(db);
-      const pods = new PodRepository(db);
+      const pods = new SqlitePodRepository(db);
       const rig = rigRepo.createRig("restore-port");
       const live = rigRepo.addNode(rig.id, logicalId("dev.live"));
       const absent = rigRepo.addNode(rig.id, logicalId("dev.absent"));

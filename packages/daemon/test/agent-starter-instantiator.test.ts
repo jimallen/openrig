@@ -27,7 +27,7 @@ import os from "node:os";
 import path from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -165,7 +165,7 @@ function setupWithStarter(opts: {
 
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
-  const podRepo = new PodRepository(db);
+  const podRepo = new SqlitePodRepository(db);
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = mockTmux();

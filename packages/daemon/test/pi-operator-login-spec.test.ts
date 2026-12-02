@@ -17,7 +17,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { operatorModelsLinkDiscoveryWarnings, rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -134,10 +134,10 @@ describe("the node keeps the declaration; a launch reads it back", () => {
   });
   it("the exporter writes it back on the member (export -> import keeps it) and only on the seat that has it", () => {
     const { db, r, rig } = repo();
-    const pod = new PodRepository(db).createPod(rig.id, "build", "Build", {});
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "build", "Build", {});
     r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", piLinkOperatorModels: true });
     r.addNode(rig.id, mintLogicalId("build.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/s", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(rig.id);
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "arch", piLinkOperatorModels: true })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*piLinkOperatorModels/);
   });

@@ -6,7 +6,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -35,7 +35,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
     try {
       migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const podRepo = new PodRepository(db);
+      const podRepo = new SqlitePodRepository(db);
       const rig = rigRepo.createRig("shrink-fixture"), pod = podRepo.createPod(rig.id, "crew", "Crew");
       // The daemon's own adapter carries the delivery guard (a managed launch needs its lease); the seats are made by a second,
       // unguarded one over the same core, the way a person or an earlier daemon would have made them.

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -239,7 +239,7 @@ describe("Session routes", () => {
 
   it("POST .../launch routes pod-aware nodes through launchNodeSubset (OPR.0.3.4.11)", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("pod-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
@@ -280,7 +280,7 @@ describe("Session routes", () => {
       killSession: vi.fn(async () => {}),
     };
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: tmuxMock as any });
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("probe-fail-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
@@ -315,7 +315,7 @@ describe("Session routes", () => {
 
   it("POST .../nodes/launch-subset returns no_usable_snapshot without snapshot", async () => {
     const { app, rigRepo } = createTestApp(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("subset-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
@@ -336,7 +336,7 @@ describe("Session routes", () => {
     // A successful fresh launch starts each harness: the route needs runtime adapters (as startup
     // wires them) and the snapshot needs each node's startup context (#107).
     const { app, rigRepo } = createTestApp(db, { wireRuntimeAdapters: true });
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("multi-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
@@ -388,7 +388,7 @@ describe("Session routes", () => {
 
   it("POST .../nodes/launch-subset plan discloses non-target effects before mutation", async () => {
     const { app, rigRepo } = createTestApp(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("plan-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const driver = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
@@ -428,7 +428,7 @@ describe("Session routes", () => {
 
   it("POST .../nodes/launch-subset does NOT report an awaiting-decision restore as a successful launch (FR-7)", async () => {
     const { app, rigRepo } = createTestApp(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("fr7-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });

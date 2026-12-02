@@ -23,6 +23,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { sqliteSeatHandoverPersistence } from "../src/adapters/sqlite-seat-handover-persistence.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
@@ -60,6 +61,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
+import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
@@ -143,6 +145,7 @@ function on(db: DB) {
     snapshotRepo: new SqliteSnapshotRepository(db),
     checkpointStore: new SqliteCheckpointStore(db),
     continuityStates: new SqliteContinuityStates(db),
+    podRepo: new SqlitePodRepository(db),
     watchdogJobs: new SqliteWatchdogJobs(db),
     workflowInstances: new SqliteWorkflowInstances(db),
     workflowStepTrails: new SqliteWorkflowStepTrails(db),
@@ -309,6 +312,8 @@ const ROWS: Row[] = [
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
     act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+  { site: "domain/rigspec-exporter.ts", text: "RigSpecExporter: podRepo must share the same db handle",
+    act: (db, other) => new RigSpecExporter({ ...on(db), podRepo: on(other).podRepo }) },
   { site: "domain/session-registry.ts", text: "SessionRegistry: the session records must share the registry's db handle",
     act: (db, other) => new SessionRegistry(db, on(other).sessionRecords) },
   ...(["sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({

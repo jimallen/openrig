@@ -12,7 +12,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -110,7 +110,7 @@ describe("PodRigInstantiator", () => {
   ) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
@@ -472,7 +472,7 @@ profiles:
   it("dedupes role guidance when the same file is referenced by resources.guidance and startup.files", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
@@ -748,7 +748,7 @@ profiles:
 
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
@@ -805,7 +805,7 @@ profiles:
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(db);
     expect(() => new PodRigInstantiator({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new PodRepository(db2), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db),
+      db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new SqlitePodRepository(db2), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db),
       eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), launchGenerations: testLaunchGenerations(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(db2), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: db2, sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       fsOps: mockFs({}), adapters: {},
@@ -1295,7 +1295,7 @@ profiles:
     // Create a setup where startup always fails after launch
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    const podRepo = new PodRepository(db);
+    const podRepo = new SqlitePodRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();

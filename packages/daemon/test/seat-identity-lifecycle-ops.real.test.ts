@@ -19,7 +19,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -68,7 +68,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
   async function lab() {
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db)), podRepo = new PodRepository(db);
+    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db)), podRepo = new SqlitePodRepository(db);
     const rigName = `ops${++counter}`;
     const rig = rigRepo.createRig(rigName), pod = podRepo.createPod(rig.id, "crew", "Crew");
     const seeder = new HcAdapter(scratch.client());

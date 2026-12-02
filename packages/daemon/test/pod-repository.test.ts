@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
@@ -14,7 +15,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
   });
 
   afterEach(() => {
@@ -140,10 +141,55 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     expect(rigRepo.getRig(rig.id)).toBeNull();
   });
 
+  // workspaces-yt9v: the behaviour the SQL move must keep, pinned against the base class before it moved.
+  it("a pod's createdAt is the text its row holds, read back verbatim by every read", () => {
+    const rig = rigRepo.createRig("text-rig");
+    const pod = podRepo.createPod(rig.id, "dev", "Dev");
+    expect(pod.createdAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    db.prepare("UPDATE pods SET created_at = ? WHERE id = ?").run("2031-03-04 05:06:07", pod.id);
+    expect(podRepo.getPod(pod.id)?.createdAt).toBe("2031-03-04 05:06:07");
+    expect(podRepo.getPodByNamespace(rig.id, "dev")?.createdAt).toBe("2031-03-04 05:06:07");
+    expect(podRepo.getPodsForRig(rig.id).map((p) => p.createdAt)).toEqual(["2031-03-04 05:06:07"]);
+  });
+
+  it("lists a rig's pods by createdAt, not by insertion or id, and only that rig's", () => {
+    const rig = rigRepo.createRig("order-rig");
+    const other = rigRepo.createRig("other-rig");
+    const inserted = ["a", "b", "c"].map((ns) => podRepo.createPod(rig.id, ns, ns.toUpperCase()).namespace);
+    podRepo.createPod(other.id, "z", "Z");
+    const byId = (db.prepare("SELECT namespace FROM pods WHERE rig_id = ? ORDER BY id").all(rig.id) as { namespace: string }[]).map((r) => r.namespace);
+    // Ulids minted in one millisecond are not ordered, so the expected order is chosen to differ from both the id and the insertion order.
+    const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((ix) => ix.map((i) => inserted[i]!));
+    const expected = perms.find((p) => p.join() !== byId.join() && p.join() !== inserted.join())!;
+    expected.forEach((ns, i) => db.prepare("UPDATE pods SET created_at = ? WHERE rig_id = ? AND namespace = ?").run(`2031-01-0${i + 1} 00:00:00`, rig.id, ns));
+    expect(podRepo.getPodsForRig(rig.id).map((p) => p.namespace)).toEqual(expected);
+  });
+
+  it("a miss reads null, and a namespace is looked up within its own rig", () => {
+    const rig = rigRepo.createRig("miss-rig");
+    const other = rigRepo.createRig("miss-other");
+    podRepo.createPod(other.id, "dev", "Dev");
+    expect(podRepo.getPod("no-such-pod")).toBeNull();
+    expect(podRepo.getPodByNamespace(rig.id, "dev")).toBeNull();
+    expect(podRepo.getPodByNamespace(other.id, "dev")?.label).toBe("Dev");
+  });
+
+  it("deleting a pod removes that pod only, and stores absent options as null", () => {
+    const rig = rigRepo.createRig("delete-rig");
+    const keep = podRepo.createPod(rig.id, "keep", "Keep");
+    const gone = podRepo.createPod(rig.id, "gone", "Gone");
+    podRepo.deletePod(gone.id);
+    expect(podRepo.getPod(gone.id)).toBeNull();
+    expect(podRepo.getPodsForRig(rig.id).map((p) => p.id)).toEqual([keep.id]);
+    expect(keep).toMatchObject({ rigId: rig.id, namespace: "keep", label: "Keep", summary: null, continuityPolicyJson: null });
+  });
+
   // T6: repository methods use the shared DB handle correctly
   it("repository methods use the shared DB handle", () => {
     expect(rigRepo.db).toBe(db);
-    expect(podRepo.db).toBe(db);
-    expect(rigRepo.db).toBe(podRepo.db);
+    expect(podRepo.sharesConnectionWith(db)).toBe(true);
+    expect(podRepo.sharesConnectionWith(rigRepo.db)).toBe(true);
+    const other = createFullTestDb();
+    try { expect(podRepo.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
   });
 });

@@ -257,7 +257,8 @@ import again (`agent-resolver.ts:251`).
 - `rigspec-instantiator.ts` — dual-stack `RigInstantiator`
   (`rigspec-instantiator.ts:40`) plus `PodRigInstantiator` (`:531`).
 - `rigspec-exporter.ts` — dual-format live rig export to YAML/JSON.
-- `pod-repository.ts` — pod CRUD plus live continuity-state CRUD.
+- `pod-repository.ts` — the `PodRepository` port: pod create, read, list and delete;
+  `adapters/sqlite-pod-repository.ts` runs its SQL. Continuity state is `ContinuityStates`.
 
 `routes/rigspec.ts` is the dual-format seam; a parsed spec with a `pods` array
 takes the pod-aware path (`routes/rigspec.ts:95`): validate

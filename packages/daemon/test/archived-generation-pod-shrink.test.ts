@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -40,7 +40,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
 
   function generation(status: "running" | "exited") {
     const rig = rigRepo.createRig(RIG);
-    const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
     const node = rigRepo.addNode(rig.id, mintLogicalId("crew.lead"), { runtime: "claude-code", podId: pod.id });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, status);
@@ -143,7 +143,7 @@ describe("#141 shrink target members sharing a session name", () => {
       tmuxAdapter: { killSession, probeSession: probeSessionFromHasSession, hasSession: vi.fn(async (name: string) => name === FALLBACK) } as unknown as TmuxAdapter,
     });
     const rig = rigRepo.createRig("shared-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
     for (const id of ["crew.a", "crew.b"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", podId: pod.id });
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SHARED)).id, "running");

@@ -7,7 +7,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { applyProjectRig } from "../src/domain/project-rig.js";
 import { parse as parseYaml } from "yaml";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -148,10 +148,10 @@ describe("remote_control: persistence on the node (rig repository)", () => {
 
   it("the pod-aware exporter writes the declaration back into the exported member (export -> import keeps it)", () => {
     const rig = rigRepo.createRig("r");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev", {});
     rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", remoteControl: true });
     rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
-    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
+    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = spec.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "cos")!.remoteControl).toBe(true);
     expect(members.find((m) => m.id === "plain")!.remoteControl).toBeUndefined();

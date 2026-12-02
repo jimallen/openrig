@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -19,7 +19,7 @@ function fresh() {
   const db = createFullTestDb();
   opened.push(db);
   const rigRepo = new RigRepository(db);
-  return { db, rigRepo, registry: new SessionRegistry(db, new SqliteSessionRecords(db)), pods: new PodRepository(db), directory: new SqliteRigDirectory(db) };
+  return { db, rigRepo, registry: new SessionRegistry(db, new SqliteSessionRecords(db)), pods: new SqlitePodRepository(db), directory: new SqliteRigDirectory(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });
 

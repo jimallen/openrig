@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { previewContinuity } from "../src/domain/restore-plan-preview.js";
@@ -11,7 +11,7 @@ describe("preview continuity port", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(db);
-      const pods = new PodRepository(db);
+      const pods = new SqlitePodRepository(db);
       const rig = rigs.createRig("continuity-parity");
       const a = rigs.addNode(rig.id, logicalId("a"));
       const b = rigs.addNode(rig.id, logicalId("b"));

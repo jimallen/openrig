@@ -7,7 +7,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -130,7 +130,7 @@ describe("SeatStatusService", () => {
 
   it("resolves canonical pod coordinates for never-launched, dotted-member and stopped seats", () => {
     const rig = rigRepo.createRig("seat-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Development");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Development");
     rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId: pod.id });
     rigRepo.addNode(rig.id, mintLogicalId("dev.member.dot"), { runtime: "terminal", podId: pod.id });
     const stopped = rigRepo.addNode(rig.id, mintLogicalId("dev.stopped"), { runtime: "terminal", podId: pod.id });
@@ -160,7 +160,7 @@ describe("SeatStatusService", () => {
   it("the status route resolves an adopted seat by canonical, logical and raw session references", async () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
-    const pod = new PodRepository(db).createPod(rig.id, "dev", "Development");
+    const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Development");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId: pod.id });
     setup.sessionRegistry.registerClaimedSession(node.id, "adopted-private-name");
 

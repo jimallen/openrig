@@ -16,7 +16,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
@@ -75,7 +75,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     const inst = new PodRigInstantiator({
       catalogPathJudgeIo: io, env: {}, host, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io, specRoots: () => specRoots }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo: new PodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       startupOrchestrator: new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host, guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
       fsOps: lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) }),
@@ -106,7 +106,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
     const { db, rigRepo, inst } = build();
     try {
       const rig = rigRepo.createRig("ilu0-n1-node");
-      const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
+      const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
       const { node } = db.transaction(() => inst.createMemberNode({
         rigId: rig.id, qualifiedId: mintLogicalId("dev.sh"), podId: pod.id, rigRoot: root,
         member: { id: "sh", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: `$${VAR}/app` },
@@ -125,7 +125,7 @@ describe("the instantiator's cwd sites expand a $VAR from its host", () => {
       writeFileSync(specPath, terminalSpec(`$${VAR}/app`), { mode: 0o644 });
       const rig = rigRepo.createRig("ilu0-n1");
       rigRepo.setRigSpecSource(rig.id, specPath);
-      new PodRepository(db).createPod(rig.id, "dev", "Dev");
+      new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.sh"), { runtime: "terminal", agentRef: "builtin:terminal", profile: "none" });
       const read = await inst.readSeatStartupFromSpec({ rigId: rig.id, nodeId: node.id, adapter: readyAdapter, sessionName: "dev-sh@ilu0-n1" });
       expect(read, JSON.stringify(read)).toMatchObject({ kind: "spec", plan: { cwd: nodePath.join(hostTarget, "app") } });

@@ -148,7 +148,7 @@ import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
-import { PodRepository } from "./domain/pod-repository.js";
+import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
 import { RigInstantiator } from "./domain/rigspec-instantiator.js";
 import { Reconciler } from "./domain/reconciler.js";
@@ -1101,7 +1101,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     } catch { /* logging must never throw */ }
   }
 
-  const podRepo = new PodRepository(db);
+  const podRepo = new SqlitePodRepository(db);
   const rigSpecExporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords, podRepo });
   // workspaces-o9o.65, reconciled in o9o.11: the Pi a seat launches, resolved on the PATH of a login shell started the way a seat's is
   // (hostReadiness's probe terminal, defined below; read only when a preflight runs). A test that injects its own exec gets no probe

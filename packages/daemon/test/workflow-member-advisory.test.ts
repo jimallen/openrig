@@ -20,7 +20,8 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { PodRepository } from "../src/domain/pod-repository.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { rigMemberExists } from "../src/domain/workflow-role-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -297,7 +298,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
     rigRepo = new RigRepository(db);
-    podRepo = new PodRepository(db);
+    podRepo = new SqlitePodRepository(db);
     const buildRig = rigRepo.createRig("acme-build");
     buildRigId = buildRig.id;
     // The real member the valid/typo pair discriminates against, a
