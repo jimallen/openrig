@@ -382,6 +382,7 @@ const SINGLE_TESTS: Record<string, number> = {
 
 /** Test-tree recursive deletes the parser cannot prove, by `<file>|<enclosing function>|<target>`: how many, and why each deletes only its own. */
 const LISTED_TESTS: Record<string, { count: number; why: string }> = {
+  "daemon/test/startup.test.ts|it(callback)|releases": { count: 1, why: "The test verifies OPENRIG_HOME has the hermetic fixture prefix and marker and that os.homedir is its user-home sibling before creating and removing its .agents-release child." },
   "cli/test/bundle-configuration.test.ts|afterEach(callback)|dir": { count: 1, why: "rigDir and privateTmp are this file's mkdtemp roots; staged holds stageConfiguration's stagingDir (makeOwnedTemp)" },
   "cli/test/codex-auth-leakhunt.test.ts|it(callback)|p.profileDir": { count: 1, why: "<home>/auth-profiles, home a mkdtemp root of this file, read back through resolveCodexHome" },
   "cli/test/daemon-lifecycle.test.ts|it(callback)|path.join(OPENRIG_DIR, name)": { count: 1, why: "an entry the test itself added to OPENRIG_DIR (not there before it ran); OPENRIG_DIR is OPENRIG_HOME, and OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },

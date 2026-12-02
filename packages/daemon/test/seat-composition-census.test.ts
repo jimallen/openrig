@@ -260,6 +260,9 @@ describe("seat composition census", () => {
       'packages/daemon/src/domain/seat-handover-service.ts:3118052ef629913f#1',
       'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#1',
       'packages/daemon/src/domain/seat-model-error-loop-notice.ts:6004cc88c080e0e4#2',
+      // Human-readable logical seat references in persona health notices.
+      'packages/daemon/src/domain/seat-persona-health.ts:557d7947c1027445#1',
+      'packages/daemon/src/domain/seat-persona-health.ts:55dcba6db72e8736#1',
       'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#1',
       'packages/daemon/src/domain/seat-startup-source.ts:44385ad738d23b33#2',
       'packages/ui/src/lib/topology-activity.ts:cb5c1ec573e2650c#1',
