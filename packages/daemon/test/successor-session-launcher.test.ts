@@ -18,6 +18,7 @@ import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { __shimSource } from "../src/domain/git-worktree-shim.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { codexSeatHomePath } from "../src/domain/codex-seat-home.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("SuccessorSessionLauncher", () => {
@@ -269,15 +270,47 @@ describe("SuccessorSessionLauncher", () => {
     });
   });
 
-  it("tells the handover result when the per-seat codex home could not be made, and still hands over", async () => {
+  // workspaces-o5hv (Jim, 2026-12-01: refuse; reverses o9o.151's shared-home fallback for this case). This row was "tells the handover
+  // result when the per-seat codex home could not be made, and still hands over": the same blocked home now stops the handover before
+  // the retiree is touched, naming the failure, so the successor never starts on the shared home.
+  it("workspaces-o5hv: a per-seat codex home that cannot be made (ENOTDIR) stops the handover before the retiree is touched, naming the failure", async () => {
     fs.writeFileSync(path.join(seatHomes, "codex-seats"), "not a directory");
     const res = await launcher().createSuccessor({
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: mintSessionName("dev-impl@rig"),
+      occupantGeneration: "g-1",
     });
-    expect(res.ok).toBe(true);
-    if (!res.ok) throw new Error("expected ok");
-    expect((res.warnings ?? []).filter((w) => w.includes("codex per-seat CODEX_HOME seeding failed"))).toHaveLength(1);
+    expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", replacementStarted: false });
+    if (res.ok) throw new Error("expected a refusal");
+    expect(res.message).toContain("ENOTDIR");
+    expect(res.message).toContain("never launches on the shared");
+    expect(res.message).toContain("left as it is");
+    expect(signalPaneProcess).not.toHaveBeenCalled();
+    expect(respawnPane).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.getuid?.() === 0)("workspaces-o5hv: a seat-home link that cannot be made (EACCES) stops the handover before the retiree is touched", async () => {
+    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-o5hv-shared-"));
+    const seatHome = codexSeatHomePath(seatHomes, mintSessionName("dev-impl@rig"));
+    try {
+      fs.writeFileSync(path.join(shared, "AGENTS.md"), "shared agents notes\n");
+      fs.mkdirSync(seatHome, { recursive: true });
+      fs.chmodSync(seatHome, 0o500); // the seat home exists but takes no new link
+      const res = await launcher(undefined, shared).createSuccessor({
+        node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+        departingSessionName: mintSessionName("dev-impl@rig"),
+        occupantGeneration: "g-1",
+      });
+      expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", replacementStarted: false });
+      if (res.ok) throw new Error("expected a refusal");
+      expect(res.message).toContain("EACCES");
+      expect(signalPaneProcess).not.toHaveBeenCalled();
+      expect(respawnPane).not.toHaveBeenCalled();
+    } finally {
+      fs.chmodSync(seatHome, 0o700);
+      fs.rmSync(shared, { recursive: true, force: true });
+    }
   });
 
   it("o9o.123: the successor launch's own warnings ride the handover result (a Code Mode answer it did not write)", async () => {

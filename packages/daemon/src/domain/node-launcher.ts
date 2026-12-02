@@ -301,17 +301,22 @@ export class NodeLauncher {
           // operator in the launch result, not only on the daemon console.
           codexSeatWarnings.push(...seatHome.warnings);
         } catch (err) {
-          // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made; only an ordinary
-          // seeding failure falls back to the shared home.
+          // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made.
           if (err instanceof InvalidSharedCodexHomeError) {
             return { ok: false, code: "codex_home_invalid", message: `${logicalId}: ${err.message}` };
           }
           if (err instanceof CredentialFileRefusedError) {
             return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
           }
-          codexSeatWarnings.push(
-            `codex per-seat CODEX_HOME seeding failed (${err instanceof Error ? err.message : String(err)}); seat launches on the shared home and may inherit a foreign session identity`,
-          );
+          // workspaces-o5hv (Jim, 2026-12-01; reverses o9o.151's shared-home fallback for this case): any other failure to make the seat's
+          // own home also stops the launch before any session is made, naming the failure. A Codex seat never launches on the shared
+          // home, where it could take another seat's app-server identity. Optional assets that are absent are skipped inside the seeding
+          // and never reach here.
+          return {
+            ok: false,
+            code: "codex_seat_home_failed",
+            message: `${logicalId}: this Codex seat's own CODEX_HOME could not be made (${err instanceof Error ? err.message : String(err)}); no session was started, because a Codex seat never launches on the shared home: fix the cause and launch it again`,
+          };
         }
       }
       // The one place a session is made for a seat, so every launch that comes through here carries the persisted declaration.

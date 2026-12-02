@@ -30,7 +30,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
-import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { sessionName as mintSessionName, deriveSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -944,12 +944,82 @@ describe("NodeLauncher", () => {
       expect(result.warnings?.some((w) => w.includes(CODEX_MARKER))).toBe(false);
     });
 
-    it("a failed per-seat CODEX_HOME is reported and the launch still succeeds", async () => {
-      const result = await launchWith("codex", await homeWithBlockedDirs({ codex: true }));
+    // workspaces-o5hv (Jim, 2026-12-01: refuse to launch; reverses o9o.151's shared-home fallback for this case). This row was "a failed
+    // per-seat CODEX_HOME is reported and the launch still succeeds": the same blocked home now refuses the launch, names the failure,
+    // and makes no session, so no Codex seat runs on the shared home. The other forms of the failure are the rows below it.
+    it("workspaces-o5hv: a per-seat CODEX_HOME that cannot be made (ENOTDIR) refuses the launch, names the failure, and creates no session", async () => {
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const result = await launchWith("codex", await homeWithBlockedDirs({ codex: true }), createSession);
+      expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
+      if (result.ok) throw new Error("expected a refusal");
+      expect(result.message).toContain("ENOTDIR");
+      expect(result.message).toContain("codex-seats");
+      expect(result.message).toContain("never launches on the shared");
+      expect(createSession).not.toHaveBeenCalled();
+    });
+
+    it.skipIf(process.getuid?.() === 0)("workspaces-o5hv: a per-seat CODEX_HOME the disk refuses (EACCES) refuses the launch and creates no session", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "eacces-home-"));
+      await fs.mkdir(path.join(home, "codex-seats"), { mode: 0o500 });
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      try {
+        const result = await launchWith("codex", home, createSession);
+        expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
+        if (result.ok) throw new Error("expected a refusal");
+        expect(result.message).toContain("EACCES");
+        expect(createSession).not.toHaveBeenCalled();
+      } finally {
+        await fs.chmod(path.join(home, "codex-seats"), 0o700);
+      }
+    });
+
+    it.skipIf(process.getuid?.() === 0)("workspaces-o5hv: a seat-home link that cannot be made refuses the launch and creates no session", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "link-home-"));
+      const shared = await fs.mkdtemp(path.join(fakeHomes, "link-shared-"));
+      await fs.writeFile(path.join(shared, "AGENTS.md"), "shared agents notes\n");
+      const rig = rigRepo.createRig("warn-link");
+      rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime: "codex" });
+      const seatHome = codexSeatHomePath(home, deriveSessionName("warn-link", mintLogicalId("seat-a")));
+      await fs.mkdir(seatHome, { recursive: true });
+      await fs.chmod(seatHome, 0o500); // the seat home exists but takes no new link
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      try {
+        const result = await createLauncher(mockTmuxAdapter({ createSession }), { OPENRIG_HOME: home, CODEX_HOME: shared }).launchNode(rig.id, mintLogicalId("seat-a"));
+        expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
+        if (result.ok) throw new Error("expected a refusal");
+        expect(result.message).toContain("EACCES");
+        expect(result.message).toContain("AGENTS.md");
+        expect(createSession).not.toHaveBeenCalled();
+      } finally {
+        await fs.chmod(seatHome, 0o700);
+      }
+    });
+
+    it("workspaces-o5hv: an unexpected error while the seat home is made refuses the launch, naming it, and creates no session", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "unexpected-home-"));
+      const rig = rigRepo.createRig("warn-unexpected");
+      rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime: "codex" });
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = mockTmuxAdapter({ createSession });
+      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry),
+        credentialFiles: { read: (file, policy) => TMP_CREDENTIAL_FILES.read(file, policy), inspect: () => { throw new Error("o5hv: the reader broke"); } },
+        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux,
+        host: { ...hostOfAdapter(tmux), homeDir: () => fakeHomes, openrigHome: () => home }, sessionEnv: { OPENRIG_HOME: home } });
+      const result = await launcher.launchNode(rig.id, mintLogicalId("seat-a"));
+      expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
+      if (result.ok) throw new Error("expected a refusal");
+      expect(result.message).toContain("o5hv: the reader broke");
+      expect(createSession).not.toHaveBeenCalled();
+    });
+
+    it("workspaces-o5hv CONTROL: a seat home that can be made launches on that home, never the shared one, with no seeding warning", async () => {
+      const home = await fs.mkdtemp(path.join(fakeHomes, "made-home-"));
+      const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
+      const result = await launchWith("codex", home, createSession);
       expect(result.ok).toBe(true);
-      if (!result.ok) throw new Error("expected ok");
-      expect(result.warnings?.filter((w) => w.includes(CODEX_MARKER))).toHaveLength(1);
-      expect(result.warnings?.some((w) => w.includes(SHIM_MARKER))).toBe(false);
+      if (!result.ok) throw new Error(result.message);
+      expect(createSession.mock.calls[0]![2]?.CODEX_HOME).toBe(codexSeatHomePath(home, result.sessionName));
+      expect((result.warnings ?? []).some((w) => w.includes(CODEX_MARKER))).toBe(false);
     });
 
     // OF-115: a profile withheld for carrying a seat identity, and a shared config.toml that sets one, used to be
@@ -994,10 +1064,11 @@ describe("NodeLauncher", () => {
       expect(result.warnings).toBeUndefined();
     });
 
+    // workspaces-o5hv: a codex seeding failure now refuses the launch (rows above), so the fork's warning here is the shim's alone.
     it("keeps the fork's warnings and upstream's tmux warnings together", async () => {
       const result = await launchWith(
         "codex",
-        await homeWithBlockedDirs({ shim: true, codex: true }),
+        await homeWithBlockedDirs({ shim: true }),
         async () => ({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }),
       );
       expect(result.ok).toBe(true);
@@ -1005,9 +1076,9 @@ describe("NodeLauncher", () => {
       // Order is not part of the contract: every consumer of launchNode warnings forwards or spreads them
       // (none indexes by position), so assert the set, each exactly once.
       const warnings = result.warnings ?? [];
-      expect(warnings).toHaveLength(3);
+      expect(warnings).toHaveLength(2);
       expect(warnings.filter((w) => w.includes(SHIM_MARKER))).toHaveLength(1);
-      expect(warnings.filter((w) => w.includes(CODEX_MARKER))).toHaveLength(1);
+      expect(warnings.filter((w) => w.includes(CODEX_MARKER))).toHaveLength(0);
       expect(warnings.filter((w) => w === "identity cleanup skipped: boom")).toHaveLength(1);
     });
   });

@@ -430,8 +430,13 @@ module.
   The file also holds the trust and settings every seat needs, so OpenRig does not refuse or
   rewrite it: this is an accepted residual that the operator owns. A profile file
   (`*.config.toml`) that carries an identity is different: it is moved aside on every launch.
-- **A seat home that cannot be prepared** for a reason other than a missing path still lets
-  the launcher fall back to the shared `CODEX_HOME`; that is warned, not refused.
+- **A seat home that cannot be prepared refuses the launch** (workspaces-o5hv, Jim
+  2026-12-01, reversing o9o.151's fallback for this case). Any error that escapes the seeding
+  (a permission error, a file where a folder must go, a read-only disk, a failed link, or an
+  unexpected error) makes `NodeLauncher` and `SuccessorSessionLauncher` return
+  `codex_seat_home_failed`, naming the failure, before a session is made or the retiree is
+  touched. A Codex seat never launches on the shared `CODEX_HOME`. A shared entry that is
+  simply absent is skipped inside the seeding and is not a failure.
 
 ## See also
 

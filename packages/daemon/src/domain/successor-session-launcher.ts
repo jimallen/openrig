@@ -242,9 +242,9 @@ export class SuccessorSessionLauncher {
     });
     // Same per-seat codex home as fresh launches (see codex-seat-home.ts):
     // without it the successor's codex re-inherits the shared app-server's
-    // frozen first-launcher identity. Fail-open: a seeding failure keeps the
-    // sessionEnv's projected (shared) CODEX_HOME rather than blocking the
-    // handover.
+    // frozen first-launcher identity. Fail-closed (workspaces-o5hv): a home that
+    // cannot be made stops the handover before the retiree is touched; the
+    // successor never starts on the shared CODEX_HOME.
     const seatHomeWarnings: string[] = [];
     if (input.node.runtime === "codex") {
       try {
@@ -258,16 +258,19 @@ export class SuccessorSessionLauncher {
         env["CODEX_HOME"] = seatHome.path;
         seatHomeWarnings.push(...seatHome.warnings); // OF-115: returned as warnings; the handover result carries them and rig seat handover prints them
       } catch (err) {
-        // workspaces-o9o.151 (ruling (a)): a credential refusal stops the handover before the retiree is touched; only an ordinary
-        // seeding failure keeps the shared-home fallback.
+        // workspaces-o9o.151 (ruling (a)): a credential refusal stops the handover before the retiree is touched.
         if (err instanceof InvalidSharedCodexHomeError) {
           return { ok: false, code: "codex_home_invalid", step: "resolve_pane", replacementStarted: false, message: `${departingSession}: ${err.message}` };
         }
         if (err instanceof CredentialFileRefusedError) {
           return { ok: false, code: "seat_credential_refused", step: "resolve_pane", replacementStarted: false, message: `${departingSession}: ${err.message}` };
         }
-        // seeding failed — keep the sessionEnv projection, and say so (a fresh launch says it too)
-        seatHomeWarnings.push(`codex per-seat CODEX_HOME seeding failed (${err instanceof Error ? err.message : String(err)}); the successor launches on the shared home and may inherit a foreign session identity`);
+        // workspaces-o5hv (Jim, 2026-12-01; reverses o9o.151's shared-home fallback for this case): any other failure to make the seat's
+        // own home stops the handover the same way, naming the failure, as a fresh launch does.
+        return {
+          ok: false, code: "codex_seat_home_failed", step: "resolve_pane", replacementStarted: false,
+          message: `${departingSession}: the successor's own CODEX_HOME could not be made (${err instanceof Error ? err.message : String(err)}); the handover stopped and the current occupant was left as it is, because a Codex seat never launches on the shared home: fix the cause and hand over again`,
+        };
       }
     }
     // workspaces-o9o.50: the same worktree placement shim a fresh launch gets (NodeLauncher), first on the successor's

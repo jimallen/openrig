@@ -47,8 +47,8 @@ export interface CredentialFileReader {
 
 /**
  * A credential file the rule refused, raised where the refusal must stop an operation instead of degrading it (o9o.151 fix, CoS
- * ruling (a): a Codex seat whose shared login fails the codex-auth policy is not launched at all, while an ordinary seeding failure
- * keeps its shared-home fallback). The message names the file and the fix.
+ * ruling (a): a Codex seat whose shared login fails the codex-auth policy is not launched at all; since workspaces-o5hv an ordinary
+ * seeding failure stops the launch too, under its own code). The message names the file and the fix.
  */
 export class CredentialFileRefusedError extends Error {
   constructor(readonly file: string, readonly problem: CredentialFileProblem, message: string) {
