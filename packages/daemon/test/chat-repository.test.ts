@@ -9,6 +9,7 @@ import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
+import { chatSearch } from "../src/domain/chat-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -38,7 +39,7 @@ describe("SqliteChatMessages", () => {
     const history = new HistoryQuery({ host: fixedHostEnvironment(),
       transcriptsRoot: "/unused-chat-only-fixture",
       exec: async () => { throw new Error("chat search must not invoke a process"); },
-      chatSearchFn: (id, pattern) => chatRepo.searchChat(id, pattern),
+      chatSearchFn: chatSearch(chatRepo),
     });
     expect(history.searchChat(mintRigId(rigId), `What about ${keyword}?`).map((row) => row.body)).toEqual([`We discussed ${keyword}`]);
     expect(history.searchChat(mintRigId(rigId), "What is the")).toEqual([]);
