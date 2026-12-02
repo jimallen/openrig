@@ -1012,6 +1012,18 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
 
 
 describe("persona raw delivery evidence", () => {
+  it("reports both delivered roles when one byte read fails", async () => {
+    const fs = { ...mockFs({ "/rig/a.md": "a", "/rig/b.md": "b" }), readFileBytes: (path: string) => {
+      if (path.endsWith("a.md")) throw new Error("transient"); return Buffer.from("b");
+    } };
+    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
+    const files: ResolvedStartupFile[] = ["a", "b"].map((name) => ({ orientation: "role", path: `${name}.md`, absolutePath: `/rig/${name}.md`, ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }));
+    const send = vi.fn(() => Promise.resolve());
+    const result = await adapter.deliverStartup(files, makeBinding(), send);
+    expect(send.mock.calls.length).toBe(2);
+    expect(result.deliveredRoleFiles).toEqual(["/rig/a.md", "/rig/b.md"]);
+    expect(result.deliveredFiles?.map((file) => file.absolutePath)).toEqual(["/rig/b.md"]);
+  });
   it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
     const raw = Buffer.from([0x61, byte, 0x62]);
     const fs = { ...mockFs({ "/rig/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };

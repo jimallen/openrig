@@ -80,6 +80,8 @@ export interface StartupDeliveryResult {
   failed: Array<{ path: string; error: string }>;
   /** Digest the role bytes already read by the adapter, only after delivery succeeds. */
   deliveredFiles?: Array<{ absolutePath: string; digest: string }>;
+  /** Every role actually delivered, including roles for which byte evidence was unavailable. */
+  deliveredRoleFiles?: string[];
 }
 
 export interface ReadinessResult {

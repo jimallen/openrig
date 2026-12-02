@@ -831,6 +831,19 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
 
 
 describe("Pi persona raw delivery evidence", () => {
+  it("reports both delivered roles when one byte read fails", async () => {
+    const fs = { ...memFs({ "/work/a.md": "a", "/work/b.md": "b" }), readFileBytes: (path: string) => {
+      if (path.endsWith("a.md")) throw new Error("transient"); return Buffer.from("b");
+    } };
+    const adapter = adapterWith(fs, mockTmux());
+    const files: ResolvedStartupFile[] = ["a", "b"].map((name) => ({ orientation: "role", path: `${name}.md`, absolutePath: `/work/${name}.md`, ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }));
+    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/work" };
+    const send = vi.fn(() => Promise.resolve());
+    const result = await adapter.deliverStartup(files, binding, send);
+    expect(send.mock.calls.length).toBe(2);
+    expect(result.deliveredRoleFiles).toEqual(["/work/a.md", "/work/b.md"]);
+    expect(result.deliveredFiles?.map((file) => file.absolutePath)).toEqual(["/work/b.md"]);
+  });
   it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
     const raw = Buffer.from([0x61, byte, 0x62]);
     const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };

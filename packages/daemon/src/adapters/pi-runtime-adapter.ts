@@ -195,6 +195,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     let delivered = 0;
     const failed: Array<{ path: string; error: string }> = [];
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
+    const deliveredRoleFiles: string[] = [];
 
     for (const file of files) {
       try {
@@ -229,8 +230,9 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
           }
         }
         delivered++;
-        if (raw && file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
-          try { deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(raw).digest("hex") }); }
+        if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
+          deliveredRoleFiles.push(file.absolutePath);
+          try { if (raw) deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(raw).digest("hex") }); }
           catch (error) { console.error(`[openrig] persona digest unavailable: ${error instanceof Error ? error.message : String(error)}`); }
         }
       } catch (err) {
@@ -240,7 +242,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { delivered, failed, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
+    return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
   }
 
   async launchHarness(

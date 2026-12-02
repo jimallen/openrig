@@ -416,6 +416,8 @@ export class StartupOrchestrator {
     const launchGeneration = this.sessionRecords.currentTenureOf(input.nodeId)?.generationUuid;
     deliveryInput.occupantGeneration = launchGeneration ?? null;
     const deliveredPersonas: Array<{ absolutePath: string; digest: string }> = [];
+    const deliveredRoles: string[] = [];
+    let roleEvidenceComplete = true;
     let personaNonce: string | null = null;
     try { personaNonce = this.personaLaunchWriter?.nonceForSession(input.nodeId, input.sessionId) ?? null; }
     catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
@@ -480,6 +482,8 @@ export class StartupOrchestrator {
     try {
       const deliveryResult = await input.adapter.deliverStartup(preLaunchFiles, input.binding);
       deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
+      deliveredRoles.push(...(deliveryResult.deliveredRoleFiles ?? []));
+      roleEvidenceComplete &&= deliveryResult.deliveredRoleFiles !== undefined;
       warnings.push(...(deliveryResult.warnings ?? []));
       if (deliveryResult.failed.length > 0) {
         for (const f of deliveryResult.failed) {
@@ -755,6 +759,9 @@ export class StartupOrchestrator {
         errors.push(initialPrompt.error);
         return this.fail(input, "failed", errors);
       }
+      // A role bundled into the identity prompt bypasses adapter byte evidence.
+      // Its successful delivery therefore cannot establish a unique known persona.
+      if (postLaunchFiles.some((file) => file.orientation === "role" && !initialPrompt.remainingFiles.includes(file))) roleEvidenceComplete = false;
       postLaunchFiles = initialPrompt.remainingFiles;
       if (challenge) await this.sendProofInstruction(deliveryInput);
     } else if (challenge) {
@@ -804,6 +811,8 @@ export class StartupOrchestrator {
         };
         const deliveryResult = await input.adapter.deliverStartup(postLaunchFiles, input.binding, checkedSend);
         deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
+        deliveredRoles.push(...(deliveryResult.deliveredRoleFiles ?? []));
+        roleEvidenceComplete &&= deliveryResult.deliveredRoleFiles !== undefined;
         warnings.push(...(deliveryResult.warnings ?? []));
         // R4: the adapter turns an optional file's failed send into a warning. A stop that send recorded was swallowed
         // with it, so it must not convert a later, unrelated failure of this run into attention_required.
@@ -894,7 +903,8 @@ export class StartupOrchestrator {
     }
     this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
 
-    if (!input.skipHarnessLaunch && !input.resumeToken && !input.forkSource && !withholdStartup && personaNonce && launchGeneration && deliveredPersonas.length === 1) {
+    if (!input.skipHarnessLaunch && !input.resumeToken && !input.forkSource && !withholdStartup && personaNonce && launchGeneration
+      && roleEvidenceComplete && deliveredRoles.length === 1 && deliveredPersonas.length === 1 && deliveredRoles[0] === deliveredPersonas[0]!.absolutePath) {
       try {
         const evidence = this.personaDeliveryEvidence?.fromDelivered(deliveredPersonas[0]!);
         if (evidence) this.personaLaunchWriter?.recordDelivered(input.nodeId, personaNonce, { ...evidence, occupantGeneration: launchGeneration });

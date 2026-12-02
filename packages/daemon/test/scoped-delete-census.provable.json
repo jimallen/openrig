@@ -733,7 +733,7 @@
     "daemon/test/spec-md-shadowed-node.test.ts": 1,
     "daemon/test/staging-docker-invoker.test.ts": 2,
     "daemon/test/starter-spec-loader.test.ts": 1,
-    "daemon/test/startup-orchestrator.test.ts": 1,
+    "daemon/test/startup-orchestrator.test.ts": 2,
     "daemon/test/startup-path-as-typed.test.ts": 1,
     "daemon/test/startup-tmux-exec.test.ts": 1,
     "daemon/test/startup-watchdog-observer-wiring.test.ts": 1,

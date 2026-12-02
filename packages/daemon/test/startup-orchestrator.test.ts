@@ -1,7 +1,8 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
@@ -211,7 +212,7 @@ describe("StartupOrchestrator", () => {
     const recordDelivered = vi.fn();
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const mapped = { roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) };
-    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: mapped.digest }] })) });
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: ["/release-a/role"], deliveredFiles: [{ absolutePath: "/release-a/role", digest: mapped.digest }] })) });
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => mapped } }).startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
     expect(recordDelivered).toHaveBeenCalledOnce();
@@ -238,6 +239,65 @@ describe("StartupOrchestrator", () => {
     expect(recordDelivered).not.toHaveBeenCalled();
   });
 
+  it("does not claim one known role when another role was bundled into the identity prompt", async () => {
+    const seed = seedSession(); const recordDelivered = vi.fn();
+    const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const known = "/release-a/known";
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
+    const role: ResolvedStartupFile = { path: "bundled.md", absolutePath: "/release-a/bundled.md", ownerRoot: "/release-a", orientation: "role", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    const result = await createOrchestrator({ personaLaunchWriter: writer, readFile: () => "bundled role", personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
+      .startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role], startupActions: [makeIdentityAction()] }));
+    expect(result.ok).toBe(true);
+    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining("bundled role"));
+    expect(recordDelivered).not.toHaveBeenCalled();
+  });
+
+  it.each(["mismatched paths", "missing post-launch report"])("does not record incomplete role evidence: %s", async (scenario) => {
+    const seed = seedSession(); const recordDelivered = vi.fn();
+    const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const known = "/release-a/known";
+    const adapter = mockAdapter({ deliverStartup: vi.fn((files: ResolvedStartupFile[]) => Promise.resolve(files.some((file) => file.deliveryHint === "send_text")
+      ? { delivered: 1, failed: [] }
+      : { delivered: 1, failed: [], deliveredRoleFiles: [scenario === "mismatched paths" ? "/release-a/other" : known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
+    const post: ResolvedStartupFile = { path: "extra.md", absolutePath: "/release-a/extra.md", ownerRoot: "/release-a", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
+      .startNode(makeInput(seed, { adapter, resolvedStartupFiles: scenario === "missing post-launch report" ? [post] : [] }));
+    expect(result.ok).toBe(true);
+    expect(recordDelivered).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { fail: "one", roles: ["one", "two"] },
+    { fail: "two", roles: ["one", "two"] },
+    { fail: null, roles: ["one", "two"] },
+    { fail: "one", roles: ["one"] },
+  ])("reports unknown when role delivery lacks unique byte evidence: $fail / $roles", async ({ fail, roles }) => {
+    const seed = seedSession(); const root = mkdtempSync(join(tmpdir(), "persona-dual-"));
+    try {
+      const release = join(root, "release-a"), current = join(root, "current");
+      mkdirSync(release); symlinkSync(release, current);
+      for (const role of roles) writeFileSync(join(release, `${role}.md`), `${role} role`);
+      sessionRegistry.updateBinding(seed.nodeId, { tmuxSession: "r01-impl" });
+      const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-a");
+      db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
+      const writes: string[] = [];
+      const io = { readFile: (path: string) => readFileSync(path, "utf8"), readFileBytes: (path: string) => {
+        if (fail !== null && path === join(release, `${fail}.md`)) throw new Error("transient byte read failure");
+        return readFileSync(path);
+      }, writeFile: (_path: string, content: string) => { writes.push(content); }, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
+      const pi = new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: io, stateRoot: root, runnerEntryPath: "/fixture" });
+      const adapter = mockAdapter({ deliverStartup: pi.deliverStartup.bind(pi) });
+      const files: ResolvedStartupFile[] = roles.map((role) => ({ path: `${role}.md`, absolutePath: join(release, `${role}.md`), ownerRoot: release,
+        orientation: "role", deliveryHint: "skill_install", required: true, appliesOn: ["fresh_start"] }));
+      const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: new NodePersonaDeliveryEvidence(current) })
+        .startNode(makeInput(seed, { adapter, resolvedStartupFiles: files }));
+      const ports = { launched: new SqliteLaunchedPersona(db, new SqliteSessionRecords(db)), deployed: new NodeDeployedAgentsRelease(current) };
+      expect(result.ok).toBe(true);
+      expect(writes).toEqual(roles.map((role) => `${role} role`));
+      expect(evaluatePersonaReleaseDrift(seed.nodeId, ports).state).toBe("unknown");
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
   it("reports current then drifted from a privately delivered role and a moved release", async () => {
     const seed = seedSession(); const root = mkdtempSync(join(tmpdir(), "persona-startup-"));
     try {
@@ -248,7 +308,7 @@ describe("StartupOrchestrator", () => {
       db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
       const role: ResolvedStartupFile = { path: "role.md", absolutePath: join(a, "role.md"), ownerRoot: a, orientation: "role", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] };
       const digest = createHash("sha256").update("old role").digest("hex");
-      const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: role.absolutePath, digest }] })) });
+      const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [role.absolutePath], deliveredFiles: [{ absolutePath: role.absolutePath, digest }] })) });
       const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: new NodePersonaDeliveryEvidence(current) }).startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role] }));
       expect(result.ok).toBe(true);
       const ports = { launched: new SqliteLaunchedPersona(db, new SqliteSessionRecords(db)), deployed: new NodeDeployedAgentsRelease(current) };
