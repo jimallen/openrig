@@ -19,6 +19,7 @@ const TABLE = /\boccupant_tenures\b/;
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-classifier-occupants.ts": 1,
   "daemon/src/adapters/sqlite-seat-startup-facts.ts": 1,
+  "daemon/src/adapters/sqlite-session-name-lookup.ts": 1,
   // qat8 added nodeOfGeneration; pocg.9.18 moved fresh-occupant; pocg.9.21 moved the shadow capture join into the adapter that owns tenures.
   "daemon/src/adapters/sqlite-session-records.ts": 11,
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
@@ -28,7 +29,6 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/rigspec-instantiator.ts": 2,
   "daemon/src/domain/seat-delivery-guard.ts": 1,
   "daemon/src/domain/seat-messaging/seat-occupant.ts": 2,
-  "daemon/src/domain/session-transport.ts": 1,
 };
 
 /** The literals of one source text that name the table. */

@@ -157,7 +157,7 @@ function transportFixture() {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: {} as never, sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(f.db), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -208,6 +208,39 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(await f.transport.send("a", "", {submitOnly:true,expectedStagedText:"message"})).toMatchObject({ok:false,reason:"typing_guard_enabled",sent:false});
     expect(f.commands).toEqual([]);expect(f.files).toEqual([]);expect(f.tmux.listPanes).not.toHaveBeenCalled();
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(5);f.db.close();
+  });
+  it("constructs a ledger per send and sees an outbox table removed between sends", async () => {
+    const f = transportFixture();
+    const ports = Reflect.get(f.transport, "outboxPorts") as ReturnType<typeof testOutboxPorts>;
+    const factory = vi.spyOn(ports, "messageLedger");
+    Reflect.set(f.transport, "attempt", vi.fn(() => Promise.resolve({ ok: true, sessionName: "a", sent: true })));
+    expect(await f.transport.send("a", "first", { deliveryId: "schema-first" })).toMatchObject({ ok: true });
+    f.db.exec("DROP TABLE outbox_entries");
+    expect(await f.transport.send("a", "second", { deliveryId: "schema-second" })).toMatchObject({ ok: true });
+    expect(factory).toHaveBeenCalledTimes(2);
+    f.db.close();
+  });
+  it("rolls back the first retained wake when the second retain throws", async () => {
+    const f = transportFixture();
+    await f.guard.set(mintNodeId("a"), true, "person", "draft");
+    for (const id of ["wake-first", "wake-second"]) {
+      f.outbox.record({ outboxId: id, senderSession: "s", destinationSession: "a", body: id }, targetNode.node(mintNodeId("a")));
+    }
+    const before = f.outbox.getById("wake-first");
+    const ports = Reflect.get(f.transport, "outboxPorts") as ReturnType<typeof testOutboxPorts>;
+    const retain = ports.outbox.retain.bind(ports.outbox);
+    let calls = 0;
+    const spy = vi.spyOn(ports.outbox, "retain").mockImplementation((...args) => {
+      if (++calls === 2) throw new Error("second retain failed");
+      return retain(...args);
+    });
+    const result = await f.transport.send("a", "coalesced", { committedOutboxIds: ["wake-first", "wake-second"] });
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ ok: false, sent: false, error: "second retain failed" });
+    expect(f.outbox.getById("wake-first")).toEqual(before);
+    expect(f.commands).toEqual([]);
+    expect(f.files).toEqual([]);
+    f.db.close();
   });
   it("one retained ID stays not-delivered after disable/retirement, and preserves committed coalesced IDs", async () => {
     const f = transportFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");

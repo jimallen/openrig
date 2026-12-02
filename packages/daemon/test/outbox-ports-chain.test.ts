@@ -47,13 +47,13 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 
   it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: testOutboxPorts(w.db).messageLedger };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: () => testOutboxPorts(w.db).messageLedger() };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
   });
 
   it("refuses a bundle whose seat-message lane is on another connection", () => {
     const w = world();
-    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: testOutboxPorts(w.db).messageLedger };
+    const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory, messageLedger: () => testOutboxPorts(w.db).messageLedger() };
     expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
   });
 });
@@ -61,14 +61,14 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 describe("the chain's classes refuse a split bundle at construction", () => {
   it("SessionTransport: control (own db) is built, a split bundle is refused", () => {
     const w = world();
-    const deps = { seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), db: w.db, rigRepo: w.rigRepo, sessionRecords: new SqliteSessionRecords(w.db), tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
+    const deps = { seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), db: w.db, rigRepo: w.rigRepo, sessionRecords: new SqliteSessionRecords(w.db), tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
     expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
   });
 
   it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
     const w = world();
-    const deps = { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    const deps = { seatInventoryFacts: testSeatInventoryFacts(w.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: w.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
     expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
   });
@@ -86,6 +86,11 @@ const codeOf = (rel: string): string => readFileSync(join(SRC, rel), "utf8").spl
 
 describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
   const restore = codeOf("domain/restore-orchestrator.ts");
+
+  it("startup composes a fresh ledger on the same connection and custody", () => {
+    const startup = codeOf("startup.ts");
+    expect(startup).toContain("messageLedger: () => new MessageLedger(db, outboxHandlerInstance)");
+  });
 
   it("its constructor refuses a bundle on another connection", () => {
     expect(restore).toMatch(/assertOutboxPortsShare\(deps\.db, deps\.outboxPorts, "RestoreOrchestrator"\)/);

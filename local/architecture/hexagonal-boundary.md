@@ -132,7 +132,8 @@ over synthetic probes.
   own queries — `session-transport.ts`, `outbox-handler.ts` and `rig-lifecycle-service.ts` — so porting one is a larger,
   multi-file unit (extract the port, move the SQLite implementation to an adapter, thread it through each consumer) that
   does not on its own retire those consumers' `better-sqlite3` lines. Each is its own later unit; this one was scoped to
-  the single clean move.
+  the single clean move. The later 4h0f.1.2 unit moved SessionTransport's own reads and transactions to ports and retired
+  its baseline entry; MessageLedger remains a separate domain debt, composed by a per-send factory.
 
 ## Targets that look misplaced
 

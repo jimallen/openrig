@@ -128,7 +128,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     updateResumeToken(sessionRegistry, session.id, "codex", nativeToken);
     const ports = tmuxWithPane(async () => "bash");
     ports.tmux.getPanePid = vi.fn(async () => 1135);
-    const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
+    const deps = { seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
     return { ...ports, node, session, listProcesses, transport: new SessionTransport(deps) };
   }
 

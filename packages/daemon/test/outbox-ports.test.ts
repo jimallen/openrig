@@ -281,9 +281,9 @@ describe("no file outside the adapters and the composition roots builds the mess
     expect(hits, `route files scanned: ${all.filter((f) => f.n.startsWith("routes/")).length}`).toEqual([]);
   });
 
-  // The ledger (U13b) is still to come: session-transport.ts builds it from the raw db. It is pinned here, named, so the list only falls.
+  // The ledger factory is composed at startup; domain consumers hold the injected bundle.
   // pocg.17 moved the classes to adapters/ and handed in the two fallbacks pocg.20 left (queue-repository's pump reader, the RSI outbox source's questions).
-  const PENDING = new Set(["domain/session-transport.ts"]);
+  const PENDING = new Set<string>();
   it("outside the routes, only the files still owed to pocg.17 and U13b construct them (the list only falls)", () => {
     const hits = all.filter((f) => inScope(f.n) && !f.n.startsWith("routes/") && BUILD.test(code(f.text))).map((f) => f.n).sort();
     expect(hits.filter((n) => !PENDING.has(n)), "a new construction site outside the pinned list").toEqual([]);
