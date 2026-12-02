@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -97,7 +98,7 @@ describe("managed Claude full down/up", () => {
       if (!legacy) db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       // legacy-keep: Claude resumes T1 and keeps its id.
       const rotated = scenario === "legacy-keep" ? token : "00000000-0000-4000-8000-000000001077";
-      const activity = new AgentActivityStore({ db, eventBus });
+      const activity = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
       const hooks = new Hono();
       hooks.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       hooks.use("*", async (c, next) => {

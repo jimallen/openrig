@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-148 (product call, option A): a runner whose pane editor holds a bracketed paste that never closed records
 // `pasteOpen: true` in its sidecar, and `rig send` to that seat refuses with the remedy instead of delivering text the
 // open paste swallows (or tears, with the raw ESC[200~ in it).
@@ -301,7 +302,7 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, waitForIdlePollMs: 1,
+      agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { transport, sendText, sendKeys, pi, omp, clock };

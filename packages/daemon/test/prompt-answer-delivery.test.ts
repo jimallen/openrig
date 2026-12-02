@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { sendCommand, type SendDeps } from "../../cli/src/commands/send.js";
@@ -39,7 +40,7 @@ describe("explicit prompt answer delivery", () => {
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name });
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const activity = new AgentActivityStore({ db, eventBus });
+    const activity = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     if (mode !== "ordinary") activity.recordHookEvent({ runtime, sessionName: name,
       hookEvent: "PermissionRequest", subtype: "Bash" });
     const state = { selected: [] as number[], submitted: [] as string[], input: "", stored: "",

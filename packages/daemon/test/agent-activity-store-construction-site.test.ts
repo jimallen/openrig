@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -24,6 +25,24 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
       return entry.isFile() && full.endsWith(".ts") ? [full] : [];
     });
   }
+
+  it("startup passes the lookup carried by the same SessionRecords", () => {
+    const text = fs.readFileSync(path.join(srcDir, "startup.ts"), "utf8");
+    const source = ts.createSourceFile("startup.ts", text, ts.ScriptTarget.Latest, true);
+    const lookups: string[] = [];
+    function visit(node: ts.Node): void {
+      if (ts.isNewExpression(node) && node.expression.getText(source) === "AgentActivityStore") {
+        const options = node.arguments?.[0];
+        if (options && ts.isObjectLiteralExpression(options)) {
+          const property = options.properties.find((item): item is ts.PropertyAssignment => ts.isPropertyAssignment(item) && item.name.getText(source) === "sessionNames");
+          lookups.push(property?.initializer.getText(source) ?? "<missing>");
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(source);
+    expect(lookups).toEqual(["sessionRecords.sessionNameLookup"]);
+  });
 
   it("has exactly one production construction site, and it injects both generation resolvers", () => {
     const sites: Array<{ file: string; injectsResolver: boolean; injectsMembership: boolean }> = [];

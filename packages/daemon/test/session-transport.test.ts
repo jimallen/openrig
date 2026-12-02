@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -1626,7 +1627,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle prefers fresh hook activity and waits for hook idle", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ db, eventBus });
+    const agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1667,7 +1668,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle treats fresh UserPromptSubmit hook evidence as running", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ db, eventBus });
+    const agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1712,7 +1713,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle hard-stops on fresh permission prompt hook evidence", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ db, eventBus });
+    const agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
@@ -1745,7 +1746,7 @@ describe("SessionTransport", () => {
   it("send with wait-for-idle treats fresh unknown hook evidence as unknown and does not fall through to pane idle", async () => {
     seedCanonicalRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const agentActivityStore = new AgentActivityStore({ db, eventBus });
+    const agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",

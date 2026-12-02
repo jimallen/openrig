@@ -510,7 +510,7 @@ export function createTestApp(
     // reads across a minted new generation (or with no tenure) sees the honest UNKNOWN.
     resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>
-      sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
+      sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
   });
   const seatAttentionReconciler = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),

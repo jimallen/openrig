@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.31: a Codex seat names its running tool, read from its rollout, because Codex relays no tool hook. The rollout lines here
 // have the shape measured (structure only) on this host's codex-cli 0.137 to 0.158 rollouts and one 0.166.0 turn: a `custom_tool_call`
 // (name `exec`) with a call_id, closed by a `custom_tool_call_output` with the same call_id, inside `task_started` .. `task_complete`.
@@ -194,7 +195,7 @@ function codexSeat(runtime = "codex") {
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-  const store = new AgentActivityStore({ db, eventBus });
+  const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
   expect(store.recordHookEvent(body as never).ok).toBe(true);
   const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => (await attachAgentActivity(

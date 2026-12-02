@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-34 — route wiring pins. The unit rows in activity-background-job.test.ts prove the rule; these
 // prove the three route call sites actually hand the structural cache to it:
 //   GET /api/rigs/:id/nodes            attachAgentActivity (structuralActivity) + attachTerminalActivityAndWork
@@ -37,7 +38,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
     db,
     eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
+    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
   });
   const withHook = opts.withHook ?? true;
   const recorded = !withHook ? { ok: true } : writer.recordHookEvent({ runtime: "claude-code", sessionName: SESSION, hookEvent: "Stop", generation: reg.currentOccupantTenure(node.id)?.generationUuid ?? null });

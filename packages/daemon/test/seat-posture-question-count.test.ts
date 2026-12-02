@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.59: an earlier question's late end must not mask a follow-up question asked in the same turn.
 // verify-qa round 3 of workspaces-o9o.4 at b6836f7a2 (bead text): UserPromptSubmit; AskUserQuestion A PreToolUse (id A); PermissionRequest A;
 // the user answers A and the assistant asks follow-up B in the same turn, whose PermissionRequest arrives before B's async PreToolUse; A's
@@ -46,7 +47,7 @@ function seat() {
   const rig = repo.createRig("questions");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
   const ports = activityBackedPorts(store);
   /** What the real relay posts for a Claude hook payload, its clock reading `ms`. */
   const hook = (provider: Record<string, unknown>, ms: number) => {

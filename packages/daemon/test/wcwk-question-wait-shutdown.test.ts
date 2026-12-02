@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,7 +56,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(sessionName)).id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); }, sessionNames: new SqliteSessionNameLookup(db) });
   });
   afterEach(() => { db.close(); for (const d of dirs.splice(0)) { const receipt = path.join(d, "result.json"); if (fs.existsSync(receipt)) fs.unlinkSync(receipt); fs.rmdirSync(d); } });
 

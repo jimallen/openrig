@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.124: in Code Mode, Claude Code follows every code evaluation with a UserPromptSubmit whose `source` is "poll_event" and whose
 // prompt is the evaluation's output (`<event kind="repl-eval" ...>`), foreground code included (measured by build-arch, o9o.122 report M10,
 // Claude Code 2.1.327). Nobody typed it. Read as a prompt it closes the turn mid-turn, abandons an open AskUserQuestion row (cancelling the
@@ -58,7 +59,7 @@ describe("the hooks route answers an older relay's code output as ignored, not a
     const db = createFullTestDb();
     const { activityRoutes } = await import("../src/routes/activity.js");
     const { Hono } = await import("hono");
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
     const hookToken = "hook-token-" + "o9o124";
     const app = new Hono();
     app.use("*", async (c, next) => {
@@ -86,7 +87,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const questions = new SqliteSeatQuestionStore(db);
     const store = new AgentActivityStore({
-      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions),
+      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions), sessionNames: new SqliteSessionNameLookup(db),
     });
     // The seat is mid-turn: its REPL call is running, and it has a question open.
     store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent: "PreToolUse", subtype: "REPL", toolCallId: "toolu_repl", occurredAt: T0 });

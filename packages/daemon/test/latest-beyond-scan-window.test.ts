@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.57: the latest-hook read looked at a seat's newest 20 activity rows only. A prompt followed by 20 or more async rows (tool
 // starts and ends relayed late, stamped before the prompt) fell out of that window, and the newest async row was taken as the latest: the
 // seat read busy while it waited on the human. The same 20-row rule sat in a second reader, the socket input point (seatInputPoint).
@@ -41,7 +42,7 @@ function seat() {
   const rig = repo.createRig("window");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();

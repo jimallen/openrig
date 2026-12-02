@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-286: on 2026-11-10 verify-qa and verify-sec@eztrack (Pi, openai-codex) had a model request cut off about every 2 minutes for up to an hour. Pi retried
 // each time and some steps succeeded in between, so the seat read busy, `rig ps` showed nothing, and the Chief of Staff relaunched seats blind. The rule,
 // decided by Jim: a seat is flagged when it has N failed model requests within a time window, whether or not something succeeded in between (N = 3, window =
@@ -608,7 +609,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   const NOW = new Date(T0 + MIN * 120);
   const flag = (over: Partial<PublishedModelErrorLoop> = {}): PublishedModelErrorLoop => ({ count: 3, total: 11, since: iso(T0 + 60 * MIN), lastAt: iso(T0 + 100 * MIN), lastError: "terminated", ...over });
   const store = (db: Database.Database, flags: Record<string, PublishedModelErrorLoop | null>) =>
-    new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
+    new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null, sessionNames: new SqliteSessionNameLookup(db) });
 
   it("ATTN counts a flagged Pi seat and an OMP seat once each, and a seat with no flag not at all", () => {
     const { db } = world();
@@ -651,7 +652,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("only a Pi or OMP seat can be marked: a claude-code seat is never asked", () => {
     const { db } = world();
     const asked: string[] = [];
-    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); } });
+    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); }, sessionNames: new SqliteSessionNameLookup(db) });
     expect(s.modelErrorLoopFor("exec-cos@eztrack", "claude-code", NOW)).toBeNull();
     expect(s.modelErrorLoopFor("x@y", null, NOW)).toBeNull();
     expect(asked).toEqual([]);
@@ -661,7 +662,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("a reader that throws marks nothing instead of failing the listing", () => {
     const { db } = world();
-    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); } });
+    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); }, sessionNames: new SqliteSessionNameLookup(db) });
     expect(s.modelErrorLoopFor("verify-qa@eztrack", "pi", NOW)).toBeNull();
     db.close();
   });

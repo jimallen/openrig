@@ -15,7 +15,7 @@ import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-fact
 // live-first rule picks the live one. Live and archived nodes differ in runtime, cwd and resume token so
 // each site's answer names which rig it resolved.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -152,6 +152,32 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     }
   });
 
+  it("E1 adapters reuse the same lookup instance on repeated calls", () => {
+    const latest = vi.spyOn(SqliteSessionNameLookup.prototype, "latest");
+    try {
+      const fork = new SqliteForkSources(db, new SqliteSessionRecords(db));
+      const handover = new SqliteSeatHandoverFacts(db);
+      fork.resumeToken(NAME); fork.resumeToken(NAME);
+      handover.discoverResumeToken(NAME); handover.discoverResumeToken(NAME);
+      expect(latest).toHaveBeenCalledTimes(4);
+      expect(latest.mock.instances[0]).toBe(latest.mock.instances[1]);
+      expect(latest.mock.instances[2]).toBe(latest.mock.instances[3]);
+      expect(latest.mock.instances[0]).not.toBe(latest.mock.instances[2]);
+    } finally { latest.mockRestore(); }
+  });
+
+  it("E1 adapters choose the highest session ID among duplicate live rows", () => {
+    const newestId = "zzzz-e1-live-session";
+    expect(newestId > live.sessionId).toBe(true);
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, resume_token, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(newestId, live.nodeId, NAME, "running", "E1-HIGHEST-ID", "2020-01-01 00:00:00");
+    const fork = new SqliteForkSources(db, new SqliteSessionRecords(db));
+    const handover = new SqliteSeatHandoverFacts(db);
+    for (const result of [fork.resumeToken(NAME), handover.discoverResumeToken(NAME)]) {
+      expect(result.ok && result.result.nativeId).toBe("E1-HIGHEST-ID");
+    }
+  });
+
   it("resume-token discovery reports a missing source", () => {
     const result = discoverResumeToken(db, new SqliteSessionNameLookup(db), "missing@alpha");
     expect(result.ok).toBe(false);
@@ -181,12 +207,32 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     expect(new SqliteForkSources(db, new SqliteSessionRecords(db)).source(NAME)?.runtime).toBe("codex");
   });
 
+  it("activity store refuses a session-name lookup from another connection", () => {
+    const other = createDb();
+    try {
+      const deps = Object.assign({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }, { sessionNames: new SqliteSessionNameLookup(other) });
+      expect(() => new AgentActivityStore(deps)).toThrow("AgentActivityStore: session names must share the same database connection");
+    } finally { other.close(); }
+  });
+
   it("agent-activity-store.resolveSession names the live node and session", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
     const resolved = store.resolveSession({ sessionName: NAME });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
     expect(resolved?.rigId).toBe(live.rigId);
+  });
+
+  it("activity session lookup observes uncommitted changes and rollback", () => {
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
+    expect(store.resolveSession({ sessionName: NAME })?.sessionId).toBe(live.sessionId);
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET session_name = ? WHERE id = ?").run("other@alpha", live.sessionId);
+      expect(store.resolveSession({ sessionName: NAME })?.sessionId).toBe(archived.sessionId);
+      throw new Error("rollback control");
+    })()).toThrow("rollback control");
+    expect(store.resolveSession({ sessionName: NAME })?.sessionId).toBe(live.sessionId);
+    expect(store.resolveSession({ sessionName: "missing@alpha" })).toBeNull();
   });
 
   it("claim-service session-name fallback maps to the live node", () => {

@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // A post-compact stage that drains without a usage sample must not trust the hook that came before
 // /compact. Managed /compact relays no hook of its own, so until compaction ends the newest hook
@@ -116,7 +117,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     preparation = [];
     activity = new AgentActivityStore({
       db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
-      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
+      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true, sessionNames: new SqliteSessionNameLookup(db),
     });
     tmux = {
       hasSession: async () => true,

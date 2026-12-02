@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 — a sender must be able to tell a busy seat from a broken delivery path.
 //
 // The measured case (build-arch@eztrack, a Pi seat, 2026-11-06): PreToolUse bash at 16:04:41Z, no hook of any kind until
@@ -99,7 +100,7 @@ describe("the measured case replayed through the real store", () => {
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const store = new AgentActivityStore({ db, eventBus });
+    const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     return { db, store, node };
   }
   const SEAT = "build-arch@eztrack";
@@ -237,7 +238,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
         const node = repo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "pi" });
         forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(session)).id, "running");
       }
-      return { store: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }) };
+      return { store: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) }) };
     })();
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(0).toISOString() });
     store.recordHookEvent({ sessionName: "build-impl@eztrack", runtime: "pi", hookEvent: "Stop", subtype: "agent_end", occurredAt: at(0).toISOString() });
@@ -283,7 +284,7 @@ describe("a hook dated ahead of the clock never reads busy", () => {
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(180).toISOString() });
     const read = (minutes: number) => deriveSeatPosture(store.getLatestForNode({ sessionName: "build-arch@eztrack", now: at(minutes) }), "pi", at(minutes));
     expect(store.getLatestForNode({ sessionName: "build-arch@eztrack", now: at(0) })).toMatchObject({ state: "running", stale: false }); // the store's own rule, unchanged
@@ -306,7 +307,7 @@ describe("the freshness edge", () => {
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)), sessionNames: new SqliteSessionNameLookup(d) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: new Date(T0).toISOString() });
     return store;
   };
@@ -341,7 +342,7 @@ describe("a seat that is not running gets no posture", () => {
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const s = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const s = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)), sessionNames: new SqliteSessionNameLookup(d) });
     s.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(0).toISOString() });
     return s;
   };
@@ -372,7 +373,7 @@ describe("the running tool and how long it has run (workspaces-o9o.4)", () => {
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)), sessionNames: new SqliteSessionNameLookup(d) });
     const fire = (hookEvent: string, subtype: string | null, ms: number) =>
       store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString() });
     const read = (ms: number) => {

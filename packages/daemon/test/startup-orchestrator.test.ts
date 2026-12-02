@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -1167,7 +1168,7 @@ describe("StartupOrchestrator", () => {
 
   function seedVerifiedProof() {
     const seed = seedSession();
-    const store = new AgentActivityStore({ db, eventBus });
+    const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     const challenge = issueStartupChallenge(eventBus, { ...seed, contractSource: "prior occupant" });
     const submit = () => verifyStartupProof({ store, eventBus }, {
       nodeId: mintNodeId(seed.nodeId), challengeId: challenge.challengeId, answer: challenge.expectedAnswer,

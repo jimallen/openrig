@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
@@ -148,7 +149,7 @@ describe("ordinary transport under current and historical questions", () => {
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
           isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare(
             "SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?"
-          ).get(id, g)),
+          ).get(id, g)), sessionNames: new SqliteSessionNameLookup(db),
         });
         if (hook.event) expect(store.recordHookEvent({ runtime: "claude-code", sessionName: name,
           hookEvent: hook.event, generation, occurredAt: new Date(now.getTime() - hook.age).toISOString(),

@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // #1077 — dev-review's reproduction against 2d04850b: a child `claude -p --resume` inherits the launch
 // marker and generation; if the launched process's own first hook is missed, the child's hook must still
@@ -52,7 +53,7 @@ describe("resume launch marker binds the reporting process", () => {
       registry.recordResumeLaunch(session.id, T1);
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
-      const activity = new AgentActivityStore({ db, eventBus });
+      const activity = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
       const app = new Hono();
       app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       app.use("*", async (c, next) => {

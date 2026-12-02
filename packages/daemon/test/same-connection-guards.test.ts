@@ -1,4 +1,5 @@
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
 import { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -212,6 +213,8 @@ const ROWS: Row[] = [
     act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
   { site: "domain/agent-images/resume-token-discovery.ts", text: "resume-token discovery: session names must share the same database connection",
     act: (db, other) => discoverResumeToken(db, new SqliteSessionNameLookup(other), "source@rig") },
+  { site: "domain/agent-activity-store.ts", text: "AgentActivityStore: session names must share the same database connection",
+    act: (db, other) => new AgentActivityStore(partial<ConstructorParameters<typeof AgentActivityStore>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
   // ---- adapters ----
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },

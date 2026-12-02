@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-119: (a) the Pi/OMP runner's sidecar has an alive tick, so `rig send` stops believing a hung runner's last
 // `busy: false`; (b) an unclosed bracketed paste tells the operator what is holding Ctrl-C and Enter.
 // Deployed chain: startup.ts passes runnerSendReadinessFromAdapters(map) (piAdapter, ompAdapter) to SessionTransport,
@@ -201,7 +202,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
+      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { pi, omp, transport, sendText, sendMessage: sendText };

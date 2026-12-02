@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-88: Pi and OMP `rig send` readiness comes from the runner's sidecar, not the pane classifier. Production
 // consequence: a runner pane whose last reply ends in a question read as an interactive prompt, so `rig send`
 // refused once the hook went 15 s stale and --wait-for-idle timed out after 5 minutes idle.
@@ -140,7 +141,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
+      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { pi, omp, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };

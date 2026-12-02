@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // OF-285: a Claude seat that holds a socket line. On eztrack (2026-11-09/10) 13 of 324 messages went 2-3 times: Claude queues a socket line while a
@@ -69,7 +70,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 1 }));
-    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
+    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now), sessionNames: new SqliteSessionNameLookup(db) });
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,

@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // hc cutover: how SessionTransport writes to a seat bound to herdr-core. One `terminal.send` replaces paste, a 200 ms
 // sleep and Enter; its silence is never retried from here; an audited prompt answer keeps the staged path and says it
@@ -77,7 +78,7 @@ describe("SessionTransport.send to an hc seat", () => {
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    agentActivityStore = new AgentActivityStore({ db, eventBus });
+    agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;

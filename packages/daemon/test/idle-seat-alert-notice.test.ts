@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-ja6y: the idle-seat alert end to end, with a REAL QueueRepository, topology, node inventory and AgentActivityStore (the notifier is the
 // OF-286 pattern: injected inventory and queue, a single-flight tick, a queue item from daemon@kernel to the rig's Chief of Staff). What the CoS
 // receives is counted as queue ROWS. Claude Code seats record their own hook vocabulary and Pi seats the hook-named events their runner posts; the
@@ -55,7 +56,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const store = new AgentActivityStore({
     db, eventBus, now: () => new Date(T0),
     resolveOccupantGeneration: (nodeId) => sessions.currentOccupantTenure(nodeId)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (nodeId, generation) => sessions.isOccupantGenerationRegistered(nodeId, generation),
+    isRegisteredOccupantGeneration: (nodeId, generation) => sessions.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
   });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

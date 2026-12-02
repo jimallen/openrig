@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-120: a plain `rig send` to a Pi/OMP seat whose runner is idle or busy but whose latest report is an attention
 // (runtime_error: a model or provider error; permission_prompt: an approval the runner cancelled) is sent with an
 // advisory, so the sender is told the seat last hit that. Production consequence: after OF-88 the send goes through
@@ -56,7 +57,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
-    store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW) });
+    store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW), sessionNames: new SqliteSessionNameLookup(db) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -157,7 +158,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
 
   it("an attention reported by a prior occupant (generation mismatch) is not the seat's: no advisory", async () => {
     const live = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
-      resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
+      resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true, sessionNames: new SqliteSessionNameLookup(db) });
     sidecar(false);
     expect(live.recordHookEvent({ sessionName: SEAT, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);
     const { transport } = setup({ store: live });

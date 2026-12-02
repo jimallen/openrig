@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.4, verify-qa FAIL 11:50Z (attempt 1/3): three findings, each replayed here in production terms through the real
 // AgentActivityStore and attachAgentActivity (the `rig ps` rows), on a 2031 clock far from wall clock.
 //  F1  a stale tool start was shown as a confirmed running tool when hc said the run was working (hc status is run-level).
@@ -53,7 +54,7 @@ function seat(runtime: string) {
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
   const fire = (hookEvent: string, subtype: string | null, ms: number, toolCallId?: string) =>
     store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString(), ...(toolCallId ? { toolCallId } : {}) } as never);
   /** What the real relay would post for a Claude hook payload, its clock reading `ms`: the async relay stamps the time it runs. */
@@ -335,7 +336,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    const activityStore = new AgentActivityStore({ db, eventBus });
+    const activityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     const transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
     for (const [provider, ms] of [
       [{ hook_event_name: "UserPromptSubmit", prompt: "go" }, 0],

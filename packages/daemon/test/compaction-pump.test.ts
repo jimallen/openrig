@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Seat Messaging S4e: on a seat the pump serves, a compaction prompt is a lifecycle row, and the sequence moves on a gate record, never on a
 // send. Real database, real SessionTransport, real pump and hand-off; the gate and the hop are stubs, so `sent` is what left for the seat.
@@ -91,7 +92,7 @@ describe("compaction through the pump", () => {
       sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => ({ ok: true as const }),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, tmuxAdapter, sleep: async () => undefined });
   }
 
   function enforcer(opts: { lapse?: number; receipts?: unknown[]; manualWait?: number } = {}): ClaudeCompactionEnforcer {

@@ -1,4 +1,5 @@
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -46,7 +47,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const identities = new SeededSeatIdentityStore(db);
   if (kind === 'identity') identities.upsert({nodeId:node.id,verdict:'mismatch',evidenceSource:'pane_process',reason:'process_identity_mismatch',evidence:{registeredPane:'%991',observedPid:991,observedCommand:'bash',matchedLayer:null},sessionName:name,observedAt:new Date().toISOString()});
   const sendVerify=vi.fn(async (): Promise<{ok:boolean; verified?:boolean}> => ({ok:false}));
-  const clear = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry, sessionRecords: new SqliteSessionRecords(registry.db),eventBus:bus,agentActivityStore:new AgentActivityStore({db,eventBus:bus}),sendVerify});
+  const clear = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry, sessionRecords: new SqliteSessionRecords(registry.db),eventBus:bus,agentActivityStore:new AgentActivityStore({db,eventBus:bus, sessionNames: new SqliteSessionNameLookup(db)}),sendVerify});
   const app = new Hono();
   app.use('*',async(c,next)=>{c.set('seatAttentionReconciler' as never,clear as never);c.set('terminalBearerToken' as never,null as never);await next();});
   app.route('/api/sessions',sessionAdminRoutes);

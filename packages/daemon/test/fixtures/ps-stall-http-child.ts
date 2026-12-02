@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
 // Real-HTTP child fixture for the D2 event-loop regression (slice-04,
 // qitem-20260721000001-ps-stall-driver).
 //
@@ -30,7 +31,7 @@ function setContextValue(c: { set(key: string, value: unknown): void }, key: str
 export function buildStallApp(db: Database.Database): Hono {
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const agentActivity = new AgentActivityStore({ db, eventBus });
+  const agentActivity = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
   const inventory = inventoryOver(db);
   const psService = new PsProjectionService({ db, inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 

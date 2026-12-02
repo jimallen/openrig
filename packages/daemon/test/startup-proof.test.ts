@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.3.06 — startup proof (challenge-verified orientation) honesty matrix.
 //
 // The keystone invariant: `oriented=verified` is set ONLY by a correct,
@@ -34,7 +35,7 @@ const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.
 function setup() {
   const db = createFullTestDb();
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const store = new AgentActivityStore({ db, eventBus });
+  const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");

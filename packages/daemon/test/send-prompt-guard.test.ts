@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.1.10 — rig send interactive-prompt / permission-block guard: KEYSTONE regression.
 // Reproduces the 2026-06-20 footgun (a peer rig-send submitted an open AskUserQuestion default and
 // shipped a release) and proves it is impossible by default. K-1..K-6 from the impl-prd plus the
@@ -96,7 +97,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    agentActivityStore = new AgentActivityStore({ db, eventBus });
+    agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
@@ -743,7 +744,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
         ...(opts.resolver === false ? {} : {
           resolveOccupantGeneration: () => opts.live,
           isRegisteredOccupantGeneration: () => opts.registered ?? true,
-        }),
+        }), sessionNames: new SqliteSessionNameLookup(db),
       });
     }
     async function adviseWith(store: AgentActivityStore, ageMs: number, generation: string | null,
@@ -848,7 +849,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       db,
       eventBus,
       now: () => now,
-      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
+      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null, sessionNames: new SqliteSessionNameLookup(db),
     });
     genStore.recordHookEvent({
       runtime: "claude-code",

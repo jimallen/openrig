@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc-w46 (QA F2): a broadcast delivers to its recipients concurrently, eight seats at a time, so its wait stops scaling with the rig
 // (3 seats that start no run took 15.6 s serially; hc holds each ~5 s). What must not change: one result per recipient, in the
 // recipient order; sends to ONE seat stay in order; a send that throws stops the scheduling and is the broadcast's error.
@@ -43,7 +44,7 @@ describe("SessionTransport.broadcast", () => {
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
     }
     transport = new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus }), eventBus, sleep: async () => undefined,
+      db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
         capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],

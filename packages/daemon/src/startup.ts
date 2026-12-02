@@ -1683,6 +1683,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { SeatQuestionService, activityBackedPorts, queueTeller, settleQuestionsOnActivity } = await import("./domain/seat-question-policy.js");
   const agentActivityStore = new AgentActivityStore({
     db,
+    sessionNames: sessionRecords.sessionNameLookup,
     eventBus,
     resolveOccupantGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>

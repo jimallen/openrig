@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -85,7 +86,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
     eventBus: bus,
     now: () => new Date(now),
     resolveOccupantGeneration: () => "gen-uuid-node-1",
-    isRegisteredOccupantGeneration: (_nodeId, generation) => generation === "gen-uuid-node-1",
+    isRegisteredOccupantGeneration: (_nodeId, generation) => generation === "gen-uuid-node-1", sessionNames: new SqliteSessionNameLookup(db),
   });
   // Intentionally inject the real shipped detector. A separate source pin below proves production
   // startup also supplies this singleton, preventing the C3-style "test-only injection" false green.

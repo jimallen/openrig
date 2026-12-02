@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -908,7 +909,7 @@ describe("SeatHandoverService", () => {
       eventBus,
       resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (nodeId, generation) =>
-        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
+        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
     });
     store.recordHookEvent({
       runtime: "codex",

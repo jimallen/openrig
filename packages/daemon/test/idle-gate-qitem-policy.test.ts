@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -125,7 +126,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
 
   it("uses the arbitrated oracle when raw hook activity disagrees", async () => {
     seedGateQitem("q-opposed-activity");
-    const rawStore = new AgentActivityStore({ db, eventBus, now: () => NOW });
+    const rawStore = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
     expect(rawStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: SEAT,

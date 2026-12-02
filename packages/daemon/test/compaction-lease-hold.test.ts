@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // OF-247 (c), from the OF-241 review (N4): the compaction enforcer's `withDeliveryGuard` (claude-compaction-enforcer.ts) holds a lifecycle lease around a whole drain or sampled
 // pass, and the owner's note said the hold was "about 1 s" (true of sendPreparedCompact only). The drain's sends wait for the pane to read idle for up to
@@ -77,7 +78,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     activity = new AgentActivityStore({
       db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
-      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
+      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true, sessionNames: new SqliteSessionNameLookup(db),
     });
     const tmux = {
       deliveryGuard: guard,

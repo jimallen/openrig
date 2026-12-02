@@ -1,6 +1,6 @@
 import { isCodeOutputPrompt } from "./code-mode-output.js";
 import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -46,6 +46,7 @@ export type RecordHookActivityResult =
 
 interface AgentActivityStoreDeps {
   db: Database.Database;
+  sessionNames: SessionNameLookup;
   eventBus: EventBus;
   now?: () => Date;
   freshnessMs?: number;
@@ -79,6 +80,7 @@ interface SessionLookupRow {
 export class AgentActivityStore {
   readonly db: Database.Database;
   private readonly eventBus: EventBus;
+  private readonly sessionNames: SessionNameLookup;
   private readonly now: () => Date;
   /** The window within which a stored hook counts as recent (read-only for diagnostics). */
   readonly freshnessMs: number;
@@ -89,6 +91,8 @@ export class AgentActivityStore {
   private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void;
 
   constructor(deps: AgentActivityStoreDeps) {
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("AgentActivityStore: session names must share the same database connection");
+    this.sessionNames = deps.sessionNames;
     this.db = deps.db;
     this.eventBus = deps.eventBus;
     this.now = deps.now ?? (() => new Date());
@@ -462,7 +466,7 @@ export class AgentActivityStore {
     }
 
     if (!input.sessionName) return null;
-    const latest = findLatestSessionNameMatch(this.db, input.sessionName);
+    const latest = this.sessionNames.latest(input.sessionName);
     if (!latest) return null;
     const row = this.db.prepare(`
       SELECT s.id AS session_id, n.rig_id, n.id AS node_id, s.session_name, n.runtime

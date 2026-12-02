@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { classifyPaneActivity, SessionTransport } from "../src/domain/session-transport.js";
@@ -283,7 +284,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?"
-      ).get(id, value)),
+      ).get(id, value)), sessionNames: new SqliteSessionNameLookup(db),
     });
     expect(store.recordHookEvent({ runtime: "claude-code", sessionName: name,
       hookEvent: event, subtype: event === "SessionStart" ? "resume" : undefined,

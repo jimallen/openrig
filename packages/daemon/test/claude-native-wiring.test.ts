@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // Native comms step 3: the wiring around ClaudeNativeInbox, with fakes or scratch sockets only. Covers the outbox guards
 // (finalize and startup reconciliation leave native rows to the ack and the sweeper), the launch-flag merge, the two
@@ -150,7 +151,7 @@ describe("launch flag: the inbox setting merged into the ONE --settings (criteri
 
 describe("routes: /api/activity/native-endpoint and /native-ack", () => {
   function app(d: Database.Database, inbox: ClaudeNativeInbox) {
-    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)), sessionNames: new SqliteSessionNameLookup(d) });
     const a = new Hono();
     a.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);

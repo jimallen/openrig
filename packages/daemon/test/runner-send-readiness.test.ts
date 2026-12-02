@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // fixture L0 (fixture-runtime-design-9l Rev 2 D7/A3; review nits D1 and A3): the runner send-readiness seam in
 // SessionTransport. A runner-hosted seat's readiness comes from its runner (RuntimeAdapter.sendReadiness,
 // wired as the `runnerSendReadiness` dep), consulted before any hook or pane heuristic, and believed only
@@ -53,7 +54,7 @@ describe("fixture L0: runner send readiness at the SessionTransport seam", () =>
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    agentActivityStore = new AgentActivityStore({ db, eventBus });
+    agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
     rigId = rigRepo.createRig("my-rig").id;
     seat(SEAT, "dev.fixture", "fixture");
   });

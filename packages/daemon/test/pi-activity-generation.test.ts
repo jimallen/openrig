@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { Hono } from "hono";
@@ -37,7 +38,7 @@ function fixture(generation: string | null = GENERATION) {
   const store = new AgentActivityStore({ db, eventBus, now: () => NOW,
     resolveOccupantGeneration: node => node === NODE ? liveGeneration : "other-current",
     isRegisteredOccupantGeneration: (node, gen) => node === NODE
-      ? [GENERATION, "pi-prior"].includes(gen) : gen === "other-current",
+      ? [GENERATION, "pi-prior"].includes(gen) : gen === "other-current", sessionNames: new SqliteSessionNameLookup(db),
   });
   const app = new Hono();
   app.use("*", async (c, next) => {
