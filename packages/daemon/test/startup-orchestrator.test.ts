@@ -241,14 +241,15 @@ describe("StartupOrchestrator", () => {
 
   it("does not claim one known role when another role was bundled into the identity prompt", async () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const known = "/release-a/known";
     const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
     const role: ResolvedStartupFile = { path: "bundled.md", absolutePath: "/release-a/bundled.md", ownerRoot: "/release-a", orientation: "role", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
-    const result = await createOrchestrator({ personaLaunchWriter: writer, readFile: () => "bundled role", personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
+    const result = await createOrchestrator({ tmux: mockTmux({ sendText }), personaLaunchWriter: writer, readFile: () => "bundled role", personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
       .startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role], startupActions: [makeIdentityAction()] }));
     expect(result.ok).toBe(true);
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining("bundled role"));
+    expect(sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining("bundled role"));
     expect(recordDelivered).not.toHaveBeenCalled();
   });
 
