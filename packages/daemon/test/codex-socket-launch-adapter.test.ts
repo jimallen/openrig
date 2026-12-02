@@ -203,3 +203,21 @@ describe("hosts other than hc keep paste", () => {
   });
 });
 
+describe("the seat folders are this user's own (defining test 2: another owner)", () => {
+  // The seat home's owner is checked before the run folder is made and before the profile is written. The run folder's own owner check
+  // (same uid) is reachable only under a home this user owns, so a run folder of another owner needs root to arrange: not tested here.
+  it("a seat home owned by another user refuses socket mode and the profile write; the same home under this user is taken", () => {
+    const f = fixture();
+    const uid = process.getuid?.() ?? -1;
+    const other = new NodeCodexSeatSocketFiles(f.instance, uid + 1);
+    const mine = new NodeCodexSeatSocketFiles(f.instance, uid);
+    const home = mine.seatPaths(SEAT).home;
+    expect(other.prepareRunFolder(home)).toBe(false);
+    expect(fs.existsSync(path.join(home, "run")), "no run folder made for another owner").toBe(false);
+    expect(() => { other.writeSeatProfile(home, "x = 1\n"); }).toThrow(/is not this user's own folder/);
+    expect(fs.readdirSync(home), "nothing written").toEqual([]);
+    // Positive control: the same folder, this user's uid.
+    expect(mine.prepareRunFolder(home)).toBe(true);
+    expect(fs.statSync(path.join(home, "run")).mode & 0o777).toBe(0o700);
+  });
+});
