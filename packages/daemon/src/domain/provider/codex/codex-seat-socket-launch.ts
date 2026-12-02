@@ -1,0 +1,178 @@
+// workspaces-hfdb.3: the pure part of launching a Codex seat on its own app-server socket (design workspaces-hfdb-design.md,
+// sections 3-5 and Amendments 1-2). Nothing here touches the file system or a process: the adapter writes the profile file,
+// makes the run folder and types the wrapper this module builds.
+//
+// Measured on Codex 0.166.0 (evidence .workspaces/build-arch/evidence/hfdb3/m30-m34):
+// - A remote TUI refuses -s, -a, a sandbox -c, --add-dir and --no-daemon on resume, so the posture and the writable roots
+//   reach the TUI only through a profile file selected with -p.
+// - `codex app-server` refuses -p, so the server takes the same keys as -c.
+// - The thread is right on fresh and resume only when BOTH processes carry the posture.
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
+import type { CodexPostureDecision } from "../../yolo-mode.js";
+
+/** The profile name both the seat profile file (`<seat CODEX_HOME>/openrig-seat.config.toml`) and the TUI's -p carry. */
+export const CODEX_SEAT_PROFILE_NAME = "openrig-seat";
+
+/** Why a seat launches on paste instead of its socket. Recorded with the launch; never a failed launch. */
+export type CodexSocketRefusal =
+  | "named_profile_unreadable" | "named_profile_invalid" | "named_profile_reserved"
+  | "socket_path_too_long" | "run_folder_unsafe"
+  /** The daemon was started with CODEX_HOME set, and that home wins over the seat's own (#638). The seat profile file would land
+   *  in a home other seats share, so the socket is not used. */
+  | "codex_home_selected"
+  /** The seat profile file could not be written (a link, a special file, or a folder that is not the user's own). */
+  | "seat_profile_unwritable";
+
+type TomlTable = Record<string, unknown>;
+
+/** Outbound port: the seat-home files a socket launch reads and writes. The adapter (adapters/codex-seat-socket-files.ts) touches
+ *  the file system; nothing here does. */
+export interface CodexSeatSocketFiles {
+  /** The seat's own CODEX_HOME and its app-server socket path (codex-seat-home.ts). */
+  seatPaths(sessionName: string): { home: string; socket: string };
+  /** Make `<home>/run` a folder that is not a link, owned by this user and closed to others (0700). False when it cannot be. */
+  prepareRunFolder(home: string): boolean;
+  /** The named profile's text from `<home>/<name>.config.toml`: "" when the file is absent (Codex layers nothing then, as on
+   *  paste); null when the name is not a plain file name or the file is a link, not a regular file, or unreadable. */
+  readNamedProfile(home: string, name: string): string | null;
+  /** Write `<home>/openrig-seat.config.toml` at 0600, never through a link. Throws when it cannot. */
+  writeSeatProfile(home: string, toml: string): void;
+}
+
+/** The seat profile file's text, and the `-c` words that give the server the same permission keys. */
+export function codexSeatProfile(input: {
+  decision: CodexPostureDecision;
+  /** The named profile's text when the decision names one (read from the seat home's copy), else null. */
+  namedProfileText: string | null;
+  /** Folders the seat may write beyond its cwd: the queue-state root and the git metadata folders. */
+  writableRoots: readonly string[];
+  /** The floor's network default (codex-network-default.ts) decided on. */
+  networkAccess: boolean;
+}): { ok: true; toml: string; serverArgs: string[] } | { ok: false; reason: CodexSocketRefusal } {
+  const { decision } = input;
+  let table: TomlTable = {};
+  if (decision.profile) {
+    if (decision.profile === CODEX_SEAT_PROFILE_NAME) return { ok: false, reason: "named_profile_reserved" };
+    if (input.namedProfileText === null) return { ok: false, reason: "named_profile_unreadable" };
+    try {
+      table = parseToml(input.namedProfileText);
+    } catch {
+      return { ok: false, reason: "named_profile_invalid" };
+    }
+  }
+  if (decision.sandbox) table.sandbox_mode = decision.sandbox;
+  if (decision.approval) table.approval_policy = decision.approval;
+  if (input.writableRoots.length > 0 || input.networkAccess) {
+    const own = isTable(table.sandbox_workspace_write) ? { ...table.sandbox_workspace_write } : {};
+    if (input.writableRoots.length > 0) {
+      const roots = Array.isArray(own.writable_roots) ? own.writable_roots.filter((r): r is string => typeof r === "string") : [];
+      for (const root of input.writableRoots) if (!roots.includes(root)) roots.push(root);
+      own.writable_roots = roots;
+    }
+    if (input.networkAccess) own.network_access = true;
+    table.sandbox_workspace_write = own;
+  }
+  return { ok: true, toml: stringifyToml(table), serverArgs: serverPermissionArgs(table) };
+}
+
+/** The permission keys of the merged profile, as the server's -c words. A key the profile lacks is left to Codex's default. */
+function serverPermissionArgs(table: TomlTable): string[] {
+  const args: string[] = [];
+  const add = (key: string, value: unknown) => { args.push("-c", `${key}=${tomlValue(value)}`); };
+  if (table.sandbox_mode !== undefined) add("sandbox_mode", table.sandbox_mode);
+  if (table.approval_policy !== undefined) add("approval_policy", table.approval_policy);
+  const ww = table.sandbox_workspace_write;
+  if (isTable(ww)) {
+    if (ww.writable_roots !== undefined) add("sandbox_workspace_write.writable_roots", ww.writable_roots);
+    if (ww.network_access !== undefined) add("sandbox_workspace_write.network_access", ww.network_access);
+  }
+  return args;
+}
+
+/** One TOML value as the right side of `key = value`: stringify a one-key table and take what follows `v = `. */
+function tomlValue(value: unknown): string {
+  return stringifyToml({ v: value }).trim().replace(/^v = /, "").replace(/\[ /g, "[").replace(/ \]/g, "]").replace(/", "/g, '","');
+}
+
+function isTable(value: unknown): value is TomlTable {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
+}
+
+/** sun_path holds 108 bytes on Linux and 104 on macOS, the terminating NUL included (design section 4; Linux measured, M0.e). */
+export function codexSocketPathFits(socketPath: string, platform: NodeJS.Platform): boolean {
+  return Buffer.byteLength(socketPath, "utf8") <= (platform === "darwin" ? 103 : 107);
+}
+
+/** How long a stopping seat gives its app-server after SIGTERM before SIGKILL, in tenths of a second (3 s). */
+export const CODEX_SERVER_STOP_GRACE_TENTHS = 30;
+
+/**
+ * The POSIX sh program a socket seat's terminal runs, with the Codex entry words as its positional parameters (`"$@"`).
+ * Every other word is already shell-quoted by the caller, so nothing here interprets a value.
+ * 1. Starts the seat's app-server in the background, its output to the run folder's log, and waits up to 10 s for its socket.
+ * 2. If the server does not come up, it is stopped and the legacy command runs instead (paste delivery): never a failed launch.
+ * 3. Runs the remote TUI in the foreground. A watcher ends the process group when the server dies; when the TUI ends, or the
+ *    terminal closes, or the seat is interrupted or stopped, the server is stopped and the socket removed.
+ * Stopping the server is SIGTERM, a grace of CODEX_SERVER_STOP_GRACE_TENTHS tenths of a second, then SIGKILL, and the wrapper
+ * reaps it before it exits: after a model turn Codex 0.166.0 survives the terminal's SIGHUP and runs ~30 s after SIGTERM holding
+ * the thread's writer lock (measured, evidence hfdb3/m35/m37), so a seat resumed in that window would refuse the thread.
+ */
+export function codexSocketWrapperScript(input: {
+  seatHome: string; sock: string; log: string;
+  /** The seat's working directory. Both processes start in it: a remote TUI takes no -C (measured, m31), and the fallback keeps its own. */
+  cwd: string;
+  /** Leading-space, shell-quoted words after the entry: the server's flags and `app-server --listen unix://<sock>`. */
+  serverArgs: string;
+  /** Leading-space, shell-quoted words after the entry: the remote TUI's flags and its subcommand. */
+  tuiArgs: string;
+  /** Leading-space, shell-quoted words after the entry: today's command, used when the server does not start. */
+  fallbackArgs: string;
+}): string {
+  const q = shQuote;
+  return [
+    `CODEX_HOME=${q(input.seatHome)}; export CODEX_HOME`,
+    `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,
+    "umask 077",
+    `sock=${q(input.sock)}; log=${q(input.log)}`,
+    'rm -f -- "$sock"',
+    `"$@"${input.serverArgs} </dev/null >>"$log" 2>&1 &`,
+    "srv=$!",
+    // The terminal closing (HUP), an interrupt or a stop ends the seat the way a TUI exit does: server stopped, socket removed.
+    // sh runs a trap once its foreground job has ended, so the TUI goes first, as it does on a TUI exit.
+    "watch=",
+    "stop_server() {",
+    '  kill "$srv" 2>/dev/null; i=0',
+    `  while kill -0 "$srv" 2>/dev/null && [ "$i" -lt ${CODEX_SERVER_STOP_GRACE_TENTHS} ]; do sleep 0.1; i=$((i + 1)); done`,
+    '  kill -KILL "$srv" 2>/dev/null; wait "$srv" 2>/dev/null; rm -f -- "$sock"',
+    "}",
+    'stop_seat() { [ -n "$watch" ] && kill "$watch" 2>/dev/null; stop_server; exit "$1"; }',
+    "trap 'stop_seat 129' HUP; trap 'stop_seat 130' INT; trap 'stop_seat 143' TERM",
+    "n=0",
+    'while [ ! -S "$sock" ]; do',
+    '  if ! kill -0 "$srv" 2>/dev/null || [ "$n" -ge 100 ]; then',
+    "    stop_server",
+    `    echo "openrig: this seat's Codex app-server did not start; launching without it (see $log)" >&2`,
+    `    exec "$@"${input.fallbackArgs}`,
+    "  fi",
+    "  n=$((n + 1)); sleep 0.1",
+    "done",
+    '( while kill -0 "$srv" 2>/dev/null; do sleep 1; done; kill -TERM 0 ) </dev/null >/dev/null 2>&1 &',
+    "watch=$!",
+    `"$@"${input.tuiArgs}`,
+    "rc=$?",
+    'kill "$watch" 2>/dev/null',
+    "stop_server",
+    'exit "$rc"',
+  ].join("\n");
+}
+
+/** The seat's launch command: the wrapper program run by /bin/sh, with the Codex entry words (already shell-quoted, as
+ *  SeatLaunchEnvironment resolves them: the executable, or node and the script) as its positional parameters. */
+export function codexSocketSeatCommand(entry: string, script: string): string {
+  return `/bin/sh -c ${shQuote(script)} openrig-codex-seat ${entry}`;
+}
+
+/** POSIX single-quoting; the same rule as the fork's shellQuote, kept local so this module imports no adapter. */
+function shQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}

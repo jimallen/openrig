@@ -1,0 +1,183 @@
+// workspaces-hfdb.3: the socket seat's wrapper program, run for real by /bin/sh against a fake Codex entry (every executable
+// here is a fixture; no Codex, no credentials). It pins what the launch relies on:
+// - the app-server starts first, with the server words, and the remote TUI runs only once the socket exists;
+// - both processes run with the seat's CODEX_HOME; the TUI's exit status is the seat's; the server is stopped and the
+//   socket removed when the TUI ends;
+// - a server that exits, or never makes its socket, gives the legacy (paste) command instead, never a failed launch;
+// - a server that dies under a running TUI ends the TUI too, so the seat never sits on a TUI with no server.
+import { afterEach, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
+import { shellQuote } from "../src/domain/shell-quote.js";
+import { hostLoad, loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+
+// Every time bound here stretches with the measured load (at most MAX_LOAD_SCALE): under load the wrapper's 100 socket polls and the
+// fake's node start-ups run slower, and a fixed bound failed under a mutation battery. A real hang still fails within 4x.
+const scaled = (ms: number) => ms * loadScale(hostLoad());
+const TEST_MS = 30000 * MAX_LOAD_SCALE;
+
+const FAKE = `
+import net from "node:net";
+import { appendFileSync } from "node:fs";
+const argv = process.argv.slice(2);
+const rec = (line) => appendFileSync(process.env.FAKE_RECORD, JSON.stringify(line) + "\\n");
+if (argv.includes("app-server")) {
+  const sock = argv[argv.indexOf("--listen") + 1].replace(/^unix:\\/\\//, "");
+  rec({ who: "server", argv, home: process.env.CODEX_HOME, cwd: process.cwd(), pid: process.pid });
+  // "linger" is real Codex after a model turn (measured, evidence hfdb3/m35/m37): it survives the terminal's SIGHUP and keeps
+  // running for ~30 s after SIGTERM, holding the thread's writer lock.
+  const onTerm = process.env.FAKE_SERVER_TERM ?? "exit";
+  if (onTerm === "linger") process.on("SIGHUP", () => rec({ who: "server-hup" }));
+  process.on("SIGTERM", () => { rec({ who: "server-term" }); if (onTerm !== "linger") process.exit(0); });
+  const mode = process.env.FAKE_SERVER ?? "ok";
+  if (mode === "fail") process.exit(3);
+  if (mode === "hang") setInterval(() => {}, 1000);
+  else net.createServer().listen(sock, () => { if (mode === "die") setTimeout(() => process.exit(0), 800); });
+} else {
+  rec({ who: "tui", argv, home: process.env.CODEX_HOME, cwd: process.cwd() });
+  if (process.env.FAKE_TUI === "wait") {
+    process.on("SIGTERM", () => { rec({ who: "tui-term" }); process.exit(143); });
+    setTimeout(() => process.exit(0), 20000);
+  } else process.exit(Number(process.env.FAKE_TUI_RC ?? 0));
+}
+`;
+
+const roots: string[] = [];
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const until = async (cond: () => boolean, what: string, ms: number) => {
+  const bound = waitBound(ms);
+  while (!cond()) {
+    if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+// A red run must not leave a fake server behind (a lingering one never exits on its own): every recorded server still alive is killed.
+const servers: Array<() => number[]> = [];
+afterEach(() => {
+  for (const read of servers.splice(0)) for (const pid of read()) if (alive(pid)) process.kill(pid, "SIGKILL");
+  for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
+});
+
+function fixture(opts: { cwdMissing?: boolean } = {}) {
+  // A short root: the socket path must fit sun_path.
+  const root = mkdtempSync(path.join(os.tmpdir(), "csw-"));
+  roots.push(root);
+  const seatHome = path.join(root, "seat"), run = path.join(seatHome, "run");
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  const work = path.join(root, "work");
+  if (!opts.cwdMissing) mkdirSync(work);
+  const fake = path.join(root, "fake-codex.mjs");
+  writeFileSync(fake, FAKE);
+  const sock = path.join(run, "app.sock"), log = path.join(run, "app-server.log"), record = path.join(root, "record.jsonl");
+  const script = codexSocketWrapperScript({
+    seatHome, sock, log, cwd: work,
+    serverArgs: ` -c ${shellQuote('sandbox_mode="workspace-write"')} app-server --listen ${shellQuote(`unix://${sock}`)}`,
+    tuiArgs: ` -p openrig-seat --remote ${shellQuote(`unix://${sock}`)} resume T1`,
+    fallbackArgs: " --no-daemon -s workspace-write resume T1",
+  });
+  const command = codexSocketSeatCommand(`${shellQuote(process.execPath)} ${shellQuote(fake)}`, script);
+  let group = 0;
+  const run1 = (env: Record<string, string>) => new Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string; ms: number }>((resolve, reject) => {
+    const started = Date.now(), bound = waitBound(20000);
+    // Its own process group, as a pane job is: the server watcher ends the group, and only this one.
+    const child = spawn("/bin/sh", ["-c", command], { detached: true, stdio: ["ignore", "ignore", "pipe"],
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", FAKE_RECORD: record, CODEX_HOME: "/not/the/seat", ...env } });
+    group = child.pid!;
+    let stderr = "";
+    child.stderr.on("data", (b: Buffer) => { stderr += b.toString(); });
+    const timer = setTimeout(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } reject(waitTimedOut("the wrapper did not end", bound)); }, bound.ms);
+    child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal, stderr, ms: Date.now() - started }); });
+  });
+  const records = () => existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { who: string; argv?: string[]; home?: string; cwd?: string; pid?: number }) : [];
+  servers.push(() => records().flatMap((x) => (x.who === "server" && x.pid ? [x.pid] : [])));
+  return { seatHome, sock, work, run: run1, records, group: () => group };
+}
+
+describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST_MS }, () => {
+  it("server first, then the remote TUI, both on the seat home; the TUI's status is the seat's; server stopped, socket removed", async () => {
+    const f = fixture();
+    const out = await f.run({ FAKE_TUI_RC: "7" });
+    expect(out.code).toBe(7);
+    const rows = f.records();
+    expect(rows.map((r) => r.who)).toEqual(["server", "tui", "server-term"]);
+    expect(rows[0]).toMatchObject({ argv: ["-c", 'sandbox_mode="workspace-write"', "app-server", "--listen", `unix://${f.sock}`], home: f.seatHome, cwd: f.work });
+    expect(rows[1]).toMatchObject({ argv: ["-p", "openrig-seat", "--remote", `unix://${f.sock}`, "resume", "T1"], home: f.seatHome, cwd: f.work });
+    expect(existsSync(f.sock)).toBe(false);
+  });
+
+  it("a server that exits before its socket: the legacy command runs instead, and says why", async () => {
+    const f = fixture();
+    const out = await f.run({ FAKE_SERVER: "fail", FAKE_TUI_RC: "5" });
+    expect(out.code).toBe(5);
+    const rows = f.records();
+    expect(rows.map((r) => r.who)).toEqual(["server", "tui"]);
+    expect(rows[1]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+    expect(out.stderr).toContain("did not start; launching without it");
+  });
+
+  it("a server that never makes its socket: stopped after the wait, then the legacy command", async () => {
+    const f = fixture();
+    const out = await f.run({ FAKE_SERVER: "hang" });
+    expect(out.code).toBe(0);
+    expect(f.records().map((r) => r.who)).toEqual(["server", "server-term", "tui"]);
+    expect(f.records()[2]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+    expect(out.ms).toBeGreaterThanOrEqual(9000);
+  });
+
+  it("a working directory that is gone: the legacy command runs, and no server is started", async () => {
+    const f = fixture({ cwdMissing: true });
+    const out = await f.run({ FAKE_TUI_RC: "4" });
+    expect(out.code).toBe(4);
+    const rows = f.records();
+    expect(rows.map((r) => r.who)).toEqual(["tui"]);
+    expect(rows[0]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+  });
+
+  it("the terminal closing (SIGHUP to the seat's process group) leaves no server and no socket", async () => {
+    const f = fixture();
+    const done = f.run({ FAKE_TUI: "wait" });
+    await until(() => f.records().some((r) => r.who === "tui"), "the TUI to start", 10000);
+    const server = f.records().find((r) => r.who === "server")!;
+    process.kill(-f.group(), "SIGHUP");
+    await done;
+    // The outer sh (the pane's shell) dies on the SIGHUP at once; the wrapper's trap then stops the server within its grace.
+    await until(() => !alive(server.pid!), "the seat's app-server is gone", 6000);
+    await until(() => !existsSync(f.sock), "the socket is removed", 1000);
+  });
+
+  it("a server that lingers after SIGTERM is killed when the TUI ends: the seat ends, and no server or socket is left", async () => {
+    const f = fixture();
+    const r = await f.run({ FAKE_SERVER_TERM: "linger" });
+    expect(r.code).toBe(0);
+    expect(r.ms, "stopped within the grace, not left to drain").toBeLessThan(scaled(9000));
+    const server = f.records().find((x) => x.who === "server")!;
+    expect(f.records().some((x) => x.who === "server-term"), "asked to stop first").toBe(true);
+    expect(alive(server.pid!), "the seat's app-server is gone").toBe(false);
+    expect(existsSync(f.sock)).toBe(false);
+  });
+
+  it("the terminal closing with a server that survives SIGHUP and lingers after SIGTERM: no server and no socket are left", async () => {
+    const f = fixture();
+    const done = f.run({ FAKE_TUI: "wait", FAKE_SERVER_TERM: "linger" });
+    await until(() => f.records().some((r) => r.who === "tui"), "the TUI to start", 10000);
+    const server = f.records().find((r) => r.who === "server")!;
+    process.kill(-f.group(), "SIGHUP");
+    await done;
+    // Within the 3 s grace plus margin: SIGTERM is not enough for this server, so this needs the SIGKILL.
+    await until(() => !alive(server.pid!), "the seat's app-server is gone, killed after its grace", 6000);
+    await until(() => !existsSync(f.sock), "the socket is removed", 1000);
+    expect(f.records().some((r) => r.who === "server-term"), "asked to stop first").toBe(true);
+  });
+
+  it("a server that dies under a running TUI ends the TUI", async () => {
+    const f = fixture();
+    const out = await f.run({ FAKE_SERVER: "die", FAKE_TUI: "wait" });
+    const rows = f.records().map((r) => r.who);
+    expect(rows.slice(0, 2)).toEqual(["server", "tui"]);
+    expect(rows).toContain("tui-term");
+    expect(out.ms).toBeLessThan(scaled(8000));
+  });
+});

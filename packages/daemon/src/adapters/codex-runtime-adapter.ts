@@ -11,7 +11,12 @@ import Database from "better-sqlite3";
 import { parse as parseToml } from "smol-toml";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
-import { codexPostureArg } from "./yolo-mode.js";
+import { codexPostureArg, codexPostureDecision } from "./yolo-mode.js";
+import {
+  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
+  type CodexSeatSocketFiles, type CodexSocketRefusal,
+} from "../domain/provider/codex/codex-seat-socket-launch.js";
+import { splitShellWords } from "./hc-runtime-requirements.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
@@ -124,6 +129,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly presentationConfigKeys: readonly string[] = [CODEX_HC_TITLE_KEY];
   private tmux: TmuxAdapter;
   private seatLaunchEnvironment?: SeatLaunchEnvironment;
+  /** workspaces-hfdb.3: `transport.codex_socket` (read at each launch) and the seat-home files a socket launch needs. */
+  private codexSocket?: { enabled: () => boolean; files: CodexSeatSocketFiles };
   private fs: CodexAdapterFsOps;
   private listProcesses: () => CodexProcess[] | Promise<CodexProcess[]>;
   /** workspaces-o9o.25: record what a plugin projection wrote, so a later projection can drop what the source dropped. */
@@ -181,6 +188,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     workspaceRepository?: WorkspaceRepository;
     tmux: TmuxAdapter;
     seatLaunchEnvironment?: SeatLaunchEnvironment;
+    /** workspaces-hfdb.3: launch each seat under hc on its own app-server socket while `enabled()` answers true. Absent: paste. */
+    codexSocket?: { enabled: () => boolean; files: CodexSeatSocketFiles };
     fsOps: CodexAdapterFsOps;
     listProcesses?: () => CodexProcess[] | Promise<CodexProcess[]>;
     /** workspaces-o9o.25: record-at-apply for plugin files (startup wires the projection manifest). Absent: no-op. */
@@ -216,6 +225,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.configWritePolicy = deps.configWritePolicy ?? unrestrictedCodexConfigWrites;
     this.prepareTeamWorkspace = deps.prepareTeamWorkspace;
     this.seatLaunchEnvironment = deps.seatLaunchEnvironment;
+    this.codexSocket = deps.codexSocket;
     this.fs = deps.fsOps;
     this.codexHome = deps.codexHome;
     this.stateDir = deps.stateDir;
@@ -509,7 +519,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // The FORK path uses the same posture decision as every other Codex launch.
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
-      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name), undefined, { asTerminalProgram: true });
+      const wrap = this.socketWrap(binding, prepared, opts.name, cmd, ` fork ${shellQuote(parentId)}`);
+      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
       if (!textResult.ok) {
         return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
       }
@@ -541,7 +552,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     // On every launch, a fresh one too: the process before it may have died holding a recorded prompt (M5). With no thread, a record's own
     // rollout path is still searched.
     this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
-    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name), undefined, { asTerminalProgram: true });
+    const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "");
+    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     }
@@ -685,11 +697,51 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return buildCodexResumeCore(resumeToken, profile, false, queueStateDirArg.trim() || undefined, binding.launchPosture, model, `${postureArg}${networkArg}${mcpArg}`, daemonOptOut, effort);
   }
 
-  private async seatCommand(binding: NodeBinding, cmd: string, name: SessionName): Promise<string> {
+  private async seatCommand(binding: NodeBinding, cmd: string, name: SessionName, codexWrap?: (entry: string) => string): Promise<string> {
     const command = this.seatLaunchEnvironment
-      ? await this.seatLaunchEnvironment.command(binding.tmuxSession!, cmd, { codexCwd: binding.cwd, nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
+      ? await this.seatLaunchEnvironment.command(binding.tmuxSession!, cmd, { codexCwd: binding.cwd, nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime, ...(codexWrap ? { codexWrap } : {}) })
       : this.launchCommand(cmd);
     return this.tmux.hostKind === "hc" ? codexHcTitleCommand(name, command) : command;
+  }
+
+  /**
+   * workspaces-hfdb.3 (design workspaces-hfdb-design.md, Amendment 2): the socket form of `legacy`, as a wrap for the seat launch
+   * environment, or undefined for paste. Only under hc, with the launch environment (its fallback keeps paste when the entry cannot be
+   * resolved) and the setting on. Both processes carry the posture (measured, m33): the TUI through the seat profile file it selects
+   * with -p, the app-server, which refuses -p (m32), through the same keys as -c. A remote TUI refuses -s, -a, the network -c,
+   * --add-dir and --no-daemon (m30, m31, m34), so the writable roots and the network default go in the profile too; they are read
+   * from `legacy`'s own --add-dir words, so the two forms cannot disagree on them. The wrapper runs `legacy` when its server does not
+   * come up. Any refusal here is logged and the seat launches on paste.
+   */
+  private socketWrap(binding: NodeBinding, prepared: PreparedCodexLaunch, name: SessionName, legacy: string, subcommand: string): ((entry: string) => string) | undefined {
+    const socket = this.codexSocket;
+    if (!socket || this.tmux.hostKind !== "hc" || !this.seatLaunchEnvironment || !socket.enabled()) return undefined;
+    const paste = (reason: CodexSocketRefusal): undefined => {
+      console.warn(`[openrig] ${name}: Codex socket launch not used (${reason}); the seat launches on paste.`);
+      return undefined;
+    };
+    if (this.codexHome !== undefined) return paste("codex_home_selected");
+    const { home, socket: sock } = socket.files.seatPaths(name);
+    if (!codexSocketPathFits(sock, process.platform)) return paste("socket_path_too_long");
+    if (!socket.files.prepareRunFolder(home)) return paste("run_folder_unsafe");
+    const decision = codexPostureDecision(prepared.profile || null, process.env, binding.launchPosture);
+    const words = splitShellWords(legacy);
+    const writableRoots = words.flatMap((word, i) => (word === "--add-dir" && i + 1 < words.length ? [words[i + 1]!] : []));
+    const profile = codexSeatProfile({
+      decision, namedProfileText: decision.profile ? socket.files.readNamedProfile(home, decision.profile) : null,
+      writableRoots, networkAccess: prepared.networkArg !== "",
+    });
+    if (!profile.ok) return paste(profile.reason);
+    try { socket.files.writeSeatProfile(home, profile.toml); } catch { return paste("seat_profile_unwritable"); }
+    const operational = operationalLaunchArg(this.runtime, binding);
+    const url = shellQuote(`unix://${sock}`);
+    const script = codexSocketWrapperScript({
+      seatHome: home, sock, log: nodePath.join(home, "run", "app-server.log"), cwd: binding.cwd,
+      serverArgs: `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational} app-server --listen ${url}`,
+      tuiArgs: ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`,
+      fallbackArgs: legacy.slice("codex".length),
+    });
+    return (entry) => codexSocketSeatCommand(entry, script);
   }
 
   private buildQueueStateAddDirArg(sessionName: string): string {

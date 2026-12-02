@@ -306,6 +306,12 @@
   "when": "!findHc()"
  },
  {
+  "file": "packages/daemon/test/codex-seat-socket.real.test.ts",
+  "kind": "skipIf",
+  "task": "a socket seat with real Codex in a private hc core",
+  "when": "!findHc() || !codexBin"
+ },
+ {
   "file": "packages/daemon/test/compaction-preparation.test.ts",
   "kind": "skipIf",
   "task": "workspace setup: an unwritable descendant selects the home fallback",

@@ -473,6 +473,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/claude-compaction-enforcer.test.ts|it(callback)|rmSync": { count: 2, why: "rmSync destructured from a dynamic import of node:fs; listed (CoS ruling 1)" },
   "daemon/test/claude-interactive-launch.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
   "daemon/test/codex-selected-home.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/codex-socket-launch-adapter.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
   "daemon/test/compose-zero-tail-native.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
   "daemon/test/daemon-shutdown.test.ts|it(callback)|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
   "daemon/test/git-worktree-shim.test.ts|adminDir|path.join(gitDir, \"git\")": { count: 1, why: "the real git binary (<realGitDir()>/git); the command word is a variable, so it is listed (CoS ruling 2)" },

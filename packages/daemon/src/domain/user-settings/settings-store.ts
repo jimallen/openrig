@@ -95,6 +95,8 @@ export const SETTINGS_VALID_KEYS = [
   "transport.native_claude",
   // Seat Messaging: the pump that resends to a gated seat until its gate records the id (default on; a seat with no gate is unchanged).
   "transport.message_pump",
+  // workspaces-hfdb.3: launch each Codex seat on its own app-server socket, under hc (default off: paste, unchanged).
+  "transport.codex_socket",
   // V1 attempt-3 Phase 4 - Advisor / Operator rail icon V1 placeholders
   // per universal-shell.md L82–L84. SC-29 EXCEPTION declared in
   // dispatch ACK §4: allowlist-only edit; no migrations / new
@@ -252,6 +254,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "recovery.post_restart_prompt": { primary: "OPENRIG_RECOVERY_POST_RESTART_PROMPT" },
   "transport.native_claude": { primary: "OPENRIG_TRANSPORT_NATIVE_CLAUDE" },
   "transport.message_pump": { primary: "OPENRIG_TRANSPORT_MESSAGE_PUMP" },
+  "transport.codex_socket": { primary: "OPENRIG_TRANSPORT_CODEX_SOCKET" },
   "agents.advisor_session": { primary: "OPENRIG_AGENTS_ADVISOR_SESSION" },
   "host.selected": { primary: "OPENRIG_HOST_SELECTED" },
   "host.name": { primary: "OPENRIG_HOST_NAME" },
@@ -354,6 +357,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "recovery.post_restart_prompt": ["recovery", "postRestartPrompt"],
   "transport.native_claude": ["transport", "nativeClaude"],
   "transport.message_pump": ["transport", "messagePump"],
+  "transport.codex_socket": ["transport", "codexSocket"],
   "agents.advisor_session": ["agents", "advisorSession"],
   "host.selected": ["host", "selected"],
   "host.name": ["host", "name"],
@@ -630,6 +634,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "recovery.post_restart_prompt": return true;
     case "transport.native_claude": return true;
     case "transport.message_pump": return true;
+    case "transport.codex_socket": return false;
     // V1 Phase 4 — Advisor default per universal-shell.md L83;
     // Operator default empty per L84 ("not configured").
     case "agents.advisor_session": return "advisor-lead@kernel";
@@ -998,6 +1003,7 @@ export interface ResolvedConfig {
   recoveryProviderAuthEnvAllowlistRaw: string;
   transportNativeClaude: boolean;
   transportMessagePump: boolean;
+  transportCodexSocket: boolean;
 }
 
 /** What the domain needs of the settings: one resolved key (env > file > default), read afresh on every call. */
@@ -1134,6 +1140,7 @@ export class SettingsStore implements SettingsReader {
       recoveryProviderAuthEnvAllowlistRaw: this.resolveOne("recovery.provider_auth_env_allowlist", fc, wr).value as string,
       transportNativeClaude: this.resolveOne("transport.native_claude", fc, wr).value as boolean,
       transportMessagePump: this.resolveOne("transport.message_pump", fc, wr).value as boolean,
+      transportCodexSocket: this.resolveOne("transport.codex_socket", fc, wr).value as boolean,
     };
   }
 

@@ -1,0 +1,205 @@
+// workspaces-hfdb.3, defining test 2: the Codex adapter's launch command with `transport.codex_socket` on, composed through the real
+// SeatLaunchEnvironment under an hc host, then run by bash the way a pane runs it. Every executable is a fixture (a fake codex that
+// records its argv, CODEX_HOME and cwd, and listens on the socket when asked to be the app-server); no Codex, no credentials.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { parse as parseToml } from "smol-toml";
+import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
+import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import { NodeCodexSeatSocketFiles } from "../src/adapters/codex-seat-socket-files.js";
+import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
+import type { CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+
+const exec = promisify(execFile), roots: string[] = [];
+const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {} });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
+
+const FAKE = (record: string) => `#!${process.execPath}
+const fs = require("node:fs"), net = require("node:net");
+const argv = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, home: process.env.CODEX_HOME, cwd: process.cwd() }) + "\\n");
+if (argv.includes("app-server")) {
+  process.on("SIGTERM", () => process.exit(0));
+  net.createServer().listen(argv[argv.indexOf("--listen") + 1].replace(/^unix:\\/\\//, ""));
+}
+`;
+
+const SEAT = "dev-impl@rig";
+
+/** A pane that is a shell until the launch command is typed, then a Codex TUI; every other call is absent. */
+function seatTmux(hostKind: "hc" | "tmux", ids: Record<string, string>): { tmux: TmuxAdapter; sent: () => string } {
+  let launched = false;
+  const commands: string[] = [];
+  const tmux = stubOf<TmuxAdapter>({
+    hostKind,
+    getPaneCommand: vi.fn(() => Promise.resolve(launched ? "codex" : "bash")),
+    getSessionEnv: vi.fn((_s: string, k: string) => Promise.resolve(ids[k])),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.166.0)\n› Ask Codex to do anything")),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    sendShellCommand: vi.fn((_s: string, cmd: string) => { launched = true; commands.push(cmd); return Promise.resolve({ ok: true as const }); }),
+  });
+  return { tmux, sent: () => String(commands.at(-1)) };
+}
+const gitDirs = (dirs: string[]) => () => Promise.resolve(dirs);
+const quietDeps = { listProcesses: () => [], sleep: async () => {} };
+
+function fixture(opts: { longHome?: boolean } = {}) {
+  // A short root keeps the socket inside sun_path; longHome pushes it past 107 bytes.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "csla-")); roots.push(root);
+  const instance = opts.longHome ? path.join(root, "i".repeat(90)) : path.join(root, "i");
+  const home = path.join(root, "h"), cwd = path.join(root, "w"), bin = path.join(root, "b"), docs = path.join(root, "d");
+  const seatHome = codexSeatHomePath(instance, SEAT);
+  for (const dir of [home, cwd, bin, docs, seatHome]) fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const record = path.join(root, "record.jsonl");
+  fs.writeFileSync(path.join(bin, "codex"), FAKE(record), { mode: 0o700 });
+  const cli = path.join(bin, "rig"); fs.writeFileSync(cli, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", docs);
+  vi.stubEnv("OPENRIG_YOLO", "");
+  const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, OPENRIG_HOME: instance };
+  const ids: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", OPENRIG_OCCUPANT_GENERATION: "g" };
+  const tmux = () => seatTmux("hc", ids);
+  const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c), exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
+
+  async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding> } = {}) {
+    const { tmux: t, sent } = tmux();
+    const adapter = new CodexRuntimeAdapter({
+      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli, extra.codexHome),
+      resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
+      ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
+    });
+    await adapter.launchHarness(binding(cwd, extra.binding),
+      { name: mintSessionName(SEAT), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
+    return sent();
+  }
+  const run = async (command: string) => {
+    if (fs.existsSync(record)) fs.unlinkSync(record);
+    await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env, timeout: 15000 });
+    return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string });
+  };
+  return { root, instance, seatHome, cwd, docs, launch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
+}
+
+function binding(cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
+  return { id: "b1", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd, ...extra };
+}
+
+const REFUSED_ON_REMOTE = ["-s", "--sandbox", "-a", "--ask-for-approval", "--add-dir", "--no-daemon", "-C"];
+
+describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-server and a remote TUI", () => {
+  it.each([["fresh", []], ["resume", ["resume", "old"]], ["fork", ["fork", "parent"]]] as const)("%s", async (kind, subcommand) => {
+    const f = fixture();
+    const rows = await f.run(await f.launch(kind, { on: true }));
+    expect(rows).toHaveLength(2);
+    const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
+    const queueRoot = path.join(f.docs, "rigs", "rig", "state", "dev");
+    const roots = kind === "fresh" ? ["/repo/.git", queueRoot] : [queueRoot];
+    // Server: the posture and the table as -c, the operational keys, and its socket; never -p (it refuses it, m32).
+    expect(server.argv.slice(-3)).toEqual(["app-server", "--listen", `unix://${f.socket}`]);
+    expect(server.argv).toContain('sandbox_mode="workspace-write"');
+    expect(server.argv).toContain(`sandbox_workspace_write.writable_roots=${JSON.stringify(roots)}`);
+    expect(server.argv).toContain("allow_login_shell=false");
+    expect(server.argv).not.toContain("-p");
+    // TUI: the seat profile, the remote socket and the subcommand; nothing a remote TUI refuses (m30, m31, m34).
+    expect(tui.argv.slice(0, 2)).toEqual(["-p", "openrig-seat"]);
+    expect(tui.argv.slice(tui.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, ...subcommand]);
+    expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+    expect(tui.argv.some((w) => /^(sandbox_mode|approval_policy|sandbox_workspace_write)/.test(w))).toBe(false);
+    expect(tui.argv).toContain("tui.terminal_title=[]");
+    // Both on the seat's own home, in the seat's cwd.
+    for (const row of rows) expect(row).toMatchObject({ home: f.seatHome, cwd: f.cwd });
+    // The seat profile file: regular, 0600, the same keys.
+    const st = fs.lstatSync(f.profileFile);
+    expect(st.isFile() && (st.mode & 0o777)).toBe(0o600);
+    expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toEqual({ sandbox_mode: "workspace-write", sandbox_workspace_write: { writable_roots: roots } });
+    expect(fs.existsSync(f.socket), "the socket is removed when the TUI ends").toBe(false);
+    expect((fs.lstatSync(path.dirname(f.socket)).mode & 0o777)).toBe(0o700);
+  });
+
+  it("full_bypass: both processes carry danger-full-access and never", async () => {
+    const f = fixture();
+    const rows = await f.run(await f.launch("resume", { on: true }, { binding: { launchPosture: "full_bypass" } }));
+    expect(rows).toHaveLength(2);
+    const server = rows[0]!, tui = rows[1]!;
+    expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
+    expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
+    expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
+  });
+});
+
+describe("paste: today's command, byte for byte", () => {
+  it.each(["fresh", "resume", "fork"] as const)("%s: the setting off is the same command as no socket wiring at all", async (kind) => {
+    const f = fixture();
+    expect(await f.launch(kind, { on: false })).toBe(await f.launch(kind, null));
+  });
+
+  const refusals: Array<[string, (f: ReturnType<typeof fixture>) => { codexHome?: string } | void, boolean?]> = [
+    ["an explicitly selected CODEX_HOME (#638)", (f) => ({ codexHome: path.join(f.root, "h") })],
+    ["a run folder that is a link", (f) => { fs.symlinkSync(f.root, path.join(f.seatHome, "run")); }],
+    ["a run folder open to the group", (f) => { fs.mkdirSync(path.join(f.seatHome, "run"), { mode: 0o700 }); fs.chmodSync(path.join(f.seatHome, "run"), 0o770); }],
+    ["a seat profile path that is a link", (f) => { fs.symlinkSync(path.join(f.root, "elsewhere"), f.profileFile); }],
+    ["a socket path over 107 bytes", () => undefined, true],
+  ];
+  it.each(refusals)("%s: launches on paste, says why, writes nothing through it", async (_name, arrange, longHome) => {
+    const f = fixture({ longHome });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const extra = arrange(f) ?? {};
+    const pasted = await f.launch("resume", { on: true }, extra);
+    expect(pasted).toBe(await f.launch("resume", null, extra));
+    expect(warn.mock.calls.some(([m]) => /Codex socket launch not used \((codex_home_selected|run_folder_unsafe|seat_profile_unwritable|socket_path_too_long)\)/.test(String(m)))).toBe(true);
+    expect(fs.existsSync(path.join(f.root, "elsewhere")), "nothing was written through a link").toBe(false);
+  });
+
+  it("the socket path budget at its edge: 107 bytes is the socket, 108 is paste", async () => {
+    for (const [extraBytes, socketExpected] of [[0, true], [1, false]] as const) {
+      const f = fixture();
+      const sockLen = Buffer.byteLength(f.socket);
+      // Re-home the instance so the socket path is exactly 107 + extraBytes bytes.
+      const pad = 107 + extraBytes - sockLen;
+      const g = { ...f };
+      const instance = path.join(path.dirname(f.instance), "i".repeat(1 + pad));
+      const seatHome = codexSeatHomePath(instance, SEAT);
+      fs.mkdirSync(seatHome, { recursive: true, mode: 0o700 });
+      expect(Buffer.byteLength(path.join(seatHome, "run", "app.sock"))).toBe(107 + extraBytes);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const files = new NodeCodexSeatSocketFiles(instance);
+      expect(files.seatPaths(SEAT).socket).toBe(path.join(seatHome, "run", "app.sock"));
+      const { tmux: t, sent: sentOf } = seatTmux("hc", { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT });
+      const adapter = new CodexRuntimeAdapter({ tmux: t, fsOps: emptyFs(g.root), ...quietDeps,
+        seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(g.root, "b")}:/usr/bin:/bin`, OPENRIG_HOME: instance }, g.root, path.join(g.root, "b", "rig")),
+        resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files } });
+      await adapter.launchHarness(binding(g.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
+      const sent = sentOf();
+      expect(sent.includes("--remote"), `socket path of ${107 + extraBytes} bytes`).toBe(socketExpected);
+      expect(warn.mock.calls.some(([m]) => String(m).includes("socket_path_too_long"))).toBe(!socketExpected);
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("hosts other than hc keep paste", () => {
+  it("tmux: no wrapper, whatever the setting", async () => {
+    const f = fixture();
+    const cmd = await f.launch("resume", { on: true });
+    expect(cmd).toContain("--remote");
+    // The same launch on a tmux host.
+    // The same session ids as the hc rows, so the launch environment takes its resolved path (the one that would apply a wrap).
+    const { tmux: t, sent } = seatTmux("tmux", { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", OPENRIG_OCCUPANT_GENERATION: "g" });
+    const adapter = new CodexRuntimeAdapter({ tmux: t, fsOps: emptyFs(f.root), ...quietDeps,
+      seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(f.root, "b")}:${path.dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: f.instance }, f.root, path.join(f.root, "b", "rig")),
+      resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files: new NodeCodexSeatSocketFiles(f.instance) } });
+    await adapter.launchHarness(binding(f.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
+    expect(sent()).toMatch(/codex/);
+    expect(sent()).not.toContain("--remote");
+  });
+});
+

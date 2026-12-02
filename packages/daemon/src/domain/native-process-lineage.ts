@@ -150,6 +150,8 @@ function codexResumeToken(args: string[]): string | null | undefined {
   const topLevelOptionsWithValues = new Set([
     "-a", "--ask-for-approval", "-c", "--config", "-m", "--model",
     "-p", "--profile", "-s", "--sandbox",
+    // workspaces-hfdb.3: a socket seat's TUI connects with `--remote unix://<socket>` ahead of its subcommand.
+    "--remote",
   ]);
   let resumeIndex = -1;
   for (let index = 0; index < args.length; index += 1) {

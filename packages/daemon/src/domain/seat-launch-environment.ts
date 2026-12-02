@@ -145,7 +145,12 @@ export class SeatLaunchEnvironment {
     return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME!))];
   }
 
-  async command(session: string, command: string, target: { codexCwd?: string; nodeId?: NodeId; generation?: string; runtime?: string } = {}): Promise<string> {
+  async command(session: string, command: string, target: {
+    codexCwd?: string; nodeId?: NodeId; generation?: string; runtime?: string;
+    /** workspaces-hfdb.3: the whole program to run, given the resolved Codex entry words. Used only on the corrected path; when
+     *  the correction is unavailable the legacy `command` runs unchanged, so a wrap can never cost a seat its launch. */
+    codexWrap?: (entry: string) => string;
+  } = {}): Promise<string> {
     const searchPath = this.sessionEnv.PATH;
     const codexEnv = target.codexCwd !== undefined
       ? [searchPath ? `PATH=${shellQuote(searchPath)}` : "", this.codexHome ? `CODEX_HOME=${shellQuote(this.codexHome)}` : ""].filter(Boolean)
@@ -181,7 +186,8 @@ export class SeatLaunchEnvironment {
       if (target.codexCwd !== undefined) {
         if (!searchPath || !command.startsWith("codex ")) throw new LaunchCorrectionUnavailable("codex_command_shape");
         step = "codex_entry_unavailable";
-        command = codexEntry(searchPath, target.codexCwd) + command.slice(5);
+        const entry = codexEntry(searchPath, target.codexCwd);
+        command = target.codexWrap ? target.codexWrap(entry) : entry + command.slice(5);
       }
       step = "seat_bin_unavailable";
       // Prepended here, after the pane rc has run, so nothing the rc puts first can bury it.

@@ -104,6 +104,7 @@ export interface RiggedConfig {
   transport: {
     nativeClaude: boolean;
     messagePump: boolean;
+    codexSocket: boolean;
   };
   // V1 attempt-3 Phase 4 — Advisor / Operator rail icon V1 placeholders
   // per universal-shell.md L82–L84. SC-29 EXCEPTION: allowlist-only
@@ -524,6 +525,7 @@ export class ConfigStore {
       transport: {
         nativeClaude: v("transport.native_claude") as boolean,
         messagePump: v("transport.message_pump") as boolean,
+        codexSocket: v("transport.codex_socket") as boolean,
       },
       agents: {
         advisorSession: v("agents.advisor_session") as string,

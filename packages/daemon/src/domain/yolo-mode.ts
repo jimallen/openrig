@@ -63,9 +63,27 @@ export function codexPostureArg(
   env: NodeJS.ProcessEnv,
   resolvedPosture?: ResolvedLaunchPosture,
 ): string {
-  if (resolvedPosture === "full_bypass") return " -s danger-full-access -a never";
-  if (yoloEnabled(env, resolvedPosture)) return `${profileArg} -s danger-full-access -a never`;
-  return profileArg ? profileArg : " -s workspace-write";
+  const decision = codexPostureDecision(profileArg || null, env, resolvedPosture);
+  return (decision.profile ?? "") + (decision.sandbox ? ` -s ${decision.sandbox}` : "") + (decision.approval ? ` -a ${decision.approval}` : "");
+}
+
+/** The Codex posture decision as keys (workspaces-hfdb.3): which profile, if any, is kept, and the sandbox mode and
+ *  approval policy set over it. `codexPostureArg` renders it as flags; a socket seat writes the same keys into its seat
+ *  profile file and onto its app-server (a remote Codex TUI refuses -s and -a on resume, measured on 0.166.0). */
+export interface CodexPostureDecision<P = string> {
+  profile: P | null;
+  sandbox: "danger-full-access" | "workspace-write" | null;
+  approval: "never" | null;
+}
+
+export function codexPostureDecision<P>(
+  profile: P | null,
+  env: NodeJS.ProcessEnv,
+  resolvedPosture?: ResolvedLaunchPosture,
+): CodexPostureDecision<P> {
+  if (resolvedPosture === "full_bypass") return { profile: null, sandbox: "danger-full-access", approval: "never" };
+  if (yoloEnabled(env, resolvedPosture)) return { profile, sandbox: "danger-full-access", approval: "never" };
+  return profile !== null ? { profile, sandbox: null, approval: null } : { profile: null, sandbox: "workspace-write", approval: null };
 }
 
 /** Pi RESOURCE TRUST (Pi's --approve/--no-approve govern resource trust, NOT a permission policy):

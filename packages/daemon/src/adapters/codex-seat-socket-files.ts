@@ -1,0 +1,59 @@
+// workspaces-hfdb.3: the seat-home files a Codex socket launch reads and writes (port: CodexSeatSocketFiles). Every check fails
+// closed to `false` or `null`, which the launch reads as "launch on paste"; nothing here can fail a launch.
+import fs from "node:fs";
+import path from "node:path";
+import { codexSeatHomePath, codexSeatSocketPath } from "../domain/provider/codex/codex-seat-home.js";
+import { CODEX_SEAT_PROFILE_NAME, type CodexSeatSocketFiles } from "../domain/provider/codex/codex-seat-socket-launch.js";
+import { writeFileNoFollow } from "./no-follow-write.js";
+
+/** A profile name that is a plain file name: what `-p` takes and what the seat home copies (no separator, no leading dot). */
+const PLAIN_PROFILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+
+export class NodeCodexSeatSocketFiles implements CodexSeatSocketFiles {
+  constructor(private readonly openrigHome: string, private readonly uid: number = process.getuid?.() ?? -1) {}
+
+  seatPaths(sessionName: string): { home: string; socket: string } {
+    return { home: codexSeatHomePath(this.openrigHome, sessionName), socket: codexSeatSocketPath(this.openrigHome, sessionName) };
+  }
+
+  prepareRunFolder(home: string): boolean {
+    try {
+      if (!this.ownedFolder(home)) return false;
+      const run = path.join(home, "run");
+      try { fs.mkdirSync(run, { mode: 0o700 }); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "EEXIST") return false; }
+      const st = fs.lstatSync(run);
+      return st.isDirectory() && st.uid === this.uid && (st.mode & 0o077) === 0;
+    } catch {
+      return false;
+    }
+  }
+
+  readNamedProfile(home: string, name: string): string | null {
+    if (!PLAIN_PROFILE_NAME.test(name) || name === CODEX_SEAT_PROFILE_NAME) return null;
+    const file = path.join(home, `${name}.config.toml`);
+    let fd: number;
+    try {
+      fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === "ENOENT" ? "" : null;
+    }
+    try {
+      if (!fs.fstatSync(fd).isFile()) return null;
+      return fs.readFileSync(fd, "utf8");
+    } catch {
+      return null;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
+  writeSeatProfile(home: string, toml: string): void {
+    if (!this.ownedFolder(home)) throw new Error(`${home} is not this user's own folder, so the seat profile was not written`);
+    writeFileNoFollow(path.join(home, `${CODEX_SEAT_PROFILE_NAME}.config.toml`), toml);
+  }
+
+  private ownedFolder(dir: string): boolean {
+    const st = fs.lstatSync(dir);
+    return st.isDirectory() && st.uid === this.uid;
+  }
+}
