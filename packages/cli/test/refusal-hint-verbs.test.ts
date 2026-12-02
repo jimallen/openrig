@@ -211,7 +211,6 @@ describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be re
     "packages/cli/src/host-readiness.ts": "daemonHostRows maps a 401 to its own fix text (rig doctor prints the row)",
     "packages/cli/src/commands/terminal.ts": "a refused open has no opened list, so human output prints the whole body (what_to_do included)",
     "packages/cli/src/mcp-server.ts": "a refused call returns the whole body to the agent as the tool result; no human stderr",
-    "packages/tui/src/main.ts": "the TUI's startup read shows its own unavailable/unauthorized state; no stderr refusal line",
     "packages/tui/src/daemon-client.ts": "the TUI's client: a refusal becomes the TUI's own state, never a stderr line",
     "packages/cli/src/commands/queue.ts": "queue resolve (mission-control action) prints the whole body (printResult), what_to_do included",
     "packages/cli/src/commands/rig-mode.ts": "set prints its own 401 fix (pass --bearer or OPENRIG_AUTH_BEARER_TOKEN); remove prints the whole body",

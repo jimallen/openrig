@@ -1,4 +1,6 @@
 import { requiresCredentialProtection } from "@openrig/daemon/credential-transport";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
@@ -482,6 +484,31 @@ export class DaemonClient {
 export interface HomeTokenTransport {
   fetchFor(resolvedBaseUrl: string): typeof fetch;
   missingTokenOf(response: Response): { source: string; tokenPath: string } | undefined;
+}
+
+/**
+ * workspaces-8m9u F3: the CLI's chokepoint, loaded from the CLI entry this TUI runs with (OPENRIG_TUI_CLI_ENTRY, or the bundled one). The
+ * TUI sends the home token only through that CLI's DaemonClient.homeFetch. A CLI without it (an older CLI) is refused at start, naming the
+ * entry and what it lacks: the TUI does not run against a home daemon without its token, and it never builds a token itself. A mixed CLI
+ * and TUI through the override is not a supported mode (CoS ruling, 2026-12-02).
+ */
+export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: string) => Promise<unknown>): Promise<HomeTokenTransport> {
+  const moduleUrl = pathToFileURL(join(dirname(cliEntry), "client.js")).href;
+  let cli: { DaemonClient?: unknown; missingHomeTokenOf?: unknown };
+  try {
+    cli = (await load(moduleUrl)) as { DaemonClient?: unknown; missingHomeTokenOf?: unknown };
+  } catch (err) {
+    throw new Error(`rig tui: cannot load the CLI client beside ${cliEntry} (${err instanceof Error ? err.message : String(err)}). The TUI sends the home token only through that CLI's DaemonClient.homeFetch, so it will not start without it.`);
+  }
+  const CliClient = cli.DaemonClient as (new (baseUrl: string) => { homeFetch(): typeof fetch }) | undefined;
+  const missingOf = cli.missingHomeTokenOf;
+  const lacks: string[] = [];
+  if (typeof CliClient !== "function" || typeof (CliClient.prototype as { homeFetch?: unknown } | undefined)?.homeFetch !== "function") lacks.push("DaemonClient.homeFetch");
+  if (typeof missingOf !== "function") lacks.push("missingHomeTokenOf");
+  if (lacks.length > 0 || typeof CliClient !== "function") {
+    throw new Error(`rig tui: the CLI at ${cliEntry} lacks ${lacks.join(" and ")} (an older CLI?). The TUI sends the home token only through that CLI's chokepoint, so it will not start against it. Point OPENRIG_TUI_CLI_ENTRY at a CLI of the same version, or unset it.`);
+  }
+  return { fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch(), missingTokenOf: missingOf as HomeTokenTransport["missingTokenOf"] };
 }
 
 /**

@@ -39,7 +39,7 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
     expect(homeFetchUsers).toEqual([
       "packages/cli/src/commands/chatroom.ts", "packages/cli/src/commands/daemon.ts", "packages/cli/src/commands/doctor.ts",
       "packages/cli/src/commands/host.ts", "packages/cli/src/commands/workflow-follow.ts", "packages/cli/src/daemon-lifecycle.ts",
-      "packages/cli/src/node-launchd-daemon.ts", "packages/tui/src/main.ts",
+      "packages/cli/src/node-launchd-daemon.ts", "packages/tui/src/daemon-client.ts",
     ]);
   });
 
@@ -64,6 +64,25 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
     // Tight: every named exception still builds one (a stale entry fails), and nothing else does.
     expect([...new Set(bearer.filter((l) => kind(l.file) === "exception").map((l) => l.file))].sort()).toEqual(Object.keys(EXCEPTIONS).sort());
     expect(bearer.filter((l) => kind(l.file) === "unclassified").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+  });
+
+  // Review F2 (CoS ruling, 2026-12-02): the census keys on where the home token comes from, not on how a header is spelled. Only
+  // client.ts may read its variable, its file or its reader; a header built any other way from any of them is caught here.
+  it("workspaces-8m9u: no cli/tui src outside client.ts reads the home token: its variable, its file name or its reader", () => {
+    const { files, lines } = srcLines();
+    // A read of the variable: an env access (env.X, env["X"]), the name as a whole string literal (an env lookup by name), or a
+    // destructuring of it; a message that only names it reads nothing. The reader, its policy, and the token file's own name.
+    const VAR = "(OPENRIG|RIGGED)_TERMINAL_BEARER_TOKEN";
+    const SOURCE = new RegExp([
+      `\\benv\\s*(\\.\\s*|\\[\\s*["'\`])${VAR}\\b`, `["'\`]${VAR}["'\`]`, `\\{[^}]*\\b${VAR}\\b[^}]*\\}\\s*=`,
+      "\\bresolveTerminalToken\\b", "\\bterminalAuthHeaders\\b", "\\bTERMINAL_TOKEN_POLICY\\b", "[\"'`/]terminal-token[\"'`]",
+    ].join("|"));
+    const hits = lines.filter((l) => SOURCE.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
+    const outside = hits.filter((l) => l.file !== "packages/cli/src/client.ts");
+    console.log(`8m9u token-source census: ${files.length} cli+tui src files; ${hits.length} code lines name the home token's source, ${outside.length} outside client.ts`);
+    expect(files.length).toBeGreaterThan(200);
+    expect(hits.length - outside.length).toBeGreaterThan(0); // positive control: the census sees client.ts reading it
+    expect(outside.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
   });
 });
 
@@ -113,6 +132,20 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
       for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += new TextDecoder().decode(chunk.value);
       expect(rest).toBe("data: last\n\n");
     } finally { await stream.close(); }
+  });
+
+  // Review F1 (CoS ruling, 2026-12-02): a caller-supplied transport receives the home token only with an ownership check DaemonClient
+  // verifies. Without one, at loopback, the verified transport opens the socket itself, as base's verifiedHomeFetch(io.fetchImpl) did.
+  it("an injected transport with no ownership check is never handed the home token: at loopback the verified socket carries it", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const srv = await server((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
+    const injected = vi.fn<typeof fetch>((input, init) => fetch(input, init));
+    try {
+      const res = await new DaemonClient(srv.url, { fetchImpl: injected }).homeFetch()(`${srv.url}/healthz`);
+      expect(res.status).toBe(200);
+      expect(srv.seen).toEqual([{ path: "/healthz", auth: `Bearer ${TOKEN}` }]);
+      expect(injected).not.toHaveBeenCalled();
+    } finally { await srv.close(); }
   });
 
   it("with an injected ownership check, sends through the caller's protector, never the bare transport", async () => {

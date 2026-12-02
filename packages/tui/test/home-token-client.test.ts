@@ -79,12 +79,29 @@ it("uses a loopback TUI connection without inspecting ownership", async () => {
   }
 });
 
-it("uses an injected loopback transport without a socket protector", async () => {
-  const r = recording();
-  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-  const client = homeTokenDaemonClient("http://127.0.0.1:7433", cliHome({ fetchImpl: r.fetchImpl }));
-  expect((await client.openTerminal("rig:acme")).ok).toBe(true);
-  expect(r.seen.map((row) => row.auth)).toEqual([`Bearer ${TOKEN}`]);
+// workspaces-8m9u review F1 (CoS ruling, 2026-12-02): an injected loopback transport without a socket protector is never handed the
+// home token; the verified transport opens its own socket, here to a private listener on a free port.
+it("never hands the home token to an injected loopback transport without a socket protector: the verified socket carries it", async () => {
+  const { createServer } = await import("node:http");
+  const seen: Array<string | undefined> = [];
+  const server = createServer((request, response) => {
+    seen.push(request.headers.authorization);
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }));
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected TCP listener");
+    const r = recording();
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, cliHome({ fetchImpl: r.fetchImpl }));
+    expect((await client.openTerminal("rig:acme")).ok).toBe(true);
+    expect(seen).toEqual([`Bearer ${TOKEN}`]);
+    expect(r.seen).toEqual([]);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
 });
 
 it("refuses the write if the protected transport is unavailable", async () => {

@@ -20,7 +20,7 @@ import { createStyle, detectColorMode } from "./theme.js";
 import { stylizeLines } from "./stylize.js";
 import { createControlSocket, defaultSocketPath } from "./socket-server.js";
 import { demoSnapshot } from "./demo-data.js";
-import { homeTokenDaemonClient, launchNodeNotice, type DaemonClient, type HomeTokenTransport } from "./daemon-client.js";
+import { cliHomeTokenTransport, homeTokenDaemonClient, launchNodeNotice, type DaemonClient, type HomeTokenTransport } from "./daemon-client.js";
 import { hydrateSnapshot, readStreamTail } from "./hydrate.js";
 import { createLiveRefresh } from "./live.js";
 import { resolvePendingAddress } from "./pending-address.js";
@@ -75,19 +75,10 @@ async function run(): Promise<void> {
   });
   const view = createViewState({ instanceId, getSnapshot: () => snapshot, timeZoneWarning: "Reading configured timezone…" });
   // workspaces-glpc, workspaces-8m9u: the home terminal token goes only to an address this home's daemon serves; a --url or OPENRIG_URL
-  // naming another daemon gets none. The CLI's DaemonClient decides (the one chokepoint), for the client's own base URL. A CLI without
-  // it (an older CLI): no token (fail closed).
+  // naming another daemon gets none. The CLI's DaemonClient decides (the one chokepoint), for the client's own base URL. A CLI entry
+  // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
-  if (cliEntry) {
-    try {
-      const cli = (await import(pathToFileURL(join(dirname(cliEntry), "client.js")).href)) as { DaemonClient?: unknown; missingHomeTokenOf?: unknown };
-      const CliClient = cli.DaemonClient as (new (baseUrl: string) => { homeFetch(): typeof fetch }) | undefined;
-      const missingOf = cli.missingHomeTokenOf;
-      if (typeof CliClient === "function" && typeof (CliClient.prototype as { homeFetch?: unknown } | undefined)?.homeFetch === "function" && typeof missingOf === "function") {
-        home = { fetchFor: (baseUrl) => new CliClient(baseUrl).homeFetch(), missingTokenOf: missingOf as HomeTokenTransport["missingTokenOf"] };
-      }
-    } catch { /* the startup read will expose an unavailable/unauthorized prerequisite */ }
-  }
+  if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
   const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home);
   let startup: StartupController | null = null;
   let nativeAttached = false;

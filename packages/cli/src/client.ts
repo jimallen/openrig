@@ -348,15 +348,19 @@ export class DaemonClient {
     const origin = new URL(this.baseUrl).origin;
     const loopback = isLoopbackAddress(new URL(this.baseUrl).hostname);
     // The transport, as the TUI's client and the header-source sites chose it: the real fetch (or an injected ownership check) is
-    // verified (or the caller's own protector); an injected transport with no ownership check is used as is at loopback, and beyond
-    // loopback a credentialed write is refused before anything is sent while any other request goes without the token.
+    // verified (or the caller's own protector); an injected transport with no ownership check is used as is only for a request that
+    // carries no token. With the token: at loopback the verified transport opens its own socket; beyond loopback a credentialed write is
+    // refused before anything is sent while any other request goes without the token.
     const guarded = this.fetchImpl === globalThis.fetch || this.injectedOwnership;
     const verified = this.protectFetch && this.injectedOwnership
       ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
       : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
     const transportFor = (init: RequestInit, tokenAdded: boolean): { transport: typeof fetch; init: RequestInit } => {
       if (guarded) return { transport: verified, init };
-      if (loopback || !tokenAdded) return { transport: this.fetchImpl, init };
+      if (!tokenAdded) return { transport: this.fetchImpl, init };
+      // workspaces-8m9u F1: an injected transport with no ownership check never receives the home token. At loopback the verified
+      // transport opens the socket itself, as base's verifiedHomeFetch(io.fetchImpl) did; the injected function is not called.
+      if (loopback) return { transport: verified, init };
       if (requiresCredentialProtection(init.method, true)) throw new PeerUidUnverifiedError(origin, false, "inspection-unavailable");
       const headers = new Headers(init.headers);
       headers.delete("authorization");
