@@ -294,14 +294,14 @@ Claude or Codex session (`claude -p --resume` / `codex exec resume`,
 ## 5. Chat flow
 
 1. `rig chatroom send <rig> "message"` → `POST
-   /api/rigs/:rigId/chat/send` → `ChatRepository.send()`
-   (`routes/chat.ts:43`); the route then emits `chat.message` (`:45`).
+   /api/rigs/:rigId/chat/send` → `ChatMessages.send()`
+   (`routes/chat.ts:57`); the route then emits `chat.message` (`:59`).
 2. SSE: `GET /api/rigs/:rigId/chat/watch` delivers real-time messages.
 3. History: `GET /api/rigs/:rigId/chat/history` returns channel history in id
    order, 100 messages unless `limit` says otherwise
-   (`chat-repository.ts:68`), filterable by `topic`, `after`, `since` and
+   (`adapters/sqlite-chat-messages.ts:65`), filterable by `topic`, `after`, `since` and
    `sender` (a `since` SQLite cannot parse is refused with 400,
-   `routes/chat.ts:73`); `POST /api/rigs/:rigId/chat/topic` persists topic markers.
+   `routes/chat.ts:85`); `POST /api/rigs/:rigId/chat/topic` persists topic markers.
 4. UI: a `RigChatPanel` component exists
    (`packages/ui/src/components/RigChatPanel.tsx`), but no UI view mounts it:
    **1** file under `packages/ui/src` names it, its own
