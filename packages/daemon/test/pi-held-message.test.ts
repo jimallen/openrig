@@ -62,8 +62,8 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot, omp: join(home, "omp") },
-      client: { call: async <T,>(method: string): Promise<T> => (method === "terminal.get" ? { state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T },
-      guard: { target: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: null }), operation: (_n, fn) => fn() },
+      client: { call: async <T,>(method: string): Promise<T> => (method === "terminal.get" ? { address: "t1", state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T },
+      guard: { target: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn() },
       input: {
         submitText: async (_s: string, text: string) => {
           typed.push(text);

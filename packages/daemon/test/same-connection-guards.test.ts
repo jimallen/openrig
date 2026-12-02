@@ -24,6 +24,7 @@ import { checkedGenerationIdentity } from "../src/adapters/sqlite-seat-identity-
 import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory-capture-guard.js";
 import { ShadowCapture } from "../src/domain/shadow-capture.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
+import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -232,6 +233,8 @@ const ROWS: Row[] = [
   { site: "domain/agent-activity-store.ts", text: "AgentActivityStore: session names must share the same database connection",
     act: (db, other) => new AgentActivityStore(partial<ConstructorParameters<typeof AgentActivityStore>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
   // ---- adapters ----
+  { site: "adapters/sqlite-guard-node-targets.ts", text: "SqliteGuardNodeTargets: session records must share the same database connection",
+    act: (db, other) => new SqliteGuardNodeTargets(db, new SqliteSessionRecords(other)) },
   { site: "adapters/runtime-seat-ports.ts", text: "RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)",
     act: (db, other) => new RuntimeSeatPorts(partial<ConstructorParameters<typeof RuntimeSeatPorts>[0]>({ db, eventLog: on(other).eventLog })) },
   { site: "adapters/sqlite-mission-control-write-store.ts", code: "action_log_other_connection",

@@ -56,11 +56,12 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   let writes: string[];
   let terminalReads: string[];
   let hcStatus: string;
+  let hcUnreadable: boolean;
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "claude-repeat-"));
-    now = T0; writes = []; terminalReads = []; hcStatus = "working";
+    now = T0; writes = []; terminalReads = []; hcStatus = "working"; hcUnreadable = false;
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
@@ -78,11 +79,12 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       client: {
         call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
           terminalReads.push(`${method}:${params?.terminal}`);
-          if (params?.terminal !== hcTerminalName(SEAT)) throw new Error(`no such terminal: ${params?.terminal}`);
-          return (method === "terminal.get" ? { state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T;
+          if (hcUnreadable) throw new Error("terminal unreadable");
+          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") throw new Error(`no such terminal: ${params?.terminal}`);
+          return (method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T;
         },
       },
-      guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
+      guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({
         eligibility: async () => ({ ok: true as const, nodeId, endpoint: { socket_path: "/s" } as NativeEndpointRow }),
         writeToSeat: async (_e, _sender, text) => { writes.push(text); return "all" as const; },
@@ -128,7 +130,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     expect(writes).toHaveLength(1);
     // The extra reads: one hc terminal.get per held visit (never for the seat's first write or a seat that is not held), all for the seat's own terminal.
     expect(terminalReads.length).toBeGreaterThan(0);
-    expect(new Set(terminalReads)).toEqual(new Set([`terminal.get:${hcTerminalName(SEAT)}`]));
+    expect(new Set(terminalReads)).toEqual(new Set(["terminal.get:t1"]));
   });
 
   it("an open question: one write; the repeat goes only if the question closed and the line was still not recorded", async () => {
@@ -143,6 +145,16 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     await run(30_000);
     expect(writes).toHaveLength(2);
     expect(store.headOf(SEAT)?.attempts).toBe(2);
+  });
+
+  it("pauses a node-addressed socket retry if its pinned terminal cannot be read", async () => {
+    hook("PreToolUse", "Bash");
+    await pump.tick();
+    expect(writes).toHaveLength(1);
+    hcUnreadable = true;
+    await run(3 * MIN);
+    expect(writes).toHaveLength(1);
+    expect(store.headOf(SEAT)).toMatchObject({ attempts: 1, pauseReason: "target_ambiguous" });
   });
 
   it("a seat that passed an input point and recorded nothing gets the repeat at its next pass", async () => {

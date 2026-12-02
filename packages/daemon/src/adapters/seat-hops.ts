@@ -435,12 +435,25 @@ export class ClaudeSeatHop implements LastHop {
     // OF-285: Claude queues a socket line while a dialog is open or a tool call runs, and takes it at the next input point. Until the seat
     // has passed one since this message's last write, that write is most likely still queued, and a repeat would queue a copy for the gate to
     // block. The first write always goes. The wait spends no attempt and no write.
-    if (lastSocketWriteMs !== null && (await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs))) return { kind: "paused", reason: "busy" };
+    let nodeAddress: string | undefined;
+    if (message.nodeAddressed && message.expectedNodeId !== undefined) {
+      const current = this.deps.guard.targetOfNode?.(message.expectedNodeId);
+      if (!current || current.nodeId !== message.expectedNodeId || current.session !== message.seat || current.pane === null
+        || !this.deps.guard.terminalAddressIsUnique?.(message.expectedNodeId, current.pane)) return { kind: "paused", reason: "target_ambiguous" };
+      if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
+      nodeAddress = current.pane;
+    }
+    if (lastSocketWriteMs !== null) {
+      const queued = await this.writeStillQueued(message.seat, eligible.nodeId, lastSocketWriteMs, nodeAddress);
+      if (queued === null) return { kind: "paused", reason: "target_ambiguous" };
+      if (queued) return { kind: "paused", reason: "busy" };
+    }
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined) {
       const current = message.nodeAddressed ? this.deps.guard.targetOfNode?.(message.expectedNodeId) : this.deps.guard.target(message.seat);
       if (!current || (message.nodeAddressed && current.session !== message.seat)) return { kind: "paused", reason: "target_ambiguous" };
       if (current.nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      if (message.nodeAddressed && current.pane !== nodeAddress) return { kind: "paused", reason: "target_ambiguous" };
       if (message.nodeAddressed && (current.pane === null || !this.deps.guard.terminalAddressIsUnique?.(message.expectedNodeId, current.pane))) return { kind: "paused", reason: "target_ambiguous" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
     }
@@ -455,15 +468,16 @@ export class ClaudeSeatHop implements LastHop {
    *  Fails open: no record, a record that cannot be read, or a terminal that cannot be read all send the repeat, since a held repeat is only ever
    *  a delay, and a lost line held for good is a lost message. The terminal read is the second opinion for a seat whose last hook is stale
    *  (an interrupted turn fires no Stop): it happens only when the hook record would hold, so a seat that is not held costs no hc call. */
-  private async writeStillQueued(seat: string, nodeId: NodeId, sinceMs: number): Promise<boolean> {
+  private async writeStillQueued(seat: string, nodeId: NodeId, sinceMs: number, address?: string): Promise<boolean | null> {
     if (this.deps.inputPoint?.(nodeId, sinceMs) !== "pending") return false;
     try {
-      const found = await this.deps.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });
-      if (found.state !== "live") return false;
+      const found = await this.deps.client.call<HcTerminal>("terminal.get", { terminal: address ?? hcTerminalName(seat) });
+      if (found.state !== "live" || (address !== undefined && found.address !== address)) return address === undefined ? false : null;
       const state = found.status?.state;
+      if (address !== undefined && (state === undefined || state === null)) return null;
       return state !== undefined && state !== null && !AT_REST.has(state);
     } catch {
-      return false;
+      return address === undefined ? false : null;
     }
   }
 

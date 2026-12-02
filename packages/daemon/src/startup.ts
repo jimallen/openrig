@@ -749,7 +749,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
-  const guardNodeTargets = new SqliteGuardNodeTargets(db);
+  const guardNodeTargets = new SqliteGuardNodeTargets(db, sessionRecords);
   const deliveryGuard = new SeatDeliveryGuard(db, target => resolveGuardTarget(db, target), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;

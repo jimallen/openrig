@@ -6,6 +6,7 @@ import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_
 import { guarded } from "../src/adapters/seat-hops.js";
 import { SeatDeliveryGuard, resolveGuardTarget, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -46,12 +47,13 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     try {
       db.exec(`INSERT INTO rigs(id,name) VALUES ('r','rig');
         INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','r','worker'),('b','r','a');
+        INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('g','a',1,'generation-a','fresh');
         INSERT INTO bindings(id,node_id,tmux_session,tmux_pane,terminal_address,attachment_type) VALUES
           ('ba','a','shared@rig','%1','t1','hc'),('bb','b','shared@rig','%2','t2','hc');`);
-      const targets = new SqliteGuardNodeTargets(db);
+      const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
       const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
-      expect(targets.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1" });
-      expect(guard.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1" });
+      expect(targets.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1", occupant: "generation-a" });
+      expect(guard.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1", occupant: "generation-a" });
       expect(guard.terminalAddressIsUnique(nodeId("a"), "t1")).toBe(true);
       expect(guard.terminalAddressIsUnique(nodeId("a"), "%1")).toBe(false);
       db.prepare("UPDATE bindings SET terminal_address = 't1' WHERE node_id = 'b'").run();

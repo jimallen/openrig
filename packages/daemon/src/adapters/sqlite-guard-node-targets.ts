@@ -2,18 +2,22 @@ import type Database from "better-sqlite3";
 import { registeredPaneSql } from "../domain/binding-pane.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
+import type { SessionRecords } from "../domain/session-records.js";
+import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 
 /** Facts about one recorded node and its HC address, read on the guard's connection. */
 export class SqliteGuardNodeTargets {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf" | "sharesConnectionWith">) {
+    if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SqliteGuardNodeTargets: session records must share the same database connection");
+  }
 
   targetOfNode(id: NodeId): GuardTarget | null {
-    return this.db.prepare(`SELECT n.id AS nodeId,
-        coalesce(b.tmux_session, replace(n.logical_id,'.','-') || '@' || r.name) AS session,
-        ${registeredPaneSql(this.db)} AS pane,
-        (SELECT generation_uuid FROM occupant_tenures t WHERE t.node_id=n.id ORDER BY generation_ordinal DESC LIMIT 1) AS occupant
+    const row = this.db.prepare(`SELECT n.id AS nodeId,
+        coalesce(b.tmux_session, ${composeSeatNameSql("n.logical_id", "r.name")}) AS session,
+        ${registeredPaneSql(this.db)} AS pane
       FROM nodes n JOIN rigs r ON r.id=n.rig_id LEFT JOIN bindings b ON b.node_id=n.id
-      WHERE n.id=? AND r.archived_at IS NULL`).get(id) as GuardTarget | undefined ?? null;
+      WHERE n.id=? AND r.archived_at IS NULL`).get(id) as Omit<GuardTarget, "occupant"> | undefined;
+    return row ? { ...row, occupant: this.sessionRecords.currentTenureOf(id)?.generationUuid ?? null } : null;
   }
 
   terminalAddressIsUnique(id: NodeId, address: string): boolean {
