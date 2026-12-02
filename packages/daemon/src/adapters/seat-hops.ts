@@ -548,7 +548,7 @@ export class CodexSeatHop implements LastHop {
     };
     const current = identity();
     // A hold must be bound to a known generation or a same-node relaunch could never prove replacement.
-    if (current?.occupant == null) {
+    if (current?.occupant == null || current.occupant.trim() === "") {
       return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
     }
     const records = () => message.ids.map((id) => {
