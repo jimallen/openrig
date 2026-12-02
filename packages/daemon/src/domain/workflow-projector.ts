@@ -1,7 +1,7 @@
 import { setOff } from "./active-occupant.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { readWorkflowGuidance, type GuidanceInput } from "./workflow-guidance.js";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 // PL-004 Phase D: workflow projector — transactional-scribe contract.
 //
 // LOAD-BEARING. The single most important Phase D contract.
@@ -139,10 +139,10 @@ export function workflowWaitWakeMessage(input: {
  * Shared by the projector (projection-time pins) and the runtime
  * facade (instantiate-time static pin checks).
  */
-export function nodeRuntimeOf(db: Database.Database, session: string): string | null {
-  const latest = findLatestSessionNameMatch(db, session);
+export function nodeRuntimeOf(db: Database.Database, session: string, sessionNames: SessionNameLookup): string | null {
+  const latest = sessionNames.latest(session);
   const row = latest
-    ? db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(latest.node_id) as { runtime: string | null } | undefined
+    ? db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(latest.nodeId) as { runtime: string | null } | undefined
     : undefined;
   return row?.runtime ?? null;
 }
@@ -216,6 +216,7 @@ export interface WorkflowAmbient {
 export class WorkflowProjector {
   constructor(
     private readonly db: Database.Database,
+    private readonly sessionNames: SessionNameLookup,
     private readonly inventory: SeatInventory,
     private readonly eventBus: EventBus,
     private readonly queueRepo: QueueRepository,
@@ -239,6 +240,9 @@ export class WorkflowProjector {
     private readonly guidanceLibrary?: GuidanceInput["library"],
     private readonly ambient: WorkflowAmbient = {},
   ) {
+    if (!sessionNames.sharesConnectionWith(db)) {
+      throw new Error("WorkflowProjector: session names must read the same database connection as db");
+    }
     if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
       throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
     }
@@ -249,7 +253,7 @@ export class WorkflowProjector {
   }
 
   private nodeRuntimeOf(session: string): string | null {
-    return nodeRuntimeOf(this.db, session);
+    return nodeRuntimeOf(this.db, session, this.sessionNames);
   }
 
   /**

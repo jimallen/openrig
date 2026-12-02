@@ -97,7 +97,7 @@ const TAKERS: Array<[name: string, constructions: number, how: { prop: string } 
   ["BootstrapOrchestrator", 1, { prop: "workspaceRepository" }, true],
   ["RestoreOrchestrator", 1, { prop: "workspaceRepository" }, false],
   ["WorkflowRuntime", 1, { prop: "workspaceRepository" }, false],
-  ["WorkflowProjector", 1, { positional: 8 }, true],
+  ["WorkflowProjector", 1, { positional: 9 }, true],
   ["ReviewGatherer", 1, { prop: "repository" }, true],
 ];
 

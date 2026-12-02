@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { noSeatBindingsDirectory } from "./helpers/outbox-ports.js";
 // OPR.0.4.6.WF1 FR-3 (G2): keepalive auto-arm in-txn + disarm + the
@@ -143,7 +144,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
       const bus = new EventBus(db, new SqliteRigEventLog(db));
       expect(() => new WorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: foreign }))
         .toThrow("WorkflowRuntime: watchdog jobs must use the same database connection as db");
-      expect(() => new WorkflowProjector(db, inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
+      expect(() => new WorkflowProjector(db, new SqliteSessionNameLookup(db), inventoryOver(db), bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY, foreign))
         .toThrow("WorkflowProjector: watchdog jobs must use the same database connection as db");
     } finally { other.close(); }
   });

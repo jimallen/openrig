@@ -468,10 +468,20 @@ const ROWS: Row[] = [
       type P = ConstructorParameters<typeof WorkflowProjector>;
       const same = on(db);
       const pick = member === "inventory" ? { inventory: on(other).inventory, jobs: same.watchdogJobs } : { inventory: same.inventory, jobs: on(other).watchdogJobs };
-      return new WorkflowProjector(db, pick.inventory, same.eventBus, same.queueRepo, partial<P[4]>({}), partial<P[5]>({}), partial<P[6]>({}), () => new Date(),
-        partial<P[8]>({}), pick.jobs);
+      return new WorkflowProjector(db, same.sessionNames, pick.inventory, same.eventBus, same.queueRepo, partial<P[5]>({}), partial<P[6]>({}), partial<P[7]>({}), () => new Date(),
+        partial<P[9]>({}), pick.jobs);
     },
   })),
+  { site: "domain/workflow-runtime.ts", text: "WorkflowRuntime: session names must read the same database connection as db",
+    act: (db, other) => new WorkflowRuntime(partial<ConstructorParameters<typeof WorkflowRuntime>[0]>({
+      ...on(db), sessionNames: new SqliteSessionNameLookup(other),
+    })) },
+  { site: "domain/workflow-projector.ts", text: "WorkflowProjector: session names must read the same database connection as db",
+    act: (db, other) => {
+      type P = ConstructorParameters<typeof WorkflowProjector>;
+      const same = on(db);
+      return Reflect.construct(WorkflowProjector, [db, new SqliteSessionNameLookup(other), same.inventory, same.eventBus, same.queueRepo, partial<P[5]>({}), partial<P[6]>({}), partial<P[7]>({}), () => new Date(), partial<P[9]>({})]);
+    } },
   ...([
     ["watchdogJobsRepo", "WorkflowRuntime: watchdog jobs must use the same database connection as db"],
     ["workflowSpecs", "WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)"],

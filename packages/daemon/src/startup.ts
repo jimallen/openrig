@@ -2308,7 +2308,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     | import("./domain/workflow-exception-escalation.js").EnsureStuckExceptionItem
     | undefined;
   if (queueRepoForWorkflow) {
-    workflowRuntime = new WorkflowRuntime({ workspaceRepository, inventory: seatInventory,
+    workflowRuntime = new WorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
       credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment),
       guidanceLibrary: contextPackLibrary,
       // The process environment, read once here and handed to the workflow domain (workspaces-egy6.13).

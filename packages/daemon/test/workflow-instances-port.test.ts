@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-pocg.9 U9a: the WorkflowInstances and WorkflowStepTrails ports. The SQLite adapters are driven on the full schema and on the legacy one (no version,
 // resume, bound-rig or lifecycle columns, no frontier-binding or failure tables); the store class is driven through an in-memory fake of the port; and the five domain
 // files that held SQL are proved to hold none.
@@ -328,7 +329,7 @@ describe("the runtime and the stores' connection", () => {
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
-    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo, ...own };
+    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => new WorkflowRuntime(deps)).not.toThrow();
     expect(() => new WorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
     expect(() => new WorkflowRuntime({ ...deps, workflowStepTrails: new SqliteWorkflowStepTrails(b) })).toThrow(/workflowStepTrails must be the store of the runtime's own connection/);

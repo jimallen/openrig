@@ -17,8 +17,6 @@ const NAMES = new Set(["findLatestSessionNameMatch"]);
 /** Production callers, `file#function: sites`. Only falls. */
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/domain/latest-session-name-match.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/domain/workflow-projector.ts#findLatestSessionNameMatch": 1,
-  "daemon/src/domain/workflow-runtime.ts#findLatestSessionNameMatch": 1,
 };
 
 /** `function -> count` of the calls to the three functions in one source text. */

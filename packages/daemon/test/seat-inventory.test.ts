@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-pocg.9 U12d-3a: the SeatInventory service over the SeatInventoryFacts port and its SQLite adapter, and SeatReader.identityOfAllRigs.
@@ -231,7 +232,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const bus = new EventBus(a, new SqliteRigEventLog(a));
     const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
+    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), db: a, eventBus: bus, queueRepo, workflowSpecs: new SqliteWorkflowSpecs(a), workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a) };
     return { a, b, bus, queueRepo, deps };
   };
 
@@ -244,7 +245,7 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
   it("WorkflowProjector refuses an inventory on another connection than its db", () => {
     const { a, b, bus, queueRepo, deps } = workflowParts();
     const runtime = new WorkflowRuntime({ ...deps, inventory: inventoryOver(a) });
-    const build = (inventory: ReturnType<typeof inventoryOver>) => new WorkflowProjector(a, inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY);
+    const build = (inventory: ReturnType<typeof inventoryOver>) => new WorkflowProjector(a, new SqliteSessionNameLookup(a), inventory, bus, queueRepo, runtime.instanceStore, runtime.trailLog, runtime.specCache, undefined, UNAVAILABLE_WORKSPACE_REPOSITORY);
     expect(() => build(inventoryOver(b))).toThrow(/WorkflowProjector: inventory must read the same database connection as db/);
     expect(() => build(inventoryOver(a))).not.toThrow();
   });

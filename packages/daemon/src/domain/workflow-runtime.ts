@@ -1,7 +1,7 @@
 import { setOff } from "./active-occupant.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { readWorkflowGuidance, type GuidanceInput } from "./workflow-guidance.js";
-import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import type { SessionNameLookup } from "./session-name-lookup.js";
 import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
 import { inspectGraph, recoverGraphOperation, reviseGraph } from "./workflow-reconciliation.js";
 import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation } from "./lifecycle-obligations.js";
@@ -85,6 +85,8 @@ import { compareStoredInstants, instantOf, storedInstantMs } from "./time-values
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
 export interface WorkflowRuntimeDeps {
+  /** Session name answers share this runtime's transaction. */
+  sessionNames: SessionNameLookup;
   guidanceLibrary?: GuidanceInput["library"];
   /** Environment values read once at the composition root (workspaces-egy6.13). */
   ambient?: WorkflowAmbient;
@@ -190,6 +192,7 @@ export class WorkflowRuntime {
   private readonly ambient: WorkflowAmbient;
   private readonly workspaceRepository: WorkspaceRepository;
   private readonly db: Database.Database;
+  private readonly sessionNames: SessionNameLookup;
   private readonly inventory: SeatInventory;
   private readonly eventBus: EventBus;
   private readonly queueRepo: QueueRepository;
@@ -204,6 +207,10 @@ export class WorkflowRuntime {
     this.ambient = deps.ambient ?? {};
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.db = deps.db;
+    if (!deps.sessionNames.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: session names must read the same database connection as db");
+    }
+    this.sessionNames = deps.sessionNames;
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
@@ -240,6 +247,7 @@ export class WorkflowRuntime {
     this.validator = new WorkflowValidator();
     this.projector = new WorkflowProjector(
       this.db,
+      this.sessionNames,
       this.inventory,
       this.eventBus,
       this.queueRepo,
@@ -418,7 +426,7 @@ export class WorkflowRuntime {
     // EITHER way — report alive so no warning fires, and never let an advisory
     // path fail validate/instantiate.
     try {
-      const latest = findLatestSessionNameMatch(this.db, sessionRef);
+      const latest = this.sessionNames.latest(sessionRef);
       const row = latest
         ? this.db.prepare(`SELECT s.status AS status FROM sessions s WHERE s.id = ?`).get(latest.id) as { status: string } | undefined
         : undefined;
@@ -622,7 +630,7 @@ export class WorkflowRuntime {
     // hard-fail for role-only steps. Unbound specs keep today's
     // behavior byte-identically (a pinned no-target step still fails
     // "(none declared)" at instantiate — nothing could ever resolve it).
-    const runtimeOf = (session: string) => nodeRuntimeOf(this.db, session);
+    const runtimeOf = (session: string) => nodeRuntimeOf(this.db, session, this.sessionNames);
     const declaredTargetsOf = (roleName: string): number =>
       (specRow.spec.roles?.[roleName]?.preferred_targets ?? []).length;
     for (const step of specRow.spec.steps) {
@@ -1243,7 +1251,7 @@ export class WorkflowRuntime {
       const owner = resolveDefaultOwner(
         spec,
         step,
-        (session) => nodeRuntimeOf(this.db, session),
+        (session) => nodeRuntimeOf(this.db, session, this.sessionNames),
         roleResolutionContext(this.db, this.inventory, instance.boundRig),
       );
       if (!owner) {
@@ -1481,7 +1489,7 @@ export class WorkflowRuntime {
       if (!specRow) throw new WorkflowProjectorError("spec_not_cached", `workflow spec ${instance.workflowName}@${instance.workflowVersion} is not cached`);
       const step = specRow.spec.steps.find((candidate) => candidate.id === occurrence.stepId);
       if (!step) throw new WorkflowProjectorError("resume_step_missing_from_spec", `failed step "${occurrence.stepId}" no longer exists`, { instanceId: instance.instanceId, stepId: occurrence.stepId });
-      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.db, session), roleResolutionContext(this.db, this.inventory, instance.boundRig));
+      const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.db, session, this.sessionNames), roleResolutionContext(this.db, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       const redrivePacketId = newQitemId();
       const created = this.queueRepo.createWithinTransaction({
@@ -1633,7 +1641,7 @@ export class WorkflowRuntime {
           : null;
       if (step) {
         reconcileExplicitOwnerHarness(step, input.toSession, (session) =>
-          nodeRuntimeOf(this.db, session),
+          nodeRuntimeOf(this.db, session, this.sessionNames),
         );
       }
 

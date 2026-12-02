@@ -1,13 +1,14 @@
 // workspaces-pocg.9 U9a: the SQLite workflow instance and step trail stores a test hands to the runtime, the store classes, the projector and the views.
 import type Database from "better-sqlite3";
+import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteWorkflowInstances } from "../../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../../src/adapters/sqlite-workflow-step-trails.js";
 import { WorkflowInstanceStore } from "../../src/domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../../src/domain/workflow-step-trail-log.js";
 
-/** The two stores of one connection, as the runtime asks for them (`new WorkflowRuntime({ ...workflowStores(db), ... })`). */
-export function workflowStores(db: Database.Database): { workflowInstances: SqliteWorkflowInstances; workflowStepTrails: SqliteWorkflowStepTrails } {
-  return { workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db) };
+/** The workflow stores and session-name lookup on one connection, as the runtime asks for them. */
+export function workflowStores(db: Database.Database): { workflowInstances: SqliteWorkflowInstances; workflowStepTrails: SqliteWorkflowStepTrails; sessionNames: SqliteSessionNameLookup } {
+  return { workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), sessionNames: new SqliteSessionNameLookup(db) };
 }
 
 /** The domain store class over a connection's SQLite store (what tests used to build as `new WorkflowInstanceStore(db, now)`). */
