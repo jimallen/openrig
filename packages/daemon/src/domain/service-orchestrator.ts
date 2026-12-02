@@ -3,6 +3,7 @@ import type { ComposeServicesPort } from "./compose-services-port.js";
 import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./types.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 import type { RigId } from "./rig-id.js";
+import { instantOf } from "./time-values.js";
 
 export type ServiceBootResult =
   | { ok: true; receipt: EnvReceipt; health: "healthy" | "degraded" }
@@ -219,7 +220,7 @@ export class ServiceOrchestrator {
         status: r.status as "healthy" | "unhealthy" | "pending",
         detail: r.detail,
       })),
-      capturedAt: new Date().toISOString(),
+      capturedAt: instantOf(new Date()),
     };
   }
 }

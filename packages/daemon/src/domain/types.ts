@@ -4,7 +4,7 @@ import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { TimeText } from "./time-values.js";
+import type { Instant, TimeText } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType, Vendor } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -1087,7 +1087,8 @@ export interface EnvReceipt {
   projectName: string;
   services: Array<{ name: string; status: string; health?: string | null }>;
   waitFor: Array<{ target: RigServicesWaitTarget; status: "healthy" | "unhealthy" | "pending"; detail?: string | null }>;
-  capturedAt: string;
+  /** When the daemon read the compose state, off its own clock (workspaces-pocg.15.3). A stored receipt holds it as the text toISOString wrote. */
+  capturedAt: Instant;
 }
 
 export interface RigServicesRecord {

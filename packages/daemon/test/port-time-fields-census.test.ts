@@ -37,7 +37,7 @@ const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
 // with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 17;
+const PENDING_LENGTH = 16;
 const PENDING: readonly string[] = [
   "agent-activity-store.ts#OpenToolCall.startedAt",
   "agent-activity.ts#AgentActivity.eventAt",
@@ -49,7 +49,6 @@ const PENDING: readonly string[] = [
   "types.ts#Binding.updatedAt",
   "types.ts#Checkpoint.createdAt",
   "types.ts#Edge.createdAt",
-  "types.ts#EnvReceipt.capturedAt",
   "types.ts#Pod.createdAt",
   "types.ts#Rig.createdAt",
   "types.ts#Rig.updatedAt",

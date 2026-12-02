@@ -4,6 +4,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -166,7 +167,7 @@ pods:
         projectName: "failing-services-rig",
         services: [{ name: "vault", status: "running", health: "starting" }],
         waitFor: [{ target: { url: "http://localhost:8200/v1/sys/health" }, status: "unhealthy", detail: "HTTP probe failed" }],
-        capturedAt: new Date().toISOString(),
+        capturedAt: instantOf(new Date()),
       },
     });
 
@@ -241,7 +242,7 @@ pods:
         projectName: "teardown-on-boot-failure-rig",
         services: [{ name: "vault", status: "running", health: "starting" }],
         waitFor: [{ target: { url: "http://localhost:8200/v1/sys/health" }, status: "unhealthy", detail: "HTTP probe failed" }],
-        capturedAt: new Date().toISOString(),
+        capturedAt: instantOf(new Date()),
       },
     });
     const teardownSpy = vi.spyOn(serviceOrch, "teardown").mockResolvedValue({ ok: true });

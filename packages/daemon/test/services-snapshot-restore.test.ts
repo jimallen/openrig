@@ -71,6 +71,31 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     expect(snapshot.data.envReceipt!.services[0]!.name).toBe("vault");
   });
 
+  // workspaces-pocg.15.3: the receipt's capture time is the daemon's clock reading, written as toISOString writes it; the services
+  // record stores it and a snapshot copies it, byte for byte. The clock is fixed far from wall-clock time, with milliseconds.
+  it("a captured receipt stores the clock's moment as toISOString text, and a snapshot copies it verbatim (workspaces-pocg.15.3)", async () => {
+    const at = "2031-03-04T05:06:07.089Z";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(at));
+      const spec: RigServicesSpec = { kind: "compose", composeFile: "docker-compose.yml" };
+      const rig = seedRigWithServices(spec);
+      const serviceOrch = new ServiceOrchestrator({ rigRepo: setup.rigRepo, composeAdapter: new ComposeServicesAdapter(mockExec({ " ps ": COMPOSE_PS_HEALTHY })) });
+
+      const receipt = await serviceOrch.captureReceipt(rig.id);
+      expect(receipt?.capturedAt).toBe(at);
+      const stored = (db.prepare("SELECT latest_receipt_json FROM rig_services WHERE rig_id = ?").get(rig.id) as { latest_receipt_json: string }).latest_receipt_json;
+      expect(stored).toContain(`"capturedAt":"${at}"`);
+
+      const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "test");
+      const data = (db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshot.id) as { data: string }).data;
+      expect(data).toContain(`"capturedAt":"${at}"`);
+      expect(data.split(`"capturedAt":`)).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("snapshot without services has null envReceipt", () => {
     const rig = setup.rigRepo.createRig("plain-rig");
 
