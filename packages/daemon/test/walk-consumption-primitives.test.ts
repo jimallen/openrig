@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // Mechanics-gate fix (desk BLOCKING ruling qitem-20260825153441-d9b3989a) — the two daemon
@@ -102,7 +103,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 

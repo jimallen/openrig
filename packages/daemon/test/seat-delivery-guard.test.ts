@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -157,7 +158,7 @@ function transportFixture() {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -315,7 +316,7 @@ function queueFixture() {
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
-  const transport=new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: new SqliteSessionRecords(sessionRegistry.db),sleep:async()=>{}});
+  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: new SqliteSessionRecords(sessionRegistry.db),sleep:async()=>{}});
   const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);

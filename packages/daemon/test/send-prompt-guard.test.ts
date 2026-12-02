@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OPR.0.4.1.10 — rig send interactive-prompt / permission-block guard: KEYSTONE regression.
@@ -123,7 +124,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     now?: () => Date;
     activityEndpointFile?: () => { baseUrl: string; token: string } | null;
   }) {
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore,
       ...(opts?.withBus === false ? {} : { eventBus }),
       ...(opts?.now ? { now: opts.now } : {}),
@@ -755,7 +756,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       const { sendText } = spies();
       const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
       const tmuxAdapter = (hasSessionEnv ? Object.assign({}, base, { hasSessionEnv }) : base) as unknown as TmuxAdapter;
-      const t = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
+      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
       const r = await t.send("dev-impl@my-rig", "hi");
       expect(r.ok).toBe(true);
       expect(sendText).toHaveBeenCalled();
@@ -860,7 +861,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       // deliberately NO generation carried ⇒ recorded null ⇒ unverifiable
     });
     const { sendText } = spies();
-    const t = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),

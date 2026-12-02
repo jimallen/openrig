@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-o9o.31: a Codex seat names its running tool, read from its rollout, because Codex relays no tool hook. The rollout lines here
@@ -257,7 +258,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
       sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
     });
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });

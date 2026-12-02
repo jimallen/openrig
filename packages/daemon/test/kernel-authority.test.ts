@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -146,7 +147,7 @@ describe("kernel operational launch default", () => {
       const launchHarness = vi.fn(async () => ({ ok: false as const, error: "inert boundary" }));
       const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
         deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const orchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
         binding: { ...f.binding, kernelAuthority: false }, adapter, plan: { entries: [] } as never,
         resolvedStartupFiles: [], startupActions: [], isRestore: mode === "resume",

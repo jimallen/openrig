@@ -1,6 +1,7 @@
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
@@ -172,6 +173,7 @@ function on(db: DB) {
     inventory: inventoryOver(db),
     outbox: new OutboxHandler(db),
     outboxPorts: testOutboxPorts(db),
+    seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
@@ -561,7 +563,7 @@ const ROWS: Row[] = [
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
-      const sessionTransport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
+      const sessionTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: on(db).seatWriter, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: on(db).rigRepo,
         sessionRecords: on(db).sessionRecords, outboxPorts: testOutboxPorts(db), sleep: async () => {} });
       return createApp({ ...createTestApp(db, { tmux }), sessionTransport, outboxHandler: new OutboxHandler(other) });
     } },

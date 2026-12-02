@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // hc-w46 (QA F2), on a PRIVATE hc core (test/hc-private-core.ts: own HOME, HC_SESSION and XDG paths): a broadcast to seats that
@@ -97,7 +98,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     }
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, hcDelivery: delivery, sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

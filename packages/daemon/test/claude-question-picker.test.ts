@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -161,7 +162,7 @@ describe("ordinary transport under current and historical questions", () => {
           getPaneCommand: async () => "claude", getPanePid: async () => null, listPanes: async () => [],
           hasSessionEnv: async () => false, capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
         } as unknown as TmuxAdapter;
-        const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: adapter,
+        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: adapter,
           agentActivityStore: store, now: () => now, sleep: async () => undefined, activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 

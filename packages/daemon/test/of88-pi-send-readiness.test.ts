@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OF-88: Pi and OMP `rig send` readiness comes from the runner's sidecar, not the pane classifier. Production
@@ -140,7 +141,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const omp = new OmpRuntimeAdapter(deps);
     // As startup.ts builds it: the factory over the map holding every runtime.
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),

@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -114,7 +115,7 @@ describe("SessionTransport stage timing", () => {
   afterEach(() => db.close());
 
   function transport(tmux: TmuxAdapter, timer: RecordingStageTimer): SessionTransport {
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
       sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),

@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -188,7 +189,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       return mode === "changed-process" && reads === 2
         ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
     };
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     if (consumer === "send") await transport.send(name, "isolated rotation message");

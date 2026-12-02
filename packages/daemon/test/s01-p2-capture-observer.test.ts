@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -82,7 +83,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db), tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db), tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {

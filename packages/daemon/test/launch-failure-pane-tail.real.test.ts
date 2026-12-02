@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -91,7 +92,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({ seatInventoryFacts: testSeatInventoryFacts(database), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(database)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = new StartupOrchestrator({ seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(database)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });

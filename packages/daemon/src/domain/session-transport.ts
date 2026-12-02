@@ -1209,7 +1209,7 @@ export interface BroadcastResult {
 
 interface SessionTransportDeps {
   /** Optional during the transport port migration; absent history refuses the archived-seat lookup. */
-  seatHistory?: SeatHistory;
+  seatHistory: SeatHistory;
   seatInventoryFacts: SeatInventoryFacts;
   /** Where the transport records that tmux positively reported a seat's session absent (workspaces-pocg.10.5.4). The record runs after the probe's await, never inside a transaction. */
   seatWriter: SeatWriter;

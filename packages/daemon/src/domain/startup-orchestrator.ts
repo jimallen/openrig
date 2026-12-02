@@ -234,7 +234,7 @@ export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, 
 interface StartupOrchestratorDeps {
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
-  seatHistory?: SeatHistory;
+  seatHistory: SeatHistory;
   seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   db: Database.Database;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */

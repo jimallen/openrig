@@ -175,7 +175,7 @@ export interface NarrowLaunchResult {
 interface RestoreOrchestratorDeps {
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
-  seatHistory?: SeatHistory;
+  seatHistory: SeatHistory;
   seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
@@ -268,7 +268,7 @@ export class RestoreOrchestrator {
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
   private listProcesses: NativeProcessLister | undefined;
-  private readonly seatHistory: SeatHistory | undefined;
+  private readonly seatHistory: SeatHistory;
   private readonly seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   private readonly outboxPorts: OutboxPorts;
   private readonly startupSleep: ((ms: number) => Promise<void>) | undefined;

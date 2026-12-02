@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // Both routine and urgent messages can reach a working Codex seat; the blocked, draft and unreadable guards hold for both classes.
@@ -246,7 +247,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
       sendText: () => Promise.reject(new Error("the transport must not type to a pumped seat")), sendKeys: () => Promise.reject(new Error("no keys")),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
     const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
     hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
     hono.route("/", transportRoutes());

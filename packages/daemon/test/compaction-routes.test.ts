@@ -1,3 +1,4 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteManualCompactionSessions } from "../src/adapters/sqlite-manual-compaction-sessions.js";
 // OPR.0.4.3.14 — manual compaction trigger route (POST /api/compaction/trigger).
@@ -130,9 +131,9 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     return { claudeNodeId: claude.id, codexNodeId: codex.id };
   }
 
-  function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; bearerToken?: string }): AppParts {
+  function buildApp(opts?: { wireEnforcer?: boolean; wireSessions?: boolean; completeMap?: boolean; bearerToken?: string; omitSeatHistory?: boolean }): AppParts {
     const sentTexts: string[] = [];
-    const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
       host: fixedHostEnvironment(),
 
       rigRepo,
@@ -147,6 +148,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       sleep: async () => undefined,
       waitForIdlePollMs: 1,
     });
+    if (opts?.omitSeatHistory) Reflect.deleteProperty(transport, "seatHistory");
     const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
     const app = new Hono();
     app.use("*", async (c, next) => {
@@ -236,7 +238,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01 00:00:00", old.id);
     rigRepo.createRig("my-rig");
-    const { app, sentTexts } = buildApp();
+    const { app, sentTexts } = buildApp({ omitSeatHistory: true });
     for (const verb of ["trigger", "cancel"]) {
       const res = await app.request(`/api/compaction/${verb}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig" }) });
       expect(res.status).toBe(503);
