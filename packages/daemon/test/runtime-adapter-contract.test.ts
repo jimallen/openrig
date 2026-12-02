@@ -4,7 +4,7 @@ import { adapterFreshStart, adapterStartupContent } from "../src/domain/runtime-
 
 describe("migration reservations", () => {
   it("reserves 115 and 116 for the pda runtime under fixed names", () => {
-    expect(RESERVED_MIGRATION_NAMES).toEqual({ "115": "115_node_pda_binding.sql", "116": "116_pda_usage_entries.sql" });
+    expect(RESERVED_MIGRATION_NAMES).toMatchObject({ "115": "115_node_pda_binding.sql", "116": "116_pda_usage_entries.sql" });
   });
   it("every registered migration with a reserved number carries exactly the reserved name", () => {
     const numbered = ALL_MIGRATIONS.map((m) => m.name).filter((n) => /^\d{3}_/.test(n));

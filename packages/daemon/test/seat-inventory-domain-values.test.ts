@@ -62,7 +62,13 @@ it("the other fact families expose named seat values rather than SQLite columns"
 it("the public inventory list and detail remain byte-identical to the base fixture", () => {
   const { db, inventory } = fixture();
   try {
-    const actual = JSON.stringify({ list: inventory.ofRig(rigId("rig-1")), detail: inventory.detail(rigId("rig-1"), logicalId("dev.one")) });
+    const list = inventory.ofRig(rigId("rig-1"));
+    const detail = inventory.detail(rigId("rig-1"), logicalId("dev.one"));
+    expect(list.map((seat) => seat.personaRelease)).toEqual(list.map(() => ({ state: "unknown", reason: "persona release assessment unavailable" })));
+    expect(detail?.personaRelease).toEqual({ state: "unknown", reason: "persona release assessment unavailable" });
+    // The added persona field has its own assertions; all pre-existing bytes remain pinned.
+    const stripPersona = (seat: object) => Object.fromEntries(Object.entries(seat).filter(([key]) => key !== "personaRelease"));
+    const actual = JSON.stringify({ list: list.map(stripPersona), detail: detail ? stripPersona(detail) : detail });
     expect(actual).toBe(readFileSync("test/fixtures/seat-inventory-0kpl-base.json", "utf8").trimEnd());
   } finally { db.close(); }
 });
