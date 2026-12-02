@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { createHash } from "node:crypto";
 // OPR.0.4.6.PI1 — hermetic tests for the Pi runtime adapter, the resume
 // adapter, and the runner protocol builders. No live Pi: launch/resume/fork
@@ -837,7 +838,7 @@ describe("Pi persona raw delivery evidence", () => {
     } };
     const adapter = adapterWith(fs, mockTmux());
     const files: ResolvedStartupFile[] = ["a", "b"].map((name) => ({ orientation: "role", path: `${name}.md`, absolutePath: `/work/${name}.md`, ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }));
-    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/work" };
+    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/work" };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup(files, binding, send);
     expect(send.mock.calls.length).toBe(2);
@@ -849,7 +850,7 @@ describe("Pi persona raw delivery evidence", () => {
     const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
     const adapter = adapterWith(fs, mockTmux());
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
-    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/work" };
+    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/work" };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], binding, send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
