@@ -54,6 +54,7 @@ import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.
 import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { countArchivableTransitions } from "../src/domain/queue-retention.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop, makePromptStateReader } from "../src/domain/queue-wake-ladder.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -383,6 +384,8 @@ const ROWS: Row[] = [
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  { site: "domain/queue-retention.ts", text: "queue-retention: transition reader uses a different connection",
+    act: (db, other) => countArchivableTransitions(db, { nowIso: "2026-01-01T00:00:00.000Z" }, new SqliteQueueTransitions(other)) },
   { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue items must share the same db handle",
     act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(other).items })) },
   { site: "domain/mission-control/mission-control-fleet-cli-capability.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
