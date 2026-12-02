@@ -27,6 +27,9 @@ export class NativePermissionStore {
   /** Its records come through the NativePermissionRecords port (workspaces-pocg.15.4); every decision stays here. */
   constructor(private readonly records: NativePermissionRecords) {}
 
+  /** TRANSITIONAL: whether its records run on the given database handle (workspaces-pocg.15.4 N1). */
+  sharesConnectionWith(handle: unknown): boolean { return this.records.sharesConnectionWith(handle); }
+
   /** Kernel is the persisted class-of-one rig, never a pane-name or cwd heuristic.
    * Authored policies and named Codex profiles keep their existing meaning. */
   private launchDefault(nodeId: NodeId, runtime: string): "kernel" | "team" | undefined {

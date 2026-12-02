@@ -303,6 +303,7 @@ export class StartupOrchestrator {
   constructor(deps: StartupOrchestratorDeps) {
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
+    if (!deps.nativePermissions.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
     this.db = deps.db;
     this.nativePermissions = deps.nativePermissions;
     this.sessionRecords = deps.sessionRecords;

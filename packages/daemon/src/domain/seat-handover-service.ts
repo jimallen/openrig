@@ -286,6 +286,7 @@ export class SeatHandoverService {
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
 
   constructor(deps: SeatHandoverServiceDeps) {
+    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatHandoverService: nativePermissions must share the same db handle");
     ({ facts: this.facts, transitions: this.transitions } = deps.seatHandoverPersistence(deps));
     this.rigRepo = deps.rigRepo;
     this.launchGenerations = deps.launchGenerations;

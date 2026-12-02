@@ -69,6 +69,7 @@ export class SeatStatusService {
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
     if (!deps.eventLog.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
+    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: nativePermissions must share the same db handle");
   }
 
   getStatus(seatRef: string): SeatStatusResult {

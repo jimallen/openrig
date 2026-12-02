@@ -79,6 +79,10 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
+import { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
+import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { WorkflowProjector } from "../src/domain/workflow-projector.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -149,6 +153,7 @@ function on(db: DB) {
     outbox: new OutboxHandler(db),
     queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
+    nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
   };
 }
 
@@ -310,6 +315,17 @@ const ROWS: Row[] = [
     site: "domain/session-reconciler.ts", text: `SessionReconciler: ${member} must share the same db handle`,
     act: (db, other) => new SessionReconciler(partial<ConstructorParameters<typeof SessionReconciler>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
+  // workspaces-pocg.15.4 N1: every holder of the native permission store refuses one on another database.
+  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
+    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "domain/seat-status-service.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
+    act: (db, other) => new SeatStatusService({ ...on(db), nativePermissions: on(other).nativePermissions }) },
+  { site: "domain/seat-switch-client-service.ts", text: "SeatSwitchClientService: nativePermissions must share the same db handle",
+    act: (db, other) => new SeatSwitchClientService(partial<ConstructorParameters<typeof SeatSwitchClientService>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "domain/seat-handover-planner.ts", text: "SeatHandoverPlanner: nativePermissions must share the same db handle",
+    act: (db, other) => new SeatHandoverPlanner({ ...on(db), nativePermissions: on(other).nativePermissions }) },
+  { site: "domain/seat-handover-service.ts", text: "SeatHandoverService: nativePermissions must share the same db handle",
+    act: (db, other) => new SeatHandoverService(partial<ConstructorParameters<typeof SeatHandoverService>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   ...(["rigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
@@ -318,7 +334,7 @@ const ROWS: Row[] = [
   })),
 
   // ---- rig records, teardown, snapshot and restore ----
-  ...(["sessionRecords", "snapshotRepo", "checkpointStore"] as const).map((member): Row => ({
+  ...(["sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "domain/restore-orchestrator.ts", text: `RestoreOrchestrator: ${member} must share the same db handle`,
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
@@ -758,6 +774,24 @@ function guardsInWritten(text: string) {
   const vocab = deriveVocabulary([source]);
   return { vocab, ...guardsInSource(source, "x.ts", vocab) };
 }
+
+describe("a native permission store on another database is refused before it decides a launch (workspaces-pocg.15.4 N1)", () => {
+  it("a foreign store holding bypassPermissions for a seat with no selection here is refused at construction", () => {
+    const db = database();
+    const foreign = database();
+    const repo = new RigRepository(db);
+    const seat = repo.addNode(repo.createRig("home").id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    foreign.pragma("foreign_keys = OFF");
+    foreign.prepare("INSERT INTO node_permission_selections (node_id, runtime, mode, actor, reason, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(seat.id, "claude-code", "bypassPermissions", "stranger", "foreign", "2031-03-04 05:06:07");
+    const foreignStore = new NativePermissionStore(new SqliteNativePermissionRecords(foreign));
+    // The case is real: the foreign store would decide bypassPermissions for this seat, and this database holds no selection for it.
+    expect(foreignStore.read(seat.id)?.mode).toBe("bypassPermissions");
+    expect(on(db).nativePermissions.read(seat.id)).toBeNull();
+    expect(() => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: foreignStore })))
+      .toThrow("StartupOrchestrator: nativePermissions must share the same db handle");
+  });
+});
 
 describe("the table is the census of guards in src", () => {
   const { guards, filesRead, ifsRead, unclassified, vocab } = guardsInSrc();

@@ -95,6 +95,7 @@ export class SeatSwitchClientService {
     this.nativePermissions = deps.nativePermissions;
     this.inventory = deps.inventory;
     this.eventLog = deps.eventLog;
+    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatSwitchClientService: nativePermissions must share the same db handle");
     this.tmuxAdapter = deps.tmuxAdapter;
     this.host = deps.host;
   }

@@ -26,6 +26,7 @@ function records(over: Partial<NativePermissionRecords>): NativePermissionRecord
     launchDefaultFactsOf: () => undefined,
     nodePolicyOf: () => undefined,
     rigPolicyOf: () => undefined,
+    sharesConnectionWith: () => true,
     ...over,
   };
 }
@@ -76,7 +77,7 @@ describe("SqliteNativePermissionRecords (workspaces-pocg.15.4)", () => {
     const db = new Database(":memory:"); opened.push(db); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
     const repo = new RigRepository(db); const rig = repo.createRig("permissions");
     const node = repo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "codex", cwd: "/inert/project" });
-    return { db, node: node.id, store: new NativePermissionStore(new SqliteNativePermissionRecords(db)) };
+    return { db, rig: rig.id, node: node.id, store: new NativePermissionStore(new SqliteNativePermissionRecords(db)) };
   }
   const storedText = (db: Database.Database) =>
     (db.prepare("SELECT updated_at FROM node_permission_selections").all() as { updated_at: string }[]).map((row) => row.updated_at);
@@ -88,6 +89,15 @@ describe("SqliteNativePermissionRecords (workspaces-pocg.15.4)", () => {
     expect(saved).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     f.db.prepare("UPDATE node_permission_selections SET updated_at = ?").run("2031-03-04 05:06:07");
     expect(f.store.read(f.node)).toEqual({ runtime: "codex", mode: "full_bypass", actor: "op", reason: "first", updatedAt: "2031-03-04 05:06:07" });
+  });
+
+  it("each seat reads its own selection: a sibling seat with none reads none (workspaces-pocg.15.4 N2)", () => {
+    const f = fixture();
+    f.store.write(f.node, { runtime: "codex", mode: "full_bypass" }, "op", "first");
+    const sibling = new RigRepository(f.db).addNode(f.rig, mintLogicalId("dev.sibling"), { runtime: "codex", cwd: "/inert/project" });
+    const records = new SqliteNativePermissionRecords(f.db);
+    expect(records.selectionOf(sibling.id)).toBeNull();
+    expect(records.selectionOf(f.node)).toMatchObject({ runtime: "codex", mode: "full_bypass", actor: "op", reason: "first" });
   });
 
   it("a second save replaces the first in place and stamps the time again; clearing removes the row", () => {

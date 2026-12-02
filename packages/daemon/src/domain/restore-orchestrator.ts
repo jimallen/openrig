@@ -283,6 +283,9 @@ export class RestoreOrchestrator {
     if (deps.db !== deps.rigRepo.db) {
       throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
     }
+    if (!deps.nativePermissions.sharesConnectionWith(deps.db)) {
+      throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
+    }
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
     }

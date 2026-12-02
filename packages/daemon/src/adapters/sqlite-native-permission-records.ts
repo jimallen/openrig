@@ -10,6 +10,8 @@ import { timeTextOf } from "../domain/time-values.js";
 export class SqliteNativePermissionRecords implements NativePermissionRecords {
   constructor(private readonly db: Database.Database) {}
 
+  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+
   selectionOf(nodeId: NodeId): NativePermissionSelectionRecord | null {
     const row = this.db.prepare("SELECT * FROM node_permission_selections WHERE node_id = ?").get(nodeId) as {
       runtime: string; mode: string; actor: string; reason: string; updated_at: string;

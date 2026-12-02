@@ -68,6 +68,7 @@ export class SeatHandoverPlanner {
   private statusService: SeatStatusService;
 
   constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore }) {
+    if (!deps.nativePermissions.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatHandoverPlanner: nativePermissions must share the same db handle");
     this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions });
   }
 
