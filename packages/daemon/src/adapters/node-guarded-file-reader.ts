@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import { guardedReadOpsFrom, type GuardedReadOps } from "../domain/credential-file.js";
 import {
-  checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, resolveCultureFileWith, SPEC_FILE_KIND,
+  checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, readGuardedStartupFileBytesWith, resolveCultureFileWith, SPEC_FILE_KIND,
   type CultureFileCheck, type CultureFileTarget, type GuardedFileCheck, type GuardedFileKind,
 } from "../domain/culture-file-guard.js";
 import type { CulturePathIo } from "../domain/culture-file-ref.js";
@@ -42,6 +42,11 @@ export function resolveCultureFile(cultureFile: string, rigRoot: string, specsRo
 /** The ONE reader for a startup file flagged `guardedRead` (culture-file-guard.ts readGuardedStartupFileWith), over node:fs. */
 export function readGuardedStartupFile(file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = nodeGuardedReadOps): string {
   return readGuardedStartupFileWith(nodeGuardedReadOps, file, specsRoot, io);
+}
+
+/** The same checked descriptor read, retaining its original bytes for provenance. */
+export function readGuardedStartupFileBytes(file: { path: string; absolutePath: string }): { content: string; raw: Buffer } {
+  return readGuardedStartupFileBytesWith(nodeGuardedReadOps, file);
 }
 
 /** A bundled file through the guarded reader (regular file, one link, VENDORED_FILE_MAX_BYTES, one descriptor). */

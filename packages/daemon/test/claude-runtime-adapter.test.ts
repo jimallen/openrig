@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
@@ -34,6 +35,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
   const store: Record<string, string> = { ...files };
   return {
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFileBytes: (p: string) => { if (p in store) return Buffer.from(store[p]!); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -1005,5 +1007,19 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["body"]);
     expect(tmux.sendText).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("persona raw delivery evidence", () => {
+  it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
+    const raw = Buffer.from([0x61, byte, 0x62]);
+    const fs = { ...mockFs({ "/rig/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
+    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
+    const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/rig/bytes.md", ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    const send = vi.fn(async () => undefined);
+    const result = await adapter.deliverStartup([file], makeBinding(), send);
+    expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
+    expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

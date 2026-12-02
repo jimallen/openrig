@@ -15,12 +15,18 @@ function fixture() {
     INSERT INTO bindings VALUES ('seat', 'nonce-a', 1, 'session-a');
     INSERT INTO occupant_tenures VALUES ('seat', 1, 'generation-a');
     INSERT INTO sessions VALUES ('session-a', 'seat', '1');
-    INSERT INTO persona_launch_provenance VALUES ('nonce-a', 'seat', 'generation-a', '/release-a/role', 'release-a', 'role', '${"a".repeat(64)}');
+    INSERT INTO persona_launch_provenance VALUES ('nonce-a', 'seat', 'generation-a', '/release-a/role', 'release-a', 'role', 'sha256-bytes-v1:${"a".repeat(64)}');
     INSERT INTO events VALUES (1, 'seat', 'seat.restart_in_place_started');`);
   return db;
 }
 
 describe("launched persona identity", () => {
+  it("treats a legacy decoded-text digest as unknown", async () => {
+    const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
+    const db = fixture();
+    db.prepare("UPDATE persona_launch_provenance SET digest = ?").run("a".repeat(64));
+    expect(new SqliteLaunchedPersona(db, new SqliteSessionRecords(db)).launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
+  });
   it("rejects session records from a different connection", async () => {
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     const db = fixture(); const other = fixture();
@@ -76,6 +82,7 @@ describe("launched persona identity", () => {
     writer.recordDelivered(nodeId("seat"), "nonce-a", evidence);
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "unknown" });
     writer.recordDelivered(nodeId("seat"), "nonce-b", evidence);
+    expect(db.prepare("SELECT digest FROM persona_launch_provenance WHERE launch_nonce = ?").get("nonce-b")).toEqual({ digest: "sha256-bytes-v1:" + "b".repeat(64) });
     expect(launched.launchedPersonaOf(nodeId("seat"))).toMatchObject({ kind: "known", releaseId: "release-b", digest: "b".repeat(64) });
   });
   it("only lets delivery for the committed session capture its launch nonce", async () => {

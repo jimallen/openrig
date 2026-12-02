@@ -252,7 +252,7 @@ describe("SeatHandoverService", () => {
     const { node, sessionId } = seedSeat();
     const generation = db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(node.id) as { generation_uuid: string };
     db.prepare("UPDATE bindings SET launch_nonce = 'old-nonce', persona_session_id = ?, covered_started_seq = 0 WHERE node_id = ?").run(sessionId, node.id);
-    db.prepare("INSERT INTO persona_launch_provenance (launch_nonce,node_id,occupant_generation,role_realpath,release_id,relative_path,digest) VALUES ('old-nonce', ?, ?, '/release/role', 'release', 'role', ?)").run(node.id, generation.generation_uuid, "a".repeat(64));
+    db.prepare("INSERT INTO persona_launch_provenance (launch_nonce,node_id,occupant_generation,role_realpath,release_id,relative_path,digest) VALUES ('old-nonce', ?, ?, '/release/role', 'release', 'role', ?)").run(node.id, generation.generation_uuid, "sha256-bytes-v1:" + "a".repeat(64));
     const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
     const reader = new SqliteLaunchedPersona(db, new SqliteSessionRecords(db));
     expect(reader.launchedPersonaOf(node.id)).toMatchObject({ kind: "known" });

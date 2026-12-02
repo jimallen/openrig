@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
-import type { PersonaLaunchWriter } from "../domain/persona-release-drift.js";
+import { RAW_PERSONA_DIGEST_PREFIX, type PersonaLaunchWriter } from "../domain/persona-release-drift.js";
 
 export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
   constructor(private readonly db: Database.Database, private readonly nonce: () => string = () => randomBytes(16).toString("hex")) {}
@@ -39,7 +39,7 @@ export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
     try {
       this.db.prepare(`INSERT INTO persona_launch_provenance
         (launch_nonce, node_id, occupant_generation, role_realpath, release_id, relative_path, digest) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(nonce, node, evidence.occupantGeneration, evidence.roleRealpath, evidence.releaseId, evidence.relativePath, evidence.digest);
+        .run(nonce, node, evidence.occupantGeneration, evidence.roleRealpath, evidence.releaseId, evidence.relativePath, RAW_PERSONA_DIGEST_PREFIX + evidence.digest);
     } catch (error) {
       console.error(`[openrig] persona provenance unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }

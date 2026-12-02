@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // OPR.0.4.6.PI1 — hermetic tests for the Pi runtime adapter, the resume
 // adapter, and the runner protocol builders. No live Pi: launch/resume/fork
 // COMMAND CONSTRUCTION, sidecar-driven token capture, trust-flag posture, and
@@ -66,6 +67,7 @@ function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Re
       if (!(p in files)) throw new Error(`ENOENT: ${p}`);
       return files[p]!;
     },
+    readFileBytes: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return Buffer.from(files[p]!); },
     writeFile: (p, c) => { files[p] = c; },
     exists: (p) => p in files || dirs.has(p),
     mkdirp: (p) => { dirs.add(p); },
@@ -823,5 +825,19 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: NO_STARTUP_SEND }]);
     expect(result.deliveredFiles).toBeUndefined();
     expect(tmux.sendText).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("Pi persona raw delivery evidence", () => {
+  it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
+    const raw = Buffer.from([0x61, byte, 0x62]);
+    const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
+    const adapter = adapterWith(fs, mockTmux());
+    const file = { orientation: "role" as const, path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start"] };
+    const send = vi.fn(async () => undefined);
+    const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never, send);
+    expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
+    expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

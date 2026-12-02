@@ -27,8 +27,7 @@ export class NodeDeployedAgentsRelease implements DeployedAgentsRelease {
       if (relative === "" || relative === ".." || relative.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relative)) {
         return { kind: "unknown", reason: "persona path outside release" };
       }
-      // Runtime adapters read UTF-8 text and hash the text they delivered.
-      const content = Buffer.from(this.files.readFile(target)).toString("utf8");
+      const content = this.files.readFile(target);
       const digest = personaDigestOf(createHash("sha256").update(content).digest("hex"));
       return digest ? { kind: "known", releaseId, digest, realpath: target } : { kind: "unknown", reason: "persona digest unavailable" };
     } catch { return { kind: "unknown", reason: "current release or persona unreadable" }; }

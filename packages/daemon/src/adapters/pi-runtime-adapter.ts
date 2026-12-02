@@ -9,7 +9,7 @@
 // bus emission — never pane scraping (BR-1). TUI-native Pi is a SEPARATE
 // future contract, never a hidden mode here (BR-2).
 
-import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
+import { readPersonaStartupFile } from "./persona-startup-read.js";
 import nodePath from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
@@ -41,6 +41,7 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
 export interface PiAdapterFsOps {
   readFile(path: string): string;
+  readFileBytes?(path: string): Uint8Array;
   writeFile(path: string, content: string): void;
   exists(path: string): boolean;
   mkdirp(path: string): void;
@@ -197,7 +198,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
     for (const file of files) {
       try {
-        const content = file.guardedRead ? readGuardedStartupFile(file) : this.fs.readFile(file.absolutePath);
+        const { content, raw } = readPersonaStartupFile(file, this.fs);
         const hint = file.deliveryHint === "auto" ? resolveConcreteHint(file.path, content) : file.deliveryHint;
 
         switch (hint) {
@@ -228,8 +229,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
           }
         }
         delivered++;
-        if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
-          try { deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(content).digest("hex") }); }
+        if (raw && file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
+          try { deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(raw).digest("hex") }); }
           catch (error) { console.error(`[openrig] persona digest unavailable: ${error instanceof Error ? error.message : String(error)}`); }
         }
       } catch (err) {

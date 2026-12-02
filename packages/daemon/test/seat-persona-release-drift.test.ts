@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeId } from "../src/domain/node-id.js";
-import { agentsReleaseIdOf, personaDigestOf } from "../src/domain/persona-release-drift.js";
+import { agentsReleaseIdOf, personaDigestOf, evaluatePersonaReleaseDrift } from "../src/domain/persona-release-drift.js";
 
 const releaseA = agentsReleaseIdOf("release-a");
 const digestA = personaDigestOf("a".repeat(64));
@@ -79,15 +79,21 @@ describe("seat persona release drift", () => {
       expect(deployed.readCurrentPersona("../outside.md")).toMatchObject({ kind: "unknown" });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
-  it("compares the same UTF-8 content that runtime adapters deliver", async () => {
+  it("reports drift when distinct raw role bytes decode to the same UTF-8 text", async () => {
     const { NodeDeployedAgentsRelease } = await import("../src/adapters/node-deployed-agents-release.js");
     const root = mkdtempSync(join(tmpdir(), "persona-utf8-"));
     try {
       const release = join(root, "release-a"), current = join(root, "current");
       mkdirSync(release); const bytes = Buffer.from([0x61, 0xff, 0x62]);
       writeFileSync(join(release, "role.md"), bytes); symlinkSync(release, current);
-      expect(new NodeDeployedAgentsRelease(current).readCurrentPersona("role.md"))
-        .toMatchObject({ kind: "known", digest: createHash("sha256").update(bytes.toString("utf8")).digest("hex") });
+      const deployed = new NodeDeployedAgentsRelease(current);
+      expect(deployed.readCurrentPersona("role.md"))
+        .toMatchObject({ kind: "known", digest: createHash("sha256").update(bytes).digest("hex") });
+      const earlier = Buffer.from([0x61, 0xfe, 0x62]);
+      expect(earlier.toString("utf8")).toBe(bytes.toString("utf8"));
+      const digest = personaDigestOf(createHash("sha256").update(earlier).digest("hex"));
+      if (!digest || !releaseA) throw new Error("fixture digest or release");
+      expect(evaluatePersonaReleaseDrift(nodeId("seat"), { launched: { launchedPersonaOf: () => ({ kind: "known", releaseId: releaseA, relativePath: "role.md", digest }) }, deployed })).toMatchObject({ state: "drifted" });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it("does not mistake an ordinary current directory for a release identity", async () => {

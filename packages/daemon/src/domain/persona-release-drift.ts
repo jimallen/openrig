@@ -5,6 +5,9 @@ export type PersonaDigest = string & { readonly __personaDigest: unique symbol }
 /** The identity of one deployed agents release. */
 export type AgentsReleaseId = string & { readonly __agentsReleaseId: unique symbol };
 
+/** Persisted records carry their digest algorithm; unversioned text hashes are not comparable. */
+export const RAW_PERSONA_DIGEST_PREFIX = "sha256-bytes-v1:";
+
 export function personaDigestOf(value: string): PersonaDigest | null {
   return /^[a-f0-9]{64}$/.test(value) ? value as PersonaDigest : null;
 }

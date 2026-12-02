@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { NodeId } from "../domain/node-id.js";
-import { agentsReleaseIdOf, personaDigestOf, type LaunchedPersona, type LaunchedPersonaPort } from "../domain/persona-release-drift.js";
+import { RAW_PERSONA_DIGEST_PREFIX, agentsReleaseIdOf, personaDigestOf, type LaunchedPersona, type LaunchedPersonaPort } from "../domain/persona-release-drift.js";
 
 /** Reads the launch record only through the binding that made its occupant current. */
 export class SqliteLaunchedPersona implements LaunchedPersonaPort {
@@ -28,7 +28,7 @@ export class SqliteLaunchedPersona implements LaunchedPersonaPort {
     `).get(node) as { covered: number | null; started: number; release_id: string; relative_path: string; digest: string; occupant_generation: string } | undefined;
     if (!row || row.covered === null || row.started > row.covered || this.sessionRecords.currentTenureOf(node)?.generationUuid !== row.occupant_generation) return { kind: "unknown", reason: "launch provenance unavailable or superseded" };
     const releaseId = agentsReleaseIdOf(row.release_id);
-    const digest = personaDigestOf(row.digest);
+    const digest = row.digest.startsWith(RAW_PERSONA_DIGEST_PREFIX) ? personaDigestOf(row.digest.slice(RAW_PERSONA_DIGEST_PREFIX.length)) : null;
     if (!releaseId || !digest || !row.relative_path) return { kind: "unknown", reason: "launch provenance malformed" };
     return { kind: "known", releaseId, relativePath: row.relative_path, digest };
   }
