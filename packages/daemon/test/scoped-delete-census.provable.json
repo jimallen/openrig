@@ -152,6 +152,7 @@
     "cli/test/up.test.ts": 4,
     "cli/test/whoami-bounded-peers.test.ts": 2,
     "cli/test/workflow-acceptance-cli.test.ts": 1,
+    "cli/test/worktree-gc.test.ts": 1,
     "cli/test/worktree-sweep-adapters.test.ts": 1,
     "cli/test/worktree-sweep.test.ts": 1,
     "cli/test/write-outcome-unknown.test.ts": 1,

@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { Command } from "commander";
+import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
 
 const savedEnv: Record<string, string | undefined> = {};
@@ -330,5 +331,19 @@ describe("workspaces-hcp4: the merge proof and reachability (rulings Q1, Q2)", (
     const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--json"]);
     expect(verdictOf(res.report, t)).toMatchObject({ outcome: "removed", reasons: [] });
     expect(fs.existsSync(t)).toBe(false);
+  });
+});
+
+describe("workspaces-hcp4: gc deletes only through git worktree remove, never with --force (threat: no recursive delete of a computed path)", () => {
+  it("gc's source files make no file-system delete call and pass no --force; the remover's argv is there exactly once", () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const files = ["packages/cli/src/worktree-gc.ts", "packages/daemon/src/domain/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
+    const lines = files.flatMap((file) => fs.readFileSync(path.join(repoRoot, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
+    const DELETE = /\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|trash)\s*\(|["'`](--force|-f|--force-force)["'`]/;
+    const hits = lines.filter((l) => DELETE.test(l.text)).map((l) => `${l.file}:${l.line}: ${l.text.trim()}`);
+    console.log(`hcp4 delete census: ${files.length} files, ${lines.length} lines, ${hits.length} delete or --force hits`);
+    expect(lines.length).toBeGreaterThan(200);
+    expect(lines.filter((l) => l.text.includes('["worktree", "remove", tree.registeredPath]'))).toHaveLength(1);
+    expect(hits).toEqual([]);
   });
 });
