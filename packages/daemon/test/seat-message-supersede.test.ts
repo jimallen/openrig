@@ -1,3 +1,5 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // workspaces-eb1z.1: a replace key lets a sender replace its own message that has not left for the seat. Accepting the new message closes, in the
 // same transaction, every earlier open message from the same sender to the same seat with the same key that has not departed and is not in an
 // attempt now (the Supersession, decideSupersession in domain/seat-messaging/supersession.ts; MessageStore.accept reads the facts and closes the rows it names). These rows run over a real migrated
@@ -313,7 +315,7 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    return new SessionTransport({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
   }
   const outboxRows = (): number => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;
 
