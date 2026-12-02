@@ -1,5 +1,6 @@
 // workspaces-pocg.10.2: provider launch/config modules have one home and no old-path shims.
 import { execFileSync } from "node:child_process";
+import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -11,6 +12,7 @@ const CLAUDE = ["claude-activity-hooks", "claude-code-mode", "claude-config-dir"
 const CODEX = ["codex-app-server-conversation", "codex-config-write-policy", "codex-daemon-support", "codex-git-add-dirs", "codex-hook-trust", "codex-mcp-servers", "codex-network-default", "codex-pane-patterns", "codex-profile-preflight", "codex-seat-home", "codex-team-workspace", "running-codex-launch"];
 const MOVED = [...CLAUDE, ...CODEX];
 const OLD = new Set(MOVED.map((name) => join(DOMAIN, `${name}.js`)));
+const OLD_BASE = new Set(MOVED.map((name) => join(DOMAIN, name)));
 
 /** Inspect literal module references, including import types, dynamic imports and vi.mock. */
 function oldReferences(file: string, text: string): string[] {
@@ -29,6 +31,20 @@ function oldReferences(file: string, text: string): string[] {
   return hits;
 }
 
+/** Find source-path text and relative module specifiers in any tracked text format. */
+function oldTextReferences(file: string, text: string): string[] {
+  const names = MOVED.join("|");
+  const sourcePath = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${names})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
+  const relativePath = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
+  const hits = [...text.matchAll(sourcePath)].map((match) => match[0].trim());
+  for (const match of text.matchAll(relativePath)) {
+    const path = resolve(dirname(file), match[0]);
+    const base = path.replace(/\.(?:ts|js)$/, "");
+    if (OLD_BASE.has(base)) hits.push(match[0]);
+  }
+  return hits;
+}
+
 describe("provider launch/config modules have one home", () => {
   it("moves each group-A module and leaves no root module or shim", () => {
     expect(MOVED).toHaveLength(18);
@@ -42,10 +58,28 @@ describe("provider launch/config modules have one home", () => {
     expect(oldReferences(fixture, 'import "./claude-code-mode.js"; export * from "./codex-seat-home.js"; type T = import("./claude-config-dir.js").T; void import("./codex-pane-patterns.js"); vi.mock("./codex-mcp-servers.js");')).toHaveLength(5);
     expect(oldReferences(fixture, 'import "./provider/claude/claude-code-mode.js";')).toEqual([]);
   });
-  it("has no tracked TypeScript module reference to an old path", () => {
-    const files = execFileSync("git", ["ls-files", "--", "*.ts", "*.tsx"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter(Boolean);
+  it("detects non-TypeScript imports and source paths, but accepts the new paths", () => {
+    const fixture = join(ROOT, "scripts", "probe.mjs");
+    const oldImport = '../packages/daemon/src/' + 'domain/' + 'claude-code-mode.js';
+    const oldSource = 'packages/daemon/src/' + 'domain/' + 'claude-code-mode.ts';
+    expect(oldTextReferences(fixture, `import "${oldImport}";`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `readFileSync("${oldSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/provider/claude/claude-code-mode.js";')).toEqual([]);
+  });
+  it("has no tracked text reference to an old path", () => {
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
+    const files = tracked.filter((file) => !file.split("/").some((part) => part === "node_modules" || part === "dist"));
     expect(files.length).toBeGreaterThan(1000);
-    const offenders = files.flatMap((file) => oldReferences(join(ROOT, file), readFileSync(join(ROOT, file), "utf8")).map((path) => `${relative(ROOT, join(ROOT, file))}: ${path}`));
+    let textFiles = 0;
+    const offenders = files.flatMap((file) => {
+      const bytes = readFileSync(join(ROOT, file));
+      if (bytes.includes(0) || !isUtf8(bytes)) return [];
+      textFiles++;
+      return oldTextReferences(join(ROOT, file), bytes.toString("utf8")).map((path) => `${relative(ROOT, join(ROOT, file))}: ${path}`);
+    });
+    console.log(`provider old-path census: tracked=${tracked.length} scanned=${files.length} text=${textFiles} binary=${files.length - textFiles}`);
+    expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
   });
 });
