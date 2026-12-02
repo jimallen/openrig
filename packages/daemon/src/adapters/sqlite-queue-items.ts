@@ -108,6 +108,44 @@ export class SqliteQueueItems implements QueueItems {
       closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at), evidenceRef: r.evidence_ref ?? null }));
   }
 
+  private reviewRosterFacts(rows: Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0]): ReviewAttentionCandidate[] {
+    // The roster forwards stored text and reads Instants only when the domain needs them.
+    const stored = (text: string | null): StoredTime | null => text == null ? null : ({ text, get at() { return storedTimeOf(text).at; } });
+    return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), createdAt: stored(r.ts_created), updatedAt: stored(r.ts_updated),
+      destinationSession: r.destination_session, state: r.state, priority: r.priority, tier: r.tier, tags: r.tags, summary: r.summary,
+      blockedOn: r.blocked_on, closureRequiredAt: stored(r.closure_required_at), evidenceRef: r.evidence_ref ?? null }));
+  }
+
+  reviewQueuePresent(): boolean {
+    return this.reviewQueueTableExists();
+  }
+
+  reviewHolderCandidates(states: readonly string[]): ReviewAttentionCandidate[] {
+    const summary = this.reviewQueueColumnExists("summary") ? "summary" : "NULL AS summary";
+    const rows = this.db.prepare(`SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summary},
+                blocked_on, closure_required_at
+         FROM queue_items
+         WHERE state IN (${states.map(() => "?").join(",")})`).all(...states) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0];
+    return this.reviewRosterFacts(rows);
+  }
+
+  reviewRecentHolderCandidates(floor: string, states: readonly string[]): ReviewAttentionCandidate[] {
+    const summary = this.reviewQueueColumnExists("summary") ? "summary" : "NULL AS summary";
+    const rows = this.db.prepare(`SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summary},
+                blocked_on, closure_required_at
+         FROM queue_items
+         WHERE ts_updated >= ?
+           AND state NOT IN (${states.map(() => "?").join(",")})
+           AND tags LIKE '%"slice:%'`).all(floor, ...states) as Parameters<SqliteQueueItems["reviewAttentionFacts"]>[0];
+    return this.reviewRosterFacts(rows);
+  }
+
+  reviewSliceTagCandidates(name: string, states: readonly string[]): Iterable<string | null> {
+    const stmt = this.db.prepare(`SELECT tags FROM queue_items WHERE state IN (${states.map(() => "?").join(",")}) AND tags LIKE ?`);
+    const rows = stmt.iterate(...states, `%slice:${name}%`) as Iterable<{ tags: string | null }>;
+    return (function* () { for (const row of rows) yield row.tags; })();
+  }
+
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[] {
     if (!this.reviewQueueTableExists()) return [];
     const evidence = this.reviewQueueColumnExists("evidence_ref") ? ", evidence_ref" : "";

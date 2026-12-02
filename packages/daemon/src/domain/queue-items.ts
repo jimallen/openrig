@@ -177,6 +177,14 @@ export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: strin
 export interface QueueItems {
   /** Whether a local target has recorded lineage from this handoff source. */
   hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean;
+  /** Whether the review Queue store currently exists. */
+  reviewQueuePresent(): boolean;
+  /** Active holder candidates in stored row order. */
+  reviewHolderCandidates(states: readonly string[]): ReviewAttentionCandidate[];
+  /** Recently updated inactive slice candidates, narrowed by a stored day floor. */
+  reviewRecentHolderCandidates(floor: string, states: readonly string[]): ReviewAttentionCandidate[];
+  /** Active tag candidates for canonical slice membership, streamed without a limit. */
+  reviewSliceTagCandidates(name: string, states: readonly string[]): Iterable<string | null>;
   /** In-progress items claimed by a specific occupant generation, in database order. */
   claimsOfGeneration(generation: string): QitemId[];
   /** Blocked items waiting on this blocker, in database order. */

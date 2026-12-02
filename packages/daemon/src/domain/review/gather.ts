@@ -59,7 +59,7 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
 export interface ReviewGathererDeps {
   files: ReviewFiles;
   db: Database.Database;
-  queueItems: Pick<QueueItems, "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "reviewQueuePresent" | "reviewHolderCandidates" | "reviewRecentHolderCandidates" | "reviewSliceTagCandidates" | "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates" | "sharesConnectionWith">;
   queueTransitions: Pick<QueueTransitions, "reviewSettledCandidates" | "sharesConnectionWith">;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
@@ -388,14 +388,6 @@ export class ReviewGatherer {
     }
   }
 
-  private columnExists(table: string, column: string): boolean {
-    try {
-      const rows = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-      return rows.some((r) => r.name === column);
-    } catch {
-      return false;
-    }
-  }
 
   /** Human-routed attention rows carrying the given tag (the §5 predicate is
    *  Packet 1's; until it lands, human-tier/human-dest/park-on-human rows are
@@ -560,16 +552,8 @@ export class ReviewGatherer {
     opts: { missionName?: string | null } = {},
   ): AgentInput[] {
     const missionName = opts.missionName ?? null;
-    if (!this.tableExists("queue_items")) return [];
-    const summaryCol = this.columnExists("queue_items", "summary") ? "summary" : "NULL AS summary";
-    const rows = this.db
-      .prepare(
-        `SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summaryCol},
-                blocked_on, closure_required_at
-         FROM queue_items
-         WHERE state IN (${ACTIVE_STATES.map(() => "?").join(",")})`,
-      )
-      .all(...ACTIVE_STATES) as QitemRow[];
+    if (!this.queueItems.reviewQueuePresent()) return [];
+    const rows = this.queueItems.reviewHolderCandidates(ACTIVE_STATES).map(reviewAttentionRow);
     const bySession = new Map<string, { rows: QitemRow[]; slices: Set<string> }>();
     for (const r of rows) {
       if (isHumanSeatSession(r.destination_session)) continue;
@@ -621,20 +605,9 @@ export class ReviewGatherer {
    *  never rig co-residency. */
   private rigRoster(todayStartIso: string): AgentInput[] {
     const holders = this.agentsForSlices(null);
-    if (!this.tableExists("queue_items")) return holders;
-    const summaryCol = this.columnExists("queue_items", "summary") ? "summary" : "NULL AS summary";
-    // Recently-holding: destination of a slice-tagged qitem whose latest
-    // update landed today but is no longer in an active state.
-    const rows = this.db
-      .prepare(
-        `SELECT qitem_id, ts_created, ts_updated, destination_session, state, priority, tier, tags, ${summaryCol},
-                blocked_on, closure_required_at
-         FROM queue_items
-         WHERE ts_updated >= ?
-           AND state NOT IN (${ACTIVE_STATES.map(() => "?").join(",")})
-           AND tags LIKE '%"slice:%'`,
-      )
-      .all(storedDayFloor(instantOf(new Date(todayStartIso))), ...ACTIVE_STATES) as QitemRow[];
+    if (!this.queueItems.reviewQueuePresent()) return holders;
+    // Recently-holding: destination of a slice-tagged qitem whose latest update landed today but is no longer active.
+    const rows = this.queueItems.reviewRecentHolderCandidates(storedDayFloor(instantOf(new Date(todayStartIso))), ACTIVE_STATES).map(reviewAttentionRow);
     // workspaces-hxz2 S18: "today" is decided on the update's Instant; SQL only narrows to the day (a superset, storedDayFloor). An update the mint cannot read is not today.
     const todayStartMs = Date.parse(todayStartIso);
     const todays = rows.filter((r) => { const at = storedInstantMs(r.ts_updated); return at !== null && at >= todayStartMs; });
@@ -805,7 +778,7 @@ export class ReviewGatherer {
   }
 
   private hasActiveQitem(name: string): boolean {
-    if (!this.tableExists("queue_items")) return false;
+    if (!this.queueItems.reviewQueuePresent()) return false;
     // TWO-TIER DOCTRINE: this is a SIGNAL-tier answer (phase / band /
     // attention) — it answers from canonical membership ONLY. The DISPLAY
     // tier (the queue-tab's qitemIds) may carry the gated legacy substring
@@ -826,11 +799,8 @@ export class ReviewGatherer {
     // LIMIT — a pre-confirmation LIMIT would recreate B2 here (a suffix-storm
     // could hide the true member and flip the phase signal); streaming + break
     // gives the same bounded cost with no truncation hole.
-    const stmt = this.db.prepare(
-      `SELECT tags FROM queue_items WHERE state IN (${ACTIVE_STATES.map(() => "?").join(",")}) AND tags LIKE ?`,
-    );
-    for (const r of stmt.iterate(...ACTIVE_STATES, `%slice:${name}%`) as Iterable<{ tags: string | null }>) {
-      if (parseScopeTags(r.tags).slices.has(name)) return true;
+    for (const tags of this.queueItems.reviewSliceTagCandidates(name, ACTIVE_STATES)) {
+      if (parseScopeTags(tags).slices.has(name)) return true;
     }
     return false;
   }
