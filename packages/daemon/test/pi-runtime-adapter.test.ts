@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 
 import nodePath from "node:path";
 import { describe, it, expect, vi } from "vitest";
-import { NO_STARTUP_SEND } from "../src/domain/runtime-adapter.js";
+import { NO_STARTUP_SEND, type NodeBinding, type ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { PiRuntimeAdapter, type PiAdapterFsOps } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
@@ -834,9 +835,10 @@ describe("Pi persona raw delivery evidence", () => {
     const raw = Buffer.from([0x61, byte, 0x62]);
     const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
     const adapter = adapterWith(fs, mockTmux());
-    const file = { orientation: "role" as const, path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start"] };
+    const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/work" };
     const send = vi.fn(async () => undefined);
-    const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never, send);
+    const result = await adapter.deliverStartup([file], binding, send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
