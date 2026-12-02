@@ -244,6 +244,17 @@ describe("the hops", () => {
       expect(sentTargets).toEqual([{ terminalAddress: "t1", guardIdentity: target.nodeId }]);
     });
 
+    it.each([["t1", "seat_stopped"], ["t2", "target_replaced"]] as const)("reports a finished recorded target at %s without writing", async (address, outcome) => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => true };
+      const hc = { call: <T,>(): Promise<T> => Promise.resolve({ address, state: "finished" } as T) };
+      const hop = new CodexSeatHop({ rows: store, guard: nodeGuard, client: hc, input });
+      const result = await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true });
+      if (outcome === "seat_stopped") expect(result).toEqual({ kind: "paused", reason: "seat_stopped" });
+      else expect(result.kind).toBe("target_replaced");
+      expect(calls).toEqual([]);
+    });
+
     it.each(["missing", "duplicate", "unreadable", "unreadable-binding", "replaced"] as const)("does not write when the node address is %s", async (condition) => {
       const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: condition === "missing" ? null : "t1" };
       const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => {

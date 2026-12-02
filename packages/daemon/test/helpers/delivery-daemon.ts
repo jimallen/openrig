@@ -39,7 +39,7 @@ const daemon = await createDaemon({
   dbPath: db,
   terminalBearerToken,
   onClaudeInboxReady: (ready) => { inbox = ready; },
-  wrapSeatMessagingPorts: (ports) => ({ gateFor: (seat) => ports.gateFor(seat), hopFor: (seat) => { const hop = ports.hopFor(seat); return hop ? noted(hop) : null; } }),
+  wrapSeatMessagingPorts: (ports) => ({ gateFor: (seat, target) => ports.gateFor(seat, target), hopFor: (seat, target) => { const hop = ports.hopFor(seat, target); return hop ? noted(hop) : null; } }),
   ...(grace ? { seatGateBodyGraceMs: Number(grace) } : {}),
   messagePumpTiming: timing ? JSON.parse(timing) : { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
 });

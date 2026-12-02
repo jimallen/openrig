@@ -162,7 +162,8 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       const env = [`OPENRIG_SESSION_NAME=${name}`, "OPENRIG_RUNTIME=codex", `OPENRIG_HOME=${far.home}`, `OPENRIG_NODE_ID=${nodeId}`, `OPENRIG_URL=http://127.0.0.1:${far.qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
       const launcher = join(far.dir, "openrig-tmux-send-stub");
       writeFileSync(launcher, `/usr/bin/python3 -I ${CODEX_SEAT} "$@"\n:\n`);
-      await core.client.call("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, far.dir, RELAY, process.execPath, "codex"], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: far.dir });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, far.dir, RELAY, process.execPath, "codex"], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: far.dir });
+      far.withDb((c) => new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(nodeId, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }));
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "first paint");
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
     };

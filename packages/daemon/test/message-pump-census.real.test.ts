@@ -160,7 +160,8 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const seen = join(gateDir, "seen");
     const address = hcTerminalName(name);
     const launch = async () => {
-      await core.client.call("terminal.run", { argv: ["/bin/sh", join(dir, "openrig-tmux-send-stub"), dir, seen], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/sh", join(dir, "openrig-tmux-send-stub"), dir, seen], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
+      { const c = createDb(db); try { new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }); } finally { c.close(); } }
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "the seat's first paint");
     };
     await launch();

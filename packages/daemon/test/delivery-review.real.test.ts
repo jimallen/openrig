@@ -98,18 +98,24 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const seen = join(gateDir, "seen");
     const address = hcTerminalName(name);
     const qport = freePort();
+    const bindTerminal = (terminalAddress: string) => {
+      const c = createDb(db);
+      try { new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
+      finally { c.close(); }
+    };
     const launch = async (ackDelay: number | null = null) => {
       const env = [...(ackDelay !== null ? [`NODE_OPTIONS=--require ${SHIM}`, `DELIVERY_ACK_DELAY_MS=${ackDelay}`, `DELIVERY_ACK_LOG=${join(dir, "ack.log")}`] : []),
         `OPENRIG_SESSION_NAME=${name}`, `OPENRIG_RUNTIME=${runtime}`, `OPENRIG_HOME=${HOME}`, `OPENRIG_NODE_ID=${node.id}`, `OPENRIG_URL=http://127.0.0.1:${qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
       const launcher = join(dir, "openrig-tmux-send-stub");  // a real Codex seat's foreground: our launch script, with the agent its child
       writeFileSync(launcher, `/usr/bin/python3 -I ${runtime === "codex" ? CODEX_SEAT : CLAUDE_SEAT} "$@"\n:\n`);
-      await core.client.call("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, dir, relay, process.execPath, runtime], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, dir, relay, process.execPath, runtime], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
+      bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes(flags.includes("no-composer") ? "Select a model" : runtime === "codex" ? "Ask Codex" : "❯"), "first paint");
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
     };
     const lines = (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean);
     const withDb = <T,>(fn: (c: ReturnType<typeof createDb>) => T): T => { const c = createDb(db); try { return fn(c); } finally { c.close(); } };
-    return { dir, db, name, lead, seen, gateDir, address, qport, rigId: rig.id, nodeId: node.id, launch, withDb,
+    return { dir, db, name, lead, seen, gateDir, address, qport, rigId: rig.id, nodeId: node.id, launch, bindTerminal, withDb,
       log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f: string, text = "") => writeFileSync(join(dir, f), text),
       read: (key: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>),
       accept: (key: string, body = `body of ${key}`, extra: { sender?: string; occupantGeneration?: string } = {}) => withDb((c) => { new MessageStore(c).accept({ id: messageId(key), seat: name, sender: extra.sender ?? lead, body, occupantGeneration: extra.occupantGeneration }, targetNode.node(node.id)); }),
@@ -413,10 +419,11 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         const root = join(HOME, "state", runtime);
         if (runtime === "pi") seedPiFixtureCredential(root, s.name, "openrouter");
         const flags = runtime === "omp" ? ["--runtime", "omp", "--approval-mode", "yolo"] : ["--no-approve", "--model", "openrouter/fixture"];
-        await core.client.call("terminal.run", {
+        const terminal = await core.client.call<{ address: string }>("terminal.run", {
           argv: [process.execPath, "--import", "tsx", RUNNER, "--session-name", s.name, "--state-root", root, "--cwd", s.dir, "--launch-id", "l1", ...flags], name: s.address, cwd: resolve(here, ".."),
           env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: join(s.dir, "home") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true,
         });
+        s.bindTerminal(terminal.address);
         await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: s.address })).text, (t) => t.includes(`[${runtime}-runner] READY`), "READY", 30_000);
         const effects = () => readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string);
         s.accept("m1", "first");
@@ -450,7 +457,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       const canary = join(s.dir, "it-ran");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(join(root, s.name, "runner-state.json"), JSON.stringify({ ready: true, updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(), seatGate: 1 }));
-      await core.client.call("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       s.accept("m1", `touch ${canary}`);
       daemon(s);
@@ -486,7 +494,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       seedPiFixtureCredential(root, s.name, "openrouter");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(join(root, s.name, "runner-state.json"), JSON.stringify({ ready: true, updatedAt: new Date().toISOString(), aliveAt: new Date().toISOString(), seatGate: 1 }));
-      await core.client.call("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       const slowStart = join(s.dir, "slow-start.mjs");
       writeFileSync(slowStart, "await new Promise((resolve) => setTimeout(resolve, 4000));\n");
@@ -512,7 +521,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       seedPiFixtureCredential(root, s.name, "openrouter");
       mkdirSync(join(root, s.name), { recursive: true });
       writeFileSync(piSeatPaths(root, s.name).runnerStatePath, JSON.stringify(buildPendingRunnerState("l2", new Date().toISOString(), null)));
-      await core.client.call("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: `${pi.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: join(core.root, "h"), HISTFILE: join(s.dir, "history") }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       const slowStart = join(s.dir, "slow-start.mjs");
       writeFileSync(slowStart, "await new Promise((resolve) => setTimeout(resolve, 4000));\n");
@@ -537,7 +547,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const shellSeat = async (s: F, shell: string, runtime: string) => {
       writeFileSync(join(core.root, "h", ".zshrc"), "");  // an empty HOME gets zsh's new-user install screen on Linux, not a prompt
       const seatEnv = { PATH: `${dirname(HC)}:/usr/bin:/bin`, HOME: join(core.root, "h"), OPENRIG_SESSION_NAME: s.name, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: HOME, OPENRIG_NODE_ID: s.nodeId, OPENRIG_URL: `http://127.0.0.1:${s.qport}`, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN };
-      await core.client.call("terminal.run", { argv: [shell, "-l"], name: s.address, cwd: s.dir, env: seatEnv, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: [shell, "-l"], name: s.address, cwd: s.dir, env: seatEnv, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       await wait(400);
     };
@@ -595,7 +606,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
 
     it("a Codex seat back at its login shell: nothing is typed", async () => {
       const s = fixture();
-      await core.client.call("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: "/usr/bin:/bin", HOME: join(core.root, "h"), PS1: "\u203a " }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/bash", "-l"], name: s.address, cwd: s.dir, env: { PATH: "/usr/bin:/bin", HOME: join(core.root, "h"), PS1: "\u203a " }, labels: { "openrig.seat": s.name }, no_parent: true, no_notify: true, outlive_parent: true });
+      s.bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ foreground?: { name: string } | null }>("terminal.get", { terminal: s.address })).foreground, Boolean, "the shell");
       mkdirSync(s.gateDir, { recursive: true }); writeFileSync(join(s.gateDir, "gate.json"), JSON.stringify({ version: 1 }));
       const canary = join(s.dir, "it-ran");
