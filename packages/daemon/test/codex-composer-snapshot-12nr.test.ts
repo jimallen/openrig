@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
 import { HcComposerScreen } from "../src/adapters/hc-composer-screen.js";
 import { HcError, HcOutcomeUnknownError, HcUnavailableError } from "../src/adapters/hc-client.js";
+import { hcTerminalName } from "../src/adapters/hc-host.js";
 import {
   decideStagedAttempt, readCodexComposer, readComposer, type ComposerScreen, type ComposerScreenRead, type ComposerSnapshot,
 } from "../src/domain/seat-messaging/codex-composer.js";
@@ -58,7 +59,13 @@ describe("HcComposerScreen (hc 0.1.22)", () => {
   it("one terminal.read of the screen and 200 lines of history, cursor unavailable", async () => {
     const c = client(() => Promise.resolve({ text: SCREENS.staged, complete: true, how: "history", why: null }));
     await expect(new HcComposerScreen(c.impl).read("dev@rig")).resolves.toEqual({ kind: "read", snapshot: snap(SCREENS.staged!) });
-    expect(c.calls).toEqual([{ method: "terminal.read", params: { terminal: expect.any(String), lines: 200 } }]);
+    expect(c.calls).toEqual([{ method: "terminal.read", params: { terminal: hcTerminalName("dev@rig"), lines: 200 } }]);
+  });
+
+  it("every line of the answer reaches the snapshot: a prompt line above the screen is kept", async () => {
+    const text = ["› one", ...Array.from({ length: 60 }, (_, i) => `  line ${i}`), `  ${MARKER}`, "", FOOTER, ""].join("\n");
+    const c = client(() => Promise.resolve({ text, complete: true, how: "history", why: null }));
+    await expect(new HcComposerScreen(c.impl).read("dev@rig")).resolves.toEqual({ kind: "read", snapshot: snap(text) });
   });
 
   it("a cursor-shaped field in the answer is not trusted: hc 0.1.22 defines none", async () => {
