@@ -6,6 +6,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { chatMessagesSchema } from "../src/db/migrations/016_chat_messages.js";
 import { SqliteChatMessages } from "../src/adapters/sqlite-chat-messages.js";
 import { chatSearch, type ChatMessage, type ChatMessages, type HistoryOptions } from "../src/domain/chat-repository.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { AskService } from "../src/domain/ask-service.js";
@@ -18,7 +19,7 @@ class FakeChat implements ChatMessages {
   send(r: RigId, sender: string, body: string): ChatMessage { return this.add(r, sender, "message", body, null); }
   sendTopic(r: RigId, sender: string, topic: string, body = ""): ChatMessage { return this.add(r, sender, "topic", body, topic); }
   private add(r: RigId, sender: string, kind: string, body: string, topic: string | null): ChatMessage {
-    const row = { id: String(this.rows.length + 1).padStart(4, "0"), rigId: r, sender, kind, body, topic, createdAt: "2026-01-01 10:00:00" };
+    const row = { id: String(this.rows.length + 1).padStart(4, "0"), rigId: r, sender, kind, body, topic, createdAt: storedTimeOf("2026-01-01 10:00:00") };
     this.rows.push(row); return row;
   }
   topicStarted(r: RigId, topic: string): boolean { return this.rows.some(m => m.rigId === r && m.kind === "topic" && m.topic === topic); }
@@ -33,7 +34,7 @@ class FakeChat implements ChatMessages {
     }
     const after = opts.after, since = opts.since;
     if (after) rows = rows.filter(m => m.id > after);
-    if (since) rows = rows.filter(m => Date.parse(m.createdAt + "Z") >= Date.parse(since));
+    if (since) rows = rows.filter(m => Date.parse(m.createdAt.text + "Z") >= Date.parse(since));
     if (opts.sender) rows = rows.filter(m => m.sender === opts.sender);
     const limit = opts.limit ?? 100;
     return opts.after || opts.since ? rows.slice(0, limit) : limit === 0 ? [] : rows.slice(-limit);

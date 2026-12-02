@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { monotonicFactory } from "ulid";
 import type { RigId } from "../domain/rig-id.js";
+import { storedTimeOf } from "../domain/time-values.js";
 import type { ChatMessage, ChatMessages, HistoryOptions } from "../domain/chat-repository.js";
 
 const ulid = monotonicFactory();
@@ -174,7 +175,7 @@ export class SqliteChatMessages implements ChatMessages {
       kind: row.kind,
       body: row.body,
       topic: row.topic,
-      createdAt: row.created_at,
+      createdAt: storedTimeOf(row.created_at),
     };
   }
 }

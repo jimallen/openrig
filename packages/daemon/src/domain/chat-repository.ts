@@ -1,4 +1,5 @@
 import type { RigId } from "./rig-id.js";
+import type { StoredTime } from "./time-values.js";
 
 export interface ChatMessage {
   id: string;
@@ -7,7 +8,7 @@ export interface ChatMessage {
   kind: string;
   body: string;
   topic: string | null;
-  createdAt: string;
+  createdAt: StoredTime;
 }
 
 export interface HistoryOptions {
@@ -34,6 +35,6 @@ export interface ChatMessages {
 /** The history query's view of chat results. */
 export function chatSearch(messages: ChatMessages) {
   return (rigId: RigId, pattern: string) => messages.searchChat(rigId, pattern).map((m) => ({
-    sender: m.sender, body: m.body, createdAt: m.createdAt,
+    sender: m.sender, body: m.body, createdAt: m.createdAt.text,
   }));
 }

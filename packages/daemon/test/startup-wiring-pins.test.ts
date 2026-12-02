@@ -375,11 +375,12 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
 describe("chat port startup composition", () => {
   it("routes chat and AskService search through an injected port", async () => {
     const { rigId } = await import("../src/domain/rig-id.js");
+    const { storedTimeOf } = await import("../src/domain/time-values.js");
     const messages: import("../src/domain/chat-repository.js").ChatMessage[] = [];
     const searchChat = vi.fn((id: import("../src/domain/rig-id.js").RigId, pattern: string) => messages.filter(m => m.rigId === id && m.body.includes(pattern)));
     const port: import("../src/domain/chat-repository.js").ChatMessages = {
-      send: (id, sender, body) => { const m = { id: "chat-1", rigId: id, sender, kind: "message", body, topic: null, createdAt: "2026-01-01 10:00:00" }; messages.push(m); return m; },
-      sendTopic: (id, sender, topic, body = "") => ({ id: "topic-1", rigId: id, sender, kind: "topic", body, topic, createdAt: "2026-01-01 10:00:00" }),
+      send: (id, sender, body) => { const m = { id: "chat-1", rigId: id, sender, kind: "message", body, topic: null, createdAt: storedTimeOf("2026-01-01 10:00:00") }; messages.push(m); return m; },
+      sendTopic: (id, sender, topic, body = "") => ({ id: "topic-1", rigId: id, sender, kind: "topic", body, topic, createdAt: storedTimeOf("2026-01-01 10:00:00") }),
       topicStarted: () => false, history: (id) => messages.filter(m => m.rigId === id),
       timestampParses: () => true, latest: (id) => messages.filter(m => m.rigId === id),
       searchChat,

@@ -74,6 +74,15 @@ describe("chat routes", () => {
     expect(emit).not.toHaveBeenCalled();
   });
 
+  it("preserves unreadable stored timestamp bytes on the history wire", async () => {
+    const row = chatRepo.send(mintRigId(rigId), "alice", "damaged time");
+    db.prepare("UPDATE chat_messages SET created_at = ? WHERE id = ?").run("unreadable-time", row.id);
+    expect(chatRepo.history(mintRigId(rigId))[0]?.createdAt).toEqual({ at: null, text: "unreadable-time" });
+    const response = await app.request(`/api/rigs/${rigId}/chat/history`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([expect.objectContaining({ createdAt: "unreadable-time" })]);
+  });
+
   it.each([undefined, "", null])("keeps optional empty topic body and transport sender precedence: %s", async body => {
     const response = await app.request(`/api/rigs/${rigId}/chat/topic`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "wire@rig" },
@@ -108,7 +117,7 @@ describe("chat routes", () => {
       expect(returned).toMatchObject({ ...expected, sender: "wire@rig" });
       const stored = chatRepo.history(mintRigId(rigId));
       expect(stored).toEqual([expect.objectContaining({ ...expected, sender: "wire@rig" })]);
-      expect(returned).toEqual(stored[0]);
+      expect(returned).toEqual({ ...stored[0], createdAt: stored[0]?.createdAt.text });
       expect(emitted).toEqual([expect.objectContaining({
         type: "chat.message", rigId, messageId: stored[0]!.id,
         sender: stored[0]!.sender, kind: stored[0]!.kind, body: stored[0]!.body,

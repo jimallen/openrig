@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
-import type { ChatMessages } from "../domain/chat-repository.js";
+import type { ChatMessage, ChatMessages } from "../domain/chat-repository.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
@@ -12,6 +12,11 @@ import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
  *  prints verbatim. */
 function escapeControlChars(value: string): string {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`);
+}
+
+/** Preserve stored timestamp text on the HTTP and SSE wire. */
+function chatWireMessage(message: ChatMessage) {
+  return { ...message, createdAt: message.createdAt.text };
 }
 
 export function chatRoutes(): Hono {
@@ -60,7 +65,7 @@ export function chatRoutes(): Hono {
       body: msg.body,
     });
 
-    return c.json(msg, 201);
+    return c.json(chatWireMessage(msg), 201);
   });
 
   // GET /history — query messages
@@ -87,7 +92,7 @@ export function chatRoutes(): Hono {
 
     const messages = chatRepo.history(rigId, { topic, limit, after, since, sender });
 
-    return c.json(messages);
+    return c.json(messages.map(chatWireMessage));
   });
 
   // GET /watch — SSE stream of chat messages
@@ -133,7 +138,7 @@ export function chatRoutes(): Hono {
         const initial = chatRepo.latest(rigId, 20);
         const sentIds = new Set<string>();
         for (const msg of initial) {
-          await stream.writeSSE({ id: msg.id, data: JSON.stringify(msg) });
+          await stream.writeSSE({ id: msg.id, data: JSON.stringify(chatWireMessage(msg)) });
           sentIds.add(msg.id);
         }
 
@@ -193,7 +198,7 @@ export function chatRoutes(): Hono {
       topic: msg.topic ?? undefined,
     });
 
-    return c.json(msg, 201);
+    return c.json(chatWireMessage(msg), 201);
   });
 
   // POST /clear — delete all messages for this rig
