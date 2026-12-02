@@ -60,6 +60,46 @@ describe("structured human questions (#193)", () => {
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
   describe("create", () => {
+    it("delegates creation metadata to the injected QueueItems writer", async () => {
+      const ports = sqliteQueuePorts(db);
+      const intent = vi.spyOn(ports.items, "setHumanIntent");
+      const reply = vi.spyOn(ports.items, "setReplyTo");
+      const writeQuestions = vi.spyOn(ports.items, "setHumanQuestions");
+      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      const original = await subject.create({ ...request, humanIntent: "decision", humanDetail: "detail", humanQuestions: questions });
+      expect(intent).toHaveBeenCalledWith(original.qitemId, "decision", "detail");
+      expect(writeQuestions).toHaveBeenCalledWith(original.qitemId, questions);
+      expect(reply).not.toHaveBeenCalled();
+      const update = await subject.create({ ...request, humanIntent: "update", replyTo: original.qitemId });
+      expect(reply).toHaveBeenCalledWith(update.qitemId, original.qitemId);
+      expect(intent).toHaveBeenCalledWith(update.qitemId, "update", null);
+      const inbound = await subject.create({ ...request, inboundReplyTo: original.qitemId });
+      expect(reply).toHaveBeenCalledWith(inbound.qitemId, original.qitemId);
+      const count = reply.mock.calls.length;
+      await subject.create({ ...request, inboundReplyTo: mintQitemId("missing") });
+      expect(reply).toHaveBeenCalledTimes(count);
+    });
+
+    it("rolls creation back if a metadata writer fails", async () => {
+      const ports = sqliteQueuePorts(db);
+      vi.spyOn(ports.items, "setHumanQuestions").mockImplementation(() => { throw new Error("questions write failed"); });
+      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      await expect(subject.create({ ...request, humanIntent: "decision", humanQuestions: questions })).rejects.toThrow("questions write failed");
+      expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
+    });
+
+    it("keeps creation metadata in the caller's outer transaction", () => {
+      const ports = sqliteQueuePorts(db);
+      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      expect(() => db.transaction(() => {
+        const created = subject.createWithinTransaction({ ...request, humanIntent: "decision", humanQuestions: questions });
+        expect(db.prepare("SELECT human_intent, human_questions FROM queue_items WHERE qitem_id = ?").get(created.qitemId))
+          .toEqual({ human_intent: "decision", human_questions: JSON.stringify(questions) });
+        throw new Error("outer rollback");
+      })()).toThrow("outer rollback");
+      expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
+    });
+
     it("records the questions on a decision item", async () => {
       const created = await repo.create({ ...request, humanIntent: "decision", humanQuestions: questions });
       expect(repo.getById(created.qitemId)).toMatchObject({ humanQuestions: questions, humanAnswers: null });

@@ -1911,16 +1911,15 @@ export class QueueRepository {
     this.persistSummary(id, input.summary ?? null);
     this.persistEvidenceRef(id, input.evidenceRef ?? null);
     if (this.hasHumanIntentColumn) {
-      this.db.prepare("UPDATE queue_items SET human_intent = ?, human_detail = ? WHERE qitem_id = ?")
-        .run(input.humanIntent ?? null, input.humanDetail ?? null, id);
+      this.items.setHumanIntent(id, input.humanIntent ?? null, input.humanDetail ?? null);
     }
     const replyTo = input.replyTo
       ?? (input.inboundReplyTo != null && this.hasReplyToColumn && this.getById(input.inboundReplyTo) ? input.inboundReplyTo : null);
     if (replyTo != null) {
-      this.db.prepare("UPDATE queue_items SET reply_to = ? WHERE qitem_id = ?").run(replyTo, id);
+      this.items.setReplyTo(id, replyTo);
     }
     if (humanQuestions) {
-      this.db.prepare("UPDATE queue_items SET human_questions = ? WHERE qitem_id = ?").run(JSON.stringify(humanQuestions), id);
+      this.items.setHumanQuestions(id, humanQuestions);
     }
     this.persistMintingGeneration(id, input.sourceSession);
     const notification = this.classifyOwnerNotification({

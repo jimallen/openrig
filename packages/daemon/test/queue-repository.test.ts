@@ -47,6 +47,18 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("does not write human creation metadata on a legacy schema", async () => {
+    const ports = sqliteQueuePorts(db);
+    const intent = vi.spyOn(ports.items, "setHumanIntent");
+    const reply = vi.spyOn(ports.items, "setReplyTo");
+    const questions = vi.spyOn(ports.items, "setHumanQuestions");
+    const subject = new QueueRepository(db, bus, ports);
+    await subject.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    expect(intent).not.toHaveBeenCalled();
+    expect(reply).not.toHaveBeenCalled();
+    expect(questions).not.toHaveBeenCalled();
+  });
+
   it("uses injected metadata writers only when their fields and values are present", () => {
     const ports = sqliteQueuePorts(db);
     const summary = vi.spyOn(ports.items, "setSummary").mockImplementation(() => {});

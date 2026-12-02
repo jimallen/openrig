@@ -1,5 +1,5 @@
 import type { QitemId } from "./qitem-id.js";
-import type { HumanAnswers } from "./human-questions.js";
+import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue-states.js";
 import type { Instant, StoredTime } from "./time-values.js";
 
@@ -202,6 +202,12 @@ export interface QueueItems {
   historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null;
   /** Store the accepted human answers for this Queue item. */
   setHumanAnswers(qitemId: QitemId, answers: HumanAnswers): void;
+  /** Store the creation's human notification metadata. */
+  setHumanIntent(qitemId: QitemId, intent: "decision" | "update" | null, detail: string | null): void;
+  /** Link a creation to its prior Queue item. */
+  setReplyTo(qitemId: QitemId, replyTo: QitemId): void;
+  /** Store the validated questions on a human decision. */
+  setHumanQuestions(qitemId: QitemId, questions: HumanQuestion[]): void;
   /** Store the creation summary for this Queue item. */
   setSummary(qitemId: QitemId, summary: string): void;
   /** Store the creation evidence reference for this Queue item. */
