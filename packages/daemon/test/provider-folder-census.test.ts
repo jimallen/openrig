@@ -57,6 +57,8 @@ describe("provider launch/config modules have one home", () => {
     const fixture = join(DOMAIN, "fixture.ts");
     expect(oldReferences(fixture, 'import "./claude-code-mode.js"; export * from "./codex-seat-home.js"; type T = import("./claude-config-dir.js").T; void import("./codex-pane-patterns.js"); vi.mock("./codex-mcp-servers.js");')).toHaveLength(5);
     expect(oldReferences(fixture, 'import "./provider/claude/claude-code-mode.js";')).toEqual([]);
+    const escaped = 'import "./claude' + String.fromCharCode(92) + 'u002dcode-mode.js";';
+    expect(oldReferences(fixture, escaped)).toEqual(["./claude-code-mode.js"]);
   });
   it("detects non-TypeScript imports and source paths, but accepts the new paths", () => {
     const fixture = join(ROOT, "scripts", "probe.mjs");
@@ -69,14 +71,18 @@ describe("provider launch/config modules have one home", () => {
   });
   it("has no tracked text reference to an old path", () => {
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
-    const files = tracked.filter((file) => !file.split("/").some((part) => part === "node_modules" || part === "dist"));
+    const files = tracked;
     expect(files.length).toBeGreaterThan(1000);
     let textFiles = 0;
     const offenders = files.flatMap((file) => {
       const bytes = readFileSync(join(ROOT, file));
       if (bytes.includes(0) || !isUtf8(bytes)) return [];
       textFiles++;
-      return oldTextReferences(join(ROOT, file), bytes.toString("utf8")).map((path) => `${relative(ROOT, join(ROOT, file))}: ${path}`);
+      const text = bytes.toString("utf8");
+      const absolute = join(ROOT, file);
+      const references = oldTextReferences(absolute, text);
+      if (/\.tsx?$/.test(file)) references.push(...oldReferences(absolute, text));
+      return references.map((path) => `${relative(ROOT, absolute)}: ${path}`);
     });
     console.log(`provider old-path census: tracked=${tracked.length} scanned=${files.length} text=${textFiles} binary=${files.length - textFiles}`);
     expect(textFiles).toBeGreaterThan(1000);
