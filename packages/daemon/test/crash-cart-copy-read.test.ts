@@ -1,3 +1,4 @@
+import { openDaemonDbReadonly } from "../src/adapters/sqlite-crash-cart-facts.js";
 import { describe, it, expect, afterEach } from "vitest";
 import { mkdtempSync, rmSync, existsSync, copyFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +9,6 @@ import { createDb } from "../src/db/connection.js";
 import {
   resolveDaemonDbPath,
   snapshotDaemonDb,
-  openDaemonDbReadonly,
   CrashCartReadError,
 } from "../src/domain/crash/crash-cart-discovery.js";
 
@@ -49,6 +49,7 @@ describe("copy-then-read — WAL replays on the copy; originals untouched", () =
     const copyDb = snapshotDaemonDb(dbPath, scratchDir, { copyFile: copyFileSync, exists: existsSync });
     const ro = openDaemonDbReadonly(copyDb);
     expect(ro.prepare("SELECT x FROM t").get()).toEqual({ x: 7 });
+    expect(() => ro.prepare("INSERT INTO t(x) VALUES (9)").run()).toThrow();
     ro.close();
 
     // (B) main.db ALONE (no -wal) omits the frames — proof they lived in the WAL, not main.db.
@@ -83,6 +84,9 @@ describe("copy-then-read — WAL replays on the copy; originals untouched", () =
     expect(() =>
       snapshotDaemonDb(join(dir, "nope.sqlite"), out, { copyFile: copyFileSync, exists: existsSync }),
     ).toThrow(CrashCartReadError);
+    const missingCopy = join(out, "missing-copy.sqlite");
+    expect(() => openDaemonDbReadonly(missingCopy)).toThrow();
+    expect(existsSync(missingCopy)).toBe(false);
   });
 });
 

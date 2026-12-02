@@ -1,7 +1,19 @@
-import type Database from "better-sqlite3";
-import { openDaemonDbReadonly, readCrashCartDiscovery, type CrashCartDiscovery, type CrashCartFacts, type CrashCartHeader, type CrashCartHeaderFacts, type CrashCartRigFacts, type CrashCartStoppedWorkFacts, type CrashCartStoredTime, type RigFound, type StoppedWork } from "../domain/crash/crash-cart-discovery.js";
+import Database from "better-sqlite3";
+import { registerStoredInstantMs } from "../domain/sqlite-time.js";
+import { readCrashCartDiscovery, type CrashCartDiscovery, type CrashCartFacts, type CrashCartHeader, type CrashCartHeaderFacts, type CrashCartRigFacts, type CrashCartStoppedWorkFacts, type CrashCartStoredTime, type RigFound, type StoppedWork } from "../domain/crash/crash-cart-discovery.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
+
+/**
+ * Open a COPIED daemon DB read-only. On the copy (in a writable scratch dir with its -wal/-shm
+ * alongside) SQLite replays the WAL → the fresh, last-pre-crash view. Read-only is safe here because
+ * the copy is disposable and the ORIGINALS are never opened by this path.
+ */
+export function openDaemonDbReadonly(copyDbPath: string): Database.Database {
+  const db = new Database(copyDbPath, { readonly: true, fileMustExist: true });
+  registerStoredInstantMs(db);
+  return db;
+}
 
 export class SqliteCrashCartFacts implements CrashCartFacts {
   constructor(private readonly db: Database.Database) {}

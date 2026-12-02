@@ -12,10 +12,8 @@
 // with the process it exists to recover. All process/IO probes are injected so the logic is
 // hermetically unit-testable.
 
-import Database from "better-sqlite3";
 import { basename, isAbsolute, join } from "node:path";
 import { formatDaemonHostForUrl } from "../daemon-url.js";
-import { registerStoredInstantMs } from "../sqlite-time.js";
 import type { QitemId } from "../qitem-id.js";
 import type { RigId } from "../rig-id.js";
 import { DEFAULT_DB_FILE } from "../instance-privacy.js";
@@ -159,17 +157,6 @@ export function snapshotDaemonDb(dbPath: string, scratchDir: string, deps: Snaps
     if (deps.exists(dbPath + suffix)) deps.copyFile(dbPath + suffix, destDb + suffix);
   }
   return destDb;
-}
-
-/**
- * Open a COPIED daemon DB read-only. On the copy (in a writable scratch dir with its -wal/-shm
- * alongside) SQLite replays the WAL → the fresh, last-pre-crash view. Read-only is safe here because
- * the copy is disposable and the ORIGINALS are never opened by this path.
- */
-export function openDaemonDbReadonly(copyDbPath: string): Database.Database {
-  const db = new Database(copyDbPath, { readonly: true, fileMustExist: true });
-  registerStoredInstantMs(db);
-  return db;
 }
 
 // ── The discovery read-model (reproduces the daemon-side facts from the DB, daemon-down) ──────────

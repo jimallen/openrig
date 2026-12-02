@@ -23,7 +23,6 @@ src/domain/context-monitor.ts better-sqlite3 type upstream
 src/domain/context-usage-store.ts better-sqlite3 value upstream
 src/domain/context-usage-store.ts node:fs value upstream
 src/domain/continuity-policy-materializer.ts node:fs value upstream
-src/domain/crash/crash-cart-discovery.ts better-sqlite3 value upstream
 src/domain/current-work.ts node:fs value upstream
 src/domain/cwd-resolution.ts node:fs value upstream
 src/domain/daemon-version.ts node:fs value upstream

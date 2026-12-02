@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
-import { openDaemonDbReadonly } from "../src/domain/crash/crash-cart-discovery.js";
+import { openDaemonDbReadonly } from "../src/adapters/sqlite-crash-cart-facts.js";
 import { storedInstantMs } from "../src/domain/time-values.js";
 
 const dirs: string[] = [];
@@ -60,7 +60,7 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
     expect(sites.sort()).toEqual([
       // The daemon's own database: each registers stored_instant_ms (rows above).
       "db/connection.ts:1",
-      "domain/crash/crash-cart-discovery.ts:1",
+      "adapters/sqlite-crash-cart-facts.ts:1",
       // The ownership adapter opens the sibling .owner lock database, not the daemon database, solely to hold an exclusive lock.
       "adapters/sqlite-database-ownership.ts:1",
       // Codex's own state and log databases: another schema, which no daemon query that orders by a stored instant reads.
