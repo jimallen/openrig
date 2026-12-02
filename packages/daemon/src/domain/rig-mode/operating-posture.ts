@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
+import type { SessionNameLookup } from "../session-name-lookup.js";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
@@ -75,9 +75,11 @@ export class OperatingPostureService {
     /** The files context's reader: the catalog and the workspace folder are read through it. */
     private readonly reader: CatalogReader,
     private readonly workspaceRoot: () => string,
+    private readonly sessionNames: SessionNameLookup,
     /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
     private readonly catalogPath?: () => string | undefined) {
     // workspaces-pocg.9 U9c-1: the frontier membership read goes through the instance port, which must read the connection the queue and rig reads use.
+    if (!sessionNames.sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
     if (!items.sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");
     if (!workflowInstances.sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
   }
@@ -209,9 +211,9 @@ export class OperatingPostureService {
    *  rig-scoped read the rig's name alone. */
   private inferenceSignals(ctx: OperatingContext, destination: string | null): { rigName: string | null; cwd: string | null } {
     if (destination) {
-      const latest = findLatestSessionNameMatch(this.db, destination);
+      const latest = this.sessionNames.latest(destination);
       const seat = latest
-        ? this.db.prepare("SELECT cwd FROM nodes WHERE id = ?").get(latest.node_id) as { cwd: string | null } | undefined
+        ? this.db.prepare("SELECT cwd FROM nodes WHERE id = ?").get(latest.nodeId) as { cwd: string | null } | undefined
         : undefined;
       return { rigName: rigFromSession(destination), cwd: seat?.cwd ?? null };
     }

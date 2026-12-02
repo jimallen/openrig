@@ -1535,7 +1535,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
   const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
-    () => healthSettingsStore.resolveOne("workspace.root").value as string,
+    () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
     configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(nodeHealthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");

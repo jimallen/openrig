@@ -1,3 +1,4 @@
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -204,8 +205,8 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
 
   it("the operating posture service refuses a workflowInstances on another connection and accepts its own", () => {
     const modes = new RigModeStore(new SqliteRigModeBindingStore(a));
-    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(b), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w")).toThrow("OperatingPostureService: workflowInstances must read the same database connection as db");
-    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(a), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w")).not.toThrow();
+    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(b), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a))).toThrow("OperatingPostureService: workflowInstances must read the same database connection as db");
+    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(a), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a))).not.toThrow();
   });
 
   it("the slice detail projector refuses an instance port or a trail port on another connection and accepts its own", () => {

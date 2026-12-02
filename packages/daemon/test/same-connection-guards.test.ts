@@ -443,12 +443,17 @@ const ROWS: Row[] = [
   { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",
     act: (db, other) => {
       type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(other).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent");
+      return new OperatingPostureService(db, on(other).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(db));
+    } },
+  { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: session names must read the same database connection as db",
+    act: (db, other) => {
+      type P = ConstructorParameters<typeof OperatingPostureService>;
+      return new OperatingPostureService(db, on(db).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(other));
     } },
   { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: items must read the same database connection as db",
     act: (db, other) => {
       type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(db).workflowInstances, on(other).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent");
+      return new OperatingPostureService(db, on(db).workflowInstances, on(other).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(db));
     } },
   ...(["workflowInstances", "workflowStepTrails", "items"] as const).map((member): Row => ({
     site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,

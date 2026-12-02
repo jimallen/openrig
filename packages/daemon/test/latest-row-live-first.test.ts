@@ -287,9 +287,17 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("operating-posture infers the working folder from the live seat", () => {
-    const svc = Object.create(OperatingPostureService.prototype) as unknown as { db: Database.Database; inferenceSignals(ctx: unknown, dest: string | null): { cwd: string | null } };
+    const svc = Object.create(OperatingPostureService.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; inferenceSignals(ctx: unknown, dest: string | null): { cwd: string | null } };
     svc.db = db;
+    svc.sessionNames = new SqliteSessionNameLookup(db);
     expect(svc.inferenceSignals({}, NAME).cwd).toBe("/live/cwd");
+    expect(() => db.transaction(() => {
+      db.prepare("UPDATE sessions SET session_name = ? WHERE id = ?").run("other@alpha", live.sessionId);
+      expect(svc.inferenceSignals({}, NAME).cwd).toBe("/archived/cwd");
+      throw new Error("rollback control");
+    })()).toThrow("rollback control");
+    expect(svc.inferenceSignals({}, NAME).cwd).toBe("/live/cwd");
+    expect(svc.inferenceSignals({}, "missing@alpha").cwd).toBeNull();
   });
 
   it("a partial schema without rigs/nodes still answers with the newest row (pre-topology fixtures)", () => {
