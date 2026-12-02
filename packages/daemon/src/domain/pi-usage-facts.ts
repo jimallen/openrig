@@ -24,10 +24,10 @@ export type PiUsageFactKind = "assistant" | "usage" | "tool_result" | "compactio
  *  tells them apart couldn't be read. */
 export type PiUsageOrigin = "own" | "inherited" | "unknown";
 
-export interface PiUsageFact {
+/** A usage fact's fields other than its time, shared by the fact the runner posts and the fact the ledger records. */
+export interface PiUsageFactFields {
   entryId: string;
   parentEntryId: string | null;
-  entryTimestamp: string;
   kind: PiUsageFactKind;
   /** A `usage` entry's own category (e.g. "cache_warm"); null otherwise. */
   usageCategory: string | null;
@@ -46,6 +46,12 @@ export interface PiUsageFact {
   api?: string | null;
   responseId?: string | null;
   origin: PiUsageOrigin;
+}
+
+/** A usage fact as the runner reads it from Pi's session and posts it to the daemon (the wire shape): the entry's time is the text Pi
+ *  wrote. The ledger records it as a PiLedgerFact (pi-usage-ledger.ts), whose time is a TimeText. */
+export interface PiUsageFact extends PiUsageFactFields {
+  entryTimestamp: string;
 }
 
 /** The session header boundary that separates inherited entries from the occupant's own. */

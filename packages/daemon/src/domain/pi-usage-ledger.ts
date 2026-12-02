@@ -3,10 +3,10 @@
 // One row per (pi_session_id, entry_id): an entry Pi returns again (catch-up, the refresh after every turn, a
 // runner restart, a replay) is never stored or counted twice. The only change ever made to a stored row is an
 // "unknown" origin settling to own or inherited once the session header could be read.
-import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
-import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge } from "./openrouter-charge.js";
+import type { PiUsageFact, PiUsageFactFields, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
+import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge, type PiProviderChargeFields } from "./openrouter-charge.js";
 import type { NodeId } from "./node-id.js";
-import type { StoredTime } from "./time-values.js";
+import { timeTextOf, type StoredTime, type TimeText } from "./time-values.js";
 
 const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
 const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
@@ -73,6 +73,26 @@ export function validPiUsageFact(raw: unknown): PiUsageFact | null {
   };
 }
 
+/** A usage fact as the ledger is asked to record it: the entry's time is the text Pi wrote, a TimeText the ledger stores verbatim. */
+export interface PiLedgerFact extends PiUsageFactFields {
+  entryTimestamp: TimeText;
+}
+
+/** A charge outcome as the ledger is asked to record it: OpenRouter's created_at text, a TimeText the ledger stores verbatim. */
+export interface PiLedgerCharge extends PiProviderChargeFields {
+  generationCreatedAt: TimeText | null;
+}
+
+/** A posted fact (already validated) as the ledger records it. The wire keeps Pi's text as a string; the ledger takes it as a TimeText. */
+export function piLedgerFactOf(fact: PiUsageFact): PiLedgerFact {
+  return { ...fact, entryTimestamp: timeTextOf(fact.entryTimestamp) };
+}
+
+/** A posted charge outcome (already validated) as the ledger records it. */
+export function piLedgerChargeOf(charge: PiProviderCharge): PiLedgerCharge {
+  return { ...charge, generationCreatedAt: charge.generationCreatedAt === null ? null : timeTextOf(charge.generationCreatedAt) };
+}
+
 export type PiEntryKind = PiUsageFactKind;
 
 /** One stored entry of a Pi session, as the cost view reads it. */
@@ -119,11 +139,11 @@ export interface PiUsage {
   /** Whether this database holds Pi's provider charges (migration 108). */
   holdsCharges(): boolean;
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
-  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiUsageFact[] }, recordedAt: string):
+  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: string):
     { stored: number; duplicates: number };
   /** Record charge outcomes for entries already stored for this seat and session. A charged row is final; an unavailable one can become
    *  charged; anything else is a replay and changes nothing. Facts never stored, or stored for another seat, are refused. */
-  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiProviderCharge[] }, recordedAt: string):
+  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: string):
     { stored: number; unchanged: number; refused: number; acknowledged: string[] };
   /** Of these entries, the ones that already have a recorded OpenRouter charge (a restarted runner skips them). */
   chargedEntryIds(piSessionId: string, entryIds: string[]): string[];

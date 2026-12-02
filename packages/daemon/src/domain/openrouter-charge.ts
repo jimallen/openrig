@@ -14,8 +14,9 @@
 export const OPENROUTER_GENERATION_URL = "https://openrouter.ai/api/v1/generation";
 const GENERATION_ID = /^gen-[0-9A-Za-z-]{1,124}$/;
 
-/** A charge outcome for one Pi entry. `charged` is final; `unavailable` says why there is no charge. */
-export type PiProviderCharge = {
+/** A charge outcome's fields other than OpenRouter's generation time, shared by the outcome the runner posts and the one the ledger
+ *  records. */
+export interface PiProviderChargeFields {
   entryId: string;
   generationId: string;
   status: "charged" | "unavailable";
@@ -28,11 +29,16 @@ export type PiProviderCharge = {
   model: string | null;
   apiType: string | null;
   workspaceId: string | null;
-  generationCreatedAt: string | null;
   /** The credential that generated the request and made the lookup (a name, never a value). */
   credentialSource: string;
   reason: string | null;
-};
+}
+
+/** A charge outcome for one Pi entry, as the runner posts it (the wire shape). `charged` is final; `unavailable` says why there is no
+ *  charge. generationCreatedAt is OpenRouter's created_at text. The ledger records it as a PiLedgerCharge (pi-usage-ledger.ts). */
+export interface PiProviderCharge extends PiProviderChargeFields {
+  generationCreatedAt: string | null;
+}
 
 /** Whether a Pi entry is a request this lookup covers, and if not, why. */
 export function openRouterChargeTarget(fact: { kind: string; provider: string | null; api?: string | null; responseId?: string | null }):

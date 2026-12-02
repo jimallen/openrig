@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { computeCostView } from "../src/domain/usage-series.js";
-import { mintBootEpoch } from "../src/domain/time-values.js";
+import { mintBootEpoch, timeTextOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -90,7 +90,7 @@ describe("finite telemetry app registration", () => {
     try {
       const pi = new SqlitePiUsage(usageDb);
       pi.record({ seatSession: "p@r", nodeId: null, generation: null, piSessionId: "s1", facts: [
-        { entryId: "p1", parentEntryId: null, entryTimestamp: "2026-11-23T09:00:01.000Z", kind: "assistant", usageCategory: null,
+        { entryId: "p1", parentEntryId: null, entryTimestamp: timeTextOf("2026-11-23T09:00:01.000Z"), kind: "assistant", usageCategory: null,
           provider: "openrouter", model: "m", input: 1, output: 2, cacheRead: 0, cacheWrite: 0, costTotal: 0.01, stopReason: "stop", origin: "own" },
       ] }, now);
 

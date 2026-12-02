@@ -107,6 +107,17 @@ export function compareStoredInstants(a: string | null | undefined, b: string | 
   return direction === "asc" ? left - right : right - left;
 }
 
+/**
+ * A time as its source wrote it, on its way to a store that holds it verbatim: a write input's time (workspaces-pocg.15). Only the text:
+ * nothing decides on it before it is stored, so it carries no reading, and it does not claim to be stored. Read back, it is a StoredTime.
+ */
+export type TimeText = string & { readonly __timeText: unique symbol };
+
+/** The TimeText of a source's time text, unchanged (the mint, at the anti-corruption translation of a write input). */
+export function timeTextOf(text: string): TimeText {
+  return text as TimeText;
+}
+
 /** The StoredTime of a stored text: the adapter's row mapping. `at` is storedInstantOf; never throws (a text no reading parses has a null `at`). */
 export function storedTimeOf(text: string): StoredTime {
   return { at: storedInstantOf(text), text };

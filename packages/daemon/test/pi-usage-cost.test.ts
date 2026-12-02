@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary } from "../src/domain/pi-usage-facts.js";
-import { validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
+import { piLedgerFactOf, validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { computeCostView, PI_COST_COVERAGE } from "../src/domain/usage-series.js";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -290,11 +290,13 @@ function db(): Database.Database {
   return d;
 }
 const facts = (boundary: PiSessionBoundary | null, entries = ENTRIES) => extractPiUsageFacts(entries, boundary).facts;
+/** The same facts as the ledger records them (the route maps each posted fact with piLedgerFactOf). */
+const ledgerFacts = (boundary: PiSessionBoundary | null, entries = ENTRIES) => facts(boundary, entries).map(piLedgerFactOf);
 
 describe("SqlitePiUsage", () => {
   it("stores each (Pi session, entry) once: a replay or restart stores nothing new", () => {
     const store = new SqlitePiUsage(db());
-    const input = { seatSession: SESSION, nodeId: mintNodeId("node-1"), generation: "gen-2", piSessionId: "0197a2f0", facts: facts(OWN) };
+    const input = { seatSession: SESSION, nodeId: mintNodeId("node-1"), generation: "gen-2", piSessionId: "0197a2f0", facts: ledgerFacts(OWN) };
     expect(store.record(input, at(20))).toEqual({ stored: 7, duplicates: 0 });
     expect(store.record(input, at(30))).toEqual({ stored: 0, duplicates: 7 });
   });
@@ -303,10 +305,10 @@ describe("SqlitePiUsage", () => {
     const d = db();
     const store = new SqlitePiUsage(d);
     const base = { seatSession: SESSION, nodeId: null, generation: null, piSessionId: "f" };
-    store.record({ ...base, facts: facts(null) }, at(20));
-    expect(store.record({ ...base, facts: facts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(30))).toEqual({ stored: 7, duplicates: 0 });
-    expect(store.record({ ...base, facts: facts(OWN) }, at(40))).toEqual({ stored: 0, duplicates: 7 });
-    expect(store.record({ ...base, facts: facts(null) }, at(50))).toEqual({ stored: 0, duplicates: 7 });
+    store.record({ ...base, facts: ledgerFacts(null) }, at(20));
+    expect(store.record({ ...base, facts: ledgerFacts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(30))).toEqual({ stored: 7, duplicates: 0 });
+    expect(store.record({ ...base, facts: ledgerFacts(OWN) }, at(40))).toEqual({ stored: 0, duplicates: 7 });
+    expect(store.record({ ...base, facts: ledgerFacts(null) }, at(50))).toEqual({ stored: 0, duplicates: 7 });
     const origins = d.prepare("SELECT origin, COUNT(*) AS n FROM pi_usage_entries GROUP BY origin ORDER BY origin").all();
     expect(origins).toEqual([{ origin: "inherited", n: 5 }, { origin: "own", n: 2 }]);
   });
@@ -324,7 +326,7 @@ describe("SqlitePiUsage", () => {
 describe("computeCostView, Pi seats", () => {
   it("sums the own entries' model-priced estimate across every kind; error/abort usage is in it and counted", () => {
     const d = db();
-    new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "0197a2f0", facts: facts(OWN) }, at(20));
+    new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "0197a2f0", facts: ledgerFacts(OWN) }, at(20));
     const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats;
     expect(seat).toMatchObject({
       seatSession: SESSION, runtime: "pi", status: "reported", kind: "model-priced estimate", source: "Pi persisted session entries (usage.cost.total)",
@@ -338,7 +340,7 @@ describe("computeCostView, Pi seats", () => {
   it("a fork: inherited entries are shown apart and never added to the new occupant's total", () => {
     const d = db();
     new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "fork-1",
-      facts: facts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
+      facts: ledgerFacts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
     const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as Array<Record<string, any>>;
     expect(seat!.costUsd).toBeCloseTo(0.05, 10);
     expect(seat!.entries.own).toBe(2);
@@ -349,8 +351,8 @@ describe("computeCostView, Pi seats", () => {
   it("unknown origin is kept apart; a session whose own entries carry no cost reads absent, never $0", () => {
     const d = db();
     const store = new SqlitePiUsage(d);
-    store.record({ seatSession: "u@rig", nodeId: null, generation: null, piSessionId: "s-u", facts: facts(null) }, at(20));
-    store.record({ seatSession: "n@rig", nodeId: null, generation: null, piSessionId: "s-n", facts: facts(OWN, [assistant("x1", 1, undefined)]) }, at(20));
+    store.record({ seatSession: "u@rig", nodeId: null, generation: null, piSessionId: "s-u", facts: ledgerFacts(null) }, at(20));
+    store.record({ seatSession: "n@rig", nodeId: null, generation: null, piSessionId: "s-n", facts: ledgerFacts(OWN, [assistant("x1", 1, undefined)]) }, at(20));
     const seats = Object.fromEntries(computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats.map((s) => [s.seatSession, s as Record<string, any>]));
     expect(seats["u@rig"]).toMatchObject({ status: "absent", reason: "no own entries with usage are stored for this Pi session yet", entries: { own: 0, unknownOrigin: { count: 7 } } });
     expect(seats["n@rig"]).toMatchObject({ status: "absent", reason: "Pi recorded no cost on this session's own entries", entries: { own: 1, ownWithoutCost: 1 } });
@@ -360,8 +362,8 @@ describe("computeCostView, Pi seats", () => {
   it("the latest Pi session is the window; an earlier session stays stored as history", () => {
     const d = db();
     const store = new SqlitePiUsage(d);
-    store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "old", facts: facts(OWN) }, at(20));
-    store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "new", facts: facts(OWN, [assistant("z1", 30, 0.5)]) }, at(40));
+    store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "old", facts: ledgerFacts(OWN) }, at(20));
+    store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "new", facts: ledgerFacts(OWN, [assistant("z1", 30, 0.5)]) }, at(40));
     expect(computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0]).toMatchObject({ costUsd: 0.5, window: { piSessionId: "new" } });
     expect((d.prepare("SELECT COUNT(*) AS n FROM pi_usage_entries").get() as { n: number }).n).toBe(8);
   });
@@ -588,9 +590,9 @@ describe("runner → authenticated route → SQLite → cost view", () => {
     const d = db();
     const store = new SqlitePiUsage(d);
     const base = { seatSession: SESSION, nodeId: null, generation: null };
-    store.record({ ...base, piSessionId: "old", facts: facts(OWN, [assistant("o1", 1, 0.1)]) }, at(20));
-    store.record({ ...base, piSessionId: "new", facts: facts(OWN, [assistant("n1", 30, 0.5)]) }, at(40));
-    store.record({ ...base, piSessionId: "old", facts: facts(OWN, [assistant("o2", 2, 0.2)]) }, at(50));
+    store.record({ ...base, piSessionId: "old", facts: ledgerFacts(OWN, [assistant("o1", 1, 0.1)]) }, at(20));
+    store.record({ ...base, piSessionId: "new", facts: ledgerFacts(OWN, [assistant("n1", 30, 0.5)]) }, at(40));
+    store.record({ ...base, piSessionId: "old", facts: ledgerFacts(OWN, [assistant("o2", 2, 0.2)]) }, at(50));
     expect(computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0]).toMatchObject({ costUsd: 0.5, window: { piSessionId: "new" } });
   });
 });

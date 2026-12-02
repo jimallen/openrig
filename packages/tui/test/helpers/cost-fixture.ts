@@ -12,7 +12,7 @@ import { SqliteUsageSamples } from "../../../daemon/src/adapters/sqlite-usage-sa
 import { SqlitePiUsage } from "../../../daemon/src/adapters/sqlite-pi-usage.js";
 import { telemetryRoutes } from "../../../daemon/src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../../../daemon/src/domain/node-id.js";
-import { storedTimeOf } from "../../../daemon/src/domain/time-values.js";
+import { storedTimeOf, timeTextOf } from "../../../daemon/src/domain/time-values.js";
 
 export const NOW = "2026-10-14T05:00:00.000Z";
 export const at = (min: number) => new Date(Date.parse("2026-10-14T04:00:00.000Z") + min * 60_000).toISOString();
@@ -35,7 +35,7 @@ export function seed(d: Database.Database) {
   // Pi: a fork session with own, inherited and unknown-origin entries, and OpenRouter charges beside them.
   const pi = new SqlitePiUsage(d);
   const fact = (id: string, minute: number, cost: number | null, origin: "own" | "inherited" | "unknown", extra: Record<string, unknown> = {}) => ({
-    entryId: id, parentEntryId: null, entryTimestamp: at(minute), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
+    entryId: id, parentEntryId: null, entryTimestamp: timeTextOf(at(minute)), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
     model: "z-ai/glm-5.2", input: 100, output: 20, cacheRead: 5, cacheWrite: 1, costTotal: cost, stopReason: "stop", origin,
     api: "openai-completions", responseId: `gen-${id}`, ...extra });
   pi.record({ seatSession: "dev-pi@r", nodeId: null, generation: null, piSessionId: "pi-s1", facts: [
@@ -45,7 +45,7 @@ export function seed(d: Database.Database) {
   ] }, at(20));
   const charge = (entryId: string, status: "charged" | "unavailable", total: number | null, reason: string | null = null) => ({
     entryId, generationId: `gen-${entryId}`, status, totalCostUsd: total, upstreamInferenceCostUsd: null, cacheDiscountUsd: null, isByok: false,
-    providerName: "Z.AI", model: "z-ai/glm-5.2", apiType: "completions", workspaceId: status === "charged" ? "ws-1" : null, generationCreatedAt: at(10),
+    providerName: "Z.AI", model: "z-ai/glm-5.2", apiType: "completions", workspaceId: status === "charged" ? "ws-1" : null, generationCreatedAt: timeTextOf(at(10)),
     credentialSource: "OPENROUTER_API_KEY (forwarded by OpenRig; Pi's credential observed before and after the request)", reason });
   pi.recordCharges({ seatSession: "dev-pi@r", piSessionId: "pi-s1", charges: [
     charge("a1", "charged", 0.012), charge("a2", "charged", 0.0004),

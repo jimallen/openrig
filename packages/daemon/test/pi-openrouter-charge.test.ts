@@ -17,6 +17,7 @@ import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCrede
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
 import { validPiProviderCharge } from "../src/domain/pi-usage-ledger.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
@@ -149,6 +150,21 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     });
     expect(p.charge().costUsd).toBeCloseTo(0.042, 10);
     expect(p.charge().estimateForChargedUsd).toBeCloseTo(0.03, 10); // Pi's estimate for exactly those two requests
+  });
+
+  // workspaces-pocg.15: Pi's entry times and OpenRouter's created_at arrive without milliseconds; the runner posts them, the route takes
+  // them and the ledger stores them as the text they were written, never re-written as the same instant.
+  it("stores each entry's time and OpenRouter's created_at as the text Pi and OpenRouter wrote (workspaces-pocg.15)", async () => {
+    const bare = (s: number) => at(s).replace(".000Z", "Z");
+    const p = pipeline({ replies: (gid) => generation(gid, gid.endsWith("aaa") ? 0.012 : 0.03, { created_at: bare(2) }) });
+    await p.refresh(ENTRIES.map((entry) => ({ ...entry, timestamp: bare(Number(entry.timestamp.slice(17, 19))) })));
+    expect(p.d.prepare("SELECT entry_id, entry_timestamp FROM pi_usage_entries ORDER BY entry_id").all()).toEqual([
+      { entry_id: "a1", entry_timestamp: "2026-10-13T21:00:02Z" }, { entry_id: "a2", entry_timestamp: "2026-10-13T21:00:03Z" },
+      { entry_id: "m1", entry_timestamp: "2026-10-13T21:00:04Z" }, { entry_id: "z1", entry_timestamp: "2026-10-13T21:00:05Z" },
+    ]);
+    expect(p.d.prepare("SELECT entry_id, generation_created_at FROM pi_usage_charges ORDER BY entry_id").all()).toEqual([
+      { entry_id: "a1", generation_created_at: "2026-10-13T21:00:02Z" }, { entry_id: "a2", generation_created_at: "2026-10-13T21:00:02Z" },
+    ]);
   });
 
   it("replay and restart: a repeated refresh or a new runner never looks up or stores a charge again", async () => {
@@ -380,7 +396,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     // R2-F3: a replay that disagrees with any stored request fact (estimate, cache tokens, provider, model) fills nothing.
     const store = new SqlitePiUsage(d);
     d.prepare("UPDATE pi_usage_entries SET api = NULL, response_id = NULL").run();
-    const same = { entryId: "a1", parentEntryId: null, entryTimestamp: at(2), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
+    const same = { entryId: "a1", parentEntryId: null, entryTimestamp: timeTextOf(at(2)), kind: "assistant" as const, usageCategory: null, provider: "openrouter",
       model: "z-ai/glm-5.2", input: 100, output: 20, cacheRead: 0, cacheWrite: 0, costTotal: 0.01, stopReason: "stop", origin: "own" as const, api: "openai-completions", responseId: "gen-y-1" };
     for (const differ of [{ costTotal: 0.99 }, { cacheRead: 5 }, { cacheWrite: 5 }, { provider: "zai" }, { model: "other/model" }]) {
       store.record({ seatSession: SESSION, nodeId: null, generation: null, piSessionId: "0197a2f0", facts: [{ ...same, ...differ }] }, at(30));
