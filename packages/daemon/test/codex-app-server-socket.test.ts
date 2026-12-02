@@ -39,12 +39,31 @@ describe("Codex app server socket", () => {
     });
     const server = new CodexAppServerSocket(() => path);
     expect(await server.look("a@b")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: "turn", queued: ["hello"] } });
-    expect(calls).toEqual(["thread/loaded/list", "thread/read", "thread/queue/list"]);
+    expect(calls).toEqual(["thread/loaded/list", "thread/read", "thread/read", "thread/queue/list"]);
   });
   it("refuses a missing socket and multiple loaded threads", async () => {
     expect((await new CodexAppServerSocket(() => "/tmp/no-such-hfdb-socket").look("x")).kind).toBe("unreachable");
-    const path = await fake((method) => method === "thread/loaded/list" ? { data: ["a", "b"], nextCursor: null } : {});
+    const path = await fake((method) => method === "thread/loaded/list" ? { data: ["a", "b"], nextCursor: null } : { thread: { ephemeral: false, threadSource: "user", path: "/rollout" } });
     expect((await new CodexAppServerSocket(() => path).look("x")).kind).toBe("unreachable");
+  });
+  it("ignores only positively identified ephemeral title threads", async () => {
+    const path = await fake((method, params) => {
+      if (method === "thread/loaded/list") return { data: ["t", "title"], nextCursor: null };
+      if (method === "thread/read" && params.threadId === "title") return { thread: { ephemeral: true, threadSource: "thread_title", path: null } };
+      if (method === "thread/read") return { thread: { turns: [] } };
+      if (method === "thread/queue/list") return { data: [], nextCursor: null };
+      return {};
+    });
+    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: [] } });
+  });
+  it("does not filter a thread whose metadata cannot be read", async () => {
+    const path = await fake((method, params) => {
+      if (method === "thread/loaded/list") return { data: ["t", "unknown"], nextCursor: null };
+      if (method === "thread/read" && params.threadId === "unknown") return "error";
+      if (method === "thread/read") return { thread: { turns: [] } };
+      return {};
+    });
+    expect((await new CodexAppServerSocket(() => path).look("seat")).kind).toBe("unreachable");
   });
   it("sends queue and steer with their required protocol fields", async () => {
     const calls: Array<{ method: string; params: Record<string, unknown> }> = [];

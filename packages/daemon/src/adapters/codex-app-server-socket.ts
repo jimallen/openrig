@@ -49,8 +49,17 @@ export class CodexAppServerSocket implements CodexSeatServer {
     try {
       rpc = await Rpc.connect(this.pathOf(seat));
       const loaded = await rpc.call("thread/loaded/list", {});
-      if (!object(loaded) || !Array.isArray(loaded.data) || loaded.data.length !== 1 || typeof loaded.data[0] !== "string" || loaded.nextCursor != null) throw new Error("ambiguous loaded threads");
-      const id = loaded.data[0];
+      if (!object(loaded) || !Array.isArray(loaded.data) || loaded.data.length === 0 || !loaded.data.every((id: unknown) => typeof id === "string") || loaded.nextCursor != null) throw new Error("ambiguous loaded threads");
+      const candidates: string[] = [];
+      for (const id of loaded.data as string[]) {
+        // A title-generator thread can remain loaded alongside the TUI. Exclude it only with all three positive identifiers.
+        const metadata = await rpc.call("thread/read", { threadId: id, includeTurns: false });
+        if (!object(metadata) || !object(metadata.thread)) throw new Error("thread metadata unavailable");
+        if (metadata.thread.ephemeral === true && metadata.thread.threadSource === "thread_title" && metadata.thread.path === null) continue;
+        candidates.push(id);
+      }
+      if (candidates.length !== 1) throw new Error("ambiguous loaded threads");
+      const id = candidates[0]!;
       const read = await rpc.call("thread/read", { threadId: id, includeTurns: true });
       if (!object(read) || !object(read.thread) || !Array.isArray(read.thread.turns)) throw new Error("thread unavailable");
       const running = read.thread.turns.filter((t: unknown) => object(t) && t.status === "inProgress");
