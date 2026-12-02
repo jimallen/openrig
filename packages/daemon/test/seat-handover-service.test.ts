@@ -1,5 +1,5 @@
 import { seatPersistence } from "./helpers/seat-persistence.js";
-import { hostOfAdapter, fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
+import { launchHostOf } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
