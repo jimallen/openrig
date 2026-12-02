@@ -12,6 +12,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { PersistedEvent } from "./types.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
+import type { ContinuityStates } from "./continuity-states.js";
 import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { RigNotFoundError } from "./errors.js";
 
@@ -42,6 +43,8 @@ interface SnapshotCaptureDeps {
   eventBus: EventBus;
   snapshotRepo: SnapshotRepository;
   checkpointStore: CheckpointStore;
+  /** The continuity rows a snapshot copies (workspaces-pocg.15.2). */
+  continuityStates: ContinuityStates;
 }
 
 export class SnapshotCapture {
@@ -52,6 +55,7 @@ export class SnapshotCapture {
   private eventBus: EventBus;
   private snapshotRepo: SnapshotRepository;
   private checkpointStore: CheckpointStore;
+  private continuityStates: ContinuityStates;
 
   constructor(deps: SnapshotCaptureDeps) {
     if (deps.db !== deps.rigRepo.db) {
@@ -78,6 +82,7 @@ export class SnapshotCapture {
     this.eventBus = deps.eventBus;
     this.snapshotRepo = deps.snapshotRepo;
     this.checkpointStore = deps.checkpointStore;
+    this.continuityStates = deps.continuityStates;
   }
 
   captureSnapshot(rigId: RigId, kind: string, opts?: {
@@ -153,11 +158,7 @@ export class SnapshotCapture {
     // 4. Get pods + continuity state + startup context
     const podRows = this.db.prepare("SELECT * FROM pods WHERE rig_id = ?")
       .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
-    const podIds = podRows.map((p) => p.id);
-    const continuityRows = podIds.length > 0
-      ? this.db.prepare(`SELECT * FROM continuity_state WHERE pod_id IN (${podIds.map(() => "?").join(",")})`)
-          .all(...podIds) as Array<{ pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>
-      : [];
+    const continuityStates = this.continuityStates.ofPods(podRows.map((p) => p.id));
 
     const nodeStartupContext: Record<string, import("./snapshot-repository.js").NodeStartupSnapshot | null> = {};
     for (const node of rig.nodes) {
@@ -202,7 +203,7 @@ export class SnapshotCapture {
       },
       checkpoints,
       pods: podRows.map((p) => ({ id: p.id, rigId: p.rig_id, namespace: p.namespace, label: p.label, summary: p.summary, continuityPolicyJson: p.continuity_policy_json, createdAt: p.created_at })),
-      continuityStates: continuityRows.map((r) => ({ podId: r.pod_id, nodeId: r.node_id, status: r.status as "healthy" | "degraded" | "restoring", artifactsJson: r.artifacts_json, lastSyncAt: r.last_sync_at, updatedAt: r.updated_at })),
+      continuityStates,
       nodeStartupContext,
       envReceipt,
     };

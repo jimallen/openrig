@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OPR.0.3.4.9 — periodic snapshot scheduler tests.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -35,7 +36,7 @@ describe("PeriodicSnapshotScheduler", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
+    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   });
 
@@ -271,7 +272,7 @@ describe("PsProjectionService periodic snapshot status", () => {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, sessionRecords: new SqliteSessionRecords(sessionReg.db), eventBus, snapshotRepo, checkpointStore });
+    const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, sessionRecords: new SqliteSessionRecords(sessionReg.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
     const rig = rigRepo.createRig("count-rig");
     rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker" });

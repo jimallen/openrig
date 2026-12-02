@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteSeatRehydrateCapture } from "../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -55,7 +56,7 @@ describe("SnapshotCapture", () => {
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
+    capture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {
@@ -251,6 +252,28 @@ describe("SnapshotCapture", () => {
     expect(fetched!.data.rig.name).toBe("r01");
   });
 
+  // workspaces-pocg.15.2: continuity times are SQLite's own datetime text and hand-written ISO without milliseconds; a new snapshot
+  // stores them as that exact text, so the persisted bytes stay what they were (a time value object would serialize as {"at":...}).
+  it("stores each continuity time in the snapshot as the text the continuity row holds (workspaces-pocg.15.2)", () => {
+    const { rig, n1, n2 } = seedRig();
+    db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-c', ?, 'dev', 'Dev')").run(rig.id);
+    const row = db.prepare("INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json, last_sync_at, updated_at) VALUES ('pod-c', ?, ?, ?, ?, ?)");
+    row.run(n1.id, "degraded", '{"stale":true}', "2026-08-07 09:00:00", "2026-08-07T09:00:30Z");
+    row.run(n2.id, "healthy", null, null, "2026-08-07 09:01:00");
+
+    const snap = capture.captureSnapshot(rig.id, "manual");
+
+    const stored = (db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snap.id) as { data: string }).data;
+    const continuity = (JSON.parse(stored) as { continuityStates: unknown[] }).continuityStates;
+    expect(continuity).toHaveLength(2);
+    expect(continuity).toEqual(expect.arrayContaining([
+      { podId: "pod-c", nodeId: n1.id, status: "degraded", artifactsJson: '{"stale":true}', lastSyncAt: "2026-08-07 09:00:00", updatedAt: "2026-08-07T09:00:30Z" },
+      { podId: "pod-c", nodeId: n2.id, status: "healthy", artifactsJson: null, lastSyncAt: null, updatedAt: "2026-08-07 09:01:00" },
+    ]));
+    expect(stored).toContain('"lastSyncAt":"2026-08-07 09:00:00","updatedAt":"2026-08-07T09:00:30Z"');
+    expect(stored).not.toContain('{"at"');
+  });
+
   it("emits snapshot.created with exact payload (persisted + subscriber)", () => {
     const { rig } = seedRig();
     const notifications: PersistedEvent[] = [];
@@ -313,6 +336,7 @@ describe("SnapshotCapture", () => {
         eventBus,
         snapshotRepo,
         checkpointStore,
+        continuityStates: new SqliteContinuityStates(db),
       })
     ).toThrow(/same db handle/);
 
@@ -322,7 +346,7 @@ describe("SnapshotCapture", () => {
   it("command adapter preserves all five existing same-connection checks", () => {
     const other = setupDb();
     try {
-      const dependencies = { db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore };
+      const dependencies = { db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) };
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, rigRepo: new RigRepository(other) })).toThrow("SnapshotCapture: rigRepo must share the same db handle");
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) })).toThrow("SnapshotCapture: sessionRegistry must share the same db handle");
       expect(() => new SqliteSeatRehydrateCapture({ ...dependencies, eventBus: new EventBus(other, new SqliteRigEventLog(other)) })).toThrow("SnapshotCapture: eventBus must share the same db handle");
@@ -335,14 +359,14 @@ describe("SnapshotCapture", () => {
   // writes through another handle: a snapshot written through it would not be inside this capture's transaction.
   it("constructor throws on a snapshotRepo that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), checkpointStore, continuityStates: new SqliteContinuityStates(db) }))
       .toThrow("SnapshotCapture: snapshotRepo must share the same db handle");
     otherDb.close();
   });
 
   it("constructor throws on a checkpointStore that writes through another handle", () => {
     const otherDb = setupDb();
-    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb) }))
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(otherDb), continuityStates: new SqliteContinuityStates(db) }))
       .toThrow("SnapshotCapture: checkpointStore must share the same db handle");
     otherDb.close();
   });

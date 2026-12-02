@@ -19,7 +19,9 @@ describe("restore continuity gate port", () => {
   it("production restore and route readers compose continuity on their own rig database", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     const server = readFileSync(new URL("../src/server.ts", import.meta.url), "utf8");
-    expect(startup).toContain("continuityStates: new SqliteContinuityStates(db)");
+    expect(startup).toMatch(/new RestoreOrchestrator\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
+    // workspaces-pocg.15.2: snapshot capture reads the continuity rows it copies through the port, on the same rig database.
+    expect(startup).toMatch(/new SqliteSeatRehydrateCapture\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
     expect(server).toContain("const rigDb = deps.rigRepo.db;");
     expect(server).toContain("const continuityStates = new SqliteContinuityStates(rigDb);");
     expect(server).toContain('c.set("continuityStates"');
@@ -43,7 +45,7 @@ describe("restore continuity gate port", () => {
       expect(states.statusOf(pod.id, live.id)).toBe("restoring");
       expect(states.statusOf(pod.id, absent.id)).toBeUndefined();
       const asked: string[] = [];
-      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; } };
+      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; }, ofPods: () => [] };
       const rigNames = { refs: { findRigById: () => null, findUnarchivedRigsByName: () => [rig] } };
       const gate = liveSeatGateInputs({ continuityStates, rigNames, rigRepo }, { rigId: rig.id, fallbackRigName: "fallback" });
       expect(gate(live)).toEqual({ live: { runtime: live.runtime ?? null, cwd: live.cwd ?? null }, continuityStatus: "restoring", rigName: "restore-port" });

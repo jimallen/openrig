@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createDb } from "../src/db/connection.js";
@@ -57,7 +58,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
-        snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
+        snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
       const outputPath = path.join(temp, "transcript.log");
       startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });

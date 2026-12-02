@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // A seat's working guidance across `rig down` then `rig up --existing` (an exact resume).
 //
@@ -107,7 +108,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
+    snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "restore-guidance-"));
     cwd = path.join(tmp, "seat");
     spec = path.join(tmp, "spec");

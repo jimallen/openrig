@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../../daemon/src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "../../daemon/test/helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { fixedHostEnvironment } from "../../daemon/test/helpers/host-environment.js";
@@ -44,7 +45,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
   try {
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore });
+    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));

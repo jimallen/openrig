@@ -4,6 +4,7 @@ import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { TimeText } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType, Vendor } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -31,8 +32,9 @@ export interface ContinuityState {
   nodeId: NodeId;
   status: "healthy" | "degraded" | "restoring";
   artifactsJson: string | null;
-  lastSyncAt: string | null;
-  updatedAt: string;
+  /** The continuity row's text, as a snapshot copies it into its own store (workspaces-pocg.15.2). */
+  lastSyncAt: TimeText | null;
+  updatedAt: TimeText;
 }
 
 export interface Node {

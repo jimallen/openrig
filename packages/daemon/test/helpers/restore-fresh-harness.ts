@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./seat-startup-ports.js";
 // Shared fixture for tests that run the REAL restore orchestrator and the restore-check over the same seat states
 // (restore-check-predicts-refusals.test.ts). Same world as restore-fresh-reread.test.ts: a spec library link, three
@@ -117,7 +118,7 @@ export function createRestoreHarness(): RestoreHarness {
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   const alive = new Set<string>();
   const panes = new Map<string, string>();
   // a2: session options live with the session, as in tmux: a new (or recreated) session starts with none.

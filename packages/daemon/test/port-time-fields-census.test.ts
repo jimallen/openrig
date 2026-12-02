@@ -44,8 +44,6 @@ const PENDING: readonly string[] = [
   "snapshot-repository.ts#Snapshot.createdAt",
   "types.ts#Binding.updatedAt",
   "types.ts#Checkpoint.createdAt",
-  "types.ts#ContinuityState.lastSyncAt",
-  "types.ts#ContinuityState.updatedAt",
   "types.ts#Edge.createdAt",
   "types.ts#EnvReceipt.capturedAt",
   "types.ts#Pod.createdAt",

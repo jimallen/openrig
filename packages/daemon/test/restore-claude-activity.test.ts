@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -93,7 +94,7 @@ describe("contained Claude restore activity resources", () => {
     rigs = new RigRepository(db); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
     capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events,
-      snapshotRepo: snapshots, checkpointStore: checkpoints });
+      snapshotRepo: snapshots, checkpointStore: checkpoints, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => { vi.restoreAllMocks(); db.close(); fs.rmSync(root, { recursive: true, force: true }); });

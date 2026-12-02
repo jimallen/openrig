@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
@@ -30,7 +31,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore });
+    const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     return { db, rigRepo, podRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore, snapshotCapture };
   }
 
@@ -111,18 +112,19 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     ctx.db.close();
   });
 
-  // T6: pod repository continuity state CRUD
-  it("pod repository manages continuity state", () => {
+  // T6: continuity state CRUD (moved from PodRepository to SqliteContinuityStates, workspaces-pocg.15.2)
+  it("the continuity adapter manages continuity state", () => {
     const ctx = setup();
     const { rig, pod, node } = seedRigWithPod(ctx);
+    const continuity = new SqliteContinuityStates(ctx.db);
 
-    ctx.podRepo.updateContinuityState(pod.id, node.id, "healthy");
-    let states = ctx.podRepo.getContinuityStatesForRig(rig.id);
+    continuity.updateContinuityState(pod.id, node.id, "healthy");
+    let states = continuity.getContinuityStatesForRig(rig.id);
     expect(states).toHaveLength(1);
     expect(states[0]!.status).toBe("healthy");
 
-    ctx.podRepo.updateContinuityState(pod.id, node.id, "degraded", JSON.stringify({ stale: true }));
-    states = ctx.podRepo.getContinuityStatesForRig(rig.id);
+    continuity.updateContinuityState(pod.id, node.id, "degraded", JSON.stringify({ stale: true }));
+    states = continuity.getContinuityStatesForRig(rig.id);
     expect(states[0]!.status).toBe("degraded");
     ctx.db.close();
   });

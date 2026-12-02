@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -42,7 +43,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       expect(original(rig.id)).toEqual([{ nodeId: node.id, generation: currentGeneration }]);
       expect(port.currentGenerationsOfRig(rig.id)).toEqual(original(rig.id));
       const capture = (records: SqliteSessionRecords) => new SnapshotCapture({ db, rigRepo: setup.rigRepo, sessionRegistry: setup.sessionRegistry,
-        sessionRecords: records, eventBus: setup.eventBus, snapshotRepo: setup.snapshotRepo, checkpointStore: setup.checkpointStore });
+        sessionRecords: records, eventBus: setup.eventBus, snapshotRepo: setup.snapshotRepo, checkpointStore: setup.checkpointStore, continuityStates: new SqliteContinuityStates(db) });
       const prior = capture(legacy).captureSnapshot(rig.id, "auto-rehydrate");
       const next = capture(port).captureSnapshot(rig.id, "auto-rehydrate");
       expect(next.data.activeOccupantsByNode).toEqual(prior.data.activeOccupantsByNode);

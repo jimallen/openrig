@@ -1,3 +1,4 @@
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OF-209 — a message waiting for a seat that `rig remove` took out of a LIVE rig was returned to its sender as "rig <name> is archived".
 //
 // Measured on the live laptop daemon, 2026-11-03 (read-only): 1d1c6820, 5a7d140b and 0ffce4de (attempts 0, behind a Codex seat's long turn)
@@ -835,7 +836,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const sessionRecords = new SqliteSessionRecords(db);
       const snapshotCapture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, sessionRecords, eventBus,
-        snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
+        snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("fixture must not access tmux")));
       const down = new RigTeardownOrchestrator({ db, rigRepo: rigs, rigRecords: new SqliteRigRecords(db, rigs), sessionRecords, eventBus, snapshotCapture, tmuxAdapter });
       expect(await down.teardown(mintRigId(liveRigId), { delete: true })).toMatchObject({ deleted: true });
