@@ -1,0 +1,74 @@
+{
+  "revision": "0f9d0b24d",
+  "method": "git grep legacy resolver symbols in packages/daemon/src; exclude the two resolver files",
+  "callers": [
+    "src/adapters/sqlite-outbox-entries.ts",
+    "src/adapters/sqlite-seat-reader.ts",
+    "src/adapters/sqlite-seat-startup-facts.ts",
+    "src/adapters/sqlite-session-records.ts",
+    "src/adapters/sqlite-transcript-sessions.ts",
+    "src/domain/agent-activity-store.ts",
+    "src/domain/agent-images/resume-token-discovery.ts",
+    "src/domain/queue-owner.ts",
+    "src/domain/rig-mode/operating-posture.ts",
+    "src/domain/session-reconciler.ts",
+    "src/domain/session-transport.ts",
+    "src/domain/wake-resolve-service.ts",
+    "src/domain/whoami-service.ts",
+    "src/domain/workflow-projector.ts",
+    "src/domain/workflow-runtime.ts",
+    "src/startup.ts"
+  ],
+  "existingQueries": [
+    {
+      "file": "src/adapters/sqlite-seat-reader.ts",
+      "expression": "`SELECT session.node_id, usage.transcript_path, usage.sampled_at\n           FROM sessions AS session\n           JOIN context_usage AS usage ON usage.node_id = session.node_id\n          WHERE session.session_name = ? AND usage.session_name = ?\n            AND usage.transcript_path IS NOT NULL AND usage.transcript_path != ''\n            AND usage.sampled_at IS NOT NULL\n          ORDER BY session.id DESC`",
+      "reason": "Transcript samples are checked against the requested occupant generation."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "`SELECT 1 FROM sessions WHERE node_id = ? AND id <> ? AND session_name = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) LIMIT 1`",
+      "reason": "A node-scoped query checks for another live session."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "`\n      SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id\n      FROM sessions s\n      JOIN nodes n ON n.id = s.node_id\n      JOIN rigs r ON r.id = n.rig_id\n      WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})${released})${live}\n      LIMIT 1\n    `",
+      "reason": "The owner lookup excludes the supplied nodes and applies its own options."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "\"SELECT n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.session_name = ? ORDER BY (s.status = 'running') DESC, s.created_at DESC, s.id DESC LIMIT 1\"",
+      "reason": "The session records runtime question retains its own running-first behavior."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "\"SELECT code_mode AS v FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1\"",
+      "reason": "The node-scoped launch code-mode read."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "\"SELECT claude_config_dir AS dir FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1\"",
+      "reason": "The node-scoped Claude home read."
+    },
+    {
+      "file": "src/adapters/sqlite-session-records.ts",
+      "expression": "\"SELECT resume_token FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1\"",
+      "reason": "The node-scoped resume token read."
+    },
+    {
+      "file": "src/domain/session-transport.ts",
+      "expression": "`\n        SELECT s.id AS session_id, n.id AS node_id, n.rig_id AS rig_id, n.logical_id AS logical_id, s.session_name AS session_name, ${registeredPaneSql(this.db)} AS tmux_pane\n        FROM nodes n\n        JOIN sessions s ON s.node_id = n.id\n          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)\n        JOIN bindings b ON b.node_id = n.id AND b.tmux_session = s.session_name\n        WHERE s.status = 'running'\n          AND s.session_name = ?\n          AND n.id = ?\n        LIMIT 1\n      `",
+      "reason": "After port resolution, this verifies the selected node, running session and binding."
+    },
+    {
+      "file": "src/domain/whoami-service.ts",
+      "expression": "\"SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1\"",
+      "reason": "Checks the status of an already selected node and name."
+    },
+    {
+      "file": "src/startup.ts",
+      "expression": "\"SELECT n.runtime AS runtime FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE n.id = ? AND s.session_name = ? LIMIT 1\"",
+      "reason": "Reads a known node and session runtime for its restart environment."
+    }
+  ]
+}
