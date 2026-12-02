@@ -494,12 +494,14 @@ describe("the sender's daemon", () => {
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ id: messageId("held-first"), seat, sender: LOCAL_SENDER, body: "first" }, targetNode.node(mintNodeId("remote-node")));
     near.store.accept({ id: messageId("old-behind"), seat, sender: LOCAL_SENDER, body: "old text" }, targetNode.unrecorded("pre-binding"));
+    near.store.accept({ id: messageId("compat-behind"), seat, sender: LOCAL_SENDER, body: "compat text", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
     const directory = new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db)));
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "waiting", reason: "far_held" }) };
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => null }, directory,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST });
     await pump.tick();
     expect(rowOf(near.db, "old-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
+    expect(rowOf(near.db, "compat-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
   });
 
   it("settles a proven remote receipt before holding an old unbound source row", async () => {
@@ -512,6 +514,24 @@ describe("the sender's daemon", () => {
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
     await until(() => rowOf(near.db, id)?.message_state === "received", "source settles remote receipt");
     expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received", message_closed_reason: null });
+  });
+
+  it("settles a proven remote receipt before returning an unbound compatibility row", async () => {
+    const id = "compat-received";
+    expect((await postBound(farSide, originBody({ id, body: "already sent" }))).status).toBe(200);
+    await until(() => rowOf(farSide.db, FAR_ID(id))?.message_state === "received", "remote compatibility receipt is recorded");
+    const seat = farSeatName("sparky", FAR_SEAT);
+    near.store.accept({ id: messageId(id), seat, sender: LOCAL_SENDER, body: "already sent", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
+    await until(() => rowOf(near.db, id)?.message_state === "received", "compatibility source settles receipt");
+    expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received", message_closed_reason: null });
+  });
+
+  it("keeps an unbound compatibility row when the remote receipt cannot be read", async () => {
+    farDown = true;
+    const seat = farSeatName("sparky", FAR_SEAT);
+    near.store.accept({ id: messageId("compat-unreadable"), seat, sender: LOCAL_SENDER, body: "old text", farBindingMode: "far_unbound" }, targetNode.noLocalNode());
+    await until(() => rowOf(near.db, "compat-unreadable")?.message_pause_reason === "gate_unavailable", "compatibility receipt unavailable");
+    expect(rowOf(near.db, "compat-unreadable")).toMatchObject({ message_state: "attempting", message_closed_reason: null });
   });
 
   it("the local row commits, the hop accepts at the far daemon, and the record is the far daemon's accept", async () => {
@@ -781,7 +801,8 @@ describe("the sender's daemon", () => {
     oldFar.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 }));
     oldFar.get("/api/messages/takes", (c) => c.json({ takes: true, seat: FAR_SEAT }));
     oldFar.get("/api/messages/:id", (c) => c.json({ error: MESSAGE_NOT_FOUND }, 404));
-    oldFar.post("/api/messages/accept", (c) => c.json({ ok: true }));
+    const acceptedBytes: string[] = [];
+    oldFar.post("/api/messages/accept", async (c) => { acceptedBytes.push(await c.req.text()); return c.json({ ok: true }); });
     const local = side({ gated: false, far: daemons(bridge(() => oldFar)) });
     const res = await sendFar({ deliveryId: "legacy-boundary", waitMs: 0 }, local.app);
     expect(res.status).toBe(200);
@@ -795,6 +816,8 @@ describe("the sender's daemon", () => {
     expect(new SeatMessagingHealthSource(local.store, withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => oldFar)), () => LOCAL_SENDER)).coverage().map((c) => JSON.stringify(c)).join(" ")).toContain("far_unbound");
     local.pump.start();
     await until(() => requests.includes("POST /api/messages/accept"), "legacy accept attempt");
+    expect(acceptedBytes.length).toBeGreaterThan(0);
+    expect(acceptedBytes.every((bytes) => bytes === JSON.stringify({ id: "legacy-boundary", seat: FAR_SEAT, body: "the text", class: "content", origin: { host: NEAR, sender: `${LOCAL_SENDER}@${NEAR}` } }))).toBe(true);
     local.pump.stop();
     near.pump.stop();
   });
@@ -817,8 +840,10 @@ describe("the sender's daemon", () => {
     const response = await sendFar({ deliveryId: "upgrade-race", waitMs: 0 }, local.app);
     expect(await response.json()).toMatchObject({ binding: "far_unbound" });
     local.pump.start();
-    await until(() => rowOf(local.db, "upgrade-race")?.message_pause_reason === "far_unbound", "upgrade race is held");
-    expect(requests).toContain("POST /api/messages/accept");
+    await until(() => rowOf(local.db, "upgrade-race")?.message_state === "undeliverable", "upgrade race is returned");
+    expect(rowOf(local.db, "upgrade-race")?.ack_evidence).toBe("far_unbound");
+    expect(requests).not.toContain("POST /api/messages/accept");
+    expect(bindingChecks).toBeGreaterThanOrEqual(3);
     expect(rowOf(farSide.db, FAR_ID("upgrade-race"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
     local.pump.stop();
@@ -845,7 +870,8 @@ describe("the sender's daemon", () => {
     expect(await response.json()).toMatchObject({ binding: "far_unbound" });
     current = farSide.app;
     local.pump.start();
-    await until(() => rowOf(local.db, "legacy-upgrade")?.message_pause_reason === "far_unbound", "upgraded receiver leaves legacy row unbound");
+    await until(() => rowOf(local.db, "legacy-upgrade")?.message_state === "undeliverable", "upgraded receiver returns legacy row");
+    expect(rowOf(local.db, "legacy-upgrade")?.ack_evidence).toBe("far_unbound");
     expect(rowOf(farSide.db, FAR_ID("legacy-upgrade"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
     local.pump.stop();

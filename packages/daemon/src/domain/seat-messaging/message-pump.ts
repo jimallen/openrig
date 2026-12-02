@@ -288,6 +288,11 @@ export class MessagePump {
         lookup.kind === "waiting" ? lookup.reason : "gate_unavailable");
       return "stop";
     }
+    // A deliberately unbound compatibility row can still go to an old receiver, but must not be rebound after it upgrades.
+    if (lookup.kind === "not_seen" && message.farBindingMode === "far_unbound" && message.targetNode.kind !== "node"
+      && await this.deps.ports.hopFor(message.seat)?.legacyReceiverNowBound?.(message.seat) === true) {
+      return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
+    }
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
     if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
     // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.

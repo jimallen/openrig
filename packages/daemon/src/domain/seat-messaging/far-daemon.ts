@@ -205,6 +205,11 @@ export class RemoteDaemonGate implements SeatGate {
 export class RemoteDaemonHop implements LastHop {
   constructor(private readonly far: FarDaemons, private readonly senderOf: (id: MessageId) => string | null) {}
 
+  async legacyReceiverNowBound(seat: string): Promise<boolean> {
+    const parsed = parseFarSeat(seat);
+    return parsed !== null && (await this.far.boundTarget(parsed.hostId, parsed.seat)).kind === "bound";
+  }
+
   async attempt(message: SeatMessage): Promise<LastHopResult> {
     const parsed = parseFarSeat(message.seat);
     if (!parsed) return { kind: "refused", reason: `${message.seat} is not a far seat` };
