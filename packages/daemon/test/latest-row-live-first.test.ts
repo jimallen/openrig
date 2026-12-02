@@ -442,12 +442,11 @@ describe("running-seat lookups by session name with the archived rig created FIR
   it("session-transport absence probe targets the live running seat, not the archived one", () => {
     const { db, liveNodeId, archivedNodeId } = seed();
     expect(liveNodeId).not.toBe(archivedNodeId);
-    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; absenceProbeTarget(n: string): { node_id: string; tmux_pane: string | null } | undefined };
-    svc.db = db;
+    const svc = Object.create(SessionTransport.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; absenceProbeTarget(n: string): { nodeId: string; pane: string | null } | undefined };
     svc.sessionNames = new SqliteSessionNameLookup(db);
     const target = svc.absenceProbeTarget(BOUND);
-    expect(target?.node_id).toBe(liveNodeId);
-    expect(target?.tmux_pane).toBe("%1");
+    expect(target?.nodeId).toBe(liveNodeId);
+    expect(target?.pane).toBe("%1");
     db.close();
   });
 

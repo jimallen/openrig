@@ -1735,7 +1735,7 @@ export class SessionTransport {
       for (const id of opts.committedOutboxIds) this.outboxPorts.outbox.countAttempt(id);
       return this.attempt(sessionName, text, opts);
     }
-    const ledger = this.outboxPorts.messageLedger();
+    const ledger = this.outboxPorts.outbox.messageLedger();
     const sender = opts?.actorSession ?? "unknown";
     let accepted;
     try {

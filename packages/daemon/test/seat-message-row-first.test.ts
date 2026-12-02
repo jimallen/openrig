@@ -48,7 +48,7 @@ describe("a seat message's row", () => {
   let sendTextResult: { ok: boolean; code?: string; message?: string };
   const rows = () => db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Row[];
 
-  function transport(): SessionTransport {
+  function transport(ports = testOutboxPorts(db)): SessionTransport {
     const tmux = view<TmuxAdapter>({
       hasSession: async () => true,
       probeSession: async () => ({ state: "present" }),
@@ -66,7 +66,7 @@ describe("a seat message's row", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: ports, host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
   }
 
   beforeEach(() => {
@@ -89,6 +89,18 @@ describe("a seat message's row", () => {
       await transport().send(SEAT, "hello");
       expect(atWrite[0]![0]!.outbox_id).toMatch(/^seat-msg-[0-9a-f-]{36}$/);
       expect(outbox.getById(atWrite[0]![0]!.outbox_id)?.senderSession).toBe("unknown");
+    });
+
+    it("an independently supplied foreign ledger factory cannot divert the row before typing", async () => {
+      const foreign = createDb();
+      try {
+        migrate(foreign, ALL_MIGRATIONS);
+        const forged = { ...testOutboxPorts(db), messageLedger: () => new MessageLedger(foreign, new OutboxHandler(foreign)) };
+        await transport(forged).send(SEAT, "hello");
+        expect(atWrite).toHaveLength(1);
+        expect(atWrite[0]).toHaveLength(1);
+        expect((foreign.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
+      } finally { foreign.close(); }
     });
 
     it("a row that cannot be written refuses the send, and nothing is typed", async () => {

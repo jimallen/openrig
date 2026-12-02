@@ -3,6 +3,7 @@ import type { MessageId, SeatMessageClass, SeatMessageLane } from "./seat-messag
 import type { NodeId } from "./node-id.js";
 import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant } from "./time-values.js";
+import type { MessageLedger } from "./seat-messaging/message-ledger.js";
 
 /**
  * The EXECUTABLE wake-intent namespace. A durable wake intent is written by the
@@ -273,6 +274,8 @@ export interface OutboxCustody {
   isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
   /** Group custody operations into one atomic write. */
   atomically<T>(work: () => T): T;
+  /** A fresh ledger on this custody connection, constructed at send time. */
+  messageLedger(): MessageLedger;
   record(input: OutboxRecordInput, target: TargetNode): OutboxEntry;
   /**
    * One more attempt at a message whose row exists. The attempt is counted, and a row the last attempt left `failed` is open again, so

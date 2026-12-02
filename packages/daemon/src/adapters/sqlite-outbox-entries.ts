@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
@@ -107,6 +108,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   sharesConnectionWith(handle: object): boolean { return handle === this.db; }
   isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
   atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
+  messageLedger(): MessageLedger { return new MessageLedger(this.db, this); }
 
   /** The SET fragment and its values for an outcome label; empty when the database predates migration 117 or no label
    *  was given (the row then settles unlabelled, as before). */

@@ -37,7 +37,6 @@ import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
-import { MessageLedger } from "./domain/seat-messaging/message-ledger.js";
 import { SeatInventoryService } from "./domain/node-inventory.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
@@ -970,7 +969,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);
   // workspaces-pocg.9 U11a-3: the outbox row's two lifecycles, built once here (the composition root) and injected down the chain: RestoreOrchestrator -> StartupOrchestrator -> SessionTransport.
-  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory, messageLedger: () => new MessageLedger(db, outboxHandlerInstance) };
+  const outboxPorts: OutboxPorts = { outbox: outboxHandlerInstance, seatMessages, seatDirectory };
   // OF-278: the questions seats put to the human, and the messages that wait behind them.
   const { SqliteSeatQuestionStore } = await import("./adapters/seat-question-store.js");
   const { describeHeld } = await import("./domain/seat-messaging/held-messages.js");

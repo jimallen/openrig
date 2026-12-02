@@ -212,7 +212,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   it("constructs a ledger per send and sees an outbox table removed between sends", async () => {
     const f = transportFixture();
     const ports = Reflect.get(f.transport, "outboxPorts") as ReturnType<typeof testOutboxPorts>;
-    const factory = vi.spyOn(ports, "messageLedger");
+    const factory = vi.spyOn(ports.outbox, "messageLedger");
     Reflect.set(f.transport, "attempt", vi.fn(() => Promise.resolve({ ok: true, sessionName: "a", sent: true })));
     expect(await f.transport.send("a", "first", { deliveryId: "schema-first" })).toMatchObject({ ok: true });
     f.db.exec("DROP TABLE outbox_entries");
