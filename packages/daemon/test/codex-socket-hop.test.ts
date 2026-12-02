@@ -24,9 +24,66 @@ function fixture(generation: string | null = "generation-1") {
     client, input: { submitText: paste, sendKeys: paste },
     socket: server, inRollout: () => false,
   };
-  return { hop: new CodexSeatHop(deps), server, queued, paste };
+  return { hop: new CodexSeatHop(deps), server, queued, paste, deps };
 }
 describe("Codex socket hop", () => {
+  it.each(["gate", "rollout"] as const)("rechecks %s before paste when look becomes unreachable", async (source) => {
+    const { deps, server, paste } = fixture();
+    let recorded = false;
+    deps.inGate = () => source === "gate" && recorded;
+    deps.inRollout = () => source === "rollout" && recorded;
+    server.look = vi.fn(() => { recorded = true; return Promise.resolve({ kind: "unreachable" as const, reason: "stopped" }); });
+    expect(await new CodexSeatHop(deps).attempt(message)).toEqual({ kind: "sent" });
+    expect(paste).not.toHaveBeenCalled();
+    expect(server.enqueue).not.toHaveBeenCalled();
+  });
+  it.each(["gate", "rollout"] as const)("rechecks %s before paste when enqueue writes nothing", async (source) => {
+    const { deps, server, paste } = fixture();
+    let recorded = false;
+    deps.inGate = () => source === "gate" && recorded;
+    deps.inRollout = () => source === "rollout" && recorded;
+    server.enqueue = vi.fn(() => { recorded = true; return Promise.resolve("nothing_written" as const); });
+    expect(await new CodexSeatHop(deps).attempt(message)).toEqual({ kind: "sent" });
+    expect(paste).not.toHaveBeenCalled();
+    expect(server.enqueue).toHaveBeenCalledOnce();
+  });
+  it("keeps a successful enqueue held at an empty idle input point until recorded", async () => {
+    const { deps, server, paste } = fixture();
+    let recorded = false;
+    deps.inGate = () => recorded;
+    server.look = vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: true } }));
+    server.enqueue = vi.fn(() => Promise.resolve("written" as const));
+    const hop = new CodexSeatHop(deps);
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(server.enqueue).toHaveBeenCalledOnce();
+    expect(paste).not.toHaveBeenCalled();
+    recorded = true;
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(server.enqueue).toHaveBeenCalledOnce();
+  });
+  it("keeps a successful enqueue for the same occupant and clears it for a replacement", async () => {
+    const { deps, server, paste } = fixture();
+    let occupant = "old";
+    deps.guard.target = () => ({ ...target(), occupant });
+    server.look = vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: true } }));
+    server.enqueue = vi.fn(() => Promise.resolve("written" as const));
+    const hop = new CodexSeatHop(deps);
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    occupant = "new";
+    expect(await hop.attempt(message)).toEqual({ kind: "sent" });
+    expect(server.enqueue).toHaveBeenCalledTimes(2);
+    expect(paste).not.toHaveBeenCalled();
+  });
+  it("does not paste a group when only one marker arrives during a failed look", async () => {
+    const { deps, server, paste } = fixture();
+    let recorded = false;
+    deps.inGate = (_seat, marker) => recorded && marker.id === messageId("m1");
+    server.look = vi.fn(() => { recorded = true; return Promise.resolve({ kind: "unreachable" as const, reason: "stopped" }); });
+    expect(await new CodexSeatHop(deps).attempt({ ...message, ids: [messageId("m1"), messageId("m2")] })).toEqual({ kind: "paused", reason: "busy" });
+    expect(paste).not.toHaveBeenCalled();
+  });
   it.each([null, "", "  "])("falls back to paste when the current generation is unknown (%s)", async (generation) => {
     const { hop, server, paste } = fixture(generation);
     expect(await hop.attempt(message)).toEqual({ kind: "sent" });

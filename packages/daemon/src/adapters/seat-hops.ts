@@ -499,7 +499,7 @@ export interface CodexHopDeps {
   inGate?: (seat: string, marker: SeatMarker) => boolean;
 }
 
-type SocketHold = { kind: "steer" | "enqueue"; identity: Pick<GuardTarget, "nodeId" | "occupant"> | null };
+type SocketHold = { kind: "steer" | "enqueue_written" | "enqueue_unknown"; identity: Pick<GuardTarget, "nodeId" | "occupant"> | null };
 
 /** A missing generation is not proof of replacement. */
 function changedOccupant(previous: SocketHold["identity"], current: SocketHold["identity"]): boolean {
@@ -515,6 +515,7 @@ export class CodexSeatHop implements LastHop {
   async attempt(whole: SeatMessage): Promise<LastHopResult> {
     const text = markedText(whole, this.deps.rows);
     if (text === null) return unmarked;
+    let socketFallback = false;
     if (this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
       const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
       const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
@@ -528,6 +529,7 @@ export class CodexSeatHop implements LastHop {
         throw error;
       }
       if (result !== null) return result;
+      socketFallback = true;
     }
     const message = longGroupHead(whole, this.deps.rows, this.deps.spool);
     const pasteText = markedText(message, this.deps.rows);
@@ -535,6 +537,15 @@ export class CodexSeatHop implements LastHop {
     return guarded(this.deps.guard, message.seat, async () => {
       const seat = await readSeat(this.deps.client, message.seat, "codex", this.deps.foregroundGroup);
       if ("kind" in seat) return seat;
+      // A marker can arrive after the pump's gate check, including while the socket attempt is failing.
+      if (socketFallback) {
+        const recorded = whole.ids.map((id) => {
+          const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
+          return this.deps.inGate?.(whole.seat, marker) === true || this.deps.inRollout!(whole.seat, marker) === true;
+        });
+        if (recorded.every(Boolean)) return { kind: "sent" };
+        if (recorded.some(Boolean)) return { kind: "paused", reason: "busy" };
+      }
       return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }), message, whole);
     }, message.expectedNodeId);
   }
@@ -563,7 +574,7 @@ export class CodexSeatHop implements LastHop {
       if (holds.size === 0) this.pendingSocket.delete(message.seat);
       if (before.every((r) => r.onFile === true)) return { kind: "sent" };
       if (before.some((r) => decideCodexSocketAttempt({ conversation: null, marker: r.key, inRollout: r.onFile,
-        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind === "steer" && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
+        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind !== "enqueue_unknown" && holds.has(r.key) && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
     }
     const found = await server.look(message.seat);
     if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
@@ -580,12 +591,12 @@ export class CodexSeatHop implements LastHop {
     if (recorded.every((r) => r.onFile === true)) return { kind: "sent" };
     if (recorded.some((r) => r.onFile === true)) return { kind: "paused", reason: "busy" };
     const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,
-      inRollout: onFile, urgency: message.urgency ?? "routine", enqueuePending: holds?.get(key)?.kind === "enqueue" }));
+      inRollout: onFile, urgency: message.urgency ?? "routine", enqueuePending: holds?.get(key)?.kind === "enqueue_unknown" }));
     if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
     if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "wait")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "fallback")) return null;
-    for (const { key } of recorded) if (holds?.get(key)?.kind === "enqueue") holds.delete(key);
+    for (const { key } of recorded) if (holds?.get(key)?.kind === "enqueue_unknown") holds.delete(key);
     if (holds?.size === 0) this.pendingSocket.delete(message.seat);
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
@@ -601,7 +612,7 @@ export class CodexSeatHop implements LastHop {
     }
     if (written !== "nothing_written") {
       const held = this.pendingSocket.get(message.seat) ?? new Map<string, SocketHold>();
-      for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), { kind: writeKind, identity: current });
+      for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });
       this.pendingSocket.set(message.seat, held);
     }
     return written === "written" ? { kind: "sent" } : written === "outcome_unknown" ? { kind: "paused", reason: "busy" } : null;
