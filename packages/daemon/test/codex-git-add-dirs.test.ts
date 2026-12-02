@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -66,7 +67,7 @@ const fsOps: CodexAdapterFsOps = {
 function binding(cwd: string): NodeBinding {
   return {
     id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd,
+    updatedAt: timeTextOf(""), cwd,
   };
 }
 

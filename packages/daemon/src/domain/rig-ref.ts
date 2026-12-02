@@ -1,3 +1,4 @@
+import { timeTextOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import type { Rig } from "./types.js";
 import { RigId } from "./rig-id.js";
@@ -47,7 +48,7 @@ export function rigAdviceHandle(rigs: RigRefLookup, rigId: RigId, rigName: strin
 export function dbRigLookup(db: Database.Database): RigRefLookup {
   const archivedColumn = () => db.prepare("SELECT 1 FROM pragma_table_info('rigs') WHERE name = 'archived_at'").get() !== undefined;
   const toRig = (row: { id: RigId; name: string; created_at: string; updated_at: string }): Rig =>
-    ({ id: row.id, name: row.name, createdAt: row.created_at, updatedAt: row.updated_at });
+    ({ id: row.id, name: row.name, createdAt: timeTextOf(row.created_at), updatedAt: timeTextOf(row.updated_at) });
   return {
     findRigById: (id) => {
       const archived = archivedColumn();

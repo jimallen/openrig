@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -135,7 +136,7 @@ describe("startup text through the pump", () => {
 
   const input = (overrides: Partial<StartupInput> = {}): StartupInput => ({
     rigId: mintRigId(rigId), nodeId: nodeId, sessionId, adapter: adapter(), isRestore: false, startupActions: [],
-    binding: { id: "b1", nodeId, tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" },
+    binding: { id: "b1", nodeId, tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/project" },
     plan: { runtime: "codex", cwd: "/project", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
     resolvedStartupFiles: [file("/one.txt"), file("/two.txt")],
     ...overrides,

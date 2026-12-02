@@ -14,7 +14,7 @@ function makeRig(
   pods: Pod[] = []
 ): RigGraphInput {
   const rig: RigWithRelations = {
-    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: timeTextOf("2026-03-23"), updatedAt: timeTextOf("2026-03-23") },
     nodes: nodes.map((n) => ({
       id: mintNodeId(n.id),
       rigId: mintRigId("rig-1"),
@@ -23,7 +23,7 @@ function makeRig(
       runtime: n.runtime ?? null,
       model: null,
       cwd: null,
-      createdAt: "2026-03-23",
+      createdAt: timeTextOf("2026-03-23"),
       binding: n.bindingTmux
         ? {
             id: `bind-${n.id}`,
@@ -31,7 +31,7 @@ function makeRig(
             tmuxSession: n.bindingTmux,
             tmuxWindow: null,
             tmuxPane: null,
-            updatedAt: "2026-03-23",
+            updatedAt: timeTextOf("2026-03-23"),
           }
         : null,
     })),
@@ -41,7 +41,7 @@ function makeRig(
       sourceId: mintNodeId(e.sourceId),
       targetId: mintNodeId(e.targetId),
       kind: e.kind,
-      createdAt: "2026-03-23",
+      createdAt: timeTextOf("2026-03-23"),
     })),
   };
   return { ...rig, sessions, pods };

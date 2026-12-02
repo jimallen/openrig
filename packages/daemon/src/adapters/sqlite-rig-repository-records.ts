@@ -818,8 +818,8 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return {
       id: row.id,
       name: row.name,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
+      createdAt: timeTextOf(row.created_at),
+      updatedAt: timeTextOf(row.updated_at),
     };
   }
 
@@ -874,7 +874,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       sourceId: row.source_id,
       targetId: row.target_id,
       kind: row.kind,
-      createdAt: row.created_at,
+      createdAt: timeTextOf(row.created_at),
     };
   }
 
@@ -888,7 +888,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       tmuxPane: row.tmux_pane,
       terminalAddress: row.terminal_address ?? null,
       externalSessionName: row.external_session_name ?? null,
-      updatedAt: row.updated_at,
+      updatedAt: timeTextOf(row.updated_at),
     };
   }
 

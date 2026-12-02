@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-o9o.3, on a real tmux server (a private socket directory, never the operator's; the session's TMUX is not
@@ -98,7 +99,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     });
     const result = await orch.startNode({
       rigId: rig.id, nodeId: node.id, sessionId: session.id,
-      binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: root },
+      binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: root },
       adapter, plan: { runtime: "claude-code", cwd: root, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] }, resolvedStartupFiles: [], startupActions: [], isRestore: false,
       readinessTimeoutMs: 1500,
     });

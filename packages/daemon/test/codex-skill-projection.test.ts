@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { describe, expect, it } from "vitest";
@@ -74,7 +75,7 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
   });
   const binding: NodeBinding = {
     id: "binding", nodeId: mintNodeId("node"), tmuxSession: null, tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd: config.cwd,
+    updatedAt: timeTextOf(""), cwd: config.cwd,
   };
   return { files, writes, plan, resolveTargetPath: resolveTargetPath!, project: () => adapter.project(plan, binding) };
 }

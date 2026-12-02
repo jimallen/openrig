@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
@@ -16,7 +17,7 @@ const CURRENT_MENU = fs.readFileSync(new URL("./fixtures/codex-update-0.160.0.tx
 const READY = "OpenAI Codex (v0.155.1)\n› Ask Codex to do anything";
 const binding = {
   id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("checker@test"), tmuxWindow: null, tmuxPane: null,
-  updatedAt: "", cwd: "/private-test",
+  updatedAt: timeTextOf(""), cwd: "/private-test",
 } satisfies NodeBinding;
 
 // Modeled receiver, NOT native execution. Pinned upstream be2951ea:

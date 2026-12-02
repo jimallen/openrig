@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect } from "vitest";
 import { TerminalAdapter } from "../src/adapters/terminal-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -10,7 +11,7 @@ const MOCK_BINDING: NodeBinding = {
   tmuxSession: mintSessionName("infra-server@test-rig"),
   tmuxWindow: null,
   tmuxPane: null,
-  updatedAt: "",
+  updatedAt: timeTextOf(""),
   cwd: "/project",
 };
 

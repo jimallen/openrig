@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -167,7 +168,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       sessionName: "dev-analyst@e2e-rig",
       tmuxSession: mintSessionName("e2e-session"),
       tmuxPane: "%0",
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
       model: dbNode!.model ?? undefined,
       effort: dbNode!.effort ?? undefined,
@@ -310,7 +311,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       sessionName: "dev-coder@e2e-codex-rig",
       tmuxSession: mintSessionName("e2e-session"),
       tmuxPane: "%0",
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
       model: dbNode!.model ?? undefined,
       effort: dbNode!.effort ?? undefined,
@@ -459,7 +460,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       sessionName: "dev-analyst@relaunch-rig",
       tmuxSession: mintSessionName("relaunch-session"),
       tmuxPane: "%0",
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
       model: "claude-3-7-sonnet-20250219",
       effort: "high",
@@ -506,7 +507,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       sessionName: "dev-analyst@relaunch-rig",
       tmuxSession: mintSessionName("relaunch-session"),
       tmuxPane: "%0",
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
       model: refreshedNode.model ?? undefined,
       effort: refreshedNode.effort ?? undefined,

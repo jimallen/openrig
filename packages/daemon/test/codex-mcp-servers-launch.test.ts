@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // Per-member Codex MCP servers, stage 2 (renderer): every Codex launch path renders a seat's
 // switched-on servers as ONE `-c 'mcp_servers.<name>={...}'` each, quoted with the fork's shellQuote,
 // and a seat with none switched on launches byte-identically. Rows drive the existing adapters with
@@ -86,7 +87,7 @@ function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { po
   const posture = opts.posture ?? "floor";
   const binding: NodeBinding = {
     id: "b1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("r01-ops"), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: opts.profile,
+    updatedAt: timeTextOf(""), cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: opts.profile,
   };
   const restoreSelection = selection && nodeId === "n1" ? selection : undefined;
   const run = () => kind === "restore" || kind === "last"

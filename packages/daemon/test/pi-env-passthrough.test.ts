@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // A Pi seat's extra environment names (spec member `env_passthrough`): the variables its pi child keeps beyond the
 // baseline, taken by name from the runner's own environment (the seat pane's, as a Codex seat inherits it). Names
 // only, never values. Nothing here reaches a live seat, tmux server or daemon.
@@ -214,7 +215,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
     return tmux;
   }
   const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" };
+    updatedAt: timeTextOf("2026-10-31T10:00:00Z"), cwd: "/work" };
 
   it("a fresh launch asks for this session's names", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];

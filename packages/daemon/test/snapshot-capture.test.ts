@@ -160,6 +160,24 @@ describe("SnapshotCapture", () => {
     expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
+  it("stores rig, edge and binding time text verbatim in snapshot JSON", () => {
+    const { rig, n1 } = seedRig();
+    db.prepare("UPDATE rigs SET created_at = ?, updated_at = ? WHERE id = ?").run("2026-01-02 03:04:05", "bad rig time", rig.id);
+    db.prepare("UPDATE edges SET created_at = ? WHERE rig_id = ?").run("edge time as stored", rig.id);
+    db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run("binding time as stored", n1.id);
+    const snap = capture.captureSnapshot(rig.id, "manual");
+    const row = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snap.id) as { data: string };
+    const data = JSON.parse(row.data) as { rig: { createdAt: string; updatedAt: string }; edges: Array<{ createdAt: string }>; nodes: Array<{ id: string; binding: { updatedAt: string } | null }> };
+    for (const fragment of ['"createdAt":"2026-01-02 03:04:05"', '"updatedAt":"bad rig time"', '"createdAt":"edge time as stored"', '"updatedAt":"binding time as stored"']) {
+      expect(row.data).toContain(fragment);
+    }
+    expect(data.rig.createdAt).toBe("2026-01-02 03:04:05");
+    expect(data.rig.updatedAt).toBe("bad rig time");
+    expect(data.edges).toHaveLength(1);
+    expect(data.edges[0]!.createdAt).toBe("edge time as stored");
+    expect(data.nodes.find((node) => node.id === n1.id)!.binding!.updatedAt).toBe("binding time as stored");
+  });
+
   it("assembles correct SnapshotData (rig + nodes + edges + bindings)", () => {
     const { rig, n1 } = seedRig();
 

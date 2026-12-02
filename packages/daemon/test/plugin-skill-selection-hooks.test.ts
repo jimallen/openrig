@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // uses.plugin_skills narrows only the plugin skills projected into a seat's skill folder. The shipped openrig-core
 // hooks read files under the plugin's own skills/ folder (the PreCompact hook runs
 // skills/claude-compaction-restore/scripts/precompact-hook.mjs; refocus.cjs reads skills/refocusing/...). These pins use
@@ -119,7 +120,7 @@ describe("uses.plugin_skills keeps every file the openrig-core hooks read", () =
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
     expect(planned.plan.entries.filter((entry) => entry.category === "plugin").map((entry) => entry.absolutePath)).toEqual([PLUGIN_ROOT]);
-    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("t"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
+    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("t"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd };
     const projected = await makeAdapter(realFsOps()).project(planned.plan, binding);
     expect(projected.failed).toEqual([]);
     for (const file of hookReadSkillFiles()) {

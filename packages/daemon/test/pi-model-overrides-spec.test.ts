@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // OF-270: the spec side of a Pi seat's `model_overrides`: validation (`rig spec`), the codec round trip, the node column,
 // the export, preflight's notice, both node-creation paths, and both launch paths handing the stored overrides to the
 // runner. The merge into models.json is test/pi-model-overrides.test.ts. Nothing here reaches a live seat, tmux or daemon.
@@ -168,7 +169,7 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
     return tmux;
   }
   const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" };
+    updatedAt: timeTextOf("2026-10-31T10:00:00Z"), cwd: "/work" };
 
   it("a fresh launch asks for this session's overrides", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];

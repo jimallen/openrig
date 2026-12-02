@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
@@ -286,7 +287,7 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
 function makeBinding(): NodeBinding {
   return {
     id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd: "/project",
+    updatedAt: timeTextOf(""), cwd: "/project",
   };
 }
 
@@ -775,7 +776,7 @@ describe("StartupOrchestrator forkSource integration", () => {
       rigId: mintRigId(s.rigId),
       nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." },
       adapter: makeStubAdapter("NEW-POST-FORK-TOKEN-aaa"),
       plan: emptyPlan(),
       resolvedStartupFiles: [],

@@ -1,3 +1,4 @@
+import { timeTextOf } from "./time-values.js";
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import { ulid } from "ulid";
@@ -502,7 +503,7 @@ export class SuccessorSessionLauncher {
       tmuxSession,
       tmuxWindow: null,
       ...(this.host.hostKind() === "hc" ? { tmuxPane: null, terminalAddress: tmuxPane } : { tmuxPane }),
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: cwd ?? "",
       launchGeneration: launchGeneration ?? undefined,
       nonInterruptive: node.nonInterruptive,

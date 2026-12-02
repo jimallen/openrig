@@ -1,4 +1,5 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -76,7 +77,7 @@ describe("seat inventory consumes binding values", () => {
     const { rigRepo, facts } = fresh();
     const rig = rigRepo.createRig("binding-fake");
     const node = seat(rigRepo, rig.id, "dev.one");
-    const binding = { id: "binding", nodeId: node.id, attachmentType: "hc" as const, tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7", externalSessionName: null, updatedAt: "today" };
+    const binding = { id: "binding", nodeId: node.id, attachmentType: "hc" as const, tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7", externalSessionName: null, updatedAt: timeTextOf("today") };
     vi.spyOn(facts, "binding").mockReturnValue(binding);
     const inventory = new SeatInventoryService({ facts });
     expect(inventory.detail(rig.id, mintLogicalId("dev.one"))?.binding).toEqual(binding);

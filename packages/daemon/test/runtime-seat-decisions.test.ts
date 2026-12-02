@@ -1,4 +1,5 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -82,7 +83,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     const orch = new StartupOrchestrator({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => {},
     });
-    const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+    const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const actions: StartupAction[] = [
       { type: "startup_proof", value: "authenticated", phase: "after_ready", appliesOn: ["fresh_start", "restore"], idempotent: true },
       { type: "send_text", value: "IDENTITY-CANARY", phase: "after_ready", appliesOn: ["fresh_start", "restore"], idempotent: true, builtin: "session_identity" },

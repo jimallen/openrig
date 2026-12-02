@@ -20,7 +20,7 @@ function makeRig(
   pods: Pod[] = []
 ): RigGraphInput {
   const rig: RigWithRelations = {
-    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-05-04", updatedAt: "2026-05-04" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: timeTextOf("2026-05-04"), updatedAt: timeTextOf("2026-05-04") },
     nodes: nodes.map((n) => ({
       id: mintNodeId(n.id),
       rigId: mintRigId("rig-1"),
@@ -29,7 +29,7 @@ function makeRig(
       runtime: n.runtime ?? null,
       model: null,
       cwd: null,
-      createdAt: "2026-05-04",
+      createdAt: timeTextOf("2026-05-04"),
       binding: null,
     })),
     edges: edges.map((e) => ({
@@ -38,7 +38,7 @@ function makeRig(
       sourceId: mintNodeId(e.sourceId),
       targetId: mintNodeId(e.targetId),
       kind: e.kind,
-      createdAt: "2026-05-04",
+      createdAt: timeTextOf("2026-05-04"),
     })),
   };
   return { ...rig, sessions, pods };
@@ -51,7 +51,7 @@ function makeRunningSession(nodeId: string): Session {
     sessionName: mintSessionName(`r01-${nodeId}`),
     status: "running",
     lastSeenAt: null,
-    createdAt: "2026-05-04",
+    createdAt: timeTextOf("2026-05-04"),
   };
 }
 

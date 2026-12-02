@@ -98,6 +98,24 @@ describe("Rig CRUD routes", () => {
     expect(worker.binding).toBeNull();
   });
 
+  it("serves rig, edge and binding time text verbatim", async () => {
+    const rig = repo.createRig("time-bytes");
+    const n1 = repo.addNode(rig.id, mintLogicalId("first"));
+    const n2 = repo.addNode(rig.id, mintLogicalId("second"));
+    repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
+    db.prepare("INSERT INTO bindings (id, node_id, updated_at) VALUES (?, ?, ?)").run("time-binding", n1.id, "binding time as stored");
+    db.prepare("UPDATE rigs SET created_at = ?, updated_at = ? WHERE id = ?").run("2026-01-02 03:04:05", "bad rig time", rig.id);
+    db.prepare("UPDATE edges SET created_at = ? WHERE rig_id = ?").run("edge time as stored", rig.id);
+    const res = await app.request(`/api/rigs/${rig.id}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { rig: { createdAt: string; updatedAt: string }; edges: Array<{ createdAt: string }>; nodes: Array<{ id: string; binding: { updatedAt: string } | null }> };
+    expect(body.rig.createdAt).toBe("2026-01-02 03:04:05");
+    expect(body.rig.updatedAt).toBe("bad rig time");
+    expect(body.edges).toHaveLength(1);
+    expect(body.edges[0]!.createdAt).toBe("edge time as stored");
+    expect(body.nodes.find((node) => node.id === n1.id)!.binding!.updatedAt).toBe("binding time as stored");
+  });
+
   it("GET /api/rigs/:id with nonexistent id -> 404", async () => {
     const res = await app.request("/api/rigs/nonexistent");
     expect(res.status).toBe(404);

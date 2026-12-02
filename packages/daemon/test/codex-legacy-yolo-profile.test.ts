@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
@@ -24,7 +25,7 @@ async function launch(kind: typeof kinds[number], posture?: "floor" | "full_bypa
   }));
   const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
   const profile = "named profile";
-  const binding: NodeBinding = { id: "b1", nodeId: nodeId("n1"), tmuxSession: sessionName("r01-ops"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/seat-dir", codexConfigProfile: profile, ...(posture ? { launchPosture: posture } : {}) };
+  const binding: NodeBinding = { id: "b1", nodeId: nodeId("n1"), tmuxSession: sessionName("r01-ops"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/seat-dir", codexConfigProfile: profile, ...(posture ? { launchPosture: posture } : {}) };
   if (kind === "restore") {
     const adapter = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve("") });
     await adapter.resume(sessionName("r01-ops"), "codex_id", "thread-7", binding.cwd, profile, posture);

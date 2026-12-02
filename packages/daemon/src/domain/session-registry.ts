@@ -1,3 +1,4 @@
+import { timeTextOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
 import type { Session, Binding, BindingFields } from "./types.js";
@@ -468,7 +469,7 @@ export class SessionRegistry {
       tmuxPane: row.tmux_pane,
       terminalAddress: row.terminal_address ?? null,
       externalSessionName: row.external_session_name ?? null,
-      updatedAt: row.updated_at,
+      updatedAt: timeTextOf(row.updated_at),
     };
   }
 }

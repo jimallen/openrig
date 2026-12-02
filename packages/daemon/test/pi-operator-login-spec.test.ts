@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // OF-279: the spec and daemon side of the operator-login link: the member field `pi: { link_operator_models: true }`
 // (validation, the model_overrides conflict, the codec round trip, the node column from migration 127, the export,
 // preflight's notice, both node-creation paths), the host setting pi.operator_login_dir, and both launch paths handing
@@ -164,7 +165,7 @@ describe("both launch paths pass the host setting and the seat's declaration to 
     });
     return tmux;
   }
-  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "2026-11-08T10:00:00Z", cwd: "/work" };
+  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf("2026-11-08T10:00:00Z"), cwd: "/work" };
 
   it("a fresh launch reads the setting at launch and asks for this session's declaration", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = []; let reads = 0;

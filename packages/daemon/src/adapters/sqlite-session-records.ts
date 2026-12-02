@@ -1,3 +1,4 @@
+import { timeTextOf } from "../domain/time-values.js";
 // The SQLite adapter of SessionRecords (workspaces-pocg.9 U12c, slices 1 and 2). It owns the ownership question's SQL (moved verbatim from session-owner.ts),
 // the binding read and write (U12c-2, over its own connection only) and (U12c-6a) the session status writes, supersede and clear-binding SQL, moved verbatim from the SessionRegistry, whose copies stay until U12c-6b; the registry's remaining
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
@@ -78,7 +79,7 @@ function rowToBinding(row: BindingRow): Binding {
     tmuxPane: row.tmux_pane,
     terminalAddress: row.terminal_address ?? null,
     externalSessionName: row.external_session_name ?? null,
-    updatedAt: row.updated_at,
+    updatedAt: timeTextOf(row.updated_at),
   };
 }
 

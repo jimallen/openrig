@@ -258,7 +258,7 @@ export class ContextMonitor {
         tmuxSession: session.session_name,
         tmuxWindow: null,
         tmuxPane: null,
-        updatedAt: "",
+        updatedAt: timeTextOf(""),
         cwd: session.cwd ?? "",
       });
       // Hold no database lock while observing the runtime. Revalidation and

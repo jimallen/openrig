@@ -1,3 +1,4 @@
+import { timeTextOf } from "./time-values.js";
 import { savedRowDamageMessage } from "./node-row-damage.js";
 import { claudeActivityRelayPath } from "./provider/claude/claude-activity-hooks.js";
 import { existsSync, accessSync, constants } from "node:fs";
@@ -2016,10 +2017,10 @@ export class RestoreCheckService {
     return rigAdviceHandle({
       findRigById: (id) => {
         const rig = this.deps.listRigs().find((r) => r.rigId === id);
-        return rig ? { rig: { id: rig.rigId, name: rig.name, createdAt: "", updatedAt: "" }, archived: false } : null;
+        return rig ? { rig: { id: rig.rigId, name: rig.name, createdAt: timeTextOf(""), updatedAt: timeTextOf("") }, archived: false } : null;
       },
       findUnarchivedRigsByName: (name) => this.deps.listRigs().filter((r) => r.name === name)
-        .map((r) => ({ id: r.rigId, name: r.name, createdAt: "", updatedAt: "" })),
+        .map((r) => ({ id: r.rigId, name: r.name, createdAt: timeTextOf(""), updatedAt: timeTextOf("") })),
     }, rigId, rigName);
   }
 

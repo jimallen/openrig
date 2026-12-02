@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -76,7 +77,7 @@ function fixture(runtime = "codex", file = ":memory:") {
 }
 const input = (mode: string) => ({ seatRef: "dev-owner@permissions", mode, reason: "deliberate operator choice", actor: "operator@permissions" });
 const lineage = (db: Database.Database) => JSON.stringify(["nodes", "sessions", "occupant_tenures", "node_startup_context"].map(t => db.prepare(`SELECT * FROM ${t}`).all()));
-const binding = (nodeId = "node"): NodeBinding => ({ id: "binding", nodeId: mintNodeId(nodeId), attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxWindow: null, tmuxPane: "%1", updatedAt: "", cwd: "/inert/project" });
+const binding = (nodeId = "node"): NodeBinding => ({ id: "binding", nodeId: mintNodeId(nodeId), attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxWindow: null, tmuxPane: "%1", updatedAt: timeTextOf(""), cwd: "/inert/project" });
 
 describe("S03 future native permission selections (offline; no native effect claim)", () => {
   it("migration 088 preserves prior launch observations and histories and applies only once", () => {

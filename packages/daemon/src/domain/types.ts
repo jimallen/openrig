@@ -13,8 +13,8 @@ import type { RestoreExcludedNode, RestoreResult, RestoreSnapshotSelection } fro
 export interface Rig {
   id: RigId;
   name: string;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: TimeText;
+  updatedAt: TimeText;
 }
 
 export interface Pod {
@@ -93,7 +93,7 @@ export interface Edge {
   sourceId: NodeId;
   targetId: NodeId;
   kind: string;
-  createdAt: string;
+  createdAt: TimeText;
 }
 
 /** How a seat is attached: a tmux pane (until cutover), an hc terminal, or an outbound-only external CLI. The column default stays
@@ -110,7 +110,7 @@ export interface Binding {
   /** The address of the seat's hc terminal (`t7`) once it is bound under hc; NULL on a tmux row and on an hc row not yet launched. */
   terminalAddress?: string | null;
   externalSessionName?: SessionName | null;
-  updatedAt: string;
+  updatedAt: TimeText;
 }
 
 /** What a seat's binding is written with. A field left out keeps the row's value (a new row takes the default: tmux, nothing else set). */

@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -45,7 +46,7 @@ const fsOps = {
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
-  updatedAt: "", cwd: "/project", ...extra,
+  updatedAt: timeTextOf(""), cwd: "/project", ...extra,
 });
 const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
 const sent = (tmux: TmuxAdapter): string => {

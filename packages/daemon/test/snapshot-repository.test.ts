@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,7 +23,7 @@ function setupDb(): Database.Database {
 
 function sampleData(): SnapshotData {
   return {
-    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
+    rig: { id: mintRigId("rig-1"), name: "r01", createdAt: timeTextOf("2026-03-23"), updatedAt: timeTextOf("2026-03-23") },
     nodes: [],
     edges: [],
     sessions: [],
@@ -265,7 +266,7 @@ describe("SnapshotRepository", () => {
   describe("findLatestRestoreUsable (L3b)", () => {
     function dataWithSession(opts?: { sessionName?: string; nodeId?: string; rigId?: string }): SnapshotData {
       return {
-        rig: { id: mintRigId(opts?.rigId ?? "rig-1"), name: "r01", createdAt: "2026-04-28", updatedAt: "2026-04-28" },
+        rig: { id: mintRigId(opts?.rigId ?? "rig-1"), name: "r01", createdAt: timeTextOf("2026-04-28"), updatedAt: timeTextOf("2026-04-28") },
         nodes: [],
         edges: [],
         sessions: [{

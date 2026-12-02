@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -242,7 +243,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, resolveGitAddDirs: async () => [],
       verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
     const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
-      updatedAt: "", cwd: s.node.cwd!, launchPosture: posture };
+      updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: posture };
     const result = await adapter.launchHarness(binding, { name: mintSessionName(s.ref) }) as { ok: boolean; error?: string };
     return { ...result, commands };
   }
@@ -803,7 +804,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
     for (const s of [eztrack, openrig]) {
       const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
-        updatedAt: "", cwd: s.node.cwd!, launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };
+        updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };
       await adapter.launchHarness(binding, { name: mintSessionName(s.ref), resumeToken: "thread-1" });
     }
     expect(commands).toHaveLength(2);

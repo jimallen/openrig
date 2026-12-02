@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import { testStateHost } from "./helpers/host-environment.js";
 import path from "node:path";
@@ -121,7 +122,7 @@ function mockDeps(overrides?: Partial<RestoreCheckDeps & {
     // Independent fixture for the newly shared snapshot pre-validation.
     getRestoreInputs: (rigId) => ({
       snapshot: { id: "snap-1", kind: "full", data: {
-        rig: { id: rigId, name: "test-rig", createdAt: "", updatedAt: "" },
+        rig: { id: rigId, name: "test-rig", createdAt: timeTextOf(""), updatedAt: timeTextOf("") },
         nodes: [], sessions: [], edges: [], checkpoints: {},
       } },
       servicesRecord: null,
@@ -1408,7 +1409,7 @@ describe("RestoreCheckService", () => {
 
   // OF-152: with the rig lookup wired, an ARCHIVED rig's id counts too (listRigs alone knows only unarchived rigs).
   it("a rig named like an archived rig's id is restored by its id in the advised command", () => {
-    const rig = (id: string, name: string) => ({ id: mintRigId(id), name, createdAt: "", updatedAt: "" });
+    const rig = (id: string, name: string) => ({ id: mintRigId(id), name, createdAt: timeTextOf(""), updatedAt: timeTextOf("") });
     const service = new RestoreCheckService(mockDeps({
       listRigs: () => [{ rigId: mintRigId("rig-1"), name: "test-rig" }],
       rigRefs: {

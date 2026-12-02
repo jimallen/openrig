@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 // OPR.0.7.0.5 — native harness for the in-place restart: terminals on a PRIVATE hc core (helpers/hc-scratch.ts: own HOME,
 // HC_SESSION and XDG paths, a verified stop at the end), a compiled stub `codex` (no real Codex, no account, no credentials),
@@ -158,7 +159,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const override = new NativePermissionStore(new SqliteNativePermissionRecords(db)).launchOverride(node.id, "codex");
     const built = await adapter.buildResumeCommand({
       id: "", nodeId: node.id, attachmentType: "hc", tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null,
-      updatedAt: "", cwd: work, launchPosture: "floor",
+      updatedAt: timeTextOf(""), cwd: work, launchPosture: "floor",
       kernelAuthority: override.kernelAuthority, teamPermissionDefault: override.teamPermissionDefault,
       nonInterruptive: setupApp.rigRepo.getRigNonInterruptive(rig.id),
     }, { name: mintSessionName(seat), resumeToken: TOKEN, ...(opts.running ? { running: opts.running } : {}) });

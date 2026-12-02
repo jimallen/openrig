@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { execFileSync } from "node:child_process";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
@@ -48,7 +49,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
     id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd,
+    updatedAt: timeTextOf(""), cwd,
   };
 }
 

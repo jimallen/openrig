@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // workspaces-o9o.17: an installed OpenRig package whose bundled openrig-core differs from the copy in
 // OPENRIG_HOME/plugins must not project the old content. Measured on Sparky 2026-11-16 (rig 0.6.10, d0303ca8): the
 // package and a 10-21 copy both said openrig-core 0.1.9 yet differed in 16 files, and every Claude seat projected that
@@ -130,7 +131,7 @@ const plan = (runtime: string, cwd: string, entries: ProjectionEntry[]): Project
   runtime, cwd, entries, startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
 
-const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd });
 const read = (p: string) => fs.readFileSync(p, "utf-8");
 
 describe("o9o.17: an installed package newer than OPENRIG_HOME/plugins projects the package's openrig-core", () => {

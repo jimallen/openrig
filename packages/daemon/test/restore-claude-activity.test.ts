@@ -1,4 +1,5 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
@@ -115,7 +116,7 @@ describe("contained Claude restore activity resources", () => {
   }
   function binding(): NodeBinding {
     return { id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("seat@restore"), tmuxWindow: null, tmuxPane: null,
-      updatedAt: "", cwd };
+      updatedAt: timeTextOf(""), cwd };
   }
   function settings() { return JSON.parse(fs.readFileSync(settingsPath, "utf8")); }
   function owned(s = settings()): string[] {

@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-mo3k (sl1 regression, P1): nodes.continuity_outcome was written only by the handover service (fork -> 'forked') and the
@@ -89,7 +90,7 @@ function forkedThenEnded() {
   });
   const input = (overrides: Partial<StartupInput>): StartupInput => ({
     rigId: rig.id, nodeId: node.id, sessionId: next.id,
-    binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("impl@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+    binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("impl@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." },
     adapter: resumes, plan: { runtime: "claude-code", cwd: ".", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
     resolvedStartupFiles: [], startupActions: [], isRestore: true, ...overrides,
   });
@@ -190,7 +191,7 @@ function firstFork(parentOn: "another node" | "the fork's node") {
   const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(target.id) as { continuity_outcome: string | null }).continuity_outcome;
   expect(continuity(), "premise: the fork's node has never read 'forked'").toBeNull();
   const input = (overrides: Partial<StartupInput>) => f.input({ nodeId: target.id, sessionId: row, forkSource: { kind: "native_id", value: PARENT }, ...overrides,
-    binding: { id: "b2", nodeId: target.id, tmuxSession: mintSessionName("forked-member@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." } });
+    binding: { id: "b2", nodeId: target.id, tmuxSession: mintSessionName("forked-member@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." } });
   const token = () => (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(row) as { resume_token: string | null }).resume_token;
   return { ...f, target, row, continuity, input, token };
 }

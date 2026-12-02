@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import * as invalidatorPorts from "../src/adapters/occupant-invalidator-ports.js";
 import type { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -614,7 +615,7 @@ describe("createDaemon startup composition", () => {
       await adapter!.deliverStartup([], {
         id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: mintSessionName("gap7-session"),
         tmuxWindow: null, tmuxPane: null,
-        updatedAt: "", cwd: workspace,
+        updatedAt: timeTextOf(""), cwd: workspace,
       });
       const configPath = path.join(codexHome, "config.toml");
       expect(fs.readFileSync(configPath, "utf8")).toContain(`[projects."${workspace}"]`);
@@ -651,7 +652,7 @@ describe("createDaemon startup composition", () => {
       await result.deps.runtimeAdapters!.codex!.deliverStartup([], {
         id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: mintSessionName("of183-session"),
         tmuxWindow: null, tmuxPane: null,
-        updatedAt: "", cwd: workspace,
+        updatedAt: timeTextOf(""), cwd: workspace,
       });
       expect(fs.readFileSync(config).equals(before)).toBe(true);
     } finally {

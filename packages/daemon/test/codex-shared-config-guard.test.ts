@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // OF-183. ~/.codex/config.toml is host-wide: every Codex seat's CODEX_HOME symlinks it, and it carries the
 // top-level OpenRig activity-hook commands and the `[hooks.state.*] trusted_hash` records of live seats. A scratch
 // or dev daemon that upserted it repointed those hooks at ITS build and changed live seats' trust records (twice on
@@ -220,7 +221,7 @@ const plan = (): ProjectionPlan => ({
   } as never],
   startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
-const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: path.join(tmp, "workspace") });
+const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: path.join(tmp, "workspace") });
 
 describe("OF-183 the shared ~/.codex/config.toml, adapter writers", () => {
   /** The installed daemon provisions the host config once; that file is what a second daemon must not touch. */

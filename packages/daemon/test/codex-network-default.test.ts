@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -167,7 +168,7 @@ describe("#275 every Codex launch site adds the override only when the reader ap
     });
     const binding: NodeBinding = {
       id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
-      updatedAt: "", cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: profile,
+      updatedAt: timeTextOf(""), cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: profile,
     };
     const run = () => kind === "restore" || kind === "last"
       ? restore.resume(mintSessionName("r01-qa"), kind === "last" ? "codex_last" : "codex_id", "thread id", cwd, profile, posture, "gpt-5.5")

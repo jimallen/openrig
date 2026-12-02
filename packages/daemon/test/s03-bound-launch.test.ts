@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -82,7 +83,7 @@ function fixture() {
     sendKeys: vi.fn(async () => ({ ok: true as const })), getPaneCommand: async () => "claude", capturePaneContent: async () => "Claude Code\n>" } as unknown as TmuxAdapter;
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fresh-id" });
   const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
-    tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
+    tmuxWindow: null, updatedAt: timeTextOf(""), permissionMode: "auto", model: "model's choice" };
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);

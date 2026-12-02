@@ -1,3 +1,4 @@
+import { timeTextOf } from "../domain/time-values.js";
 // The SQLite adapter of SeatInventoryFacts (workspaces-pocg.9 U12d-3a). Every statement here moved from domain/node-inventory.ts unchanged; what a
 // fact MEANS stays in the domain. Read-only: it owns no write, and `inSnapshot` runs the caller's reads in one deferred transaction.
 import type Database from "better-sqlite3";
@@ -322,7 +323,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
       tmuxPane: row.tmux_pane,
       terminalAddress: row.terminal_address ?? null,
       externalSessionName: row.external_session_name ?? null,
-      updatedAt: row.updated_at,
+      updatedAt: timeTextOf(row.updated_at),
     };
   }
 

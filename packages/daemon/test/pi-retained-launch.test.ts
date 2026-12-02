@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -63,7 +64,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     });
     return tmux;
   }
-  const binding = (): NodeBinding => ({ id: "b-1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" });
+  const binding = (): NodeBinding => ({ id: "b-1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf("2026-10-31T10:00:00Z"), cwd: "/work" });
   /** What a launch (stop + `rig launch`, fresh, `rig up --existing`, successor) types for this seat, with the daemon's lookups. */
   async function launchCommand(): Promise<string> {
     const fs = memFs(); const typed: string[] = [];

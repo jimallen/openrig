@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -159,7 +160,7 @@ describe("AgentSpec startup integration", () => {
     const binding: NodeBinding = {
       id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"),
       tmuxWindow: null, tmuxPane: null,
-      updatedAt: "", cwd: ".",
+      updatedAt: timeTextOf(""), cwd: ".",
     };
 
     // Build resolved startup files with correct owner roots per source

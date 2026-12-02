@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { testStateHost } from "./helpers/host-environment.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry, type RestoreCheckResult } from "../src/domain/restore-check-service.js";
@@ -37,7 +38,7 @@ function makeDeps(nodes: NodeInventoryEntry[]): RestoreCheckDeps {
     // Independent fixture for the newly shared snapshot pre-validation.
     getRestoreInputs: (rigId) => ({
       snapshot: { id: "snap-1", kind: "full", data: {
-        rig: { id: rigId, name: "test-rig", createdAt: "", updatedAt: "" },
+        rig: { id: rigId, name: "test-rig", createdAt: timeTextOf(""), updatedAt: timeTextOf("") },
         nodes: [], sessions: [], edges: [], checkpoints: {},
       } },
       servicesRecord: null,

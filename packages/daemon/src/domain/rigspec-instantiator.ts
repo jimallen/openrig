@@ -1,3 +1,4 @@
+import { timeTextOf } from "./time-values.js";
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import nodePath from "node:path";
@@ -2418,7 +2419,7 @@ export class PodRigInstantiator {
       tmuxSession: launchResult.binding.tmuxSession,
       tmuxWindow: null,
       tmuxPane: null,
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: configResult.config.cwd,
       model: configResult.config.model,
       // The seat's saved effort choice wins over the authored value just written by
@@ -2671,7 +2672,7 @@ export class PodRigInstantiator {
       tmuxSession: launchResult.binding.tmuxSession,
       tmuxWindow: null,
       tmuxPane: null,
-      updatedAt: "",
+      updatedAt: timeTextOf(""),
       cwd: effectiveCwd,
       // Seam B: a terminal seat has no harness posture flag, but the resolved/persisted
       // posture (floor when absent) still binds for provenance-consuming consumers.

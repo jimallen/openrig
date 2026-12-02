@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
@@ -38,7 +39,7 @@ function mockTmux(hostKind: "tmux" | "hc"): TmuxAdapter {
 const mockFs = (): CodexAdapterFsOps => ({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] });
 const binding = (): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
-  updatedAt: "", cwd: "/project", model: "gpt-5.5",
+  updatedAt: timeTextOf(""), cwd: "/project", model: "gpt-5.5",
 });
 const sent = (tmux: TmuxAdapter) => (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));
 

@@ -1,4 +1,5 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -101,7 +102,7 @@ function emptyPlan(): ProjectionPlan {
 }
 
 function makeBinding(): NodeBinding {
-  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
 }
 
 function makeAction(overrides?: Partial<StartupAction>): StartupAction {

@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
@@ -59,7 +60,7 @@ function makeBinding(cwd = "/project"): NodeBinding {
     tmuxSession: mintSessionName("r01-impl"),
     tmuxWindow: null,
     tmuxPane: null,
-    updatedAt: "",
+    updatedAt: timeTextOf(""),
     cwd,
   };
 }

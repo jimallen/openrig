@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // workspaces-o9o.182 (CoS ruling (A)): Claude's files OpenRig merges into (.claude/settings.local.json, .mcp.json) are judged before they
 // are changed: a link, a second name or another user's file is left exactly as it is and the refusal names it; group/other write is
 // neither refused nor changed; nothing is written through a link.
@@ -44,7 +45,7 @@ const daemonFs: ClaudeAdapterFsOps = {
   rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options),
 };
 const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
-const binding = (): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd });
 const fragmentPlan = (resourceType: "claude_settings_fragment" | "claude_mcp_fragment", fragment: string): ProjectionPlan => ({
   runtime: "claude-code", cwd,
   entries: [{ category: "runtime_resource", effectiveId: "frag", sourceSpec: "base", sourcePath: tmp, resourcePath: "runtime/frag.json", absolutePath: fragment, classification: "safe_projection", resourceType }],

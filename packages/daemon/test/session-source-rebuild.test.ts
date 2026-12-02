@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -335,7 +336,7 @@ describe("StartupOrchestrator rebuild integration", () => {
       rigId: mintRigId(s.rigId),
       nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-writer"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-writer"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." },
       adapter: makeStubAdapter(),
       plan: emptyPlan(),
       resolvedStartupFiles: [],

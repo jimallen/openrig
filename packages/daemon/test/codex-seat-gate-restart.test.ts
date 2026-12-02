@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // S2: every Codex resume settles the seat's seen store first. A seat restarted without it keeps a record of a prompt the conversation
 // lost (s0 M5), and that message is refused for good. A resume typed before it would let the new process's hooks race the clear.
 import { describe, it, expect, vi } from "vitest";
@@ -10,7 +11,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const THREAD = "019d45bc-117d-78a3-a4ad-6fb186e5a86d";
 const fsOps = { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
-const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("seat-1"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" };
+const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("seat-1"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/project" };
 
 function world(reconcileThrows = false) {
   const order: string[] = [];

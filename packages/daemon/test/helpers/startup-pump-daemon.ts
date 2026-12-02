@@ -1,5 +1,6 @@
 import { testSeatHistory } from "./seat-history.js";
 import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
+import { timeTextOf } from "../../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../../src/domain/native-permission-store.js";
 // A real daemon for startup-pump.real.test.ts: the real createDaemon on a database file and a private core, with a real StartupOrchestrator on the daemon's own
@@ -92,7 +93,7 @@ const orchestrator = new StartupOrchestrator({ seatHistory: testSeatHistory(daem
 note("booted");
 const result = await orchestrator.startNode({
   rigId: mintRigId(rigId), nodeId: mintNodeId(nodeId), sessionId, adapter, isRestore: false, startupActions: [],
-  binding: { id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
+  binding: { id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: dir },
   plan: { runtime: "stub", cwd: dir, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
   resolvedStartupFiles: [file("one.txt"), file("two.txt")],
 });

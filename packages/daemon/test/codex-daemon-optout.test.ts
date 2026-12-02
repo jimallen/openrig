@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -69,7 +70,7 @@ const mockFs = (): CodexAdapterFsOps => ({
 
 const binding = (): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
-  updatedAt: "", cwd: "/project dir", model: "gpt-5.5",
+  updatedAt: timeTextOf(""), cwd: "/project dir", model: "gpt-5.5",
 });
 
 const sentCommands = (tmux: TmuxAdapter) =>

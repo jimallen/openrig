@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 // workspaces-o9o.182: Codex's config.toml and profile files, read-modify-written by OpenRig, are judged by the credential rule before
 // they are changed: a config another user, a second name or the group could change is left exactly as it is (and said), a dotfiles
 // link at the shared config (OF-42) is followed to its real file, which keeps its mode, and nothing is written through a link.
@@ -48,7 +49,7 @@ const daemonFs: CodexAdapterFsOps = {
 const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 const adapter = () => new CodexRuntimeAdapter({ tmux: tmux(), fsOps: daemonFs, activityRelayPath: relay, codexHome, configWritePolicy: unrestrictedCodexConfigWrites });
 const trust = (a: CodexRuntimeAdapter, cwd: string) => a.ensureManagedBootstrap({ cwd });
-const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd });
 const ORIGINAL = 'model = "gpt-test"\n\n[features]\nhooks = true\n';
 
 describe("Codex config.toml read-modify-writes are judged first (workspaces-o9o.182)", () => {

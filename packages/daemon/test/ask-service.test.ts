@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, vi } from "vitest";
 import { AskService, type AskDeps } from "../src/domain/ask-service.js";
 import type { PsEntry } from "../src/domain/ps-projection.js";
@@ -15,7 +16,7 @@ function makeDeps(overrides?: Partial<AskDeps>): AskDeps {
     },
     rigRepo: {
       findRigsByName: vi.fn((_name: string): Rig[] => [
-        { id: mintRigId("rig-1"), name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+        { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
       getRig: vi.fn(() => null),
     },
@@ -253,7 +254,7 @@ describe("AskService", () => {
       },
       rigRepo: {
         findRigsByName: vi.fn((_name: string): Rig[] => [
-          { id: mintRigId("rig-1"), name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+          { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
         ]),
         getRig: vi.fn(() => ({
           rig: { id: "rig-1", name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },

@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, vi } from "vitest";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -88,7 +89,7 @@ function memFs(initial: Record<string, string> = {}, links: Record<string, strin
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
-  updatedAt: "", cwd: "/project", ...extra,
+  updatedAt: timeTextOf(""), cwd: "/project", ...extra,
 });
 const cm = (extra: Partial<NodeBinding> = {}) => binding({ codeMode: true, ...extra } as Partial<NodeBinding>);
 const adapterWith = (tmux: MockTmux, fsOps: ClaudeAdapterFsOps = memFs().ops, managed?: ClaudeManagedLaunch) =>

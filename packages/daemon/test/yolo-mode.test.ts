@@ -1,3 +1,4 @@
+import { timeTextOf } from "../src/domain/time-values.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vitest";
@@ -49,7 +50,7 @@ function mockFs(): ClaudeAdapterFsOps {
   } as ClaudeAdapterFsOps;
 }
 function makeBinding(cwd = "/project"): NodeBinding {
-  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd };
 }
 async function claudeLaunchCmd(): Promise<string> {
   const tmux = mockTmux();
