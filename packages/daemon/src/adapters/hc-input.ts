@@ -200,7 +200,7 @@ export class HcInput {
       beforeInput?.();
       await this.client.call("terminal.keys", { terminal: options.terminalAddress ?? hcTerminalName(target), keys: mapped.keys }, { timeoutMs: this.timing.deliveryTimeoutMs });
       return { ok: true };
-    }, options.guardIdentity);
+    }, options.guardIdentity, options.terminalAddress);
   }
 
   /** Run a POSIX command in the seat's shell. The command travels in a 0600 script that removes itself, so a secret in it
@@ -287,7 +287,7 @@ export class HcInput {
         ...(options.wait ? { wait: true, ...(options.waitTimeoutSec !== undefined ? { timeout: options.waitTimeoutSec } : {}) } : {}),
       }, { timeoutMs, ...(held ? { hold: held.hold } : {}) });
       return { ok: true, started: sent.started ?? null, status: sent.status ?? null, turn: sent.turn, ...(sent.wait !== undefined && sent.wait !== null ? { wait: sent.wait } : {}) };
-    }, options.guardIdentity);
+    }, options.guardIdentity, options.terminalAddress);
     if (result.ok || result.code !== "delivery_outcome_unknown") { if (held) this.heldSends.release(held.id); return result; }
     if (!held) return { ...result, heldLost: "not_held: too many sends are already being held" };
     if (this.heldSends.state(held.id).kind === "unknown") { this.heldSends.release(held.id); return result; }  // the call failed without ever holding
@@ -299,12 +299,12 @@ export class HcInput {
 
   // ---- internals
 
-  private async guarded<T>(target: string, op: (check: () => void) => Promise<T | Failure>, node?: NodeId): Promise<T | Failure> {
+  private async guarded<T>(target: string, op: (check: () => void) => Promise<T | Failure>, node?: NodeId, address?: string): Promise<T | Failure> {
     const guard = this.options.guard;
     try {
       if (node !== undefined) {
-        if (!guard?.inputNode || !guard.checkInputNode) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
-        return await guard.inputNode(node, () => op(() => guard.checkInputNode!(node)));
+        if (!guard?.inputNode || !guard.checkInputNode || address === undefined) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
+        return await guard.inputNode(node, address, () => op(() => guard.checkInputNode!(node, address)));
       }
       if (!guard) return await op(() => {});
       const admission = this.options.admission;

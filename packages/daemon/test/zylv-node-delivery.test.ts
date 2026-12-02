@@ -105,9 +105,25 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     try {
       await guard.operation("shared@rig", () => {
         unique = false;
-        expect(() => guard.checkInputNode(current.nodeId)).toThrow(/node address.*unavailable/i);
+        expect(() => guard.checkInputNode(current.nodeId, "t1")).toThrow(/node address.*unavailable/i);
         return Promise.resolve();
       }, undefined, current.nodeId);
+    } finally { db.close(); }
+  });
+
+  it("rejects an old address after a lifecycle lease intentionally rebinds", async () => {
+    const db = createDb();
+    db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
+    db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+    let current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
+    const guard = new SeatDeliveryGuard(db, () => current, () => current, () => true);
+    try {
+      await guard.lifecycle([current.nodeId], () => {
+        current = { ...current, occupant: "generation-b", pane: "t2" };
+        guard.rebindLifecycle(current.nodeId);
+        expect(() => guard.checkInputNode(current.nodeId, "t1")).toThrow(/node address.*changed/i);
+        return Promise.resolve();
+      });
     } finally { db.close(); }
   });
 });

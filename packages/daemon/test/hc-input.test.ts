@@ -261,13 +261,13 @@ describe("the delivery guard", () => {
   it("keeps node-targeted sends and keys on the verified HC address under the node lease", async () => {
     const node = nodeId("n1"); const checked: string[] = [];
     const guard: HcInputGuard = { input: (_seat, fn) => fn(), checkInput: () => { throw new Error("name guard used"); },
-      inputNode: (id, fn) => { checked.push(`lease:${id}`); return fn(); }, checkInputNode: (id) => { checked.push(`check:${id}`); } };
+      inputNode: (id, address, fn) => { checked.push(`lease:${id}:${address}`); return fn(); }, checkInputNode: (id, address) => { checked.push(`check:${id}:${address}`); } };
     const { client, calls } = fakeClient({ "terminal.get": terminal(), "terminal.send": { turn: 1 }, "terminal.keys": {} });
     const input = new HcInput(client, fakeAttach(null).opener, { guard });
     expect((await input.submitText(SEAT, "hello", { terminalAddress: "t4", guardIdentity: node })).ok).toBe(true);
     expect((await input.sendKeys(SEAT, ["Enter"], undefined, { terminalAddress: "t4", guardIdentity: node })).ok).toBe(true);
     expect(calls.map((call) => [call.method, call.params.terminal])).toEqual([["terminal.send", "t4"], ["terminal.get", "t4"], ["terminal.keys", "t4"]]);
-    expect(checked).toEqual(["lease:n1", "check:n1", "lease:n1", "check:n1"]);
+    expect(checked).toEqual(["lease:n1:t4", "check:n1:t4", "lease:n1:t4", "check:n1:t4"]);
   });
 
   it("refuses a node-targeted write when the node lease is unavailable", async () => {
