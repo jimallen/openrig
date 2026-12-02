@@ -1017,7 +1017,7 @@ describe("persona raw delivery evidence", () => {
     const fs = { ...mockFs({ "/rig/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/rig/bytes.md", ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], makeBinding(), send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);

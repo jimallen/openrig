@@ -837,7 +837,7 @@ describe("Pi persona raw delivery evidence", () => {
     const adapter = adapterWith(fs, mockTmux());
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/work" };
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], binding, send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
