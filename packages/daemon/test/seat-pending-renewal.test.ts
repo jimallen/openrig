@@ -50,6 +50,11 @@ describe("pending seat renewal", () => {
     await f.sweep.sweep();
     expect(f.calls).toEqual([]); expect(f.row.state).toBe("expired");
   });
+  it("expires a pending request even while its seat is working", async () => {
+    const f = fixture(); f.row.expiresAt = now.toISOString(); f.facts.liveState = "working";
+    await f.sweep.sweep();
+    expect(f.calls).toEqual([]); expect(f.row.state).toBe("expired");
+  });
   it("expiry during the final check prevents a claim", async () => {
     const f = fixture(); f.ports.hold = () => { f.row.expiresAt = now.toISOString(); return Promise.resolve(null); };
     await f.sweep.sweep();
