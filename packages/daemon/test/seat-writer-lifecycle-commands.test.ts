@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 // workspaces-pocg.9.25b2: the seat lifecycle's audited commands on the SQLite seat writer. Each is ONE transaction: the base write, then the
 // core's event appended on the same connection. A failure after the first write rolls the whole command back (a test-only trigger makes the
 // event append abort). The permission selection validates the managed launch INSIDE its transaction (CoS 02:25Z), proved by an interleaving
@@ -126,7 +127,7 @@ describe("a seat that is gone is refused by every command: nothing written, no e
     else expect(() => act(w)).toThrow(refusal);
     expect(events(w.raw)).toEqual([]);
     expect(sessionsOf(), "no session row changed").toBe(sessionsBefore);
-    expect(new NativePermissionStore(w.raw).read(w.node.id)).toBeNull();
+    expect(new NativePermissionStore(new SqliteNativePermissionRecords(w.raw)).read(w.node.id)).toBeNull();
   });
 });
 
@@ -217,7 +218,7 @@ describe("selectPermissions validates the managed launch inside its transaction"
     expect(() => w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "full_bypass" }, actor: "op", reason: "r", validation }))
       .toThrow("Claude managed launch context changed during capability discovery/input; retry explicitly.");
     expect(order, "the interleaving happened: the target moved at entry, then the check ran").toEqual(["entry", "validation"]);
-    expect(new NativePermissionStore(w.raw).read(w.node.id)).toBeNull();
+    expect(new NativePermissionStore(new SqliteNativePermissionRecords(w.raw)).read(w.node.id)).toBeNull();
     expect(events(w.raw)).toEqual([]);
   });
 
@@ -230,7 +231,7 @@ describe("selectPermissions validates the managed launch inside its transaction"
     // The control shows an unchanged target commits; the order of entry and check is the refusal row's to prove.
     expect(order).toContain("validation");
     expect(result).toMatchObject({ changed: true, from: null });
-    expect(new NativePermissionStore(w.raw).read(w.node.id)).toMatchObject({ runtime: "codex", mode: "full_bypass" });
+    expect(new NativePermissionStore(new SqliteNativePermissionRecords(w.raw)).read(w.node.id)).toMatchObject({ runtime: "codex", mode: "full_bypass" });
     expect(events(w.raw).map((e) => e.type)).toEqual(["node.permissions_changed"]);
   });
 
@@ -241,7 +242,7 @@ describe("selectPermissions validates the managed launch inside its transaction"
     w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "op", reason: "r", validation: null });
     expect(w.writer.selectPermissions(w.id, { runtime: "codex", to: { runtime: "codex", mode: "floor" }, actor: "other", reason: "new reason", validation: null }))
       .toMatchObject({ changed: false, event: null });
-    expect(new NativePermissionStore(w.raw).read(w.node.id)).toMatchObject({ actor: "op", reason: "r" });
+    expect(new NativePermissionStore(new SqliteNativePermissionRecords(w.raw)).read(w.node.id)).toMatchObject({ actor: "op", reason: "r" });
     expect(events(w.raw)).toHaveLength(1);
   });
 });

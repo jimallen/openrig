@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -65,7 +66,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     const rig = rigRepo.createRig("restore-test");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restore-pod", rig.id, "Test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code", podId: "restore-pod", ...(remoteControl ? { remoteControl: true } : {}) });
-    new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained posture");
+    new NativePermissionStore(new SqliteNativePermissionRecords(db)).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained posture");
     const name = "exec-cos@restore-test";
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
@@ -100,7 +101,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
       claudeManagedLaunch: { prepare: async () => ({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => {}, configDir: "/fixture", executable: "/opt/claude.exe" }) } as unknown as ClaudeManagedLaunch,
       fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
+    const restore = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
       codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses });
     const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
@@ -137,7 +138,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "claude"),
     } as unknown as TmuxAdapter;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const restore = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore,
+    const restore = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore,
       nodeLauncher, tmuxAdapter: tmux, claudeResume, codexResume });
     expect((await restore.restore(snapshot.id)).ok).toBe(true);
     const calls = (claudeResume.resume as unknown as { mock: { calls: unknown[][] } }).mock.calls;

@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -75,7 +76,7 @@ describe("startup prompt submission", () => {
       deliverStartup: vi.fn(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : async () => ({ delivered: 0, failed: [] })),
       launchHarness: vi.fn(async () => ({ ok: true })), checkReady: vi.fn(async () => ({ ready: true })),
     } as unknown as RuntimeAdapter;
-    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
+    const orch = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
       tmuxAdapter: tmux as unknown as TmuxAdapter, readFile, sleep });
     const start = (overrides: Partial<StartupInput> = {}) => orch.startNode({ rigId: rig.id, nodeId: node.id, sessionId: session.id,
       binding: { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,

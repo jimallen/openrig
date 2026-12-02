@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
@@ -208,7 +209,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     } as any;
 
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db),
@@ -345,7 +346,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     } as any;
 
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db),
@@ -540,7 +541,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     } as any;
 
     const restoreNodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db),
@@ -590,7 +591,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "codex"),
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
@@ -626,7 +627,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "claude"),
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
@@ -671,7 +672,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
         listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => runtime === "codex" ? "codex" : "claude"),
       } as any;
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-      const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+      const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
         db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
         snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
         nodeLauncher, tmuxAdapter: mockTmux, claudeResume, codexResume,
@@ -707,7 +708,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []), getPaneCommand: vi.fn(async () => "codex"),
     } as any;
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
-    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(ctx.db), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
+    const restoreOrch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,

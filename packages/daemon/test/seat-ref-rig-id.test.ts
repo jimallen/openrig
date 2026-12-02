@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -32,7 +33,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    status = new SeatStatusService({ nativePermissions: new NativePermissionStore(rigRepo.db), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
+    status = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo, inventory: inventoryOver(rigRepo.db) });
     lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") }));
   });
   afterEach(() => db.close());

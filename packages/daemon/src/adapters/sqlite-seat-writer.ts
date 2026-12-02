@@ -19,6 +19,7 @@ import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { NativePermissionSelection } from "../domain/native-permission-selection.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
 import { writeSeatMcpServer, type StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
 import { RigRepository } from "../domain/rig-repository.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
@@ -239,7 +240,7 @@ export class SqliteSeatWriter implements SeatWriter {
   }
 
   selectPermissions(id: SeatId, input: { runtime: string; to: NativePermissionSelection | null; actor: string; reason: string; validation: ManagedLaunchValidation | null }): PermissionSelectionResult {
-    const store = new NativePermissionStore(this.db);
+    const store = new NativePermissionStore(new SqliteNativePermissionRecords(this.db));
     return this.db.transaction((): PermissionSelectionResult => {
       // The managed launch is validated INSIDE the transaction, before the runtime re-check and any read or write (CoS 02:25Z).
       input.validation?.assertCurrent();

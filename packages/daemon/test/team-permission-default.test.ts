@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -31,7 +32,7 @@ function fixture(runtime: string, name = "workshop") {
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.builder"), { runtime, cwd: "/inert/project" });
-  const store = new NativePermissionStore(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName(`dev-builder@${name}`));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/project", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
@@ -108,7 +109,7 @@ describe("team launch permission defaults", () => {
       const launchHarness = vi.fn(async (_binding: NodeBinding) => ({ ok: false as const, error: "inert boundary" }));
       const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
         deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(f.db), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id, binding: f.binding,
         adapter, plan: { entries: [] } as never, resolvedStartupFiles: [], startupActions: [] });
       expect(launchHarness.mock.calls[0]![0]).toMatchObject({ teamPermissionDefault: true, kernelAuthority: false });
@@ -117,7 +118,7 @@ describe("team launch permission defaults", () => {
       const f = fixture(runtime), t = transport();
       const actual = runtime === "codex" ? new CodexResumeAdapter(t.tmux, t) : new ClaudeResumeAdapter(t.tmux);
       const resume = (...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args);
-      const ctx = { db: f.db, nativePermissions: new NativePermissionStore(f.db), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db),
+      const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db),
         claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
       await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, f.session.sessionName,
         runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");

@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { launchHostOf } from "./helpers/host-environment.js";
@@ -117,7 +118,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
         readinessTimeoutMs: 3000, sleep,
@@ -175,7 +176,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
         // Production-shaped resolver: DECLARES addresses; the service existence-
@@ -245,7 +246,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       },
       async checkReady() { return ready; },
     };
-    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
       readinessTimeoutMs: 1500, sleep,

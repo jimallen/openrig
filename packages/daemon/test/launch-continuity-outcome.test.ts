@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 // workspaces-mo3k (sl1 regression, P1): nodes.continuity_outcome was written only by the handover service (fork -> 'forked') and the
 // lifecycle service ('fresh'/'failed'), never by restore or launch. A seat forked by a handover and later restored onto its own id
@@ -70,7 +71,7 @@ function forkedThenEnded() {
   db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
-  const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+  const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
     guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),

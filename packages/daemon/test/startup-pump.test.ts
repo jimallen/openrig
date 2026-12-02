@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 // S4g, startup text through the pump: the real StartupOrchestrator, MessagePump, MessageStore and delivery guard on a real database; only the gate, the
@@ -116,7 +117,7 @@ describe("startup text through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
     db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });

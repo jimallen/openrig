@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -133,7 +134,7 @@ describe("StartupOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = createFullTestDb();
     try {
-      expect(() => new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      expect(() => new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
         db, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: tmux,
       })).toThrow("StartupOrchestrator: sessionRecords must share the same db handle");
     } finally { otherDb.close(); }
@@ -145,7 +146,7 @@ describe("StartupOrchestrator", () => {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
       : (opts ?? {});
-    return new StartupOrchestrator({ nativePermissions: new NativePermissionStore(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    return new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
       sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
       eventBus,

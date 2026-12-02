@@ -4,6 +4,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { HandoverSeat, SeatHandoverFacts } from "../domain/seat-handover-persistence.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
 import { readSeatEffort } from "../domain/seat-effort.js";
 import { discoverResumeToken } from "../domain/agent-images/resume-token-discovery.js";
 import { AppliedLaunchObservationStore } from "../domain/applied-launch-observation-store.js";
@@ -54,7 +55,7 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
       askInModal: row.ask_in_modal === 1, codeMode: row.code_mode === 1, claudeConfigDir: row.claude_config_dir };
   }
 
-  launchOverride(nodeId: NodeId, runtime: string) { return new NativePermissionStore(this.db).launchOverride(nodeId, runtime); }
+  launchOverride(nodeId: NodeId, runtime: string) { return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(nodeId, runtime); }
   effort(nodeId: NodeId) { return readSeatEffort(this.db, nodeId); }
   discoverResumeToken(source: string) { return discoverResumeToken(this.db, source); }
   invalidateLaunchObservation(generation: string): void { new AppliedLaunchObservationStore(this.db).invalidateGeneration(generation); }

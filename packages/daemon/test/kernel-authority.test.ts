@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -35,7 +36,7 @@ function fixture(runtime: string, name = "kernel") {
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, cwd: "/inert/kernel" });
-  const store = new NativePermissionStore(db), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName("operator.agent@kernel"));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/kernel", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
@@ -143,7 +144,7 @@ describe("kernel operational launch default", () => {
       const launchHarness = vi.fn(async () => ({ ok: false as const, error: "inert boundary" }));
       const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
         deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(f.db), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const orchestrator = new StartupOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
         binding: { ...f.binding, kernelAuthority: false }, adapter, plan: { entries: [] } as never,
         resolvedStartupFiles: [], startupActions: [], isRestore: mode === "resume",
@@ -157,7 +158,7 @@ describe("kernel operational launch default", () => {
     const f = fixture(runtime), t = transport();
     const actual = runtime === "codex" ? new CodexResumeAdapter(t.tmux) : new ClaudeResumeAdapter(t.tmux);
     const resume = vi.fn((...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args));
-    const ctx = { db: f.db, nativePermissions: new NativePermissionStore(f.db), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new AppliedLaunchObservationStore(f.db),
+    const ctx = { db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new AppliedLaunchObservationStore(f.db),
       claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
     await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
     assertGrant(t.send.mock.calls[0]![1], runtime);

@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { admitAnyTask } from "./helpers/admit-any-task.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -163,7 +164,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
         appliedLaunch: observeClaudePermission("--dangerously-skip-permissions"),
       })),
     });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db2), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
@@ -309,7 +310,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db2), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
@@ -456,7 +457,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
       canResume: vi.fn((t: string | null) => t === "claude_id"),
       resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
     });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db2), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
       nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),
@@ -540,7 +541,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         const store: Record<string, string> = {};
         return { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as ClaudeAdapterFsOps;
       })(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
-      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db2), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
         db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         listProcesses: async () => [
@@ -697,7 +698,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
         canResume: vi.fn((t: string | null) => t === "claude_id"),
         resume: vi.fn(async (): Promise<ResumeResult> => ({ ok: true })),
       });
-      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db2), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
+      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
         db: db2, rigRepo: rigRepo2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
         nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: new SqliteSessionRecords(sessionRegistry2.db), eventBus: eventBus2, tmuxAdapter: tmux }),

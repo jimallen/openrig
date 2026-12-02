@@ -1,4 +1,5 @@
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -200,7 +201,7 @@ describe("RestoreOrchestrator", () => {
   }) {
     const tmux = opts?.tmux ?? mockTmux();
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
-    return new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    return new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: opts?.claude ?? mockClaudeResume(),
@@ -572,7 +573,7 @@ describe("RestoreOrchestrator", () => {
     const otherRepo = new RigRepository(otherDb);
     const tmux = mockTmux();
 
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo: otherRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)).db), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -584,7 +585,7 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on a snapshotRepo that writes through another handle", () => {
     const otherDb = setupDb();
     const tmux = mockTmux();
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), snapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -595,7 +596,7 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on a checkpointStore that writes through another handle", () => {
     const otherDb = setupDb();
     const tmux = mockTmux();
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -606,7 +607,7 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on a sessionRecords port that reads and writes through another handle", () => {
     const otherDb = setupDb();
     const tmux = mockTmux();
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -628,7 +629,7 @@ describe("RestoreOrchestrator", () => {
     });
     const tmux = mockTmux();
 
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture: otherSnapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -648,7 +649,7 @@ describe("RestoreOrchestrator", () => {
       eventBus: otherEventBus, tmuxAdapter: tmux, host: launchHostOf(tmux),
     });
 
-    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    expect(() => new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher: otherLauncher,
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -1220,7 +1221,7 @@ describe("RestoreOrchestrator", () => {
       return "";
     });
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: realTmux, host: launchHostOf(realTmux) });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: realTmux, host: hostOfAdapter(realTmux),
       claudeResume: mockClaudeResume(),
@@ -4469,7 +4470,7 @@ describe("RestoreOrchestrator", () => {
     // of capture-tick outcomes.
 
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), transcriptStore });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: mockClaudeResume(),
@@ -4504,7 +4505,7 @@ describe("RestoreOrchestrator", () => {
     tmux.createSession = createSessionSpy;
 
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
-    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: mockClaudeResume(),
@@ -4539,7 +4540,7 @@ describe("RestoreOrchestrator", () => {
       tmux.createSession = createSessionSpy;
 
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
-      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(),
@@ -5611,7 +5612,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
-      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
@@ -5974,7 +5975,7 @@ describe("RestoreOrchestrator", () => {
     listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>,
   ) {
     const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
-    return new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+    return new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
       claudeResume: claude, codexResume: mockCodexResume(), listProcesses: listProcesses ?? nativeProcessListerOf(createNodeProcessTable()),
@@ -6678,7 +6679,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
-      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+      const orch = new RestoreOrchestrator({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, rigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
         claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
       });

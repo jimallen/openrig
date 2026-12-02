@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 // workspaces-pocg.9.25b1: the questions SeatLifecycleService now asks its ports, pinned where they live. Each row seeds a case where a wrong
 // answer is visible: two orderings that differ, a detached row against exited and superseded ones, a seat posture unlike its rig's, a
@@ -95,7 +96,7 @@ describe("SeatReader: the lifecycle's seat questions", () => {
   it("permissionLaunchOverride answers the saved selection for the runtime asked about", () => {
     const w = world();
     try {
-      new NativePermissionStore(w.db).write(w.node.id, { runtime: "codex", mode: "full_bypass" }, "operator", "pin");
+      new NativePermissionStore(new SqliteNativePermissionRecords(w.db)).write(w.node.id, { runtime: "codex", mode: "full_bypass" }, "operator", "pin");
       expect(new SqliteSeatReader(w.db).permissionLaunchOverride(seatId(w.rig.id, w.node.logicalId), "codex"))
         .toMatchObject({ launchPosture: "full_bypass", kernelAuthority: false });
     } finally { w.db.close(); }

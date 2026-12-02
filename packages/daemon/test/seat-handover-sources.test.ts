@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -117,7 +118,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   }
 
   function newService(): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(rigRepo.db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(rigRepo.db)), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,

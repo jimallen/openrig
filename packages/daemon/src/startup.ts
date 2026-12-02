@@ -7,6 +7,7 @@ import { nodeStateFs } from "./adapters/node-slack-state-files.js";
 import { SqliteSeatHistoryFacts } from "./adapters/sqlite-seat-history-facts.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import { resolveSharedCodexHome } from "./domain/shared-codex-home.js";
 import { SqliteSliceIndexes } from "./adapters/sqlite-slice-indexes.js";
 import { SqliteContextUsageSamples } from "./adapters/sqlite-context-usage-samples.js";
@@ -1026,7 +1027,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const startupStore = sqliteStartupReadPorts(db);
   const { startupRecords } = startupStore;
   const seatHistory = new SqliteSeatHistoryFacts(db);
-  const restoreOrchestrator = new RestoreOrchestrator({ seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(db), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
+  const restoreOrchestrator = new RestoreOrchestrator({ seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
     notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
@@ -1190,7 +1191,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(db), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {

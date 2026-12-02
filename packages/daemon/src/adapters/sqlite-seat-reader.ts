@@ -22,6 +22,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../domain/seat/seat-reader.js";
 import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
 import { switchedOnNames } from "../domain/seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
@@ -155,7 +156,7 @@ export class SqliteSeatReader implements SeatReader, SqliteConnectionHolder {
   permissionLaunchOverride(id: SeatId, runtime: string) {
     const node = nodeOfSeat(this.db, id);
     if (!node) throw new Error(`sqlite-seat-reader: no seat ${id.logicalId} in rig ${id.rig} to read a permission selection for`);
-    return new NativePermissionStore(this.db).launchOverride(node, runtime);
+    return new NativePermissionStore(new SqliteNativePermissionRecords(this.db)).launchOverride(node, runtime);
   }
 
   mcpServersOn(id: SeatId): string[] | null {

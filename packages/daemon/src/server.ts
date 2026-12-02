@@ -4,6 +4,7 @@ import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.
 import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
+import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
@@ -615,7 +616,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   const rigDb = deps.rigRepo.db;
   const continuityStates = new SqliteContinuityStates(rigDb);
   // The seat routes' native permission store, on the rig database the seat status read used before it was handed in (workspaces-pocg.15.4).
-  const nativePermissions = new NativePermissionStore(rigDb);
+  const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));
   // Hard runtime invariant: all domain services must share the same db handle.
   if (deps.rigRepo.db !== deps.eventBus.db) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");

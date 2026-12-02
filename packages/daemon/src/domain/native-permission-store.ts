@@ -1,14 +1,15 @@
-import type Database from "better-sqlite3";
 import type { NodeBinding } from "./runtime-adapter.js";
 import { permissionBindingOverride, type NativePermissionSelection } from "./native-permission-selection.js";
 import { builtinLaunchPosture } from "./permission-policy/policy-ref.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { NativePermissionRecords } from "./native-permission-records.js";
+import type { TimeText } from "./time-values.js";
 
 export interface StoredNativePermissionSelection extends NativePermissionSelection {
   actor: string;
   reason: string;
-  updatedAt: string;
+  updatedAt: TimeText;
 }
 
 export type PermissionModeSource = "explicit" | "member_spec" | "rig_spec" | "kernel_default" | "system_default";
@@ -23,21 +24,18 @@ export interface ResolvedSeatPermission {
 
 /** The stable node owns the desired setting. Native history and current processes are untouched. */
 export class NativePermissionStore {
-  constructor(private readonly db: Database.Database) {}
+  /** Its records come through the NativePermissionRecords port (workspaces-pocg.15.4); every decision stays here. */
+  constructor(private readonly records: NativePermissionRecords) {}
 
   /** Kernel is the persisted class-of-one rig, never a pane-name or cwd heuristic.
    * Authored policies and named Codex profiles keep their existing meaning. */
   private launchDefault(nodeId: NodeId, runtime: string): "kernel" | "team" | undefined {
     if (runtime !== "claude-code" && runtime !== "codex") return undefined;
     try {
-      const row = this.db.prepare(`SELECT r.name, n.permission_policy AS member_policy,
-        r.permission_policy AS rig_policy, n.codex_config_profile AS profile
-        FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?`).get(nodeId) as {
-          name: string; member_policy: string | null; rig_policy: string | null; profile: string | null;
-        } | undefined;
-      if (!row || row.member_policy != null || row.rig_policy != null
-        || (runtime === "codex" && row.profile?.trim())) return undefined;
-      return row.name === "kernel" ? "kernel" : "team";
+      const facts = this.records.launchDefaultFactsOf(nodeId);
+      if (!facts || facts.memberPolicy != null || facts.rigPolicy != null
+        || (runtime === "codex" && facts.codexProfile?.trim())) return undefined;
+      return facts.rigName === "kernel" ? "kernel" : "team";
     } catch {
       // This optional default must not block otherwise supported launches when
       // its metadata lookup is unavailable. Keep the existing permission path.
@@ -59,27 +57,21 @@ export class NativePermissionStore {
   }
 
   read(nodeId: NodeId): StoredNativePermissionSelection | null {
-    const row = this.db.prepare("SELECT * FROM node_permission_selections WHERE node_id = ?").get(nodeId) as {
-      runtime: string; mode: string; actor: string; reason: string; updated_at: string;
-    } | undefined;
+    const row = this.records.selectionOf(nodeId);
     if (!row) return null;
     if ((row.runtime !== "codex" && row.runtime !== "claude-code") || !/^[A-Za-z][A-Za-z0-9_]*$/.test(row.mode)
       || (row.runtime === "codex" && row.mode !== "floor" && row.mode !== "full_bypass")) {
       throw new Error("Invalid persisted native permission selection; launch refused.");
     }
-    return { runtime: row.runtime, mode: row.mode, actor: row.actor, reason: row.reason, updatedAt: row.updated_at };
+    return { runtime: row.runtime, mode: row.mode, actor: row.actor, reason: row.reason, updatedAt: row.updatedAt };
   }
 
   write(nodeId: NodeId, selection: NativePermissionSelection | null, actor: string, reason: string): void {
     if (!selection) {
-      this.db.prepare("DELETE FROM node_permission_selections WHERE node_id = ?").run(nodeId);
+      this.records.clearSelection(nodeId);
       return;
     }
-    this.db.prepare(`INSERT INTO node_permission_selections (node_id, runtime, mode, actor, reason, updated_at)
-      VALUES (?, ?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(node_id) DO UPDATE SET runtime=excluded.runtime, mode=excluded.mode,
-        actor=excluded.actor, reason=excluded.reason, updated_at=excluded.updated_at`)
-      .run(nodeId, selection.runtime, selection.mode, actor, reason);
+    this.records.saveSelection(nodeId, selection, actor, reason);
   }
 
   resolve(nodeId: NodeId, runtime: string): ResolvedSeatPermission {
@@ -109,31 +101,20 @@ export class NativePermissionStore {
     let rigPosture: string | null = null;
 
     try {
-      const nodeRow = this.db.prepare(
-        "SELECT permission_policy, policy_launch_posture, rig_id FROM nodes WHERE id = ?"
-      ).get(nodeId) as {
-        permission_policy?: string | null;
-        policy_launch_posture?: string | null;
-        rig_id?: RigId | null;
-      } | undefined;
+      const nodeRow = this.records.nodePolicyOf(nodeId);
 
       if (nodeRow) {
-        memberPolicy = nodeRow.permission_policy ?? null;
-        nodePosture = nodeRow.policy_launch_posture ?? null;
-        rigId = nodeRow.rig_id ?? null;
+        memberPolicy = nodeRow.permissionPolicy;
+        nodePosture = nodeRow.launchPosture;
+        rigId = nodeRow.rigId;
       }
 
       if (rigId) {
-        const rigRow = this.db.prepare(
-          "SELECT permission_policy, rig_policy_launch_posture FROM rigs WHERE id = ?"
-        ).get(rigId) as {
-          permission_policy?: string | null;
-          rig_policy_launch_posture?: string | null;
-        } | undefined;
+        const rigRow = this.records.rigPolicyOf(rigId);
 
         if (rigRow) {
-          rigPolicy = rigRow.permission_policy ?? null;
-          rigPosture = rigRow.rig_policy_launch_posture ?? null;
+          rigPolicy = rigRow.permissionPolicy;
+          rigPosture = rigRow.launchPosture;
         }
       }
     } catch {

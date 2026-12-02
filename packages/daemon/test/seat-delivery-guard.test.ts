@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
@@ -383,7 +384,7 @@ function httpFixture(withOutbox = true) {
   const { rigEdges } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
     setContextValue(c,"rigEdges",rigEdges);
-    c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(f.rigRepo.db));
+    c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.rigRepo.db)));
     c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.rigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
     c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
   });

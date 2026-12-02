@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SeatInventory } from "../src/domain/node-inventory.js";
@@ -25,7 +26,7 @@ function fixture() {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
   const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; queueRepo: { itemReads: SqliteQueueItems } } }>();
-  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, new SqliteRigEventLog(db))); c.set("seatInventory", inventoryOver(db)); c.set("nativePermissions", new NativePermissionStore(db)); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
+  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, new SqliteRigEventLog(db))); c.set("seatInventory", inventoryOver(db)); c.set("nativePermissions", new NativePermissionStore(new SqliteNativePermissionRecords(db))); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
   app.route("/seat", seatRoutes);
   app.route("/rigs/:rigId/nodes", nodesRoutes);
   return { app, rig };

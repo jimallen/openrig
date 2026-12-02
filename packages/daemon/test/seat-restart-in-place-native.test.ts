@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 // OPR.0.7.0.5 — native harness for the in-place restart: terminals on a PRIVATE hc core (helpers/hc-scratch.ts: own HOME,
 // HC_SESSION and XDG paths, a verified stop at the end), a compiled stub `codex` (no real Codex, no account, no credentials),
 // the REAL CodexRuntimeAdapter, the REAL HcAdapter, and the production route factory with its default process and /proc
@@ -154,7 +155,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     updateResumeToken(setupApp.sessionRegistry, session.id, "codex_id", TOKEN, "scrape");
 
     // The running Codex starts with exactly the flags the seat's managed relaunch composes.
-    const override = new NativePermissionStore(db).launchOverride(node.id, "codex");
+    const override = new NativePermissionStore(new SqliteNativePermissionRecords(db)).launchOverride(node.id, "codex");
     const built = await adapter.buildResumeCommand({
       id: "", nodeId: node.id, attachmentType: "hc", tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd: work, launchPosture: "floor",

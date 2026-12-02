@@ -1,3 +1,4 @@
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
@@ -215,7 +216,7 @@ const ROWS: Row[] = [
   { site: "domain/event-bus.ts", text: "EventBus: the event log must write through the same database connection as the bus's own (db)",
     act: (db, other) => new EventBus(db, on(other).eventLog) },
   { site: "domain/seat-status-service.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
-    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(db) }) },
+    act: (db, other) => new SeatStatusService({ rigRepo: on(db).rigRepo, eventLog: on(other).eventLog, inventory: on(db).inventory, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)) }) },
 
   // ---- watchdog jobs readers ----
   { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
