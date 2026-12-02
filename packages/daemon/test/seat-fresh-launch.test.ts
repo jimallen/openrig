@@ -6,6 +6,8 @@ import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js"
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import path from "node:path";
+import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { getOpenRigHome } from "../src/openrig-compat.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -933,6 +935,49 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(launchOpts).toEqual({ name: seat.sessionName, resumeToken: undefined });
     const event = db.prepare("SELECT payload FROM events WHERE type = 'seat.fresh_launched' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
     expect(JSON.parse(event.payload)).toMatchObject({ nativeSessionId: "codex-fresh-uuid" });
+  });
+
+  // workspaces-xitf: a running Codex seat whose own CODEX_HOME cannot be made is refused BEFORE its occupant is stopped. The run's
+  // OpenRig home is pointed at a fresh folder (inside the hermetic one, which the harness removes) where codex-seats is a file.
+  describe("a running Codex seat's own CODEX_HOME is judged before the stop (workspaces-xitf)", () => {
+    function codexHomeUnder(blocked: boolean) {
+      const home = mkdtempSync(path.join(getOpenRigHome(), "xitf-"));
+      if (blocked) writeFileSync(path.join(home, "codex-seats"), "a file where the seat homes' folder must go");
+      vi.stubEnv("OPENRIG_HOME", home);
+    }
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it("a home that cannot be made refuses while the seat still runs: nothing is stopped, superseded or launched", async () => {
+      const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
+      paneCommand = "codex";
+      codexHomeUnder(true);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh over a broken seat home" });
+
+      // The reported symptom first: the running occupant was stopped and the seat left down.
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old"); // no session was made in its place
+      expect(result).toMatchObject({ ok: false, code: "launch_failed", guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." });
+      expect(JSON.stringify(result)).toContain("this Codex seat's own CODEX_HOME could not be made");
+      expect(sessionRegistry.getBindingForNode(seat.node.id)?.tmuxPane).toBe("%old");
+      expect(invalidations).toHaveLength(0);
+      expect(db.prepare("SELECT status FROM sessions WHERE node_id = ?").all(seat.node.id)).toEqual([{ status: "running" }]);
+    });
+
+    it("CONTROL: a home that can be made stops the occupant and launches on the seat's own home", async () => {
+      const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
+      harnessResult = { ok: true, resumeToken: "codex-fresh-uuid", resumeType: "codex_thread_id" };
+      paneCommand = "codex";
+      codexHomeUnder(false);
+
+      const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh over a sound seat home" });
+
+      expect(result, JSON.stringify(result)).toMatchObject({ ok: true, status: "ready" });
+      expect(killed).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%fresh");
+      expect(statSync(path.join(getOpenRigHome(), "codex-seats")).isDirectory()).toBe(true);
+    });
   });
 
   it.each([[true], [false]])("a fresh launch binds the seat's persisted remote_control declaration (%s) onto the launch binding", async (remoteControl) => {

@@ -437,6 +437,9 @@ module.
   `codex_seat_home_failed`, naming the failure, before a session is made or the retiree is
   touched. A Codex seat never launches on the shared `CODEX_HOME`. A shared entry that is
   simply absent is skipped inside the seeding and is not a failure.
+  `SeatLifecycleService.launchFresh` calls the same `NodeLauncher.prepareCodexSeatHome` before it
+  stops a running Codex seat, as it judges the seat's folder and Claude home, so the refusal
+  (`launch_failed`, naming the failure) leaves the seat running (workspaces-xitf).
 
 ## See also
 

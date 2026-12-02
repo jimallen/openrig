@@ -170,6 +170,45 @@ export class NodeLauncher {
     this.credentialFiles = deps.credentialFiles;
   }
 
+  /**
+   * Make (or refresh) a Codex seat's own CODEX_HOME, as a launch under `sessionName` would. Seeding is safe beside a running
+   * occupant of the same seat: it is built for concurrent launches of one seat (atomic writes, copy-once, move-aside
+   * under a claimed name), and the launch repeats it. workspaces-xitf: a fresh launch calls this BEFORE it stops the live
+   * occupant, so a seat whose home cannot be made is refused while it still runs.
+   */
+  async prepareCodexSeatHome(logicalId: LogicalId, sessionName: SessionName): Promise<
+    | { ok: true; path: string; warnings: string[] }
+    | { ok: false; code: "codex_home_invalid" | "seat_credential_refused" | "codex_seat_home_failed"; message: string }
+  > {
+    try {
+      const seatHome = await ensureCodexSeatHome(sessionName, {
+        host: this.host,
+        openrigHome: this.sessionEnv["OPENRIG_HOME"],
+        sharedCodexHome: this.sessionEnv["CODEX_HOME"],
+        ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
+        credentialFiles: this.credentialFiles,
+      });
+      return { ok: true, path: seatHome.path, warnings: seatHome.warnings };
+    } catch (err) {
+      // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made.
+      if (err instanceof InvalidSharedCodexHomeError) {
+        return { ok: false, code: "codex_home_invalid", message: `${logicalId}: ${err.message}` };
+      }
+      if (err instanceof CredentialFileRefusedError) {
+        return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
+      }
+      // workspaces-o5hv (Jim, 2026-12-01; reverses o9o.151's shared-home fallback for this case): any other failure to make the seat's
+      // own home also stops the launch before any session is made, naming the failure. A Codex seat never launches on the shared
+      // home, where it could take another seat's app-server identity. Optional assets that are absent are skipped inside the seeding
+      // and never reach here.
+      return {
+        ok: false,
+        code: "codex_seat_home_failed",
+        message: `${logicalId}: this Codex seat's own CODEX_HOME could not be made (${err instanceof Error ? err.message : String(err)}); no session was started, because a Codex seat never launches on the shared home: fix the cause and launch it again`,
+      };
+    }
+  }
+
   async launchNode(
     rigId: RigId,
     logicalId: LogicalId,
@@ -288,36 +327,12 @@ export class NodeLauncher {
         // freezes THIS seat's env, not the first launcher's on the shared
         // ~/.codex (measured: verify seats resolved identity as
         // queue-worker@kernel through the shared daemon — see codex-seat-home).
-        try {
-          const seatHome = await ensureCodexSeatHome(sessionName, {
-            host: this.host,
-            openrigHome: this.sessionEnv["OPENRIG_HOME"],
-            sharedCodexHome: this.sessionEnv["CODEX_HOME"],
-            ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
-            credentialFiles: this.credentialFiles,
-          });
-          openRigEnv["CODEX_HOME"] = seatHome.path;
-          // OF-115: a profile withheld for carrying a seat identity, or a shared config.toml that sets one, is told to the
-          // operator in the launch result, not only on the daemon console.
-          codexSeatWarnings.push(...seatHome.warnings);
-        } catch (err) {
-          // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made.
-          if (err instanceof InvalidSharedCodexHomeError) {
-            return { ok: false, code: "codex_home_invalid", message: `${logicalId}: ${err.message}` };
-          }
-          if (err instanceof CredentialFileRefusedError) {
-            return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
-          }
-          // workspaces-o5hv (Jim, 2026-12-01; reverses o9o.151's shared-home fallback for this case): any other failure to make the seat's
-          // own home also stops the launch before any session is made, naming the failure. A Codex seat never launches on the shared
-          // home, where it could take another seat's app-server identity. Optional assets that are absent are skipped inside the seeding
-          // and never reach here.
-          return {
-            ok: false,
-            code: "codex_seat_home_failed",
-            message: `${logicalId}: this Codex seat's own CODEX_HOME could not be made (${err instanceof Error ? err.message : String(err)}); no session was started, because a Codex seat never launches on the shared home: fix the cause and launch it again`,
-          };
-        }
+        const seatHome = await this.prepareCodexSeatHome(logicalId, sessionName);
+        if (!seatHome.ok) return seatHome;
+        openRigEnv["CODEX_HOME"] = seatHome.path;
+        // OF-115: a profile withheld for carrying a seat identity, or a shared config.toml that sets one, is told to the
+        // operator in the launch result, not only on the daemon console.
+        codexSeatWarnings.push(...seatHome.warnings);
       }
       // The one place a session is made for a seat, so every launch that comes through here carries the persisted declaration.
       const tmuxResult = await this.tmuxAdapter.createSession(sessionName, seatCwd, openRigEnv, ...(node.remoteControl ? [{ remoteControl: true }] as const : [] as const));

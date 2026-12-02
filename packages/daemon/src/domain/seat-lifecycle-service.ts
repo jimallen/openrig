@@ -1548,6 +1548,15 @@ export class SeatLifecycleService {
     // Likewise the seat's own Claude home: the launcher would refuse a gone one only after the live occupant was stopped.
     const homeRefusal = this.claudeHomeRefusal(seat.logicalId, node.claudeConfigDir);
     if (homeRefusal) return homeRefusal;
+    // workspaces-xitf: and a Codex seat's own CODEX_HOME. The launcher refuses one it cannot make (o5hv), but only after the
+    // live occupant was stopped, which left the seat down. Making it here, as the launch will, refuses while the seat still runs.
+    if (node.runtime === "codex") {
+      const codexHome = await nodeLauncher.prepareCodexSeatHome(seat.logicalId, canonicalSessionName);
+      if (!codexHome.ok) {
+        // The same code the launcher backstop below reports for these refusals; the message names the cause.
+        return { ok: false, code: "launch_failed", message: codexHome.message, guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." };
+      }
+    }
     const withSourceWarnings = (warnings?: string[]) => {
       const all = [...startup.sourceWarnings, ...(warnings ?? [])];
       return all.length > 0 ? all : warnings;
