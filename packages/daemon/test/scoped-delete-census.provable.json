@@ -857,6 +857,7 @@
     "daemon/test/y1-damaged-rows-3.test.ts": 2,
     "daemon/test/y4-paste-input.test.ts": 2,
     "daemon/test/z4-damaged-rows-4.test.ts": 1,
+    "tui/test/cli-home-token-transport.real.test.ts": 1,
     "tui/test/config-journey.test.ts": 1,
     "tui/test/connections-journey.test.ts": 1,
     "tui/test/grammar-literal-arguments.test.ts": 1,

@@ -18,8 +18,8 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
     writeFileSync(entry, "process.stdout.write(JSON.stringify({ value: null }));\n");
     const requests: string[] = [];
     const server = createServer((request, response) => { requests.push(`${request.method} ${request.url}`); response.writeHead(200, { "content-type": "application/json" }).end("[]"); });
-    const claimed = await claimTestPort();
-    await new Promise<void>((done) => server.listen(claimed, "127.0.0.1", done));
+    const claimedPort = await claimTestPort();
+    await new Promise<void>((done) => server.listen(claimedPort, "127.0.0.1", done));
     const port = (server.address() as { port: number }).port;
     const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
       cwd: root,

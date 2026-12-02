@@ -498,7 +498,7 @@ export async function cliHomeTokenTransport(cliEntry: string, load: (moduleUrl: 
   try {
     cli = (await load(moduleUrl)) as { DaemonClient?: unknown; missingHomeTokenOf?: unknown };
   } catch (err) {
-    throw new Error(`rig tui: cannot load the CLI client beside ${cliEntry} (${err instanceof Error ? err.message : String(err)}). The TUI sends the home token only through that CLI's DaemonClient.homeFetch, so it will not start without it.`);
+    throw new Error(`rig tui: cannot load the CLI client beside ${cliEntry} (${err instanceof Error ? err.message : String(err)}). The TUI sends the home token only through that CLI's DaemonClient.homeFetch, so it will not start without it.`, { cause: err });
   }
   const CliClient = cli.DaemonClient as (new (baseUrl: string) => { homeFetch(): typeof fetch }) | undefined;
   const missingOf = cli.missingHomeTokenOf;
