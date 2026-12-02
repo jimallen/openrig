@@ -4218,7 +4218,7 @@ export class QueueRepository {
    *  transaction (create / handoff / handoff-and-complete). */
   private persistSummary(qitemId: QitemId, summary: string | null): void {
     if (this.hasSummaryColumn && summary !== null) {
-      this.db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run(summary, qitemId);
+      this.items.setSummary(qitemId, summary);
     }
   }
 
@@ -4226,7 +4226,7 @@ export class QueueRepository {
    *  contract as persistSummary (pre-048 fixtures degrade; NULL default). */
   private persistEvidenceRef(qitemId: QitemId, evidenceRef: string | null): void {
     if (this.hasEvidenceRefColumn && evidenceRef !== null) {
-      this.db.prepare("UPDATE queue_items SET evidence_ref = ? WHERE qitem_id = ?").run(evidenceRef, qitemId);
+      this.items.setEvidenceRef(qitemId, evidenceRef);
     }
   }
 
@@ -4237,7 +4237,7 @@ export class QueueRepository {
     if (!this.hasMintingGenColumn) return;
     const gen = this.resolveOccupantGeneration?.(sourceSession) ?? null;
     if (gen === null) return;
-    this.db.prepare("UPDATE queue_items SET minting_generation_uuid = ? WHERE qitem_id = ?").run(gen, qitemId);
+    this.items.setMintingGeneration(qitemId, gen);
   }
 
   /**

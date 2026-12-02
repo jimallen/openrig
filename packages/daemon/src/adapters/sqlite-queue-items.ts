@@ -70,6 +70,18 @@ export class SqliteQueueItems implements QueueItems {
     return row ? { qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session } : null;
   }
 
+  setSummary(qitemId: QitemId, summary: string): void {
+    this.db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run(summary, qitemId);
+  }
+
+  setEvidenceRef(qitemId: QitemId, evidenceRef: string): void {
+    this.db.prepare("UPDATE queue_items SET evidence_ref = ? WHERE qitem_id = ?").run(evidenceRef, qitemId);
+  }
+
+  setMintingGeneration(qitemId: QitemId, generation: string): void {
+    this.db.prepare("UPDATE queue_items SET minting_generation_uuid = ? WHERE qitem_id = ?").run(generation, qitemId);
+  }
+
   countDestinationState(destination: string, state: string): number {
     const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state = ?`)
       .get(destination, state) as { n: number };

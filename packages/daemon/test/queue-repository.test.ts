@@ -47,6 +47,47 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("uses injected metadata writers only when their fields and values are present", () => {
+    const ports = sqliteQueuePorts(db);
+    const summary = vi.spyOn(ports.items, "setSummary").mockImplementation(() => {});
+    const evidence = vi.spyOn(ports.items, "setEvidenceRef").mockImplementation(() => {});
+    const mint = vi.spyOn(ports.items, "setMintingGeneration").mockImplementation(() => {});
+    const legacy = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: () => "generation" });
+    legacy["persistSummary"](mintQitemId("a"), "text");
+    legacy["persistEvidenceRef"](mintQitemId("a"), "proof");
+    legacy["persistMintingGeneration"](mintQitemId("a"), "alice@rig");
+    expect(summary).not.toHaveBeenCalled(); expect(evidence).not.toHaveBeenCalled(); expect(mint).not.toHaveBeenCalled();
+    db.exec("ALTER TABLE queue_items ADD COLUMN summary TEXT; ALTER TABLE queue_items ADD COLUMN evidence_ref TEXT; ALTER TABLE queue_items ADD COLUMN minting_generation_uuid TEXT");
+    const resolve = vi.fn((name: string) => name === "alice@rig" ? "generation" : name === "empty@rig" ? "" : null);
+    const subject = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: resolve });
+    subject["persistSummary"](mintQitemId("a"), null);
+    subject["persistEvidenceRef"](mintQitemId("a"), null);
+    subject["persistMintingGeneration"](mintQitemId("a"), "unknown@rig");
+    expect(summary).not.toHaveBeenCalled(); expect(evidence).not.toHaveBeenCalled(); expect(mint).not.toHaveBeenCalled();
+    subject["persistSummary"](mintQitemId("a"), "");
+    subject["persistEvidenceRef"](mintQitemId("a"), "proof");
+    subject["persistMintingGeneration"](mintQitemId("a"), "alice@rig");
+    expect(summary).toHaveBeenCalledWith(mintQitemId("a"), "");
+    expect(evidence).toHaveBeenCalledWith(mintQitemId("a"), "proof");
+    expect(mint).toHaveBeenCalledWith(mintQitemId("a"), "generation");
+    expect(resolve).toHaveBeenCalledWith("alice@rig");
+    subject["persistEvidenceRef"](mintQitemId("a"), "");
+    subject["persistMintingGeneration"](mintQitemId("a"), "empty@rig");
+    expect(evidence).toHaveBeenLastCalledWith(mintQitemId("a"), "");
+    expect(mint).toHaveBeenLastCalledWith(mintQitemId("a"), "");
+  });
+
+  it("rolls a handoff back when an injected metadata writer fails", async () => {
+    db.exec("ALTER TABLE queue_items ADD COLUMN summary TEXT");
+    const ports = sqliteQueuePorts(db);
+    const subject = new QueueRepository(db, bus, ports);
+    const source = await subject.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
+    vi.spyOn(ports.items, "setSummary").mockImplementation(() => { throw new Error("metadata write failed"); });
+    await expect(subject.handoff({ qitemId: source.qitemId, fromSession: "bob@rig", toSession: "carol@rig", summary: "next", nudge: false })).rejects.toThrow("metadata write failed");
+    expect(subject.getById(source.qitemId)?.state).toBe("pending");
+    expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(1);
+  });
+
   it("uses injected Queue count facts for whoami and open work, and propagates errors", () => {
     const ports = sqliteQueuePorts(db);
     const counts = vi.spyOn(ports.items, "countDestinationState").mockImplementation((_session, state) => ({ pending: 11, "in-progress": 12, blocked: 13 }[state] ?? 0));

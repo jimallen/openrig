@@ -199,6 +199,12 @@ export interface QueueItems {
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
   /** First historical stuck exception for the occurrence, excluding the current recovery. */
   historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null;
+  /** Store the creation summary for this Queue item. */
+  setSummary(qitemId: QitemId, summary: string): void;
+  /** Store the creation evidence reference for this Queue item. */
+  setEvidenceRef(qitemId: QitemId, evidenceRef: string): void;
+  /** Store the source occupant generation that minted this Queue item. */
+  setMintingGeneration(qitemId: QitemId, generation: string): void;
   /** Counts for exact Queue participants and persisted state values. */
   countDestinationState(destination: string, state: string): number;
   countDestinationStates(destination: string, states: readonly string[]): number;
