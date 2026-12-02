@@ -40,6 +40,7 @@ function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, { db: {} });
     setContextValue(c, "nativePermissions", {});
+    setContextValue(c, "launchObservations", {});
     c.set("sessionRegistry" as never, {});
     c.set("discoveryRepo" as never, {});
     c.set("eventBus" as never, {});

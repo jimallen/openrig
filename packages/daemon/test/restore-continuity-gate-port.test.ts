@@ -23,7 +23,7 @@ describe("restore continuity gate port", () => {
     expect(startup).toMatch(/new RestoreOrchestrator\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
     // workspaces-pocg.15.2: snapshot capture reads the continuity rows it copies through the port, on the same rig database.
     expect(startup).toMatch(/new SqliteSeatRehydrateCapture\(\{[^}]*continuityStates: new SqliteContinuityStates\(db\)/);
-    expect(server).toContain("const rigDb = deps.rigRepo.db;");
+    expect(server).toContain("const rigDb = deps.eventBus.db;");
     expect(server).toContain("const continuityStates = new SqliteContinuityStates(rigDb);");
     expect(server).toContain('c.set("continuityStates"');
     for (const route of ["restore-check.ts", "rigs.ts"]) {

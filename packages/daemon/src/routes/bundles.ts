@@ -15,8 +15,7 @@ import type { BundleIo } from "../domain/bundle/bundle-io.js";
 import type { BundleArchive } from "../domain/bundle/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
-import { assessSpecLiveDrift, decideBundleExport } from "../domain/bundle/bundle-export-conformance.js";
-import { SqliteLiveRigTopology } from "../adapters/sqlite-live-rig-topology.js";
+import { assessSpecLiveDrift, decideBundleExport, type LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
@@ -176,6 +175,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
     bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
     rigRepo: c.get("rigRepo" as never) as RigRepository | undefined,
+    liveRigTopology: c.get("liveRigTopology") as LiveRigTopology | undefined,
     tmuxAdapter: c.get("tmuxAdapter" as never) as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
     bundleIo: c.get("bundleIo") as BundleIo,
   };
@@ -694,8 +694,7 @@ bundleRoutes.post("/create", async (c) => {
     // This throws rather than returning null when the repository read itself fails, and that is the
     // point: an enforcement path that swallows a DB error would report "no drift" and export, which
     // is the fail-OPEN this guard exists to remove. It fails closed through the 500 below.
-    const liveRigs = getDeps(c).rigRepo;
-    const drift = assessSpecLiveDrift(rawParsed, liveRigs ? new SqliteLiveRigTopology(getDeps(c).eventBus.db, liveRigs) : undefined);
+    const drift = assessSpecLiveDrift(rawParsed, getDeps(c).liveRigTopology);
     const driftWarning = drift ? bundleExportWarning(drift) : null;
     if (driftWarning) console.warn(`[bundle-create] ${driftWarning}`);
 

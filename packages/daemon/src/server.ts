@@ -5,6 +5,7 @@ import { SqliteForkSources } from "./adapters/sqlite-fork-sources.js";
 import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
 import { AppliedLaunchObservationStore } from "./domain/applied-launch-observation-store.js";
+import { SqliteLiveRigTopology } from "./adapters/sqlite-live-rig-topology.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { holdBearerTokens } from "./routes/require-sender-identity.js";
@@ -621,6 +622,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));
   // The seat routes' launch-observation store, on the rig database the seat status read built it on before it was handed in (workspaces-yn3o.1).
   const launchObservations = new AppliedLaunchObservationStore(rigDb);
+  // The bundle routes' live topology, on the rig database the route built it on before it was handed in (workspaces-yn3o.1).
+  const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.rigRepo);
   // Hard runtime invariant: all domain services must share the same db handle.
   if (!deps.rigRepo.sharesConnectionWith(deps.eventBus.db)) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
@@ -718,6 +721,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("continuityStates" as never, continuityStates);
     c.set("nativePermissions" as never, nativePermissions);
     c.set("launchObservations" as never, launchObservations);
+    c.set("liveRigTopology" as never, liveRigTopology);
     c.set("startupReadPorts" as never, deps.restoreOrchestrator.startupStore);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);

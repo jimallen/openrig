@@ -1,7 +1,8 @@
 // workspaces-yn3o.1: no code outside RigRepository reads its database handle. A same-connection guard asks the repository
 // (`sharesConnectionWith`, `isConnectionSharedBy`); a reader that needs the handle is handed it by the composition root. This census
 // pins both ways a read can come back:
-//   READ    a `.db` property access whose receiver's TYPE is the RigRepository class, outside domain/rig-repository.ts;
+//   READ    a read of `db` whose receiver's TYPE is the RigRepository class, outside domain/rig-repository.ts: `r.db`, `r?.db`,
+//           `r["db"]`, or a destructuring `{ db }` of one;
 //   ESCAPE  a RigRepository flowing into a place typed as something else that still carries `db` (a structural `{ db }`, or a deps
 //           object whose `rigRepo` field is one, up to three properties deep). The read there has a receiver whose type is not the
 //           class, so READ alone cannot see it; this row finds it at the place the repository is handed over.
@@ -75,8 +76,15 @@ function census(program: ts.Program, root: string): Census {
       const hit = leak(vt, target, 3, "");
       if (hit) out.escapes.push(`${at(site)}\t${hit}`);
     };
+    const onRepository = (receiver: ts.Node): boolean => parts(checker.getNonNullableType(checker.getTypeAtLocation(receiver))).some(isRepository);
+    const readsDb = (n: ts.Node): boolean =>
+      (ts.isPropertyAccessExpression(n) && n.name.text === "db" && onRepository(n.expression))
+      || (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression) && n.argumentExpression.text === "db" && onRepository(n.expression))
+      || (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent) && !n.dotDotDotToken
+        && ((n.propertyName ?? n.name) as ts.Node).kind !== ts.SyntaxKind.ComputedPropertyName
+        && ts.isIdentifier(n.propertyName ?? n.name) && (n.propertyName ?? n.name).getText() === "db" && onRepository(n.parent));
     const visit = (n: ts.Node): void => {
-      if (ts.isPropertyAccessExpression(n) && n.name.text === "db" && parts(checker.getNonNullableType(checker.getTypeAtLocation(n.expression))).some(isRepository)) {
+      if (readsDb(n)) {
         if (file.fileName === REPOSITORY_FILE) out.inside++;
         else out.reads.push(at(n));
       }
@@ -140,13 +148,17 @@ describe("the instrument counts by the receiver's type, and finds a repository h
     expect(probe("const r = repo; void r.db; declare const maybe: RigRepository | undefined; void maybe?.db;").reads).toHaveLength(2);
   });
 
+  it("counts a bracket read and a destructured read, renamed or in a parameter", () => {
+    expect(probe('void repo["db"]; const { db } = repo; const { db: handle } = repo; const f = ({ db: h }: RigRepository) => h; void db; void handle; void f;').reads).toHaveLength(4);
+  });
+
   it("finds a repository handed to a { db } parameter, and inside a deps object whose field is one", () => {
     const escapes = probe("const take = (x: { db: unknown }) => x; take(repo);\nconst wire = (d: { rigRepo: { db: unknown } }) => d; wire({ rigRepo: repo });").escapes;
     expect(escapes).toHaveLength(2);
   });
 
   it("counts nothing for a guard asking the repository, a RigRepository parameter, or another type's db", () => {
-    const quiet = probe("void repo.sharesConnectionWith(other.db); const keep = (x: RigRepository) => x; keep(repo); void other.db;");
+    const quiet = probe('void repo.sharesConnectionWith(other.db); const keep = (x: RigRepository) => x; keep(repo); void other.db; void other["db"]; const { db } = other; void db;');
     expect(quiet.reads).toEqual([]);
     expect(quiet.escapes).toEqual([]);
   });
