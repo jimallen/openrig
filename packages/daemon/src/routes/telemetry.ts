@@ -55,20 +55,28 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
         return c.json({ error: `invalid limit "${limitRaw}" — must be a positive number` }, 400);
       }
     }
-    const rows = queryUsageSeries(deps.usageSamples(), {
-      seatSession: seat,
-      lane: lane as "context" | "provider_window" | undefined,
-      sinceIso,
-      untilIso,
-      limit,
-    });
-    return c.json({ rows: rows.map(usageSeriesRowView) });
+    try {
+      const rows = queryUsageSeries(deps.usageSamples(), {
+        seatSession: seat,
+        lane: lane as "context" | "provider_window" | undefined,
+        sinceIso,
+        untilIso,
+        limit,
+      });
+      return c.json({ rows: rows.map(usageSeriesRowView) });
+    } catch {
+      return c.json({ code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." }, 503);
+    }
   });
 
   // OPR.0.7.0.2: what each seat's harness reports about cost, labelled; absent and stale stay visible.
   app.get("/usage/cost", (c) => {
     const seat = c.req.query("seat") || undefined;
-    return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: now(), seatSession: seat }));
+    try {
+      return c.json(computeCostView(deps.usageSamples(), deps.piUsage(), { nowIso: now(), seatSession: seat }));
+    } catch {
+      return c.json({ code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." }, 503);
+    }
   });
 
   app.get("/usage/top", (c) => {
@@ -90,7 +98,11 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
     if (!Number.isFinite(since.getTime())) {
       return c.json({ error: `invalid window_hours "${windowRaw}" — exceeds the supported date range` }, 400);
     }
-    return c.json(computeTopBurn(deps.usageSamples(), { windowHours, nowIso, topN }));
+    try {
+      return c.json(computeTopBurn(deps.usageSamples(), { windowHours, nowIso, topN }));
+    } catch {
+      return c.json({ code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." }, 503);
+    }
   });
 
   return app;

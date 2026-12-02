@@ -136,6 +136,13 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     expect(text(undefined as never)).toContain("Not read yet.");
   });
 
+  it("renders the telemetry unavailable JSON response", async () => {
+    override = (p) => p === COST_ROUTE ? Response.json({ code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." }, { status: 503 }) : null;
+    const result = await read();
+    expect(result.status).toEqual({ status: 503, error: "Telemetry usage could not be read." });
+    expect(text(result)).toContain("Telemetry usage could not be read.");
+  });
+
   it("a 200 whose seats aren't all seat objects is not a cost view: null, a number, a string, an array, or a seat without its name or status", async () => {
     for (const bad of [null, 1, "x", [], {}, { seatSession: "a@r" }, { status: "reported" }, { seatSession: 1, status: "reported" }]) {
       override = (p) => (p === COST_ROUTE ? Response.json({ seats: [{ seatSession: "ok@r", status: "absent", reason: "r" }, bad], note: "n" }) : null);

@@ -127,9 +127,9 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     expect(seen.length).toBe(0);
   });
 
-  describe.each(["top", "series"])("usage %s HTTP errors", (command) => {
+  describe.each(["top", "series", "cost"])("usage %s HTTP errors", (command) => {
     it.each([400, 503])("keeps an HTTP %s response intact on stdout with --json", async (status) => {
-      failure = { status, data: { error: "usage query failed", detail: "fixture error detail" } };
+      failure = { status, data: { code: "telemetry_read_unavailable", error: "Telemetry usage could not be read." } };
       const { logs, errors, exitCode } = await run([command, "--json"], runningDeps(port));
 
       expect(logs).toHaveLength(1);

@@ -103,14 +103,58 @@ describe("finite telemetry app registration", () => {
     } finally { vi.useRealTimers(); db.close(); usageDb.close(); }
   });
 
-  it("an unwired usage port fails the usage route while history remains available", async () => {
+  describe.each(["series", "cost", "top"] as const)("usage %s unavailable", (endpoint) => {
+    it("returns 503 JSON when the usage port is unwired", async () => {
+      const db = createFullTestDb();
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), telemetryUsage: undefined } });
+        const response = await app.request(`/api/telemetry/usage/${endpoint}`);
+        expect(response.status).toBe(503);
+        expect(response.headers.get("content-type")).toContain("application/json");
+        expect(await response.json()).toMatchObject({ code: "telemetry_read_unavailable" });
+        expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
+      } finally { errors.mockRestore(); db.close(); }
+    });
+
+    it("returns 503 JSON when the usage database is closed", async () => {
+      const db = createFullTestDb();
+      const usageDb = createDb(); migrate(usageDb, ALL_MIGRATIONS);
+      const samples = new SqliteUsageSamples(usageDb); const pi = new SqlitePiUsage(usageDb);
+      const { app } = createTestApp(db, { appDeps: { telemetryUsage: { usageSamples: () => samples, piUsage: () => pi } } });
+      usageDb.close();
+      const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const response = await app.request(`/api/telemetry/usage/${endpoint}`);
+        expect(response.status).toBe(503);
+        expect(response.headers.get("content-type")).toContain("application/json");
+        expect(await response.json()).toMatchObject({ code: "telemetry_read_unavailable" });
+      } finally { errors.mockRestore(); db.close(); }
+    });
+  });
+
+  it("keeps invalid usage arguments at 400 when the usage port is unwired", async () => {
     const db = createFullTestDb();
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), telemetryUsage: undefined } });
-      expect((await app.request("/api/telemetry/usage/series")).status).toBe(500);
-      expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
-    } finally { errors.mockRestore(); db.close(); }
+      const { app } = createTestApp(db, { appDeps: { telemetryUsage: undefined } });
+      expect((await app.request("/api/telemetry/usage/series?lane=invalid")).status).toBe(400);
+      expect((await app.request("/api/telemetry/usage/top?window_hours=0")).status).toBe(400);
+    } finally { db.close(); }
+  });
+
+  it("treats a failed Pi ledger factory as unavailable without exposing its details", async () => {
+    const db = createFullTestDb();
+    try {
+      const { app } = createTestApp(db, { appDeps: { telemetryUsage: {
+        usageSamples: () => new SqliteUsageSamples(db),
+        piUsage: () => { throw new Error("private ledger path"); },
+      } } });
+      const response = await app.request("/api/telemetry/usage/cost");
+      expect(response.status).toBe(503);
+      const body = await response.text();
+      expect(JSON.parse(body)).toMatchObject({ code: "telemetry_read_unavailable" });
+      expect(body).not.toContain("private ledger path");
+    } finally { db.close(); }
   });
 
   it("an unwired history port reports the existing unavailable answer", async () => {
