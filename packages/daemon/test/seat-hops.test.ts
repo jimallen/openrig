@@ -674,6 +674,17 @@ describe("the hops", () => {
           expect(store.adoptHeld(ID, new Date(T0 + 1).toISOString(), null)).toBe(true);
           expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
         });
+        it("umcb: re-accept before releasing a rolled-back hold starts a fresh no-socket wait", async () => {
+          db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
+          eligible = false;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
+          store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
+          expect(store.adoptHeld(ID, new Date(T0 + LONG_INLINE_AFTER_MS + 1).toISOString(), null)).toBe(true);
+          now = T0 + LONG_INLINE_AFTER_MS + 1;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          expect(pasted()).toEqual([]);
+        });
         it("umcb: a held row re-adopted after rollback starts a fresh no-socket wait", async () => {
           db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
           eligible = false;

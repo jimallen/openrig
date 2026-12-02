@@ -1226,9 +1226,7 @@ export class MessageStore implements SeatMessages {
   /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
    *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
   adoptHeld(id: MessageId, atIso: string, previousOccupant: string | null): boolean {
-    // A row whose message state was cleared by rollback starts a new wait when adopted again. An already-open held row keeps its wait.
-    return this.db.prepare(`UPDATE outbox_entries SET message_no_socket_since_ms = CASE WHEN message_state IS NULL THEN NULL ELSE message_no_socket_since_ms END,
-      message_state = coalesce(message_state, 'accepted'), message_id = coalesce(message_id, outbox_id), message_hold_released_at = ?, message_previous_occupant = ?, message_pump_owned = 1
+    return this.db.prepare(`UPDATE outbox_entries SET message_state = coalesce(message_state, 'accepted'), message_id = coalesce(message_id, outbox_id), message_hold_released_at = ?, message_previous_occupant = ?, message_pump_owned = 1
       WHERE outbox_id = ? AND delivery_state = 'retained' AND message_hold_released_at IS NULL`).run(atIso, previousOccupant, id).changes === 1;
   }
 
@@ -1236,7 +1234,7 @@ export class MessageStore implements SeatMessages {
    *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
   adoptClaimed(ids: readonly MessageId[]): void {
     const group = ids.length > 1 ? ids[0]! : null;
-    const adopt = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'pending', message_state = 'accepted', message_no_socket_since_ms = NULL, message_id = coalesce(message_id, outbox_id),
+    const adopt = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'pending', message_state = 'accepted', message_id = coalesce(message_id, outbox_id),
         class = coalesce(class, 'nudge'), lane = coalesce(lane, ?), message_pump_owned = 1, message_group = ?
       WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND message_state IS NULL`);
     this.db.transaction(() => { for (const id of ids) adopt.run(MESSAGE_LANES.content, group, id); })();
