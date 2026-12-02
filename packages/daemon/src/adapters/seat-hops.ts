@@ -441,6 +441,7 @@ export class ClaudeSeatHop implements LastHop {
       const current = message.nodeAddressed ? this.deps.guard.targetOfNode?.(message.expectedNodeId) : this.deps.guard.target(message.seat);
       if (!current || (message.nodeAddressed && current.session !== message.seat)) return { kind: "paused", reason: "target_ambiguous" };
       if (current.nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      if (message.nodeAddressed && (current.pane === null || !this.deps.guard.terminalAddressIsUnique?.(message.expectedNodeId, current.pane))) return { kind: "paused", reason: "target_ambiguous" };
       if (eligible.nodeId !== message.expectedNodeId) return { kind: "paused", reason: "busy" };
     }
     this.deps.rows.recordSocketWrite(id, this.now());

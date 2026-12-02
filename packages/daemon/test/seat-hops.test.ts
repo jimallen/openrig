@@ -292,6 +292,18 @@ describe("the hops", () => {
   });
 
   describe("Claude", () => {
+    it.each(["missing", "duplicate", "unique"] as const)("checks a recorded node's %s address before a socket write", async (condition) => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: condition === "missing" ? null : "t1" };
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => condition !== "duplicate" };
+      const hop = new ClaudeSeatHop({ rows: store, guard: nodeGuard, client, input, now: () => now,
+        eligibility: () => Promise.resolve({ ok: true, nodeId: target.nodeId, endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
+      const result = await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true });
+      expect(result.kind).toBe(condition === "unique" ? "sent" : "paused");
+      if (condition !== "unique") expect(result).toMatchObject({ reason: "target_ambiguous" });
+      expect(writes.length).toBe(condition === "unique" ? 1 : 0);
+    });
+
     it("does not write a recorded-node socket without lifecycle exclusion", async () => {
       const noExclusion: HopGuard = { target: (name) => guard.target(name), operation: (name, fn, onHeld, id) => guard.operation(name, fn, onHeld, id), targetOfNode: () => ({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: "t1" }) };
       const hop = new ClaudeSeatHop({ rows: store, guard: noExclusion, client, input, now: () => now,

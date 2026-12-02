@@ -94,4 +94,20 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
       expect(writes).toEqual([]);
     } finally { db.close(); }
   });
+
+  it("rejects the final effect if another node claims the address after observation", async () => {
+    const db = createDb();
+    db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
+    db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+    const current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
+    let unique = true;
+    const guard = new SeatDeliveryGuard(db, () => current, () => current, () => unique);
+    try {
+      await guard.operation("shared@rig", () => {
+        unique = false;
+        expect(() => guard.checkInputNode(current.nodeId)).toThrow(/node address.*unavailable/i);
+        return Promise.resolve();
+      }, undefined, current.nodeId);
+    } finally { db.close(); }
+  });
 });

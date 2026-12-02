@@ -302,6 +302,7 @@ export class SeatDeliveryGuard {
     const target = this.targetOfNode(id);
     const lease = this.scope.getStore()?.get(id);
     if (!lease?.active || !this.same(lease.target, target)) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
+    if (target.pane === null || !this.terminalAddressIsUnique(id, target.pane)) throw new DeliveryGuardError("guard_target_unknown", "The node address is unavailable or shared; no input written.");
   }
 
   inputNode<T>(id: NodeId, fn: () => Promise<T>): Promise<T> {
