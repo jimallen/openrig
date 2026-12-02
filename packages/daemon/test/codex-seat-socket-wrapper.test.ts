@@ -21,7 +21,7 @@ const TEST_MS = 30000 * MAX_LOAD_SCALE;
 
 const FAKE = `
 import net from "node:net";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 const argv = process.argv.slice(2);
 const rec = (line) => appendFileSync(process.env.FAKE_RECORD, JSON.stringify(line) + "\\n");
 if (argv.includes("app-server")) {
@@ -35,13 +35,16 @@ if (argv.includes("app-server")) {
   const mode = process.env.FAKE_SERVER ?? "ok";
   if (mode === "fail") process.exit(3);
   if (mode === "hang") setInterval(() => {}, 1000);
-  else net.createServer().listen(sock, () => { if (mode === "die") setTimeout(() => process.exit(0), 800); });
+  // "die": the server exits once the TUI is running with its SIGTERM handler (its "tui" record), not on a timer that load can outrun.
+  else net.createServer().listen(sock, () => {
+    if (mode === "die") setInterval(() => { if (readFileSync(process.env.FAKE_RECORD, "utf8").includes('"who":"tui"')) process.exit(0); }, 50);
+  });
 } else {
+  // The handler before the record: a TERM that follows the record always finds it.
+  if (process.env.FAKE_TUI === "wait") process.on("SIGTERM", () => { rec({ who: "tui-term" }); process.exit(143); });
   rec({ who: "tui", argv, home: process.env.CODEX_HOME, cwd: process.cwd() });
-  if (process.env.FAKE_TUI === "wait") {
-    process.on("SIGTERM", () => { rec({ who: "tui-term" }); process.exit(143); });
-    setTimeout(() => process.exit(0), 20000);
-  } else process.exit(Number(process.env.FAKE_TUI_RC ?? 0));
+  if (process.env.FAKE_TUI === "wait") setTimeout(() => process.exit(0), 20000);
+  else process.exit(Number(process.env.FAKE_TUI_RC ?? 0));
 }
 `;
 
