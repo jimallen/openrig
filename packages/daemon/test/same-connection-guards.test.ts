@@ -1,3 +1,5 @@
+import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
+import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
@@ -500,6 +502,10 @@ const ROWS: Row[] = [
   })),
 
   // ---- createApp ----
+  { site: "server.ts", text: "createApp: pendingRenewals must share the same db handle",
+    act: (db, other) => createApp({ ...createTestApp(db), pendingRenewals: new SqlitePendingRenewal(other) }) },
+  { site: "server.ts", text: "createApp: pendingRenewalRunner must use the pendingRenewals store",
+    act: (db, other) => createApp({ ...createTestApp(db), pendingRenewals: new SqlitePendingRenewal(db), pendingRenewalRunner: new PendingRenewalRunner(new SqlitePendingRenewal(other), () => Promise.resolve(null)) }) },
   ...(["snapshotRepo", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
     site: "server.ts", text: `createApp: ${member} must share the same db handle`,
     act: (db, other) => createApp({ ...createTestApp(db), [member]: on(other)[member] }),
@@ -895,7 +901,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "sharesConnectionWith", "sharesQueueSnapshot"]);
+    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "servesStore", "sharesConnectionWith", "sharesQueueSnapshot"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 

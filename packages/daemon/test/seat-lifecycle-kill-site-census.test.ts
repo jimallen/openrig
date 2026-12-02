@@ -36,7 +36,7 @@ const CENSUS: Record<string, { calls: number; entries: string[]; note: string }>
 /** Entries that live in a caller's file, not the file that holds the call. */
 const CALLER_ENTRIES: Array<[file: string, text: string]> = [
   ["domain/seat-lifecycle-service.ts", "guard.lifecycle([resolved.nodeId], run)"],
-  ["domain/seat-handover-service.ts", "guard.lifecycle([node.id], () => this.handover(input))"],
+  ["domain/seat-handover-service.ts", "guard.lifecycle([node.id], () => this.handover(input, beforeTermination))"],
 ];
 
 describe("OF-235: every place that ends or respawns a seat's terminal runs under a lifecycle lease", () => {

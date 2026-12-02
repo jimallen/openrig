@@ -181,9 +181,12 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
   } catch (error) { return c.json({ error: (error as Error).message }, 409); }
 });
 
+function seatStatusService(c: { get(key: never): unknown }): SeatStatusService {
+  return new SeatStatusService({ rigRepo: c.get("rigRepo" as never) as RigRepository, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) });
+}
+
 seatRoutes.get("/status/:seatRef", (c) => {
-  const rigRepo = c.get("rigRepo" as never) as RigRepository;
-  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) });
+  const service = seatStatusService(c);
   const result = service.getStatus(c.req.param("seatRef")!);
 
   if (result.ok) {
@@ -324,7 +327,7 @@ seatRoutes.get("/renewals/:seatRef", (c) => {
   const ref = c.req.param("seatRef");
   let rows = store.list(ref);
   if (rows.length === 0) {
-    const status = new SeatStatusService({ rigRepo: c.get("rigRepo" as never) as RigRepository, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) }).getStatus(ref);
+    const status = seatStatusService(c).getStatus(ref);
     if (status.ok && status.status.current_occupant) rows = store.list(status.status.current_occupant);
   }
   return c.json({ renewals: rows.map((row) => ({ ...row, status: row.state === "claimed" ? "unknown" : row.state })) });

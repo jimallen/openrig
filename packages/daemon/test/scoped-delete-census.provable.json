@@ -643,6 +643,7 @@
     "daemon/test/seat-mcp-switch.test.ts": 2,
     "daemon/test/seat-message-compaction-restart.test.ts": 1,
     "daemon/test/seat-path-isolation.test.ts": 1,
+    "daemon/test/seat-pending-renewal-sqlite.test.ts": 2,
     "daemon/test/seat-plugin-copy-prune.test.ts": 1,
     "daemon/test/seat-recap-durability.test.ts": 1,
     "daemon/test/seat-recap-ports-contract.test.ts": 2,
