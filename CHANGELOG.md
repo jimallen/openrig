@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### `rig worktree gc`: opt-in removal of merged seat worktrees (workspaces-hcp4)
+
+- **New command.** `rig worktree gc --merged --older-than <age> [--into <branch>] [--dry-run] [--repo <path>] [--json]` removes the repo's linked worktrees under `<main checkout>/.rig-worktrees` that pass the same placement rule as `rig worktree sweep` (clean, unlocked, not in use, older than the age). Both `--merged` and `--older-than` are required (exit 2 otherwise), and it removes unless `--dry-run`.
+- A tree is merged when HEAD is an ancestor of the target or every commit is patch-equivalent on it, so rebased and cherry-picked units count. The target is `origin/HEAD` unless `--into` names an integration branch.
+- It keeps a tree outside `.rig-worktrees`, one reached through a symlink, a detached HEAD that no other ref reaches, and one that changed between its check and its removal. The delete is `git worktree remove` without `--force`; branches are never deleted. `rig worktree sweep` is unchanged.
+
 ### Storage retention Phase 2: live 48h ephemeral `events`, 24h quiet-skip `watchdog_history`, and keep-latest `usage_samples` (workspaces-vxhz)
 
 - Enabled the Phase 2 storage retention lanes in `buildDaemonRetentionPolicy` (shared by `startQueueRetentionScheduler` and `GET /api/db/prune/dry-run`):

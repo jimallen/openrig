@@ -76,13 +76,13 @@ export interface SweepOptions {
   activity?: (gitDir: string) => Promise<{ ms: number | null; error: string | null }>;
 }
 
-interface GitResult {
+export interface GitResult {
   code: number;
   stdout: string;
   stderr: string;
 }
 
-function git(args: string[], cwd: string): Promise<GitResult> {
+export function git(args: string[], cwd: string): Promise<GitResult> {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
   for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete env[k];
   return new Promise((resolve) => {
@@ -93,7 +93,7 @@ function git(args: string[], cwd: string): Promise<GitResult> {
   });
 }
 
-interface ListedWorktree {
+export interface ListedWorktree {
   path: string;
   head: string | null;
   branch: string | null;
@@ -127,7 +127,7 @@ export function parseDuration(text: string): number {
   return n * { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[m[2] as "s" | "m" | "h" | "d"];
 }
 
-async function realpathOr(p: string): Promise<string> {
+export async function realpathOr(p: string): Promise<string> {
   try {
     return await fs.realpath(p);
   } catch {
@@ -299,7 +299,7 @@ export async function newestActivityMs(gitDir: string): Promise<{ ms: number | n
   return newest === null ? { ms: null, error: "no HEAD/index/reflog timestamps found" } : { ms: newest, error: null };
 }
 
-async function resolveTarget(repo: string, into: string | undefined): Promise<{ ref: string; sha: string } | { error: string }> {
+export async function resolveTarget(repo: string, into: string | undefined): Promise<{ ref: string; sha: string } | { error: string }> {
   let ref = into;
   if (!ref) {
     const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], repo);
@@ -316,8 +316,8 @@ async function resolveTarget(repo: string, into: string | undefined): Promise<{ 
   return { ref, sha: sha.stdout.trim() };
 }
 
-/** The facts port's adapter for one linked worktree: git and the process table, read the way z3 read them. */
-async function readTreeFacts(
+/** The facts port's adapter for one linked worktree: git and the process table, read the way z3 read them. `rig worktree gc` reads through it too. */
+export async function readTreeFacts(
   wt: ListedWorktree,
   real: string,
   otherReal: readonly string[],

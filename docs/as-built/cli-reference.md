@@ -82,6 +82,7 @@ recovery cockpit; it is not automatically a reason to exit before rendering.
 | Find a specialist seat across rigs and hosts | `rig roster` (read-only). |
 | Read event, queue-transition, and tenure telemetry | `rig telemetry`. |
 | Clean up merged git worktrees that seats leave behind | `rig worktree sweep` (dry run unless `--apply`; a repo without `origin/HEAD`, such as eztrack, needs `--into <ref>`); [worktree sweep](../reference/worktree-sweep.md). |
+| Remove merged seat worktrees under `.rig-worktrees`, opt-in | `rig worktree gc --merged --older-than <age>` (removes unless `--dry-run`; `--into <branch>` names an integration branch); [worktree gc](../reference/worktree-sweep.md#rig-worktree-gc). |
 
 Do not confuse `rig project`'s coordination/classification surface with
 `rig scope`'s project and work-tree commands. Likewise, `rig spec` manages
@@ -208,6 +209,7 @@ Root: `rig`; declared option: `-V, --version`.
 |---|---|---|
 | `rig worktree` | — | — |
 | `rig worktree sweep` | — | `--repo <path>` (repeatable)<br>`--into <ref>`<br>`--older-than <duration>`<br>`--apply`<br>`--json` |
+| `rig worktree gc` | — | `--merged` (required)<br>`--older-than <duration>` (required, more than 0)<br>`--repo <path>` (repeatable)<br>`--into <branch>`<br>`--dry-run`<br>`--json` |
 
 ### export
 

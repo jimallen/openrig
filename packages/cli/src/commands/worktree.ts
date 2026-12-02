@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { parseDuration, renderSweepReport, sweepWorktrees, type SweepReport } from "../worktree-sweep.js";
+import { gcWorktrees, renderGcReport, type GcRunReport } from "../worktree-gc.js";
 
 /**
  * `rig worktree sweep` - z3. Removes git worktrees that are merged, clean, not locked, not in use
@@ -36,6 +37,49 @@ export function worktreeCommand(): Command {
       });
       if (opts.json) console.log(JSON.stringify(report, null, 2));
       else console.log(renderSweepReport(report));
+      const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
+      if (failed) process.exitCode = 1;
+    });
+
+  // workspaces-hcp4: the opt-in removal. Both bounds are required (no default age, no default "merged"); it removes unless --dry-run.
+  cmd
+    .command("gc")
+    .description(
+      "Remove (or with --dry-run, report) the repo's linked worktrees under <main checkout>/.rig-worktrees that are merged into the target (an ancestor, or every commit patch-equivalent), whose every commit stays reachable from a surviving ref, and that are clean, unlocked, not in use and older than --older-than. Opt-in: --merged and --older-than are both required. Removes with `git worktree remove` (never --force); branches are never deleted; nothing outside .rig-worktrees or behind a symlink is touched.",
+    )
+    .option("--repo <path>", "Repository to collect (repeatable; defaults to the repo containing the current directory)", (v: string, acc: string[]) => [...acc, v], [] as string[])
+    .option("--merged", "Required: remove only worktrees merged into the target")
+    .option("--older-than <duration>", "Required: keep worktrees with git activity newer than this (e.g. 24h, 7d; must be more than 0)")
+    .option("--into <branch>", "The integration branch to be merged into, named explicitly (default: the remote default branch, origin/HEAD)")
+    .option("--dry-run", "Report what would be removed; remove nothing")
+    .option("--json", "JSON output for agents")
+    .action(async (opts: { repo: string[]; merged?: boolean; olderThan?: string; into?: string; dryRun?: boolean; json?: boolean }) => {
+      if (opts.merged !== true || opts.olderThan === undefined) {
+        console.error("rig worktree gc is opt-in: pass both --merged and --older-than <duration> (e.g. --merged --older-than 24h). Nothing was removed.");
+        process.exitCode = 2;
+        return;
+      }
+      let olderThanMs: number;
+      try {
+        olderThanMs = parseDuration(opts.olderThan);
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        process.exitCode = 2;
+        return;
+      }
+      if (olderThanMs <= 0) {
+        console.error("rig worktree gc needs an age floor: --older-than must be more than 0. Nothing was removed.");
+        process.exitCode = 2;
+        return;
+      }
+      const report: GcRunReport = await gcWorktrees({
+        repos: opts.repo.length > 0 ? opts.repo : [process.cwd()],
+        into: opts.into,
+        olderThanMs,
+        apply: opts.dryRun !== true,
+      });
+      if (opts.json) console.log(JSON.stringify(report, null, 2));
+      else console.log(renderGcReport(report));
       const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
       if (failed) process.exitCode = 1;
     });

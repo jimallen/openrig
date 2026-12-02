@@ -101,3 +101,31 @@ non-root user, `lsof -d cwd -Fpfn` exited 0 with empty stderr and listed 1049 of
 record at all for the other 394. There is nothing to count, so the macOS probe reports 0 unreadable processes and the
 sweep prints no "unreadable" note there. A process of another user standing in a worktree is therefore invisible on
 macOS (Linux counts and reports such processes).
+
+## `rig worktree gc`
+
+The opt-in removal for seat worktrees (workspaces-hcp4). It applies the same placement rule as the sweep, through the same git and
+process probes, and adds gc's own conditions from [`domain/worktree-gc.ts`](../../packages/daemon/src/domain/worktree-gc.ts):
+
+```sh
+rig worktree gc --merged --older-than 24h --dry-run            # report only
+rig worktree gc --merged --older-than 24h                       # remove
+rig worktree gc --merged --older-than 24h --into release-7      # merged into a named integration branch
+```
+
+- **Opt-in.** `--merged` and `--older-than <duration>` are both required, and the age must be more than 0. Without them it exits 2
+  and touches nothing. It removes unless `--dry-run`.
+- **Scope.** Only the repo's linked worktrees under `<main checkout>/.rig-worktrees`. A tree registered anywhere else is kept
+  (`outside-rig-worktrees`). A tree whose registered path is not its canonical path, or a `.rig-worktrees` that is itself a symlink,
+  is kept (`symlinked-path`), so gc never follows a symlink. Another repo's tree inside `.rig-worktrees` is never listed.
+- **Merged.** HEAD is an ancestor of the target, or every commit of HEAD is patch-equivalent on it (`git cherry` prints no `+`
+  line), so a unit that was rebased or cherry-picked onto the target counts. The target is `origin/HEAD` unless `--into <branch>`
+  names one; a local branch is never guessed.
+- **Reachable.** Every commit must stay reachable from a ref that survives: the tree's own branch (gc never deletes a branch) or
+  another ref. A detached HEAD that no other ref contains is kept (`unreachable-after-removal`).
+- **The race.** Each tree judged removable is read and judged again just before the remove. Any reason then keeps it, prefixed
+  with `changed-since-check`.
+- **The delete.** `git worktree remove <path>` from the main checkout, never `--force`, so git's own refusal of a dirty or locked
+  tree stays a second guard. gc never deletes a path itself.
+- **Residual.** A process could enter a tree in the moment between the second judgement and the remove. The age floor makes a
+  tree in active use unlikely.

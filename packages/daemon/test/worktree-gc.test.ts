@@ -1,0 +1,159 @@
+// workspaces-hcp4: the gc use case of seat worktree placement (domain/worktree-gc.ts), driven through in-memory fakes of its three ports.
+// The rule: a tree is in scope only when it sits surely inside the canonical <main>/.rig-worktrees and its registered path is its canonical
+// path; it is removable when the placement rule (removalKeepReasons) finds nothing, except that "not-merged" is lifted when every commit is
+// patch-equivalent on the target; and only when every commit stays reachable from a surviving ref. With apply, each removable tree is read
+// and judged again just before the remove; a tree that changed is kept. Without apply the remover is never asked.
+import { describe, expect, it } from "vitest";
+import {
+  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons,
+  type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type WorktreeGcPorts,
+} from "../src/domain/worktree-gc.js";
+import type { WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
+
+const MAIN = "/w/repo";
+const RIG = "/w/repo/.rig-worktrees";
+const tree = (name: string, over: Partial<GcListedTree> = {}): GcListedTree =>
+  ({ registeredPath: `${RIG}/${name}`, realPath: { ok: true, value: `${RIG}/${name}` }, branch: name, head: "c0ffee", ...over });
+const inventory = (trees: GcListedTree[], over: Partial<GcInventory> = {}): GcInventory =>
+  ({ mainRealPath: MAIN, rigWorktrees: { registeredPath: RIG, realPath: { ok: true, value: RIG } }, trees, ...over });
+
+function removal(realPath: string): WorktreeRemovalFacts {
+  return {
+    realPath, locked: null, mainRealPath: MAIN, otherWorktreeRealPaths: [],
+    directory: { present: {
+      processCwds: { ok: true, value: ["/elsewhere"] },
+      status: { changedPaths: 0, error: null },
+      ignored: { files: [], packageJsonDirs: [], nestedRepos: [], error: null },
+      indexEntries: { ok: true, value: [] },
+      gitDir: { ok: true, value: { operations: [], activity: { ms: 0, error: null } } },
+      merge: "merged",
+    } },
+  };
+}
+function facts(realPath: string, over: { merge?: "merged" | "not-merged"; changedPaths?: number; patch?: GcTreeFacts["patchEquivalent"]; reach?: GcTreeFacts["reachableFromSurvivingRef"] } = {}): GcTreeFacts {
+  const r = removal(realPath);
+  if ("present" in r.directory) {
+    if (over.merge) r.directory.present.merge = over.merge;
+    if (over.changedPaths) r.directory.present.status = { changedPaths: over.changedPaths, error: null };
+  }
+  return { removal: r, patchEquivalent: over.patch ?? { ok: true, value: true }, reachableFromSurvivingRef: over.reach ?? { ok: true, value: true } };
+}
+const POLICY: GcPolicy = { mergeTarget: "origin/main", olderThanMs: 86_400_000, nowMs: 10 * 86_400_000, apply: true };
+
+/** Fakes that record every call. `reads` gives the facts for each successive read of a tree (the last one repeats). */
+function ports(inv: GcInventory | { error: string }, reads: Record<string, GcTreeFacts[]>, refuse: string[] = []) {
+  const calls = { list: 0, read: [] as string[], remove: [] as string[] };
+  const p: WorktreeGcPorts = {
+    inventory: { list: () => { calls.list++; return Promise.resolve("error" in inv ? { ok: false as const, error: inv.error } : { ok: true as const, value: inv }); } },
+    facts: { read: (t) => {
+      calls.read.push(t.registeredPath);
+      const seq = reads[t.registeredPath];
+      if (!seq) return Promise.reject(new Error(`unexpected read of ${t.registeredPath}`));
+      const n = calls.read.filter((x) => x === t.registeredPath).length;
+      return Promise.resolve(seq[Math.min(n, seq.length) - 1]!);
+    } },
+    remover: { remove: (t) => {
+      calls.remove.push(t.registeredPath);
+      return Promise.resolve(refuse.includes(t.registeredPath) ? { ok: false as const, error: "fatal: refused" } : { ok: true as const, value: undefined });
+    } },
+  };
+  return { p, calls };
+}
+const codes = (r: { code: string }[]): string[] => r.map((x) => x.code);
+
+describe("workspaces-hcp4: the scope rule", () => {
+  it("keeps a tree that is not surely inside .rig-worktrees, the .rig-worktrees root itself, and a tree not at its canonical path", () => {
+    const inv = inventory([]);
+    expect(codes(scopeKeepReasons(tree("x", { registeredPath: "/w/other/x", realPath: { ok: true, value: "/w/other/x" } }), inv))).toEqual(["outside-rig-worktrees"]);
+    expect(codes(scopeKeepReasons(tree("x", { registeredPath: `${RIG}/../x`, realPath: { ok: true, value: "/w/repo/x" } }), inv))).toEqual(["outside-rig-worktrees"]);
+    expect(codes(scopeKeepReasons(tree("x", { registeredPath: RIG, realPath: { ok: true, value: RIG } }), inv))).toEqual(["outside-rig-worktrees"]);
+    expect(codes(scopeKeepReasons(tree("x", { realPath: { ok: true, value: "/w/moved/x" } }), inv))).toEqual(["symlinked-path"]);
+    expect(codes(scopeKeepReasons(tree("x", { realPath: { ok: false, error: "EACCES" } }), inv))).toEqual(["symlinked-path"]);
+    expect(codes(scopeKeepReasons(tree("x"), inv))).toEqual([]);
+  });
+
+  it("keeps every tree when .rig-worktrees itself is a symlink or cannot be resolved", () => {
+    expect(codes(scopeKeepReasons(tree("x"), inventory([], { rigWorktrees: { registeredPath: RIG, realPath: { ok: true, value: "/w/elsewhere" } } })))).toEqual(["symlinked-path"]);
+    expect(codes(scopeKeepReasons(tree("x"), inventory([], { rigWorktrees: { registeredPath: RIG, realPath: { ok: false, error: "ENOENT" } } })))).toEqual(["symlinked-path"]);
+  });
+});
+
+describe("workspaces-hcp4: the merge proof and reachability", () => {
+  it("lifts not-merged only when every commit is patch-equivalent; a failed check keeps the tree", () => {
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { merge: "not-merged", patch: { ok: true, value: true } }), POLICY))).toEqual([]);
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { merge: "not-merged", patch: { ok: true, value: false } }), POLICY))).toEqual(["not-merged"]);
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { merge: "not-merged", patch: { ok: false, error: "git cherry failed" } }), POLICY))).toEqual(["not-merged", "patch-check-failed"]);
+  });
+
+  it("keeps a tree whose commits no surviving ref would reach, or whose reachability could not be read", () => {
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { reach: { ok: true, value: false } }), POLICY))).toEqual(["unreachable-after-removal"]);
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { reach: { ok: false, error: "for-each-ref failed" } }), POLICY))).toEqual(["reachability-unreadable"]);
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { merge: "not-merged", patch: { ok: true, value: true }, reach: { ok: true, value: false } }), POLICY))).toEqual(["unreachable-after-removal"]);
+  });
+
+  it("keeps the placement rule's own reasons", () => {
+    expect(codes(gcKeepReasons(facts(`${RIG}/x`, { changedPaths: 2 }), POLICY))).toEqual(["uncommitted-changes"]);
+  });
+});
+
+describe("workspaces-hcp4: collectMergedWorktrees", () => {
+  it("reads no facts and removes nothing for a tree out of scope", async () => {
+    const out = tree("x", { registeredPath: "/w/other/x", realPath: { ok: true, value: "/w/other/x" } });
+    const { p, calls } = ports(inventory([out]), {});
+    const report = await collectMergedWorktrees(p, POLICY);
+    expect(report.worktrees.map((w) => [w.path, w.outcome, codes(w.reasons)])).toEqual([["/w/other/x", "kept", ["outside-rig-worktrees"]]]);
+    expect(calls.read).toEqual([]);
+    expect(calls.remove).toEqual([]);
+  });
+
+  it("without apply, reports would-remove and never asks the remover", async () => {
+    const t = tree("done");
+    const { p, calls } = ports(inventory([t]), { [t.registeredPath]: [facts(t.registeredPath)] });
+    const report = await collectMergedWorktrees(p, { ...POLICY, apply: false });
+    expect(report.worktrees.map((w) => w.outcome)).toEqual(["would-remove"]);
+    expect(calls.read).toEqual([t.registeredPath]);
+    expect(calls.remove).toEqual([]);
+  });
+
+  it("with apply, reads the tree again just before the remove, and removes it once when it is unchanged", async () => {
+    const t = tree("done");
+    const { p, calls } = ports(inventory([t]), { [t.registeredPath]: [facts(t.registeredPath)] });
+    const report = await collectMergedWorktrees(p, POLICY);
+    expect(report.worktrees.map((w) => [w.outcome, codes(w.reasons)])).toEqual([["removed", []]]);
+    expect(calls.read).toEqual([t.registeredPath, t.registeredPath]);
+    expect(calls.remove).toEqual([t.registeredPath]);
+  });
+
+  it("keeps a tree that changed between the check and the remove (the race), naming what changed, and never asks the remover", async () => {
+    const dirty = tree("dirty");
+    const busy = tree("busy");
+    const busyFacts = facts(busy.registeredPath);
+    if ("present" in busyFacts.removal.directory) busyFacts.removal.directory.present.processCwds = { ok: true, value: [`${busy.registeredPath}/sub`] };
+    const { p, calls } = ports(inventory([dirty, busy]), {
+      [dirty.registeredPath]: [facts(dirty.registeredPath), facts(dirty.registeredPath, { changedPaths: 1 })],
+      [busy.registeredPath]: [facts(busy.registeredPath), busyFacts],
+    });
+    const report = await collectMergedWorktrees(p, POLICY);
+    expect(report.worktrees.map((w) => [w.path, w.outcome, codes(w.reasons)])).toEqual([
+      [dirty.registeredPath, "kept", ["changed-since-check", "uncommitted-changes"]],
+      [busy.registeredPath, "kept", ["changed-since-check", "in-use"]],
+    ]);
+    expect(calls.remove).toEqual([]);
+  });
+
+  it("keeps a tree the remover refused, with its error", async () => {
+    const t = tree("done");
+    const { p } = ports(inventory([t]), { [t.registeredPath]: [facts(t.registeredPath)] }, [t.registeredPath]);
+    const report = await collectMergedWorktrees(p, POLICY);
+    expect(report.worktrees.map((w) => [w.outcome, w.reasons])).toEqual([["kept", [{ code: "remove-refused", detail: "fatal: refused" }]]]);
+  });
+
+  it("an unreadable inventory is the report's error; nothing is read or removed", async () => {
+    const { p, calls } = ports({ error: "not a git repository" }, {});
+    const report = await collectMergedWorktrees(p, POLICY);
+    expect(report.error).toBe("not a git repository");
+    expect(report.worktrees).toEqual([]);
+    expect(calls.read).toEqual([]);
+    expect(calls.remove).toEqual([]);
+  });
+});
