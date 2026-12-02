@@ -75,6 +75,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { WorkflowProjector } from "../src/domain/workflow-projector.js";
@@ -135,6 +136,7 @@ function on(db: DB) {
     rigRecords: new SqliteRigRecords(db, rigRepo),
     snapshotRepo: new SqliteSnapshotRepository(db),
     checkpointStore: new SqliteCheckpointStore(db),
+    continuityStates: new SqliteContinuityStates(db),
     watchdogJobs: new SqliteWatchdogJobs(db),
     workflowInstances: new SqliteWorkflowInstances(db),
     workflowStepTrails: new SqliteWorkflowStepTrails(db),
@@ -319,7 +321,7 @@ const ROWS: Row[] = [
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
-  ...(["snapshotRepo", "checkpointStore"] as const).map((member): Row => ({
+  ...(["snapshotRepo", "checkpointStore", "continuityStates"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),

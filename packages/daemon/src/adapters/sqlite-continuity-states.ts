@@ -1,7 +1,6 @@
 import type Database from "better-sqlite3";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { NodeId } from "../domain/node-id.js";
-import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf } from "../domain/time-values.js";
 import type { ContinuityState } from "../domain/types.js";
 
@@ -30,18 +29,5 @@ export class SqliteContinuityStates implements ContinuityStates {
     }));
   }
 
-  /** Every continuity row of a rig's pods (moved from PodRepository, workspaces-pocg.15.2). */
-  getContinuityStatesForRig(rigId: RigId): ContinuityState[] {
-    const podIds = this.db.prepare("SELECT id FROM pods WHERE rig_id = ?").all(rigId) as { id: string }[];
-    return this.ofPods(podIds.map((p) => p.id));
-  }
-
-  /** Records a seat's continuity status in its pod, stamped by SQLite (moved from PodRepository, workspaces-pocg.15.2). */
-  updateContinuityState(podId: string, nodeId: NodeId, status: "healthy" | "degraded" | "restoring", artifactsJson?: string): void {
-    this.db.prepare(
-      `INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json, updated_at)
-       VALUES (?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(pod_id, node_id) DO UPDATE SET status = ?, artifacts_json = ?, updated_at = datetime('now')`
-    ).run(podId, nodeId, status, artifactsJson ?? null, status, artifactsJson ?? null);
-  }
+  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 }

@@ -112,20 +112,21 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     ctx.db.close();
   });
 
-  // T6: continuity state CRUD (moved from PodRepository to SqliteContinuityStates, workspaces-pocg.15.2)
-  it("the continuity adapter manages continuity state", () => {
+  // T6: the continuity adapter reads continuity state through the port its callers use (workspaces-pocg.15.2 N3: the adapter's
+  // unused write and per-rig read were dropped; nothing in src writes continuity_state, so rows are seeded directly).
+  it("the continuity adapter reads continuity state", () => {
     const ctx = setup();
-    const { rig, pod, node } = seedRigWithPod(ctx);
+    const { pod, node } = seedRigWithPod(ctx);
     const continuity = new SqliteContinuityStates(ctx.db);
+    expect(continuity.statusOf(pod.id, node.id)).toBeUndefined();
 
-    continuity.updateContinuityState(pod.id, node.id, "healthy");
-    let states = continuity.getContinuityStatesForRig(rig.id);
+    ctx.db.prepare("INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .run(pod.id, node.id, "degraded", JSON.stringify({ stale: true }), "2031-03-04 05:06:07");
+    expect(continuity.statusOf(pod.id, node.id)).toBe("degraded");
+    const states = continuity.ofPods([pod.id]);
     expect(states).toHaveLength(1);
-    expect(states[0]!.status).toBe("healthy");
-
-    continuity.updateContinuityState(pod.id, node.id, "degraded", JSON.stringify({ stale: true }));
-    states = continuity.getContinuityStatesForRig(rig.id);
     expect(states[0]!.status).toBe("degraded");
+    expect(states[0]!.updatedAt).toBe("2031-03-04 05:06:07");
     ctx.db.close();
   });
 

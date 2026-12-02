@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import ts from "typescript";
 import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -45,7 +46,7 @@ describe("restore continuity gate port", () => {
       expect(states.statusOf(pod.id, live.id)).toBe("restoring");
       expect(states.statusOf(pod.id, absent.id)).toBeUndefined();
       const asked: string[] = [];
-      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; }, ofPods: () => [] };
+      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; }, ofPods: () => [], sharesConnectionWith: (): never => { throw new Error("the gate does not ask"); } };
       const rigNames = { refs: { findRigById: () => null, findUnarchivedRigsByName: () => [rig] } };
       const gate = liveSeatGateInputs({ continuityStates, rigNames, rigRepo }, { rigId: rig.id, fallbackRigName: "fallback" });
       expect(gate(live)).toEqual({ live: { runtime: live.runtime ?? null, cwd: live.cwd ?? null }, continuityStatus: "restoring", rigName: "restore-port" });
@@ -53,5 +54,22 @@ describe("restore continuity gate port", () => {
       expect(gate({ id: live.id, logicalId: logicalId("dev.removed") })).toEqual({ live: null, continuityStatus: null, rigName: "restore-port" });
       expect(asked).toEqual([`${pod.id}:${live.id}`, `${pod.id}:${absent.id}`]);
     } finally { db.close(); }
+  });
+  it("no domain file names the continuity_state table in a string literal: the adapter owns its SQL (workspaces-pocg.15.2 B5)", () => {
+    // AST string and template literals only, so the prose comments that name the table do not count.
+    const root = new URL("../src/domain/", import.meta.url);
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"));
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source = ts.createSourceFile(file, readFileSync(new URL(file, root), "utf8"), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node)
+          || ts.isTemplateTail(node)) && /\bcontinuity_state\b/.test(node.text)) offenders.push(file);
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    expect(files.length, "the domain population scanned").toBeGreaterThan(100);
+    expect(offenders).toEqual([]);
   });
 });

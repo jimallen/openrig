@@ -73,6 +73,9 @@ export class SnapshotCapture {
     if (!deps.checkpointStore.sharesConnectionWith(deps.db)) {
       throw new Error("SnapshotCapture: checkpointStore must share the same db handle");
     }
+    if (!deps.continuityStates.sharesConnectionWith(deps.db)) {
+      throw new Error("SnapshotCapture: continuityStates must share the same db handle");
+    }
     // snapshotRepo and checkpointStore are ports (workspaces-pocg.9 U4a): the domain no longer reads their handle; startup.ts builds them on this db.
 
     this.db = deps.db;

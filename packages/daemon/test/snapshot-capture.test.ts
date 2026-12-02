@@ -371,6 +371,13 @@ describe("SnapshotCapture", () => {
     otherDb.close();
   });
 
+  it("constructor throws on continuity states read through another handle (workspaces-pocg.15.2 N1)", () => {
+    const otherDb = setupDb();
+    expect(() => new SnapshotCapture({ db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(otherDb) }))
+      .toThrow("SnapshotCapture: continuityStates must share the same db handle");
+    otherDb.close();
+  });
+
   it("atomic: sabotaged event insert -> no snapshot row remains (rollback)", () => {
     const { rig } = seedRig();
 
