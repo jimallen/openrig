@@ -336,7 +336,8 @@ import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js"
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { runningShippedSpecsRoot } from "./domain/builtin-startup-files.js";
 import { redactPaneText } from "./domain/launch-failure-report.js";
-import { codexSeatHomePath } from "./domain/provider/codex/codex-seat-home.js";
+import { codexSeatHomePath, codexSeatSocketPath } from "./domain/provider/codex/codex-seat-home.js";
+import { CodexAppServerSocket } from "./adapters/codex-app-server-socket.js";
 import {
   getCompatibleOpenRigPath,
   getDefaultOpenRigPath,
@@ -1595,6 +1596,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     rolloutOf: currentSessionCodexRollout,
+    codexSocket: new CodexAppServerSocket((seat) => codexSeatSocketPath(OPENRIG_HOME, seat)),
     input: hcHopInput(hcAdapter),
   }) : NO_SEAT_MESSAGING_PORTS);
   const farDaemons = new FarDaemons({ selfHost: getSelfHostId, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => hostRegistryPath(hostEnvironment), remoteDaemons: nodeRemoteDaemonClient() });

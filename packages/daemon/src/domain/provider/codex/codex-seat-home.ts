@@ -159,6 +159,11 @@ export function codexSeatHomePath(openrigHome: string, sessionName: string): str
   return path.join(openrigHome, CODEX_SEATS_FOLDER, sanitizeSessionForPath(sessionName));
 }
 
+/** The per-seat app-server socket shared by the launch and delivery adapters. */
+export function codexSeatSocketPath(openrigHome: string, sessionName: string): string {
+  return path.join(codexSeatHomePath(openrigHome, sessionName), "run", "app.sock");
+}
+
 /**
  * Codex keys hook trust by the config path it loaded, so a seat reading the shared
  * config.toml through its own CODEX_HOME symlink is a different trust key from the

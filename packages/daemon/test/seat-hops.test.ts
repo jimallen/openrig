@@ -952,6 +952,14 @@ describe("the hops", () => {
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(calls).toEqual([`paste:${text()}`]);
     });
+    it("uses the existing paste when the socket is unavailable", async () => {
+      screen = `› Ask Codex to do anything\n\n${FOOTER}`;
+      const socket = { look: async () => ({ kind: "unreachable" as const, reason: "missing" }),
+        enqueue: async () => "written" as const, steer: async () => "written" as const };
+      const hop = new CodexSeatHop({ rows: store, guard, client, input, socket, inRollout: () => false });
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
+      expect(calls).toEqual([`paste:${text()}`]);
+    });
     it("a staged copy showing its marker gets Enter alone", async () => {
       screen = `› Do the thing\n  ${text().split("\n")[1]}\n${FOOTER}`;
       await expect(codex().attempt(message)).resolves.toEqual({ kind: "sent" });

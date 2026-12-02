@@ -4,7 +4,8 @@
 // this port; the domain keeps only the port. Constructed at the composition root (startup.ts) and in the seat-messaging tests.
 import fs from "node:fs";
 import type Database from "better-sqlite3";
-import { codexSeatGate } from "./codex-seat-gate.js";
+import { codexRolloutMarkers, codexSeatGate } from "./codex-seat-gate.js";
+import { seatMarkerKey } from "./seat-gate-marker.js";
 import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
 import type { HookSeenStore } from "./hook-seen-store.js";
@@ -19,6 +20,7 @@ import type { LastHop, MessageId, SeatGate } from "../domain/seat-messaging/port
 import type { SeatMessagingPorts } from "../domain/seat-messaging/pump-ports.js";
 import type { PiSeatRunner } from "../domain/runner-ports.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
+import type { CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
 
 /** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
 type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;
@@ -39,6 +41,7 @@ export interface RuntimeSeatPortsDeps {
   inbox: () => Pick<ClaudeNativeInbox, "eligibility" | "writeToSeat" | "transcriptOf">;
   fileIncludes: (path: string, needle: string) => boolean | null;
   rolloutOf: (seat: string) => string | null;
+  codexSocket?: CodexSeatServer;
   foregroundGroup?: ForegroundGroupOf;
   /** Tests of the grace a Codex rollout may lag a long message's record (OF-229). Everything else takes the gate's own default. */
   bodyGraceMs?: number;
@@ -63,7 +66,16 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
       eligibility: (seat) => deps.inbox().eligibility(seat),
       writeToSeat: (endpoint, sender, text) => deps.inbox().writeToSeat(endpoint, sender, text),
     });
-    this.codexHop = new CodexSeatHop({ rows, guard, client, input, spool: deps.hookStore, foregroundGroup: deps.foregroundGroup });
+    this.codexHop = new CodexSeatHop({ rows, guard, client, input, spool: deps.hookStore, foregroundGroup: deps.foregroundGroup,
+      socket: deps.codexSocket,
+      inGate: (seat, marker) => deps.hookStore.read(seat, marker).kind === "seen",
+      inRollout: (seat, marker) => {
+        const path = deps.rolloutOf(seat) ?? deps.hookStore.declaredTranscript(seat);
+        if (path === null) return null;
+        const markers = codexRolloutMarkers(path);
+        return markers === null ? null : markers.has(seatMarkerKey(marker));
+      },
+    });
     this.piHop = new PiSeatHop({ rows, guard, client, input, runnerState: (seat) => this.runnerState(seat), inFlight: (seat, marker) => this.inFlight(seat, marker) });
   }
 

@@ -4,7 +4,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { HookSeenStore, seatGateFolder, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { buildPendingRunnerState, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
@@ -22,6 +22,7 @@ import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { conversationId } from "../src/domain/seat-messaging/codex-seat-server.js";
 
 describe("the seats the pump serves", () => {
   let db: Database.Database;
@@ -76,6 +77,18 @@ describe("the seats the pump serves", () => {
       expect(ports.gateFor(name)?.version).toBe(3);
       expect(ports.hopFor(name)).toBeInstanceOf(hop);
     }
+  });
+
+  it("routes a Codex message through the supplied seat socket and rollout reader", async () => {
+    const name = seat("codex").name; declareHook(name);
+    const rollout = join(home, "rollout.jsonl"); writeFileSync(rollout, "");
+    const enqueue = vi.fn(async () => "written" as const);
+    const socket = { look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [] } })),
+      enqueue, steer: vi.fn(async () => "written" as const) };
+    const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
+    ports = new RuntimeSeatPorts({ ...portsDeps, rows, codexSocket: socket, rolloutOf: () => rollout });
+    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent" });
+    expect(enqueue).toHaveBeenCalledOnce();
   });
 
   it("a Pi or OMP seat is gated when its runner says it carries the gate, and not on an older runner", () => {

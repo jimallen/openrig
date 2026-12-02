@@ -15,6 +15,7 @@ import type { PiRunnerState } from "./pi-runner-protocol.js";
 import { nativeMarker, type NativeEndpointRow, type NativeEligibility } from "../domain/claude-native-inbox.js";
 import type { InputPoint } from "../domain/seat-messaging/input-point.js";
 import { decideClaudeRetry } from "../domain/seat-messaging/claude-last-hop.js";
+import { decideCodexSocketAttempt, type CodexSeatServer } from "../domain/seat-messaging/codex-seat-server.js";
 import { LONG_INLINE_AFTER_MS, inlinePartNote, inlineParts, partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
 import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/seat-messaging/ports.js";
@@ -493,23 +494,84 @@ export interface CodexHopDeps {
   input: HcHopInput;
   spool?: SeatSpool;
   foregroundGroup?: ForegroundGroupOf;
+  socket?: CodexSeatServer;
+  inRollout?: (seat: string, marker: SeatMarker) => boolean | null;
+  inGate?: (seat: string, marker: SeatMarker) => boolean;
 }
 
 export class CodexSeatHop implements LastHop {
   private readonly hop: CodexPasteHop;
+  private readonly steered = new Map<string, Set<string>>();
   constructor(private readonly deps: CodexHopDeps) { this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client)); }
 
-  attempt(whole: SeatMessage): Promise<LastHopResult> {
+  async attempt(whole: SeatMessage): Promise<LastHopResult> {
+    const text = markedText(whole, this.deps.rows);
+    if (text === null) return unmarked;
+    if (this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
+      const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
+      const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
+      let result: LastHopResult | null;
+      try {
+        result = this.deps.guard.outsideLifecycle
+          ? await this.deps.guard.outsideLifecycle(whole.seat, run, busy)
+          : this.deps.guard.heldByAnotherLifecycle?.(whole.seat) ? await busy() : await run(() => true);
+      } catch (error) {
+        if (whole.expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" };
+        throw error;
+      }
+      if (result !== null) return result;
+    }
     const message = longGroupHead(whole, this.deps.rows, this.deps.spool);
-    const text = markedText(message, this.deps.rows);
-    if (text === null) return Promise.resolve(unmarked);
+    const pasteText = markedText(message, this.deps.rows);
+    if (pasteText === null) return unmarked;
     return guarded(this.deps.guard, message.seat, async () => {
       const seat = await readSeat(this.deps.client, message.seat, "codex", this.deps.foregroundGroup);
       if ("kind" in seat) return seat;
-      return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, text, this.deps.rows, this.deps.spool) }), message, whole);
+      return carrying(await this.hop.attempt({ ...message, body: prepareLongPaste(message, pasteText, this.deps.rows, this.deps.spool) }), message, whole);
     }, message.expectedNodeId);
   }
 
+  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
+    const server = this.deps.socket!;
+    const holds = this.steered.get(message.seat);
+    const recorded = message.ids.map((id) => {
+      const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
+      const key = nativeMarker(id, marker.nonce);
+      const onFile = this.deps.inGate?.(message.seat, marker) === true ? true : this.deps.inRollout!(message.seat, marker);
+      if (onFile === true) holds?.delete(key);
+      return { marker, key, onFile };
+    });
+    if (holds?.size === 0) this.steered.delete(message.seat);
+    if (holds !== undefined && recorded.every((r) => r.onFile === true)) return { kind: "sent" };
+    if (recorded.some((r) => holds?.has(r.key))) return { kind: "paused", reason: "busy" };
+    const found = await server.look(message.seat);
+    if (found.kind !== "open") return null;
+    if (recorded.every((r) => r.onFile === true)) return { kind: "sent" };
+    if (recorded.some((r) => r.onFile === true)) return { kind: "paused", reason: "busy" };
+    const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,
+      inRollout: onFile, urgency: message.urgency ?? "routine" }));
+    if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
+    if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
+    if (decisions.some((d) => d.kind === "fallback")) return null;
+    if (!clear()) return { kind: "paused", reason: "busy" };
+    if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+    const step = decisions[0]!;
+    let written = step.kind === "steer" ? await server.steer(message.seat, found.conversation.id, step.turn, text)
+      : await server.enqueue(message.seat, found.conversation.id, text);
+    if (step.kind === "steer" && written !== "nothing_written") {
+      const held = this.steered.get(message.seat) ?? new Set<string>();
+      for (const id of message.ids) held.add(nativeMarker(id, this.deps.rows.nonceOf(id)!));
+      this.steered.set(message.seat, held);
+    }
+    if (step.kind === "steer" && written === "nothing_written") {
+      if (!clear()) return { kind: "paused", reason: "busy" };
+      if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      written = await server.enqueue(message.seat, found.conversation.id, text);
+    }
+    return written === "written" ? { kind: "sent" } : written === "outcome_unknown" ? { kind: "paused", reason: "busy" } : null;
+  }
+
+  // `forget` can refer to an older head while an urgent steer remains in flight, so it must not clear steer holds.
   forget(seat: string): void { this.deps.spool?.discardSpool(seat); }
 
   /** workspaces-xzle: the text prepareLongPaste would leave as it is (short, or a seat whose relay takes no spool) puts nothing in the spool.
