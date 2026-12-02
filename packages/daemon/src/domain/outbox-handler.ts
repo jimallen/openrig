@@ -105,7 +105,7 @@ export const OUTBOX_ACK_EVIDENCE = [
   // the list and `rig health` with no retry behind it.
   "send_gone",
   // Seat Messaging S3: the seat's gate recorded the id (the only thing that makes a Message `received`); the seat is gone for good.
-  "gate_seen", "seat_gone", "target_replaced",
+  "gate_seen", "seat_gone", "target_replaced", "far_unbound",
   // Seat Messaging, decision 36: the far daemon's row is `received`, by that seat's own gate.
   "far_received",
 ] as const;
@@ -202,6 +202,8 @@ export interface OutboxEntry {
   previousOccupant: string | null;
   /** Null: a row the pump never touches (legacy, settled, a wake row, a Command). Never written into `delivery_state`. */
   messageState?: SeatMessageState | null;
+  /** Present when the message ended with a recorded reason. */
+  messageClosedReason?: string;
 }
 
 /**

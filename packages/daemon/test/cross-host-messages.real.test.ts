@@ -180,6 +180,35 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   }
   const nearId = (near: Host) => String(http(near, "/healthz").json["selfHostId"]);
 
+  it("c6pp: a new relay admission captures the receiver node", async () => {
+    const { near, far } = await pair();
+    const s = seat(far); const lead = sender(near);
+    await start(far); await start(near); await s.launch();
+    const bound = http(far, `/api/messages/accept-bound?seat=${encodeURIComponent(s.name)}`);
+    expect(bound.status).toBe(200);
+    expect(bound.json).toMatchObject({ seat: s.name, nodeId: s.nodeId });
+    const result = http(near, "/api/messages/send-far", { host: "sparky", session: s.name, text: "new relay", deliveryId: "c6pp-new", waitMs: 0 }, lead);
+    expect(result.status).toBe(200);
+    expect(near.read("c6pp-new")).toMatchObject({ target_node_id: s.nodeId, target_node_recorded: 1 });
+    await state(near, "c6pp-new", "received", 30_000);
+  }, 120_000 * MAX_LOAD_SCALE);
+
+  it("c6pp: a legacy node-less head cannot block a newer bound send forever", async () => {
+    const { near, far } = await pair();
+    const s = seat(far); const lead = sender(near);
+    near.withDb((db) => new MessageStore(db).accept({ id: messageId("c6pp-legacy"), seat: farSeatName("sparky", s.name), sender: lead, body: "legacy relay", messageClass: "content" }, targetNode.unrecorded("pre-binding row")));
+    await start(far); await start(near); await s.launch();
+    const result = http(near, "/api/messages/send-far", { host: "sparky", session: s.name, text: "new relay", deliveryId: "c6pp-behind", waitMs: 0 }, lead);
+    expect(result.status).toBe(200);
+    expect(near.read("c6pp-behind")).toMatchObject({ target_node_id: s.nodeId, target_node_recorded: 1 });
+    await state(near, "c6pp-behind", "received", 20_000);
+    expect(near.read("c6pp-legacy")).toMatchObject({ message_state: "undeliverable", ack_evidence: "far_unbound" });
+    const outbox = http(near, `/api/queue/outbox/list?senderSession=${encodeURIComponent(lead)}`);
+    expect(outbox.status).toBe(200);
+    expect(outbox.text).toContain("The original remote node was not recorded; delivery could not be confirmed.");
+    expect(http(near, "/api/health").text).toContain("The original remote node was not recorded; delivery could not be confirmed.");
+  }, 120_000 * MAX_LOAD_SCALE);
+
   it("new to new: the CLI posts to its own daemon, the far pump carries it to the seat once, and a resend under the id is free", async () => {
     const { near, far } = await pair();
     const s = seat(far); const lead = sender(near);

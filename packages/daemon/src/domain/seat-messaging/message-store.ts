@@ -252,7 +252,7 @@ export interface SeatMessages {
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean;
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
-  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence?: "seat_gone" | "target_replaced"): boolean;
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): boolean;
   /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
    *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
    *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
@@ -300,4 +300,6 @@ export interface SeatMessages {
   endedSince(sinceIso: string): { received: number; returned: number };
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
   unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }>;
+  /** Legacy unbound remote heads returned since the given instant. */
+  unboundRemoteClosedSince(sinceIso: string): number;
 }

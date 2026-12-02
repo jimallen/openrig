@@ -255,7 +255,7 @@ export class OriginPollsSenderReturn implements SenderReturn {
   constructor(private readonly inner: SenderReturn, private readonly selfHost: () => string | null,
     private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {}
 
-  async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced"): Promise<SenderReturnResult> {
+  async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): Promise<SenderReturnResult> {
     const host = message.sender.split("@")[2];
     if (host !== undefined && message.id.startsWith(WAKE_INTENT_PREFIX) && evidence === "target_replaced") {
       if (message.auditPointer) {

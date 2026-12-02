@@ -455,17 +455,19 @@ describe("the sender's daemon", () => {
   });
   afterEach(() => { farSide.pump.stop(); });
 
-  it("holds a pre-binding source row without sending it to today's node", async () => {
+  it("returns a proven absent pre-binding source row without sending it to today's node", async () => {
     const seat = farSeatName("sparky", FAR_SEAT);
     near.store.accept({ id: messageId("old-unbound"), seat, sender: LOCAL_SENDER, body: "old text" },
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
-    await until(() => rowOf(near.db, "old-unbound")?.message_pause_reason === "far_unbound", "old unbound row is held");
-    expect(rowOf(near.db, "old-unbound")).toMatchObject({ message_pause_reason: "far_unbound" });
+    await until(() => rowOf(near.db, "old-unbound")?.message_state === "undeliverable", "old unbound row is returned");
+    expect(rowOf(near.db, "old-unbound")).toMatchObject({ message_closed_reason: "The original remote node was not recorded; delivery could not be confirmed.", ack_evidence: "far_unbound" });
+    expect(new OutboxHandler(near.db).getById("old-unbound")).toMatchObject({ messageClosedReason: "The original remote node was not recorded; delivery could not be confirmed." });
+    expect(JSON.stringify(new SeatMessagingHealthSource(near.store, NO_SEAT_MESSAGING_PORTS).coverage())).toContain("The original remote node was not recorded; delivery could not be confirmed.");
     expect(rowOf(farSide.db, FAR_ID("old-unbound"))).toBeUndefined();
     expect(farSide.hopCalls).toEqual([]);
   });
 
-  it("holds an old unbound row before even a permissive remote hop can run", async () => {
+  it("returns an old unbound row before even a permissive remote hop can run", async () => {
     near.pump.stop();
     const seat = farSeatName("sparky", FAR_SEAT);
     const directory = new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db)));
@@ -475,8 +477,29 @@ describe("the sender's daemon", () => {
     const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => ({ attempt }) }, directory,
       held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST });
     await pump.tick();
-    expect(rowOf(near.db, "old-unbound-hop")).toMatchObject({ message_pause_reason: "far_unbound", attempts: 0 });
+    expect(rowOf(near.db, "old-unbound-hop")).toMatchObject({ message_state: "undeliverable", attempts: 0 });
     expect(attempt).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unbound head when the remote receipt cannot be read", async () => {
+    farDown = true;
+    const seat = farSeatName("sparky", FAR_SEAT);
+    near.store.accept({ id: messageId("old-unreadable"), seat, sender: LOCAL_SENDER, body: "old text" }, targetNode.unrecorded("pre-binding"));
+    await until(() => rowOf(near.db, "old-unreadable")?.message_pause_reason === "gate_unavailable", "remote receipt unavailable");
+    expect(rowOf(near.db, "old-unreadable")).toMatchObject({ message_state: "attempting", message_closed_reason: null });
+  });
+
+  it("does not touch an unbound row behind a held head", async () => {
+    near.pump.stop();
+    const seat = farSeatName("sparky", FAR_SEAT);
+    near.store.accept({ id: messageId("held-first"), seat, sender: LOCAL_SENDER, body: "first" }, targetNode.node(mintNodeId("remote-node")));
+    near.store.accept({ id: messageId("old-behind"), seat, sender: LOCAL_SENDER, body: "old text" }, targetNode.unrecorded("pre-binding"));
+    const directory = new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db)));
+    const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "waiting", reason: "far_held" }) };
+    const pump = new MessagePump({ store: near.store, ports: { gateFor: () => gate, hopFor: () => null }, directory,
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST });
+    await pump.tick();
+    expect(rowOf(near.db, "old-behind")).toMatchObject({ message_state: "accepted", message_closed_reason: null, attempts: 0 });
   });
 
   it("settles a proven remote receipt before holding an old unbound source row", async () => {
@@ -488,7 +511,7 @@ describe("the sender's daemon", () => {
     near.store.accept({ id: messageId(id), seat, sender: LOCAL_SENDER, body: "already sent" },
       targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(near.db, new SqliteSessionRecords(near.db))), seat));
     await until(() => rowOf(near.db, id)?.message_state === "received", "source settles remote receipt");
-    expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received" });
+    expect(rowOf(near.db, id)).toMatchObject({ message_state: "received", ack_evidence: "far_received", message_closed_reason: null });
   });
 
   it("the local row commits, the hop accepts at the far daemon, and the record is the far daemon's accept", async () => {

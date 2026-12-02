@@ -77,6 +77,7 @@ class FakeSeatMessages implements SeatMessages {
   openBySeat() { return this.unused("openBySeat"); }
   endedSince() { return this.unused("endedSince"); }
   unreturnedSince() { return this.unused("unreturnedSince"); }
+  unboundRemoteClosedSince() { return this.unused("unboundRemoteClosedSince"); }
 }
 
 describe("the routes read the seat-message lane through its port", () => {

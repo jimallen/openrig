@@ -1,4 +1,4 @@
-import { parseFarSeat } from "./far-seat.js";
+import { parseFarSeat, UNBOUND_REMOTE_CLOSED_REASON } from "./far-seat.js";
 import type { NodeId } from "../node-id.js";
 import { targetNodeAtAdmission, type TargetNode } from "./target-node.js";
 import { partId } from "./long-message.js";
@@ -282,7 +282,10 @@ export class MessagePump {
     // A pre-binding source row may be settled from a proven remote receipt above,
     // but it cannot be rebound to whichever node happens to exist now.
     if (parseFarSeat(message.seat) && message.targetNode.kind !== "node" && !message.farBindingMode) {
-      this.deps.store.recordHopPause(message.id, "far_unbound", this.clock() + this.timing.pauseRecheckMs);
+      // A receipt was already settled above. Only an authoritative absence proves it safe to return the head.
+      if (lookup.kind === "not_seen") return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
+      this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs,
+        lookup.kind === "waiting" ? lookup.reason : "gate_unavailable");
       return "stop";
     }
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
@@ -476,7 +479,7 @@ export class MessagePump {
     }
   }
 
-  private async end(message: StoredMessage, reason: string, clearSpool = true, evidence: "seat_gone" | "target_replaced" = "seat_gone"): Promise<Visit> {
+  private async end(message: StoredMessage, reason: string, clearSpool = true, evidence: "seat_gone" | "target_replaced" | "far_unbound" = "seat_gone"): Promise<Visit> {
     let returned;
     try {
       returned = await this.deps.senders.returnToSender(message, reason, evidence);

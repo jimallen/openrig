@@ -57,6 +57,7 @@ interface OutboxEntryRow {
   far_requested_seat?: string | null;
   message_previous_occupant?: string | null;
   message_state?: string | null;
+  message_closed_reason?: string | null;
 }
 
 function newOutboxId(): string {
@@ -802,6 +803,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       deliveredAt: storedInstantOrNull(row.delivered_at),
       deliveredAtText: row.delivered_at,
       auditPointer: row.audit_pointer,
+      ...(row.message_closed_reason ? { messageClosedReason: row.message_closed_reason } : {}),
       ...(row.far_binding_mode === "far_unbound" ? { farBindingMode: "far_unbound" as const } : {}),
       ...(row.far_requested_seat ? { farRequestedSeat: row.far_requested_seat } : {}),
       targetNode: row.target_node_recorded === 1 ? (row.target_node_id ? targetNode.node(mintNodeId(row.target_node_id)) : targetNode.noLocalNode()) : targetNode.unrecorded("legacy row"),
@@ -1170,7 +1172,7 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
-  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence: "seat_gone" | "target_replaced" = "seat_gone"): boolean {
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence: "seat_gone" | "target_replaced" | "far_unbound" = "seat_gone"): boolean {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
         message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND ${OPEN}`).run(reason, atIso, evidence, returnQitem, id).changes === 1;
@@ -1328,14 +1330,19 @@ export class MessageStore implements SeatMessages {
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: string): { received: number; returned: number } {
     const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };
-    const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced') AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
+    const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced', 'far_unbound') AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
     return { received: received.n, returned: returned.n };
+  }
+
+  unboundRemoteClosedSince(sinceIso: string): number {
+    return (this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence = 'far_unbound' AND message_closed_at >= ?")
+      .get(sinceIso) as { n: number }).n;
   }
 
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
   unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }> {
     return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, message_closed_reason AS reason FROM outbox_entries
-      WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced') AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
+      WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced', 'far_unbound') AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
       .all(sinceIso) as Array<{ id: string; seat: string; reason: string | null }>;
   }
 

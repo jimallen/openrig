@@ -1,3 +1,4 @@
+import { UNBOUND_REMOTE_CLOSED_REASON } from "./far-seat.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 import { shellWord } from "../active-occupant.js";
 import type { SeatMessages } from "./message-store.js";
@@ -37,6 +38,8 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
     if (ended.received > 0 || ended.returned > 0) {
       rows.push(notice(`${ended.received} message(s) received and ${ended.returned} returned to their senders as undeliverable, in the last 24 h.`));
     }
+    const unboundReturned = this.store.unboundRemoteClosedSince(since);
+    if (unboundReturned > 0) rows.push(notice(`${unboundReturned} legacy remote message(s) closed in the last 24 h. ${UNBOUND_REMOTE_CLOSED_REASON}`));
     const unreturned = this.store.unreturnedSince(since);
     if (unreturned.length > 0) {
       const first = unreturned[0]!;
