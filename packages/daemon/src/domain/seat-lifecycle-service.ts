@@ -1549,14 +1549,15 @@ export class SeatLifecycleService {
     const homeRefusal = this.claudeHomeRefusal(seat.logicalId, node.claudeConfigDir);
     if (homeRefusal) return homeRefusal;
     // workspaces-xitf: and a Codex seat's own CODEX_HOME. The launcher refuses one it cannot make (o5hv), but only after the
-    // live occupant was stopped, which left the seat down. Making it here, as the launch will, refuses while the seat still runs.
-    if (node.runtime === "codex") {
+    // live occupant was stopped, which left the seat down. Making it as the launch will refuses while the seat still runs.
+    // It is judged after every refusal that does not depend on the home (no --stop, history, relaunch-check holds), so a launch
+    // refused for those reasons writes no seat home and names its own reason, and before the stop or the stale-row clean.
+    const codexHomeRefusal = async (): Promise<LaunchFreshResult | null> => {
+      if (node.runtime !== "codex") return null;
       const codexHome = await nodeLauncher.prepareCodexSeatHome(seat.logicalId, canonicalSessionName);
-      if (!codexHome.ok) {
-        // The same code the launcher backstop below reports for these refusals; the message names the cause.
-        return { ok: false, code: "launch_failed", message: codexHome.message, guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." };
-      }
-    }
+      // The same code the launcher backstop below reports for these refusals; the message names the cause.
+      return codexHome.ok ? null : { ok: false, code: "launch_failed", message: codexHome.message, guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." };
+    };
     const withSourceWarnings = (warnings?: string[]) => {
       const all = [...startup.sourceWarnings, ...(warnings ?? [])];
       return all.length > 0 ? all : warnings;
@@ -1615,6 +1616,8 @@ export class SeatLifecycleService {
       relaunchChecks = this.relaunchCheckPort ? await this.relaunchChecks(this.relaunchCheckPort, canonicalSessionName, node.runtime ?? null, despite, true, seatSettings.settings) : undefined;
       const held = relaunchChecks ? heldRelaunchRefusal(relaunchChecks, canonicalSessionName) : null;
       if (held) return held;
+      const codexRefusal = await codexHomeRefusal();
+      if (codexRefusal) return codexRefusal;
       const stopped = await this.stopManagedTmuxSeat(
         resolved,
         currentSession,
@@ -1635,6 +1638,11 @@ export class SeatLifecycleService {
       relaunchChecks = await this.relaunchChecks(this.relaunchCheckPort, canonicalSessionName, node.runtime ?? null, despite, false, seatSettings.settings);
       const held = heldRelaunchRefusal(relaunchChecks, canonicalSessionName);
       if (held) return held;
+    }
+    if (!stoppedOccupant) {
+      // No occupant was stopped (none was live): still judged before the stale-row clean and the launch.
+      const codexRefusal = await codexHomeRefusal();
+      if (codexRefusal) return codexRefusal;
     }
 
     // Reuse clean's exhaustive, positive-absence gate for stale/history rows.
