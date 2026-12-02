@@ -1,13 +1,12 @@
-import type Database from "better-sqlite3";
 import { parseSessionName, validateSessionName, type SessionName } from "./session-name.js";
 import type { SettingsStore } from "./user-settings/settings-store.js";
 import {
   type WatchdogJob,
   type WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
-import type { RigId } from "./rig-id.js";
 import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
+import type { WatchdogRegistrationFacts } from "./watchdog-registration-facts.js";
 
 const POLICY = "idle-gate-qitem";
 const REGISTRAR = "daemon@kernel";
@@ -23,26 +22,8 @@ export class WatchdogAutoRegistrationError extends Error {
   }
 }
 
-interface TopologyRow {
-  node_id: NodeId;
-  rig_id: RigId;
-  rig_name: string;
-}
-
-interface RawTopologyRow {
-  node_id: NodeId;
-  rig_id: RigId;
-  rig_name: string | null;
-}
-
-interface LatestSessionRow {
-  node_id: NodeId;
-  session_name: SessionName;
-  status: string;
-}
-
 export interface WatchdogAutoRegistrationDeps {
-  db: Database.Database;
+  facts: WatchdogRegistrationFacts;
   jobsRepo: WatchdogJobsRepository;
   settingsStore: SettingsStore;
   warn?: (message: string) => void;
@@ -65,7 +46,7 @@ export class WatchdogAutoRegistration {
   private readonly warn: (message: string) => void;
 
   constructor(private readonly deps: WatchdogAutoRegistrationDeps) {
-    if (!deps.jobsRepo.sharesConnectionWith(deps.db)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
+    if (!deps.facts.sharesConnectionWith(deps.jobsRepo)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
     this.warn = deps.warn ?? ((message) => console.warn(message));
   }
 
@@ -81,23 +62,19 @@ export class WatchdogAutoRegistration {
    * occupant create a fresh active job; an operator-stopped row stays stopped.
    */
   reconcileHandover(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
-    const row = this.deps.db.prepare(
-      `SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name
-         FROM nodes n LEFT JOIN rigs r ON r.id = n.rig_id
-        WHERE n.id = ?`,
-    ).get(nodeId) as RawTopologyRow | undefined;
-    if (!row || row.rig_name === null) {
+    const rigName = this.deps.facts.rigNameOfSeat(nodeId);
+    if (rigName === null) {
       throw new WatchdogAutoRegistrationError(
         "target_mismatch",
         `watchdog handover topology missing for node_id="${nodeId}" session="${sessionName}"`,
-        { nodeId, sessionName, actualRig: row?.rig_name ?? null },
+        { nodeId, sessionName, actualRig: rigName },
       );
     }
     const job = this.deps.jobsRepo.findAutoRegistration(
       POLICY,
       sessionName,
       null,
-      this.canonicalAliases(nodeId, row.rig_name, sessionName),
+      this.canonicalAliases(nodeId, rigName, sessionName),
     );
     if (!job || job.state === "stopped") return job;
     this.deps.jobsRepo.markTerminal(job.jobId, "handover_noncanonical_successor");
@@ -122,13 +99,13 @@ export class WatchdogAutoRegistration {
 
   ensure(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
-    if (!topology) return null;
+    if (topology === null) return null;
     if (!this.autoRegisterAllowed(sessionName)) {
       const existing = this.deps.jobsRepo.findAutoRegistration(
         POLICY,
         sessionName,
         null,
-        this.canonicalAliases(nodeId, topology.rig_name, sessionName),
+        this.canonicalAliases(nodeId, topology, sessionName),
       );
       if (!existing) return null; // fresh seat, not opted in — no job, by ruling
     }
@@ -144,18 +121,18 @@ export class WatchdogAutoRegistration {
         registeredBySession: REGISTRAR,
         targetGenerationUuid: null,
       },
-      this.canonicalAliases(nodeId, topology.rig_name, sessionName),
+      this.canonicalAliases(nodeId, topology, sessionName),
     );
   }
 
   assertCoverage(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
-    if (!topology) return null;
+    if (topology === null) return null;
     const job = this.deps.jobsRepo.findAutoRegistration(
       POLICY,
       sessionName,
       null,
-      this.canonicalAliases(nodeId, topology.rig_name, sessionName),
+      this.canonicalAliases(nodeId, topology, sessionName),
     );
     if (!job || job.targetSession !== sessionName) {
       // B6 — no job on a seat that is not opted in is the RULED default, not a
@@ -179,54 +156,44 @@ export class WatchdogAutoRegistration {
 
   /** Audit every latest live-like seat at startup; never create or delete rows. */
   assertLiveSeatCoverage(): void {
-    const rows = this.deps.db.prepare(
-      `SELECT node_id, session_name, status
-         FROM sessions
-        ORDER BY created_at DESC, id DESC`,
-    ).all() as LatestSessionRow[];
+    const rows = this.deps.facts.coverageCandidates();
     const seen = new Set<string>();
     for (const row of rows) {
-      if (seen.has(row.node_id)) continue;
-      seen.add(row.node_id);
+      if (seen.has(row.nodeId)) continue;
+      seen.add(row.nodeId);
       if (isInactiveSessionStatus(row.status)) continue;
-      if (!this.isEligibleSessionName(row.session_name)) continue;
+      if (!this.isEligibleSessionName(row.sessionName)) continue;
       try {
         // B6 — assertCoverage is gate-aware: a non-opted seat with no job returns
         // null (the ruled default) instead of warning at every startup audit.
-        this.assertCoverage(row.node_id, row.session_name);
+        this.assertCoverage(row.nodeId, row.sessionName);
       } catch (error) {
         this.warn(
-          `[watchdog-auto-registration] startup coverage FAILED for node_id="${row.node_id}" ` +
-          `session="${row.session_name}": ${formatWatchdogRegistrationError(error)}`,
+          `[watchdog-auto-registration] startup coverage FAILED for node_id="${row.nodeId}" ` +
+          `session="${row.sessionName}": ${formatWatchdogRegistrationError(error)}`,
         );
       }
     }
   }
 
-  private resolveTopology(nodeId: NodeId, sessionName: SessionName): TopologyRow | null {
+  private resolveTopology(nodeId: NodeId, sessionName: SessionName): string | null {
     if (!validateSessionName(sessionName)) return null;
     const parsed = parseSessionName(sessionName);
     if (parsed.kind !== "canonical") return null;
-    const row = this.deps.db.prepare(
-      `SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name
-         FROM nodes n LEFT JOIN rigs r ON r.id = n.rig_id
-        WHERE n.id = ?`,
-    ).get(nodeId) as RawTopologyRow | undefined;
-    if (!row || row.rig_name === null || row.rig_name !== parsed.rig) {
+    const rigName = this.deps.facts.rigNameOfSeat(nodeId);
+    if (rigName === null || rigName !== parsed.rig) {
       throw new WatchdogAutoRegistrationError(
         "target_mismatch",
         `canonical seat topology mismatch for node_id="${nodeId}" session="${sessionName}"`,
-        { nodeId, sessionName, parsedRig: parsed.rig, actualRig: row?.rig_name ?? null },
+        { nodeId, sessionName, parsedRig: parsed.rig, actualRig: rigName },
       );
     }
-    return row as TopologyRow;
+    return rigName;
   }
 
   private canonicalAliases(nodeId: NodeId, rigName: string, currentSession: string): string[] {
-    const rows = this.deps.db.prepare(
-      `SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at ASC, id ASC`,
-    ).all(nodeId) as Array<{ session_name: SessionName }>;
-    return [...new Set([...rows.map((row) => row.session_name), currentSession])].filter((candidate) => {
+    const names = this.deps.facts.aliasCandidates(nodeId);
+    return [...new Set([...names, currentSession])].filter((candidate) => {
       if (!validateSessionName(candidate)) return false;
       const parsed = parseSessionName(candidate);
       return parsed.kind === "canonical" && parsed.rig === rigName;

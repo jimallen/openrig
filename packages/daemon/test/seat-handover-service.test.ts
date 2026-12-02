@@ -1,3 +1,4 @@
+import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -512,7 +513,7 @@ describe("SeatHandoverService", () => {
       const now = new Date("2026-04-24T18:30:00.000Z");
       const jobsRepo = new WatchdogJobsRepository(db, () => now);
       const autoRegistration = new WatchdogAutoRegistration({
-        db,
+        facts: new SqliteWatchdogRegistrationFacts(db),
         jobsRepo,
         settingsStore: {
           resolveOne(key: string) {
@@ -596,7 +597,7 @@ describe("SeatHandoverService", () => {
     db.exec(watchdogHistorySchema.sql);
     const jobsRepo = new WatchdogJobsRepository(db, () => now);
     watchdogObserver = new WatchdogAutoRegistration({
-      db,
+      facts: new SqliteWatchdogRegistrationFacts(db),
       jobsRepo,
       settingsStore: {
         resolveOne(key: string) {

@@ -248,6 +248,7 @@ import { wireViewEventBridge } from "./domain/view-event-bridge.js";
 import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
 import { SqliteWatchdogHistory } from "./adapters/sqlite-watchdog-history.js";
+import { SqliteWatchdogRegistrationFacts } from "./adapters/sqlite-watchdog-registration-facts.js";
 import {
   formatWatchdogDeliveryMessage,
   WatchdogPolicyEngine,
@@ -663,7 +664,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   );
   queueRepoInstance.attachWatchdogJobsRepository(watchdogJobsRepoInstance);
   const watchdogAutoRegistration = new WatchdogAutoRegistration({
-    db,
+    facts: new SqliteWatchdogRegistrationFacts(db),
     jobsRepo: watchdogJobsRepoInstance,
     settingsStore: openSettingsStore(),
     warn: (message) => console.warn(message),

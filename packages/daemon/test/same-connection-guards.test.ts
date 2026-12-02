@@ -1,4 +1,5 @@
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
+import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -279,7 +280,7 @@ const ROWS: Row[] = [
   { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
     act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
   { site: "domain/watchdog-auto-registration.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
-    act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ db, jobsRepo: on(other).watchdogJobs })) },
+    act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: on(other).watchdogJobs })) },
   { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: watchdog jobs must use the same database connection as db",
     // The sweep reports a failed tick rather than throwing: the row rethrows the reported error so it is asserted like the others.
     act: async (db, other) => {

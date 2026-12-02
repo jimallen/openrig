@@ -138,7 +138,6 @@ src/domain/transcript-capture.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork
-src/domain/watchdog-auto-registration.ts better-sqlite3 type upstream
 src/domain/whoami-service.ts better-sqlite3 type upstream
 src/domain/workflow-exception-escalation.ts better-sqlite3 type upstream
 src/domain/workflow-exception-readiness.ts better-sqlite3 type upstream

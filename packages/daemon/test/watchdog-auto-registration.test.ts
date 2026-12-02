@@ -1,3 +1,4 @@
+import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -75,6 +76,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   });
 
   it("production-wired NodeLauncher registers one configured role-bound job for a canonical seat", async () => {
+    const topologyLookup = vi.spyOn(SqliteWatchdogRegistrationFacts.prototype, "rigNameOfSeat");
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
       tmuxExec: async () => "",
@@ -83,6 +85,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       const { rig, node, sessionName } = seedCanonicalNode(db);
       const result = await deps.nodeLauncher.launchNode(rig.id, node.logicalId, { sessionName: mintSessionName(sessionName) });
       expect(result.ok).toBe(true);
+      expect(topologyLookup).toHaveBeenCalledWith(node.id);
       const session = deps.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.sessionName === sessionName);
       expect(session?.status).toBe("running");
 
@@ -195,8 +198,8 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const home = mkdtempSync(join(tmpdir(), "watchdog-exclusion-"));
     tempRoots.push(home);
     try {
-      const unit = new WatchdogAutoRegistration({ db, jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
-      expect(() => new WatchdogAutoRegistration({ db, jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
+      const unit = new WatchdogAutoRegistration({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
+      expect(() => new WatchdogAutoRegistration({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
         .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
       expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
       for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
@@ -545,7 +548,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
     const jobsRepo = new WatchdogJobsRepository(db);
     const unit = new WatchdogAutoRegistration({
-      db,
+      facts: new SqliteWatchdogRegistrationFacts(db),
       jobsRepo,
       settingsStore: settings(autoRegister, optIn) as never,
       warn: () => {},
@@ -587,7 +590,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
       new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
       const unit = new WatchdogAutoRegistration({
-        db,
+        facts: new SqliteWatchdogRegistrationFacts(db),
         jobsRepo: new WatchdogJobsRepository(db),
         settingsStore: realStore as never,
         warn: () => {},
@@ -616,7 +619,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       // The fleet later flips to the ruled default; the surviving job must not be dropped or ignored.
       const flipped = new (unit.constructor as new (deps: unknown) => typeof unit)({
-        db, jobsRepo, settingsStore: settings("off") as never, warn: () => {},
+        facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo, settingsStore: settings("off") as never, warn: () => {},
       });
       expect(flipped.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
