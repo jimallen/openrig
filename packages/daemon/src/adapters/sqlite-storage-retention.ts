@@ -321,7 +321,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
     const jobBounds = new Map<string, string | null>();
     for (const jobId of this.distinctWatchdogJobIds()) {
-      jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogKeepPerJob));
+      jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
     const stmt = this.db.prepare(
       `SELECT rowid AS rid, job_id, evaluated_at FROM watchdog_history
@@ -521,7 +521,7 @@ export class SqliteStorageRetentionAdapter implements StorageRetentionPort {
     const auditedJson = JSON.stringify(plan.policy.watchdogAuditedSkipReasons);
     const jobBounds = new Map<string, string | null>();
     for (const jobId of this.distinctWatchdogJobIds()) {
-      jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogKeepPerJob));
+      jobBounds.set(jobId, this.watchdogJobEffectiveCutoff(jobId, plan.watchdogQuietSkipCutoffIso, plan.policy.watchdogQuietSkipKeepPerJob));
     }
     const selectStmt = this.db.prepare(
       `SELECT history_id, job_id, evaluated_at FROM watchdog_history

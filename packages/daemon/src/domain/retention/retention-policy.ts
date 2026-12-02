@@ -41,8 +41,11 @@ export const NON_ACTIVITY_EPHEMERAL_EVENT_TYPES = [
 export const DEFAULT_AGENT_ACTIVITY_KEEP_PER_NODE = ACTIVITY_SCAN_ROWS;
 export const DEFAULT_EPHEMERAL_EVENTS_RETENTION_HOURS = 48;
 export const DEFAULT_WATCHDOG_QUIET_SKIP_RETENTION_HOURS = 24;
-/** Per-tick batch ceiling for the daemon's daily retention scheduler (200 * 500 = 100k rows/table/tick),
- * draining large backlogs across ticks with cooperative yields without stalling WAL writers (workspaces-vxhz Phase 2). */
+/** Hard floor for the 24h quiet-skip watchdog lane (workspaces-vxhz F1 / workspaces-32np):
+ * even if retention.watchdog_keep_per_job is lowered below 50, the quiet-skip lane keeps at least 50 rows/job. */
+export const MIN_WATCHDOG_QUIET_SKIP_KEEP_PER_JOB = 50;
+/** Per-tick batch ceiling shared per physical table by the daemon's daily retention scheduler
+ * (workspaces-vxhz Phase 2 / workspaces-e3hh). */
 export const DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE = 200;
 
 export const STORAGE_RETENTION_DEFAULTS = {
@@ -110,6 +113,7 @@ export class RetentionPolicy {
   readonly watchdogGeneralRetention: RetentionWindow;
   readonly watchdogAuditedRetention: RetentionWindow;
   readonly watchdogKeepPerJob: number;
+  readonly watchdogQuietSkipKeepPerJob: number;
   readonly watchdogQuietSkipRetention: RetentionWindow;
   readonly watchdogAuditedSkipReasons: readonly string[];
   readonly usageSamplesRetention: RetentionWindow;
@@ -128,6 +132,7 @@ export class RetentionPolicy {
     watchdogGeneralRetention: RetentionWindow;
     watchdogAuditedRetention: RetentionWindow;
     watchdogKeepPerJob: number;
+    watchdogQuietSkipKeepPerJob: number;
     watchdogQuietSkipRetention: RetentionWindow;
     watchdogAuditedSkipReasons: readonly string[];
     usageSamplesRetention: RetentionWindow;
@@ -145,6 +150,7 @@ export class RetentionPolicy {
     this.watchdogGeneralRetention = fields.watchdogGeneralRetention;
     this.watchdogAuditedRetention = fields.watchdogAuditedRetention;
     this.watchdogKeepPerJob = fields.watchdogKeepPerJob;
+    this.watchdogQuietSkipKeepPerJob = fields.watchdogQuietSkipKeepPerJob;
     this.watchdogQuietSkipRetention = fields.watchdogQuietSkipRetention;
     this.watchdogAuditedSkipReasons = fields.watchdogAuditedSkipReasons;
     this.usageSamplesRetention = fields.usageSamplesRetention;
@@ -229,6 +235,7 @@ export class RetentionPolicy {
       Math.max(watchdogGeneralRetention.hours / 24, MIN_AUDITED_WATCHDOG_RETENTION_DAYS),
       "watchdogAuditedRetentionDays",
     );
+    const watchdogQuietSkipKeepPerJob = Math.max(watchdogKeepPerJob, MIN_WATCHDOG_QUIET_SKIP_KEEP_PER_JOB);
 
     return new RetentionPolicy({
       terminalStates: [...terminalStates],
@@ -236,6 +243,7 @@ export class RetentionPolicy {
       watchdogGeneralRetention,
       watchdogAuditedRetention,
       watchdogKeepPerJob,
+      watchdogQuietSkipKeepPerJob,
       watchdogQuietSkipRetention,
       watchdogAuditedSkipReasons,
       usageSamplesRetention,

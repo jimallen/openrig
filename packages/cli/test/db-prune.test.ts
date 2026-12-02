@@ -6,13 +6,16 @@ afterEach(() => {
 });
 
 describe("rig db prune (workspaces-vxhz)", () => {
-  it("refuses without --dry-run and points to daemon scheduler + offline VACUUM", async () => {
+  it("refuses without --dry-run and points to the operator for offline VACUUM without advising rig daemon stop (workspaces-ku1o)", async () => {
     const errLines: string[] = [];
     const cmd = dbCommand({ writeErr: (l) => errLines.push(l) });
     await cmd.parseAsync(["node", "db", "prune"]);
     expect(process.exitCode).toBe(1);
-    expect(errLines.join("\n")).toContain("--dry-run");
-    expect(errLines.join("\n")).toContain("VACUUM");
+    const errOut = errLines.join("\n");
+    expect(errOut).toContain("--dry-run");
+    expect(errOut).toContain("VACUUM");
+    expect(errOut).toContain("operator");
+    expect(errOut).not.toMatch(/rig daemon (stop|restart)/);
   });
 
   it("queries GET /api/db/prune/dry-run and prints JSON or human-readable lane summary", async () => {
@@ -59,5 +62,7 @@ describe("rig db prune (workspaces-vxhz)", () => {
     expect(out).toContain("[active]");
     expect(out).toContain("[disabled]");
     expect(out).toContain("VACUUM");
+    expect(out).toContain("operator");
+    expect(out).not.toMatch(/rig daemon (stop|restart)/);
   });
 });

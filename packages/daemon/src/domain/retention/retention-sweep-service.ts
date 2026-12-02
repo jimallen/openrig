@@ -71,7 +71,9 @@ export class RetentionSweepService {
       await yieldToLoop();
     }
 
-    for (let i = 0; i < maxBatches; i++) {
+    // Physical table budget: watchdog_history shares maxBatches across general + quiet-skip lanes (workspaces-e3hh).
+    let watchdogTableBatches = 0;
+    for (; watchdogTableBatches < maxBatches; watchdogTableBatches++) {
       const batch = this.port.pruneWatchdogHistoryBatch(plan);
       if (batch.deletedRows === 0) break;
       summary.watchdogDeleted += batch.deletedRows;
@@ -80,7 +82,7 @@ export class RetentionSweepService {
     }
 
     if (policy.watchdogQuietSkipLaneEnabled) {
-      for (let i = 0; i < maxBatches; i++) {
+      for (; watchdogTableBatches < maxBatches; watchdogTableBatches++) {
         const batch = this.port.pruneWatchdogQuietSkipsBatch(plan);
         if (batch.deletedRows === 0) break;
         summary.watchdogQuietSkipsDeleted += batch.deletedRows;
@@ -97,8 +99,10 @@ export class RetentionSweepService {
       await yieldToLoop();
     }
 
+    // Physical table budget: events shares maxBatches across agent.activity + other ephemeral lanes (workspaces-e3hh).
     if (policy.eventsLaneEnabled) {
-      for (let i = 0; i < maxBatches; i++) {
+      let eventsTableBatches = 0;
+      for (; eventsTableBatches < maxBatches; eventsTableBatches++) {
         const batch = this.port.pruneAgentActivityEventsBatch(plan);
         if (batch.deletedRows === 0) break;
         summary.eventsAgentActivityDeleted += batch.deletedRows;
@@ -106,7 +110,7 @@ export class RetentionSweepService {
         await yieldToLoop();
       }
 
-      for (let i = 0; i < maxBatches; i++) {
+      for (; eventsTableBatches < maxBatches; eventsTableBatches++) {
         const batch = this.port.pruneOtherEphemeralEventsBatch(plan);
         if (batch.deletedRows === 0) break;
         summary.eventsOtherEphemeralDeleted += batch.deletedRows;

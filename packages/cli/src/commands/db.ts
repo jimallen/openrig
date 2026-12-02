@@ -50,7 +50,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       const writeErr = deps?.writeErr ?? ((line: string) => console.error(line));
 
       if (!opts.dryRun) {
-        const message = "rig db prune supports --dry-run only (live retention runs in the daemon scheduler; reclaim disk space offline with rig daemon stop, backup via VACUUM INTO, VACUUM, rig daemon start).";
+        const message = "rig db prune supports --dry-run only (live retention runs in the daemon scheduler; to reclaim disk space offline, ask the operator to back up via VACUUM INTO and VACUUM the database while the daemon is stopped).";
         if (opts.json) write(JSON.stringify({ ok: false, error: "dry_run_required", message }));
         else writeErr(message);
         process.exitCode = 1;
@@ -98,7 +98,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       for (const [label, c, active] of rows) {
         write(`  ${label.padEnd(36)} prunable=${String(c.prunable).padStart(7)} / total=${String(c.total).padStart(7)}  [${active ? "active" : "disabled"}]`);
       }
-      write("Note: SQLite space reclamation runs offline (never on a live tick): rig daemon stop -> VACUUM INTO backup -> VACUUM -> rig daemon start.");
+      write("Note: SQLite space reclamation runs offline (never on a live tick); ask the operator to back up via VACUUM INTO and VACUUM the database while the daemon is stopped.");
     });
 
   return cmd;

@@ -194,12 +194,18 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
       );
       const stale24h = "2031-03-02T10:00:00.000Z"; // >24h old, <14d old
-      ins.run("h-quiet", stale24h, "all-parked-owners-deferred", null);
-      ins.run("h-blind", stale24h, "rsi_source_blind", null);
-      ins.run("h-budget", stale24h, "rsi_wake_budget_exhausted", null);
-      ins.run("h-brake", stale24h, "rsi_budget_brake", null);
-      ins.run("h-newly-blind", stale24h, "future_unknown_skip_reason", JSON.stringify({ newlyBlind: [{ source: "d1", reason: "err" }] }));
-      ins.run("h-empty-newly-blind", stale24h, "all-parked-owners-deferred", JSON.stringify({ newlyBlind: [] }));
+      const fresh = "2031-03-04T21:00:00.000Z"; // <24h old: fills the 50/job quiet-skip keep floor
+      db.transaction(() => {
+        for (let i = 0; i < 50; i++) {
+          ins.run(`h-fresh-${String(i).padStart(2, "0")}`, fresh, "all-parked-owners-deferred", null);
+        }
+        ins.run("h-quiet", stale24h, "all-parked-owners-deferred", null);
+        ins.run("h-blind", stale24h, "rsi_source_blind", null);
+        ins.run("h-budget", stale24h, "rsi_wake_budget_exhausted", null);
+        ins.run("h-brake", stale24h, "rsi_budget_brake", null);
+        ins.run("h-newly-blind", stale24h, "future_unknown_skip_reason", JSON.stringify({ newlyBlind: [{ source: "d1", reason: "err" }] }));
+        ins.run("h-empty-newly-blind", stale24h, "all-parked-owners-deferred", JSON.stringify({ newlyBlind: [] }));
+      })();
 
       const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
       const policy = RetentionPolicy.create({ watchdogKeepPerJob: 0, watchdogQuietSkipLaneEnabled: true });
@@ -208,8 +214,45 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const summary = await service.runSweep(policy, NOW);
       expect(summary.watchdogQuietSkipsDeleted).toBe(2);
 
-      const remaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as Array<{ history_id: string }>).map((r) => r.history_id);
-      expect(remaining).toEqual(["h-blind", "h-brake", "h-budget", "h-newly-blind"]);
+      const remainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(stale24h) as Array<{ history_id: string }>).map((r) => r.history_id);
+      expect(remainingOld).toEqual(["h-blind", "h-brake", "h-budget", "h-newly-blind"]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("F1 quiet-skip 50/job floor: even with retention.watchdog_keep_per_job=0, quiet-skip lane keeps at least 50 rows per job (workspaces-32np)", async () => {
+    const db = migratedDb();
+    try {
+      db.prepare(
+        "INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 's@r', 60, 'active', 'd@k', '2031-01-01T00:00:00.000Z')",
+      ).run();
+      const ins = db.prepare(
+        "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')",
+      );
+      // 10 two-day-old quiet skips: MUST all survive even when watchdog_keep_per_job is 0 (repro from verify-qa).
+      for (let i = 0; i < 10; i++) {
+        ins.run(`s10-${String(i).padStart(2, "0")}`, `2031-03-02T10:00:${String(i).padStart(2, "0")}.000Z`);
+      }
+      const policy = buildDaemonRetentionPolicy((key, fallback) => (key === "retention.watchdog_keep_per_job" ? 0 : fallback));
+      expect(policy.watchdogQuietSkipKeepPerJob).toBe(50);
+
+      const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
+      expect(service.dryRun(policy, NOW).counts.watchdogQuietSkips.prunable).toBe(0);
+      const s1 = await service.runSweep(policy, NOW);
+      expect(s1.watchdogQuietSkipsDeleted).toBe(0);
+      expect((db.prepare("SELECT count(*) c FROM watchdog_history").get() as { c: number }).c).toBe(10);
+
+      // Add 45 more (total 55 two-day-old quiet skips): exactly 5 pruned, 50 kept.
+      db.transaction(() => {
+        for (let i = 10; i < 55; i++) {
+          ins.run(`s55-${String(i).padStart(2, "0")}`, `2031-03-02T10:01:${String(i - 10).padStart(2, "0")}.000Z`);
+        }
+      })();
+      expect(service.dryRun(policy, NOW).counts.watchdogQuietSkips.prunable).toBe(5);
+      const s2 = await service.runSweep(policy, NOW);
+      expect(s2.watchdogQuietSkipsDeleted).toBe(5);
+      expect((db.prepare("SELECT count(*) c FROM watchdog_history").get() as { c: number }).c).toBe(50);
     } finally {
       db.close();
     }
@@ -263,9 +306,15 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         "INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES (?, 'j1', ?, 'skipped', ?, ?)",
       );
       const age3d = "2031-03-01T22:00:00.000Z"; // >1d general cutoff, <8d audited floor
-      ins.run("h-damaged-ordinary-3d", age3d, "all-parked-owners-deferred", "{not valid json");
-      ins.run("h-damaged-audited-3d", age3d, "rsi_budget_brake", "{not valid json");
-      ins.run("h-valid-newly-blind-3d", age3d, "other_reason", JSON.stringify({ newlyBlind: [{ source: "s1", reason: "err" }] }));
+      const fresh = "2031-03-04T21:00:00.000Z"; // <24h old: fills the 50/job quiet-skip floor so quiet-skip dryRun exercises the damaged 3d row too
+      db.transaction(() => {
+        for (let i = 0; i < 50; i++) {
+          ins.run(`h-fresh-${String(i).padStart(2, "0")}`, fresh, "all-parked-owners-deferred", null);
+        }
+        ins.run("h-damaged-ordinary-3d", age3d, "all-parked-owners-deferred", "{not valid json");
+        ins.run("h-damaged-audited-3d", age3d, "rsi_budget_brake", "{not valid json");
+        ins.run("h-valid-newly-blind-3d", age3d, "other_reason", JSON.stringify({ newlyBlind: [{ source: "s1", reason: "err" }] }));
+      })();
 
       const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
       const policy = RetentionPolicy.create({
@@ -283,8 +332,8 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       expect(summary.watchdogDeleted).toBe(1);
 
       // Damaged ordinary row was deleted at the 1d cutoff; audited skip reason (by reason alone) and valid newlyBlind survived.
-      const remaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as Array<{ history_id: string }>).map((r) => r.history_id);
-      expect(remaining).toEqual(["h-damaged-audited-3d", "h-valid-newly-blind-3d"]);
+      const remainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(age3d) as Array<{ history_id: string }>).map((r) => r.history_id);
+      expect(remainingOld).toEqual(["h-damaged-audited-3d", "h-valid-newly-blind-3d"]);
     } finally {
       db.close();
     }
@@ -464,12 +513,20 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'r1')").run();
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'build.impl')").run();
       db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2020-01-01T00:00:00.000Z')").run();
-      // 3-day-old quiet skips (>24h, <14d) + 3-day-old audited row (must survive >=8d floor) + 3-day-old newlyBlind row (must survive).
+      // 50 fresh rows fill the 50/job quiet-skip floor, plus 3 three-day-old quiet skips (>24h, <14d),
+      // 1 three-day-old audited row (survives >=8d floor), and 1 three-day-old newlyBlind row (survives).
+      const fresh = new Date(Date.now() - 60_000).toISOString();
       const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
-      for (let i = 0; i < 3; i++) {
-        db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
-          .run(`qskip-${i}`, threeDaysAgo);
-      }
+      db.transaction(() => {
+        for (let i = 0; i < 50; i++) {
+          db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
+            .run(`fresh-${String(i).padStart(2, "0")}`, fresh);
+        }
+        for (let i = 0; i < 3; i++) {
+          db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', ?, 'skipped', 'all-parked-owners-deferred')")
+            .run(`qskip-${i}`, threeDaysAgo);
+        }
+      })();
       db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('audited-3d', 'j1', ?, 'skipped', 'rsi_budget_brake')").run(threeDaysAgo);
       db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason, evaluation_notes) VALUES ('newly-blind-3d', 'j1', ?, 'skipped', 'other', ?)").run(
         threeDaysAgo,
@@ -486,11 +543,12 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       db.prepare("INSERT INTO usage_samples (lane, seat_session, window, source, captured_at, used_percentage) VALUES ('context', 'a@r1', NULL, 'claude', '2020-01-01T00:00:00.000Z', 10), ('context', 'a@r1', NULL, 'claude', '2020-01-02T00:00:00.000Z', 20)").run();
 
       // 1. Direct factory verification: Phase 2 flags enabled and bounded by DEFAULT_DAEMON_MAX_BATCHES_PER_TABLE (200)
-      const policy = buildDaemonRetentionPolicy((key, fallback) => (key === "retention.watchdog_keep_per_job" ? 0 : fallback));
+      const policy = buildDaemonRetentionPolicy((_key, fallback) => fallback);
       expect(policy.eventsLaneEnabled).toBe(true);
       expect(policy.watchdogQuietSkipLaneEnabled).toBe(true);
       expect(policy.usageKeepLatestPerLane).toBe(true);
       expect(policy.maxBatchesPerTable).toBe(200);
+      expect(policy.watchdogQuietSkipKeepPerJob).toBe(50);
 
       // Dry-run counts agree with what the boot sweep will prune
       const dry = new RetentionSweepService(new SqliteStorageRetentionAdapter(db)).dryRun(policy, new Date().toISOString());
@@ -506,7 +564,6 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
         settingsStore: {
           resolveOne(key: string) {
             if (key === "retention.enabled") return { value: true };
-            if (key === "retention.watchdog_keep_per_job") return { value: 0 };
             return { value: undefined };
           },
         },
@@ -518,16 +575,44 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       const evActivity = (db.prepare("SELECT count(*) c FROM events WHERE type='agent.activity'").get() as { c: number }).c;
       const evView = (db.prepare("SELECT count(*) c FROM events WHERE type='view.changed'").get() as { c: number }).c;
       const evDurable = (db.prepare("SELECT count(*) c FROM events WHERE type='restore.completed'").get() as { c: number }).c;
-      const wdRemaining = (db.prepare("SELECT history_id FROM watchdog_history ORDER BY history_id").all() as Array<{ history_id: string }>).map((r) => r.history_id);
+      const wdRemainingOld = (db.prepare("SELECT history_id FROM watchdog_history WHERE evaluated_at = ? ORDER BY history_id").all(threeDaysAgo) as Array<{ history_id: string }>).map((r) => r.history_id);
       const usageRemaining = (db.prepare("SELECT captured_at FROM usage_samples ORDER BY id").all() as Array<{ captured_at: string }>).map((r) => r.captured_at);
       expect(evActivity).toBe(ACTIVITY_SCAN_ROWS);
       expect(evView).toBe(0);
       expect(evDurable).toBe(1);
-      expect(wdRemaining).toEqual(["audited-3d", "newly-blind-3d"]);
+      expect(wdRemainingOld).toEqual(["audited-3d", "newly-blind-3d"]);
       expect(usageRemaining).toEqual(["2020-01-02T00:00:00.000Z"]);
     } finally {
       db.close();
     }
+  });
+
+  it("F2 shared physical-table batch budget: watchdog_history and events each cap total batches across their paired lanes to maxBatchesPerTable (workspaces-e3hh)", async () => {
+    const endlessPort: StorageRetentionPort = {
+      countPrunable: () => ({
+        queueTransitions: ZERO_LANE,
+        watchdogHistory: ZERO_LANE,
+        watchdogQuietSkips: ZERO_LANE,
+        usageSamples: ZERO_LANE,
+        eventsAgentActivity: ZERO_LANE,
+        eventsOtherEphemeral: ZERO_LANE,
+      }),
+      archiveTerminalTransitionsBatch: () => ({ archivedQitems: 1, archivedRows: 1 }),
+      pruneWatchdogHistoryBatch: () => ({ deletedRows: 1 }),
+      pruneWatchdogQuietSkipsBatch: () => ({ deletedRows: 1 }),
+      pruneUsageSamplesBatch: () => ({ deletedRows: 1 }),
+      pruneAgentActivityEventsBatch: () => ({ deletedRows: 1 }),
+      pruneOtherEphemeralEventsBatch: () => ({ deletedRows: 1 }),
+    };
+
+    const policy = buildDaemonRetentionPolicy((_key, fallback) => fallback);
+    expect(policy.maxBatchesPerTable).toBe(200);
+    const summary = await new RetentionSweepService(endlessPort).runSweep(policy, NOW);
+    // Physical table budgets are strictly shared, NEVER 200+200=400!
+    expect(summary.watchdogBatches + summary.watchdogQuietSkipsBatches).toBe(200);
+    expect(summary.eventsAgentActivityBatches + summary.eventsOtherEphemeralBatches).toBe(200);
+    expect(summary.transitionBatches).toBe(200);
+    expect(summary.usageSamplesBatches).toBe(200);
   });
 
   it("Phase 2 bounded drain: maxBatchesPerTable caps per-tick deletions and drains remainder on the next tick", async () => {
@@ -584,14 +669,19 @@ describe("workspaces-vxhz Phase 1 — SQLite adapter rules & query plans", () =>
       db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES ('q-done', '2030-01-01T00:00:00.000Z', '2030-01-01T00:00:00.000Z', 'a@r1', 'b@r1', 'done', 'b')").run();
       db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, actor_session) VALUES ('q-done', '2030-01-01T00:00:00.000Z', 'done', 'a@r1')").run();
       db.prepare("INSERT INTO watchdog_jobs (job_id, policy, spec_yaml, target_session, interval_seconds, state, registered_by_session, registered_at) VALUES ('j1', 'periodic-reminder', 'y', 'a@r1', 60, 'active', 'd@k', '2030-01-01T00:00:00.000Z')").run();
-      db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w1', 'j1', '2030-01-01T00:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
-      db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w2', 'j1', '2031-03-02T10:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
+      db.transaction(() => {
+        for (let i = 0; i < 50; i++) {
+          db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES (?, 'j1', '2031-03-04T21:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run(`wf-${i}`);
+        }
+        db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w1', 'j1', '2030-01-01T00:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
+        db.prepare("INSERT INTO watchdog_history (history_id, job_id, evaluated_at, outcome, skip_reason) VALUES ('w2', 'j1', '2031-03-02T10:00:00.000Z', 'skipped', 'all-parked-owners-deferred')").run();
+      })();
       // Single old context row for only-seat@r1 MUST be kept (keep-latest per lane); 2 old rows for two-rows@r1 -> 1 pruned, newest kept.
       db.prepare("INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 'only-seat@r1', '2030-01-01T00:00:00.000Z', 42)").run();
       db.prepare("INSERT INTO usage_samples (lane, seat_session, captured_at, used_percentage) VALUES ('context', 'two-rows@r1', '2030-01-01T00:00:00.000Z', 10), ('context', 'two-rows@r1', '2030-01-02T00:00:00.000Z', 20)").run();
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (NULL, NULL, 'view.changed', '{}', '2030-01-01 00:00:00')").run();
 
-      const policy = buildDaemonRetentionPolicy((key, fallback) => (key === "retention.watchdog_keep_per_job" ? 0 : fallback));
+      const policy = buildDaemonRetentionPolicy((_key, fallback) => fallback);
       const service = new RetentionSweepService(new SqliteStorageRetentionAdapter(db));
       const dry = service.dryRun(policy, NOW);
       expect(dry.counts.usageSamples.prunable).toBe(1);
