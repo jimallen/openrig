@@ -294,6 +294,12 @@
   "when": "!HC"
  },
  {
+  "file": "packages/daemon/test/codex-paste-hop.cursor.real.test.ts",
+  "kind": "skipIf",
+  "task": "the Codex hop reads the cursor on a real core (a core that reports one)",
+  "when": "!CURSOR"
+ },
+ {
   "file": "packages/daemon/test/codex-resume-final-native.test.ts",
   "kind": "skipIf",
   "task": "hc terminal final Codex resume observation",

@@ -241,6 +241,7 @@
     "daemon/test/codex-mcp-servers-spec.test.ts": 2,
     "daemon/test/codex-network-default-reader.test.ts": 2,
     "daemon/test/codex-open-calls.test.ts": 3,
+    "daemon/test/codex-paste-hop.cursor.real.test.ts": 1,
     "daemon/test/codex-paste-hop.real.test.ts": 1,
     "daemon/test/codex-process-observation.test.ts": 1,
     "daemon/test/codex-relay-runs-once.test.ts": 2,

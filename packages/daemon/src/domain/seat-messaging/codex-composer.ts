@@ -4,14 +4,15 @@
 //
 // workspaces-12nr: the plain text cannot tell an empty composer from a draft that reads exactly like its placeholder. Codex draws
 // the two alike except for the placeholder's dim style and the cursor column (2 when empty, after the text when typed). A cursor
-// taken in the same snapshot as the text is the evidence that would settle it; hc 0.1.22 gives none, so every snapshot today
-// carries cursor "unavailable", and the text rules below decide as they did before. The case they cannot settle (a draft that is
-// exactly the placeholder text) is a recorded residual on 12nr.
+// taken in the same snapshot as the text settles it (unit B). A core that reports none (hc 0.1.22) gives cursor "unavailable", and
+// the text rules decide alone, with the recorded residual: a draft that is exactly the placeholder text reads as empty.
 
-/** A cell on the visible screen, 0-based. */
-export interface ScreenPosition {
-  readonly row: number;
+/** Where the cursor is in a snapshot's lines: `line` indexes `lines`, `col` counts the characters before it in that line (not screen
+ *  cells; it may pass the line's end, on blanks the core trims). `visible` is false when the program hid it. */
+export interface TextCursor {
+  readonly line: number;
   readonly col: number;
+  readonly visible: boolean;
 }
 
 /** One read of a seat's screen. Every field comes from the same core response: a cursor from a second read could describe a
@@ -21,7 +22,7 @@ export interface ComposerSnapshot {
    *  pane puts its prompt line above the screen while its marker stays on it. */
   readonly lines: readonly string[];
   /** Where the cursor is, or "unavailable" when the core does not report it in the same response. */
-  readonly cursor: ScreenPosition | "unavailable";
+  readonly cursor: TextCursor | "unavailable";
 }
 
 export type ComposerScreenRead =
@@ -35,6 +36,7 @@ export interface ComposerScreen {
 }
 
 const PROMPT_LINE = /^\s*› ?(.*)$/;
+const PROMPT_GLYPH = /^\s*›/;
 /** Codex's empty composer (0.166.0, s0 M4). */
 const EMPTY_COMPOSER = "Ask Codex to do anything";
 // The reader recognizes the whole placeholder after the prompt glyph and its separating space. If it cannot fit on one line,
@@ -53,8 +55,7 @@ export type ComposerRead =
 /** The composer is the screen's last `›` block: that line and the indented lines under it, down to the footer's first line. */
 export function readCodexComposer(screen: string): ComposerRead {
   const lines = screen.replace(/\n+$/, "").split("\n");
-  let start = lines.length - 1;
-  while (start >= 0 && !PROMPT_LINE.test(lines[start]!)) start -= 1;
+  const start = promptLine(lines);
   if (start < 0) return { kind: "unreadable" };
   const first = PROMPT_LINE.exec(lines[start]!)![1]!.trimEnd();
   if (first === EMPTY_COMPOSER) {
@@ -81,6 +82,13 @@ export function readCodexComposer(screen: string): ComposerRead {
   const next = lines[start + 1];
   if (first === "" && block.length === 1 && next !== undefined && next.trim() !== "" && !next.startsWith("  ")) return { kind: "unreadable" };
   return first === "" && block.length === 1 ? { kind: "empty" } : { kind: "text", lines: block, below: [first, ...lines.slice(start + 1).map((line) => line.trim())] };
+}
+
+/** The index of the composer's prompt line (the last `›` line), or -1. */
+function promptLine(lines: readonly string[]): number {
+  let start = lines.length - 1;
+  while (start >= 0 && !PROMPT_LINE.test(lines[start]!)) start -= 1;
+  return start;
 }
 
 function lastMarkerLine(body: string): string | null {
@@ -113,9 +121,32 @@ export function decideStagedAttempt(composer: ComposerRead, body: string): Stage
   return composerHoldsMessage(composer.below, body) ? "enter_only" : "draft";
 }
 
-/** The composer, from one snapshot. A snapshot with a cursor is read by no rule yet (workspaces-12nr unit B gives the cursor its
- *  rules): evidence this code cannot interpret proves nothing, so the attempt pauses rather than guess. */
+/** The composer, from one snapshot. With no cursor, the text rules alone. With one, the text rules first, then the cursor:
+ *  - it must be visible and in the composer: on the prompt line or below it, above the footer's first line (the last ` · ` line
+ *    below the prompt), and not before the text's start. Anywhere else it says nothing to trust: unreadable;
+ *  - at the text's start on the prompt line, what the text rules read as empty is empty;
+ *  - anywhere else in the composer, something is typed or staged: an "empty" reading becomes the prompt line's text (so it is held
+ *    as a draft), and a "text" reading stands for the marker check.
+ *  The footer, not the indented block, bounds it: a staged body's blank line ends the block while its marker, and the cursor after
+ *  it, are below. What the text rules cannot read stays unreadable. */
 export function readComposer(snapshot: ComposerSnapshot): ComposerRead {
-  if (snapshot.cursor !== "unavailable") return { kind: "unreadable" };
-  return readCodexComposer(snapshot.lines.join("\n"));
+  const lines = snapshot.lines;
+  const read = readCodexComposer(lines.join("\n"));
+  const cursor = snapshot.cursor;
+  if (cursor === "unavailable" || read.kind === "unreadable") return read;
+  const prompt = promptLine(lines);
+  // Codex draws its footer last; a staged body can hold ` · ` lines of its own above it.
+  let end = lines.length;
+  for (let i = lines.length - 1; i > prompt; i -= 1) {
+    if (lines[i]!.includes(" · ")) { end = i; break; }
+  }
+  // The glyph, then the one space Codex draws after it, which the core trims from a bare prompt.
+  const textStart = PROMPT_GLYPH.exec(lines[prompt]!)![0].length + 1;
+  if (!cursor.visible || cursor.line < prompt || cursor.line >= end) return { kind: "unreadable" };
+  if (cursor.line === prompt && cursor.col < textStart) return { kind: "unreadable" };
+  const atStart = cursor.line === prompt && cursor.col === textStart;
+  if (read.kind === "text" || atStart) return read;
+  const first = PROMPT_LINE.exec(lines[prompt]!)![1]!.trimEnd();
+  return { kind: "text", lines: [first], below: [first, ...lines.slice(prompt + 1).map((line) => line.trim())] };
 }
+
