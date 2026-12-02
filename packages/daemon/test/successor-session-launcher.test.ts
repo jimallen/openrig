@@ -92,6 +92,18 @@ describe("SuccessorSessionLauncher", () => {
     });
   }
 
+  it("31qf.3 refuses cutover before touching the retiree when the internal final check fails", async () => {
+    const beforeTermination = vi.fn(() => Promise.resolve(false));
+    const result = await launcher().createSuccessor({
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
+      departingSessionName: mintSessionName("dev-impl@rig"), beforeTermination,
+    });
+    expect(result).toMatchObject({ ok: false, code: "renewal_deferred", replacementStarted: false });
+    expect(beforeTermination).toHaveBeenCalledOnce();
+    expect(signalPaneProcess).not.toHaveBeenCalled();
+    expect(respawnPane).not.toHaveBeenCalled();
+  });
+
   it("refuses a relative shared Codex home before starting a successor", async () => {
     const result = await launcher(undefined, "relative-codex-home").createSuccessor({
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },

@@ -770,6 +770,27 @@ describe("rig seat status", () => {
     expect(errors.join("\n")).toContain("Missing required option: --reason <reason>");
   });
 
+  it("31qf.3 limits deferred duration to 24h and sends a shorter bound", async () => {
+    const paths: string[] = []; const bodies: unknown[] = [];
+    const deps = makeDeps({ status: 200, data: HANDOVER_RESULT }, paths, bodies);
+    await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--when-idle", "--within", "30m", "--reason", "refresh", "--json"]); });
+    expect(bodies[0]).toMatchObject({ whenIdle: true, withinMs: 1800000 });
+    const rejected: string[] = [];
+    const result = await captureLogs(async () => { await makeCommand(makeDeps({ status: 200, data: HANDOVER_RESULT }, rejected)).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--when-idle", "--within", "25h", "--reason", "refresh"]); });
+    expect(result.exitCode).toBe(2); expect(rejected).toEqual([]);
+  });
+
+  it("31qf.3 schedules handover at idle with rebuild as its source", async () => {
+    const paths: string[] = [];
+    const bodies: unknown[] = [];
+    const deps = makeDeps({ status: 200, data: HANDOVER_RESULT }, paths, bodies);
+    await captureLogs(async () => {
+      await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--when-idle", "--reason", "refresh", "--json"]);
+    });
+    expect(paths).toEqual(["/api/seat/handover/dev-impl%40seat-rig"]);
+    expect(bodies[0]).toMatchObject({ whenIdle: true, source: "rebuild", reason: "refresh" });
+  });
+
   it("`rig seat handover` help describes the mutation and documents --dry-run for planning", () => {
     const seatCmd = seatCommand();
     const handoverSubcmd = seatCmd.commands.find((c) => c.name() === "handover");

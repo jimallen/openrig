@@ -145,9 +145,9 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 daemon.deps.runtimeAdapters!.stub = adapter;
 
 /** A running seat of runtime stub with a live terminal, bound the way an hc launch binds it. */
-async function seedSeat(rigName: string, logical: string, seat: string) {
+async function seedSeat(rigName: string, logical: string, seat: string, runtime: "stub" | "codex" = "stub") {
   const rig = rigs.createRig(rigName);
-  const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "stub", cwd: dir });
+  const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime, cwd: dir });
   const session = sessions.registerSession(node.id, mintSessionName(seat));
   forceSessionStatus(sessions, session.id, "running");
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
@@ -155,7 +155,7 @@ async function seedSeat(rigName: string, logical: string, seat: string) {
   const [pane] = await tmux.listPanes(seat);
   sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
   sessions.mintOccupantTenure(node.id, "fresh");
-  db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'stub')").run(node.id);
+  db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', ?)").run(node.id, runtime);
   return { rig, node, session };
 }
 
@@ -181,7 +181,34 @@ let seatName = "";
 let controlNode = "";   // the node whose seat the control crashes after the operation
 let result: unknown = null;
 try {
-  if (op === "handover") {
+  if (op === "renewal") {
+    seatName = "dev@lod-renewal";
+    const seeded = await seedSeat("lod-renewal", "dev", seatName, "codex");
+    controlNode = seeded.node.id;
+    const chief = rigs.addNode(seeded.rig.id, mintLogicalId("chief"), { role: "chief-of-staff", runtime: "stub", cwd: dir });
+    sessions.registerSession(chief.id, mintSessionName("chief@lod-renewal"));
+    daemon.deps.runtimeAdapters!.codex = adapter;
+    const generation = sessions.currentOccupantTenure(seeded.node.id)!.generationUuid;
+    const activity = daemon.deps.agentActivityStore!;
+    const started = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "UserPromptSubmit", generation });
+    note({ kind: "renewal-started", ok: started.ok });
+    const before = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
+    const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", source: "fresh", whenIdle: true, operator: "lead@lod-renewal" });
+    await daemon.deps.pendingRenewalRunner!.tick();
+    const working = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
+    note({ kind: "renewal-working", request: request.status, unchanged: before.address === working.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
+    const ended = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "Stop", generation });
+    note({ kind: "renewal-ended", ok: ended.ok });
+    await daemon.deps.pendingRenewalRunner!.tick();
+    const first = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
+    note({ kind: "renewal-first-idle", unchanged: before.address === first.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
+    await daemon.deps.pendingRenewalRunner!.tick();
+    const after = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
+    await daemon.deps.pendingRenewalRunner!.tick();
+    const afterAgain = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
+    note({ kind: "renewal-after", replaced: before.address !== after.address, once: after.address === afterAgain.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
+    result = request;
+  } else if (op === "handover") {
     seatName = "dev@lod-handover";
     controlNode = (await seedSeat("lod-handover", "dev", seatName)).node.id;
     await outside(() => reconciler.reconcileAll());

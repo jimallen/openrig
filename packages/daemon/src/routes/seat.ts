@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import type { PendingRenewalStore } from "../domain/seat-pending-renewal.js";
+import { parseHandoverSource } from "../domain/seat-handover-planner.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
@@ -201,11 +204,11 @@ seatRoutes.get("/status/:seatRef", (c) => {
   return c.json(result, 404);
 });
 
-seatRoutes.post("/handover/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+/** One handover composition for the public route and the internal deferred executor. */
+export function seatHandoverService(c: { get(key: never): unknown }): SeatHandoverService {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
-  const service = new SeatHandoverService({
+  return new SeatHandoverService({
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
@@ -313,9 +316,53 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     // handover asks, so a handover that judges nothing (discovered, a refused request) never constructs it.
     replacementChecks: { judgeReplacement: (input) => seatLifecycleService(c).judgeReplacement(input) },
   });
+}
+
+seatRoutes.get("/renewals/:seatRef", (c) => {
+  const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+  if (!store) return c.json({ error: "Deferred handover is unavailable." }, 503);
+  const ref = c.req.param("seatRef");
+  let rows = store.list(ref);
+  if (rows.length === 0) {
+    const status = new SeatStatusService({ rigRepo: c.get("rigRepo" as never) as RigRepository, eventLog: (c.get("eventBus" as never) as EventBus).eventLog, inventory: seatInventoryOf(c), nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c) }).getStatus(ref);
+    if (status.ok && status.status.current_occupant) rows = store.list(status.status.current_occupant);
+  }
+  return c.json({ renewals: rows.map((row) => ({ ...row, status: row.state === "claimed" ? "unknown" : row.state })) });
+});
+
+seatRoutes.post("/renewals/:id/cancel", (c) => {
+  const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+  if (!store) return c.json({ error: "Deferred handover is unavailable." }, 503);
+  if (!store.cancel(c.req.param("id"))) return c.json({ error: "Renewal is not pending." }, 409);
+  return c.json({ ok: true, state: "cancelled" });
+});
+
+seatRoutes.post("/handover/:seatRef", async (c) => {
+  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const service = seatHandoverService(c);
   // The same rule as launch: a list of check names, or 400 before the service is asked.
   const despite = despiteOf(body);
   if (despite === null) return c.json(INVALID_DESPITE, 400);
+  if (body["whenIdle"] === true) {
+    if (body["dryRun"] === true || despite.length > 0) return c.json({ ok: false, code: "invalid_deferred_options", message: "A deferred handover cannot use --dry-run or --despite." }, 400);
+    const maxWithinMs = 24 * 60 * 60 * 1000;
+    const withinMs = body["withinMs"] ?? maxWithinMs;
+    if (typeof withinMs !== "number" || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > maxWithinMs) return c.json({ ok: false, code: "invalid_within", message: "The renewal lifetime must be positive and at most 24 hours." }, 400);
+    const requestedSource = typeof body["source"] === "string" ? body["source"].trim() : "";
+    const source = !requestedSource || requestedSource === "default" ? "rebuild" : requestedSource;
+    const parsed = parseHandoverSource(source);
+    if (!parsed.ok) return c.json(parsed, 400);
+    if (parsed.source.mode === "discovered") return c.json({ ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." }, 400);
+    const plan = await service.handover({ seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null, source, operator: typeof body["operator"] === "string" ? body["operator"] : null, dryRun: true });
+    if (!plan.ok) return c.json(plan, 400);
+    if (!("plan" in plan) || !plan.plan.currentOccupant) return c.json({ ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." }, 409);
+    const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+    if (!store) return c.json({ ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." }, 503);
+    const requestedAt = new Date();
+    const row = { id: randomUUID(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(), expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source, reason: plan.plan.reason, requestedBy: transportSenderSession(c) ?? plan.plan.operator ?? "operator", state: "pending" };
+    store.create(row);
+    return c.json({ ok: true, renewal: row }, 202);
+  }
   const result = await service.handover({
     seatRef: c.req.param("seatRef")!,
     reason: typeof body["reason"] === "string" ? body["reason"] : null,

@@ -97,6 +97,7 @@ import { streamItemsSchema } from "../../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../../src/db/migrations/024_queue_items.js";
 import { queueItemsCreatedIndexSchema } from "../../src/db/migrations/138_queue_items_created_index.js";
 import { nodeTaskRefSchema } from "../../src/db/migrations/139_node_task_ref.js";
+import { pendingRenewalSchema } from "../../src/db/migrations/143_pending_renewal.js";
 import { queueTransitionsSchema } from "../../src/db/migrations/025_queue_transitions.js";
 import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped_operating_posture.js";
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
@@ -199,7 +200,7 @@ import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-reposi
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
-export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema];
+export const migrationsForFullTestDb = [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, packagesSchema, installJournalSchema, journalSeqSchema, bootstrapSchema, discoverySchema, discoveryFkFix, agentspecRebootSchema, startupContextSchema, chatMessagesSchema, podNamespaceSchema, contextUsageSchema, externalCliAttachmentSchema, rigServicesSchema, seatHandoverObservabilitySchema, nodeCodexConfigProfileSchema, nodePermissionPolicySchema, rigPermissionPolicySchema, nodePolicyProvenanceSchema, rigPolicyProvenanceSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, rigPolicySchema, rigArchiveSchema, resumeProvenanceSchema, resumeVerificationSchema, seatIdentityVerdictsSchema, selfHostIdentitySchema, occupantTenuresSchema, daemonLifecycleSchema, watchdogJobsSchema, occupantGenerationStampsSchema, projectionManifestSchema, watchdogTargetGenerationSchema, appliedLaunchObservationsSchema, appliedLaunchObservationInvalidationsSchema, threadSeatMapSchema, queueTransitionWakesSchema, nodeSessionSourceSchema, scopedOperatingPostureSchema, humanNotificationIntentSchema, reviewReadIndexesSchema, inventoryEventIndexesSchema, rigClaudeManagedBlockFileSchema, nodePermissionSelectionsSchema, humanReplyToSchema, humanQuestionsSchema, nodeEffortSchema, rigNonInterruptiveSchema, rigInstallRootSchema, threadPartMapSchema, queueTransitionsQitemIdOrderSchema, queueItemsRecoveryTagsSchema, resumeRotationSchema, nodeRemoteControlSchema, sessionStopIntentSchema, nodeEffortChoiceSchema, sessionRestorePolicyBackfillSchema, sessionFreshStartSchema, rigSpecSourceSchema, nodeCodexMcpServersSchema, rsiWakeStateSchema, nodePdaBindingSchema, nodeEnvPassthroughSchema, bindingTerminalAddressSchema, occupantConversationSchema, nodeModelOverridesSchema, nodePiLinkOperatorModelsSchema, seatQuestionsSchema, nodeClaudeConfigDirSchema, sessionClaudeConfigDirSchema, nodeAskInModalSchema, pluginCopyClaimsSchema, nodeCodeModeSchema, seatCredentialsSchema, queueItemsCreatedIndexSchema, nodeTaskRefSchema, pendingRenewalSchema];
 
 /**
  * P24 — the DECLARED exclusions for {@link migrationsForFullTestDb}. That list is deliberately a
@@ -345,6 +346,8 @@ export function createTestApp(
     missionControlBearerToken?: string | null;
     /** workspaces-8en0: the per-seat launch credentials, as startup.ts wires them; omitted, none is minted or read. */
     seatCredentials?: import("../../src/domain/seat-identity/seat-credentials.js").SeatCredentials;
+    pendingRenewals?: import("../../src/domain/seat-pending-renewal.js").PendingRenewalStore;
+    pendingRenewalRunner?: import("../../src/adapters/pending-renewal-runner.js").PendingRenewalRunner;
     /** workspaces-8en0: the acting routes that enforce the seat credential; omitted, none (label mode). */
     seatCredentialEnforce?: ReadonlySet<import("../../src/domain/seat-identity/seat-acting-routes.js").SeatActingRoute>;
     permissionDriftObserver?: {
@@ -553,6 +556,8 @@ export function createTestApp(
     sessionRecords,
     launchGenerations,
     ...(opts?.seatCredentials ? { seatCredentials: opts.seatCredentials } : {}),
+    ...(opts?.pendingRenewals ? { pendingRenewals: opts.pendingRenewals } : {}),
+    ...(opts?.pendingRenewalRunner ? { pendingRenewalRunner: opts.pendingRenewalRunner } : {}),
     ...(opts?.seatCredentialEnforce ? { seatCredentialEnforce: opts.seatCredentialEnforce } : {}),
     queueRepo, // workspaces-8en0: the queue routes read it from the context (server.ts), so a test app can drive them
     listProcesses, resolveHomeDirByPid,

@@ -214,6 +214,8 @@ export class SuccessorSessionLauncher {
     seatCredential?: string;
     /** Synchronous physical-cutover observer; runs after the retiree is proven gone and before respawn. */
     onReplacementStarted?: () => void;
+    /** Internal deferred-renewal check, called under the handover lease immediately before termination. */
+    beforeTermination?: () => Promise<boolean>;
     /** OPR.0.5.5.5 fork source: the successor launches as a NATIVE FORK of this
      *  resolved id (adapter forkSource seam) — it carries the incumbent's
      *  conversation from its first byte; the returned resume token is the NEW
@@ -343,6 +345,9 @@ export class SuccessorSessionLauncher {
     //    money-proof). The swap: set remain-on-exit so the pane survives the exit → graceful SIGTERM
     //    ("exits in place"; also protects the provider session state the successor's resume depends on) →
     //    bounded-timeout SIGKILL fallback (pinned degraded path) → respawn-pane (no -k) on the dead pane.
+    if (input.beforeTermination && !await input.beforeTermination()) {
+      return { ok: false, code: "renewal_deferred", step: "create_successor", message: "The renewal is no longer ready for cutover.", replacementStarted: false };
+    }
     const terminated = await this.terminateRetiree(pane.id);
     if (!terminated.ok) {
       return { ok: false, code: "retiree_not_terminated", step: "create_successor", message: terminated.message, replacementStarted: false };

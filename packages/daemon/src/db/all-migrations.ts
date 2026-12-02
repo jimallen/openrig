@@ -140,6 +140,7 @@ import { outboxFarBindingSchema } from "./migrations/136_outbox_far_binding.js";
 import { seatCredentialsSchema } from "./migrations/137_seat_credentials.js";
 import { queueItemsCreatedIndexSchema } from "./migrations/138_queue_items_created_index.js";
 import { nodeTaskRefSchema } from "./migrations/139_node_task_ref.js";
+import { pendingRenewalSchema } from "./migrations/143_pending_renewal.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
 import { seatMessageSchema } from "./migrations/122_seat_message.js";
 
@@ -292,4 +293,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   queueItemsCreatedIndexSchema,
   nodeTaskRefSchema,
   outboxNoSocketWaitSchema,
+  pendingRenewalSchema,
 ];

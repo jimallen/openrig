@@ -346,7 +346,7 @@ export class SeatHandoverService {
     dryRun?: boolean;
     /** workspaces-o9o.93: the relaunch checks the operator overrides by name (lease, children). */
     despite?: readonly string[];
-  }): Promise<SeatHandoverResult> {
+  }, beforeTermination?: () => Promise<boolean>): Promise<SeatHandoverResult> {
     // Every handover source puts a new conversation in the seat (fresh,
     // fork, rebuild, a discovered session). A runtime with no fresh start has none to give: refuse before anything,
     // the dry-run plan included, so the plan never promises what the handover refuses.
@@ -412,6 +412,9 @@ export class SeatHandoverService {
     if (!parsed.ok) {
       return parsed;
     }
+    if (beforeTermination && parsed.source.mode === "discovered") {
+      return { ok: false, code: "invalid_source", message: "A deferred handover cannot use discovered: it has no guarded cutover.", guidance: "Use fresh, fork or rebuild when idle; plain handover --source discovered is unchanged." };
+    }
     // OPR.0.5.5.5 — execution dispatches on the SAME capability table the
     // dry-run plan renders from, so the plan can never promise a source the
     // executor refuses. Every current mode executes; a future non-executing
@@ -435,7 +438,7 @@ export class SeatHandoverService {
       const carriesPacket = parsed.source.mode === "fresh" || parsed.source.mode === "rebuild";
       const release = carriesPacket ? this.tmuxAdapter.messageHandOff?.holdContentLane(latestSession.session_name) : undefined;
       try {
-        return await guard.lifecycle([node.id], () => this.handover(input));
+        return await guard.lifecycle([node.id], () => this.handover(input, beforeTermination));
       } finally {
         release?.();
       }
@@ -533,6 +536,7 @@ export class SeatHandoverService {
         // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
         node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
         departingSessionName: latestSession.session_name,
+        ...(beforeTermination ? { beforeTermination } : {}),
         occupantGeneration,
         ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
         // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the

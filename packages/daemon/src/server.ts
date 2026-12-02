@@ -171,7 +171,8 @@ import type { WatchdogScheduler } from "./domain/watchdog-scheduler.js";
 import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
 import { envRoutes } from "./routes/env.js";
 import type { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
-import { seatRoutes } from "./routes/seat.js";
+import { seatRoutes, seatHandoverService, seatLifecycleService } from "./routes/seat.js";
+import { blockingChecks } from "./domain/relaunch-checks.js";
 import { createRouteTimingMiddleware } from "./middleware/route-timing.js";
 import { requestPhaseMiddleware } from "./middleware/request-phase.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
@@ -287,6 +288,8 @@ export interface AppDeps {
   seatModelErrorLoopNotifier?: import("./domain/seat-model-error-loop-notice.js").SeatModelErrorLoopNotifier;
   /** workspaces-ja6y: tells a rig's Chief of Staff when a watched seat has been idle with no work for N minutes, once per idle spell; index.ts starts it after bind and stops it on shutdown. */
   idleSeatAlertNotifier?: import("./domain/idle-seat-alert-notice.js").IdleSeatAlertNotifier;
+  pendingRenewals?: import("./domain/seat-pending-renewal.js").PendingRenewalStore;
+  pendingRenewalRunner?: import("./adapters/pending-renewal-runner.js").PendingRenewalRunner;
   /** workspaces-gy8r PR-C: tells a rig's Chief of Staff once per spell when a live seat has had no open task for `seat_tasks.prompt_minutes`; removes nothing; index.ts starts it after bind and stops it on shutdown. */
   unrepresentedSeatPromptNotifier?: import("./adapters/unrepresented-seat-prompt-notice.js").UnrepresentedSeatPromptNotifier;
   /** workspaces-o2ic U2: the report-only worktree sweep, run when a rig comes back (daemon start, restore, seat launch); index.ts starts it after bind and stops it on shutdown. */
@@ -624,7 +627,33 @@ export function createApp(deps: CreateAppDeps): Hono {
   const launchObservations = new AppliedLaunchObservationStore(rigDb);
   // The bundle routes' live topology, on the rig database the route built it on before it was handed in (workspaces-yn3o.1).
   const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.rigRepo);
+  if (deps.pendingRenewalRunner && (!deps.pendingRenewals || !deps.pendingRenewalRunner.servesStore(deps.pendingRenewals))) {
+    throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
+  }
+  // The timer uses the same service composition as the route, but its final-check callback never crosses HTTP.
+  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.startupStore } as Record<string, unknown>)[key] };
+  deps.pendingRenewalRunner?.bind({
+    hold: async (row) => {
+      const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });
+      if (!judged?.checks) return "Relaunch checks unavailable";
+      const blocked = blockingChecks(judged.checks);
+      return blocked.length ? `Relaunch held: ${blocked.join(", ")}` : null;
+    },
+    handover: async (row, beforeCutover) => {
+      if (!deps.tmuxAdapter.deliveryGuard) return { ok: false, deferred: true, message: "The lifecycle guard is unavailable." };
+      let deferred = false;
+      const result = await seatHandoverService(internalHandoverContext).handover({ seatRef: row.seat, source: row.source, reason: row.reason, operator: row.requestedBy }, async () => {
+        const allowed = await beforeCutover();
+        deferred = !allowed;
+        return allowed;
+      });
+      return result.ok ? { ok: true } : { ok: false, deferred: deferred || result.code === "relaunch_check_held", ...(deferred ? {} : { message: result.message }) };
+    },
+  });
   // Hard runtime invariant: all domain services must share the same db handle.
+  if (deps.pendingRenewals && !deps.rigRepo.isConnectionSharedBy(deps.pendingRenewals)) {
+    throw new Error("createApp: pendingRenewals must share the same db handle");
+  }
   if (!deps.rigRepo.sharesConnectionWith(deps.eventBus.db)) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
@@ -848,6 +877,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("contextMonitor" as never, deps.contextMonitor);
     c.set("compactionEnforcer" as never, deps.compactionEnforcer);
     c.set("seatHandoverPersistence" as never, deps.seatHandoverPersistence);
+    c.set("pendingRenewals" as never, deps.pendingRenewals);
     c.set("seatLifecycleStore" as never, deps.seatLifecycleStore);
     c.set("occupantInvalidator" as never, deps.occupantInvalidator);
     c.set("agentActivityStore" as never, deps.agentActivityStore);

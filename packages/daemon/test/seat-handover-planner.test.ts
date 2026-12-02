@@ -1,7 +1,9 @@
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
+import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -165,6 +167,60 @@ describe("SeatHandoverPlanner", () => {
       code: "mutation_disabled",
       message: "Seat handover mutation is not implemented in this slice.",
     });
+  });
+
+  it("31qf.3 schedules, lists and cancels a renewal without changing the occupant", async () => {
+    const store = new SqlitePendingRenewal(db);
+    const setup = createTestApp(db, { pendingRenewals: store });
+    const rig = setup.rigRepo.createRig("seat-rig");
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
+    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
+    const response = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh" }) });
+    expect(response.status).toBe(202);
+    const body = await response.json() as { renewal: { id: string; source: string; state: string } };
+    expect(body.renewal).toMatchObject({ source: "rebuild", state: "pending" });
+    const shorter = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "shorter", withinMs: 1800000 }) });
+    expect(shorter.status).toBe(202);
+    const shorterBody = await shorter.json() as { renewal: { requestedAt: string; expiresAt: string } };
+    expect(Date.parse(shorterBody.renewal.expiresAt) - Date.parse(shorterBody.renewal.requestedAt)).toBe(1800000);
+    const list = await setup.app.request("/api/seat/renewals/dev-impl%40seat-rig");
+    expect((await list.json() as { renewals: Array<{ id: string; state: string }> }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id, state: "pending" }));
+    const aliasList = await setup.app.request("/api/seat/renewals/dev.impl");
+    expect((await aliasList.json() as { renewals: Array<{ id: string }> }).renewals).toContainEqual(expect.objectContaining({ id: body.renewal.id }));
+    const cancel = await setup.app.request(`/api/seat/renewals/${body.renewal.id}/cancel`, { method: "POST" });
+    expect(cancel.status).toBe(200);
+    expect(store.list()[0]).toMatchObject({ state: "cancelled" });
+    expect(setup.sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
+  });
+
+  it("31qf.3 refuses a lifetime longer than 24 hours", async () => {
+    const store = new SqlitePendingRenewal(db);
+    const { app } = createTestApp(db, { pendingRenewals: store });
+    const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh", withinMs: 86400001 }) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "invalid_within" });
+    expect(store.list()).toEqual([]);
+  });
+
+  it("31qf.3 refuses deferred discovered before scheduling", async () => {
+    const store = new SqlitePendingRenewal(db);
+    const { app } = createTestApp(db, { pendingRenewals: store });
+    const res = await app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, source: "discovered:x", reason: "refresh" }) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "invalid_source" });
+    expect(store.list()).toEqual([]);
+  });
+
+  it("31qf.3 public handover bodies cannot inject an internal cutover callback", async () => {
+    const spy = vi.spyOn(SeatHandoverService.prototype, "handover").mockResolvedValue({ ok: false, code: "missing_reason", message: "missing", guidance: "reason" });
+    try {
+      const { app } = createTestApp(db);
+      await app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "refresh", beforeTermination: true }) });
+      expect(spy).toHaveBeenCalledOnce();
+      expect(spy.mock.calls[0]).toHaveLength(1);
+    } finally { spy.mockRestore(); }
   });
 
   it("wires the daemon /api/seat/handover route", async () => {

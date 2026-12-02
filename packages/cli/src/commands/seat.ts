@@ -1,3 +1,4 @@
+import { parseDuration } from "../worktree-sweep.js";
 import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "../fresh-seat-advice.js";
 import { Command } from "commander";
 import nodePath from "node:path";
@@ -580,6 +581,8 @@ Examples:
     .command("handover")
     .argument("<seat>", "Canonical session name or logical seat ref")
     .option("--source <source>", "Source: fresh (default; launches a new agent), discovered:<id> (operator-prepared), fork:<id> (native fork of the source conversation), or rebuild (fresh agent primed from the seat's durable artifacts).")
+    .option("--when-idle", "Request a handover at the next idle boundary (default source: rebuild)")
+    .option("--within <duration>", "Expire a deferred request sooner than 24h (e.g. 30m)")
     .option("--reason <reason>", "Why the handover is happening")
     .option("--operator <address>", "Operator initiating the handover")
     .option("--dry-run", "Plan the handover without changing topology")
@@ -593,6 +596,10 @@ Examples:
   rig seat handover spec-writer@openrig-pm --source fork:0b0165d7 --reason successor-test --operator orch-lead@openrig-pm --dry-run
   rig seat handover spec-writer@openrig-pm --source discovered:01H... --reason mvp-proof --json
   rig seat handover spec-writer@openrig-pm --reason context-wall --despite children
+
+With --when-idle the daemon checks activity immediately before stopping the retiree. Direct terminal input after that check can still start a turn.
+The request expires after 24h at most; --within can shorten it. Authorization is checked when requested: later token rotation or revocation does not cancel it.
+Inspect with rig seat renewals <seat> and cancel a pending request with rig seat cancel-renewal <id>. Discovered is unavailable when idle; plain discovered handover is unchanged.
 
 A fresh, fork or rebuild handover replaces the seat's live occupant in its pane, so it is refused, before anything is stopped, while
 the seat's work holds a lease or its agent still runs work of its own (the checks rig seat launch --fresh --stop makes). Name the
@@ -1390,11 +1397,34 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
       console.log(`Set resume token for ${session}: ${String(res.data["resumeType"] ?? "")} (provenance: operator). Token redacted.`);
     });
 
+  cmd.command("renewals").argument("<seat>", "Canonical session name or logical seat ref").option("--json", "JSON output")
+    .description("List deferred handovers for a seat")
+    .action(async (seat: string, opts: { json?: boolean }) => {
+      const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
+      if (!daemonStatusGuard(daemon)) return;
+      const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: Array<{ id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }> }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
+      if (opts.json) console.log(JSON.stringify(res.data));
+      else if (res.status >= 400) { console.error("Could not read deferred handovers."); process.exitCode = 1; }
+      else for (const row of res.data.renewals) console.log(`${row.id} ${row.state === "claimed" ? "unknown (claimed before restart or still running)" : row.state} requested by ${row.requestedBy} at ${row.requestedAt}, expires ${row.expiresAt}${row.detail ? `: ${row.detail}` : ""}`);
+    });
+  cmd.command("cancel-renewal").argument("<id>", "Pending renewal id").option("--json", "JSON output")
+    .description("Cancel a pending deferred handover")
+    .action(async (id: string, opts: { json?: boolean }) => {
+      const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
+      if (!daemonStatusGuard(daemon)) return;
+      const res = await deps.clientFactory(getDaemonUrl(daemon)).post<{ ok?: boolean; error?: string }>(`/api/seat/renewals/${encodeURIComponent(id)}/cancel`, {});
+      if (opts.json) console.log(JSON.stringify(res.data));
+      else if (res.status >= 400) console.error(res.data.error ?? "Could not cancel deferred handover.");
+      else console.log(`Cancelled ${id}.`);
+      if (res.status >= 400) process.exitCode = 1;
+    });
   return cmd;
 }
 
 interface HandoverActionOpts {
   source?: string;
+  whenIdle?: boolean;
+  within?: string;
   reason?: string;
   operator?: string;
   dryRun?: boolean;
@@ -1422,13 +1452,20 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     return;
   }
 
+  let withinMs: number | undefined;
+  if (opts.within !== undefined) {
+    try { withinMs = parseDuration(opts.within); } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 2; return; }
+    if (!opts.whenIdle || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > 24 * 60 * 60 * 1000) { console.error("--within requires --when-idle and a positive duration at most 24h."); process.exitCode = 2; return; }
+  }
   const daemon = await getDaemonStatus(deps.lifecycleDeps);
   if (!daemonStatusGuard(daemon)) return; // B8-1b: epistemic-matched
 
   const client = deps.clientFactory(getDaemonUrl(daemon));
   const handoverRoute = `/api/seat/handover/${encodeURIComponent(seat)}`;
   const handoverBody = {
-    source: opts.source,
+    source: opts.whenIdle ? (!opts.source || opts.source === "default" ? "rebuild" : opts.source) : opts.source,
+    ...(opts.whenIdle ? { whenIdle: true } : {}),
+    ...(withinMs === undefined ? {} : { withinMs }),
     reason: opts.reason,
     operator: opts.operator,
     dryRun: opts.dryRun === true,
@@ -1470,6 +1507,11 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     return;
   }
 
+  if (opts.whenIdle) {
+    const queued = res.data as unknown as { renewal: { id: string; seat: string; state: string } };
+    console.log(`Handover ${queued.renewal.id} for ${queued.renewal.seat}: ${queued.renewal.state}.`);
+    return;
+  }
   const data = res.data as SeatHandoverPlan | SeatHandoverMutationResult;
   if (data.dryRun) {
     printHumanHandoverPlan(data);

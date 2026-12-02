@@ -1753,6 +1753,36 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { minutes: Number(settings.resolveOne("idle_alert.minutes").value), seatPrefixes: parseIdleAlertSeats(settings.resolveOne("idle_alert.seats").value) };
     },
   });
+  // Deferred handovers read the same idle evidence as the supervision alert, with fail-closed renewal-specific rules.
+  const { SqlitePendingRenewal } = await import("./adapters/sqlite-pending-renewal.js");
+  const { PendingRenewalRunner } = await import("./adapters/pending-renewal-runner.js");
+  const { liveStateOf } = await import("./domain/idle-seat-alert-notice.js");
+  const { claudeSeatBackgroundJobs } = await import("./domain/seat-background-jobs.js");
+  const { rigChiefOfStaff: renewalChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
+  const pendingRenewals = new SqlitePendingRenewal(db);
+  const pendingRenewalRunner = new PendingRenewalRunner(pendingRenewals, async (row) => {
+    const inventory = await inventoryOfLiveRigsWithActivity(db, seatInventory, {
+      tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
+      seatTerminalStatus, codexOpenCalls,
+    });
+    const e = inventory.find((entry) => entry.canonicalSessionName === row.seat);
+    if (!e?.canonicalSessionName) return null;
+    let jobs: number | null = null;
+    let backgroundEvidence: "observed" | "unsupported" | "failed" = "failed";
+    if (e.runtime === "codex" || e.runtime === "pi") backgroundEvidence = "unsupported";
+    else if (e.runtime === "claude-code") {
+      try {
+        jobs = await claudeSeatBackgroundJobs({ target: e.canonicalSessionName, tmux: tmuxAdapter, rows: await nativeListProcesses() });
+        backgroundEvidence = jobs === null ? "failed" : "observed";
+      } catch { backgroundEvidence = "failed"; }
+    }
+    const chief = renewalChiefOfStaff(db, e.rigId);
+    return { facts: {
+      seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
+      history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName),
+      liveState: liveStateOf(e.agentActivity), backgroundJobs: jobs, orchestrator: chief.ok ? chief.session : null, now: new Date(), thresholdMinutes: 0,
+    }, backgroundEvidence };
+  });
   // workspaces-o2ic U2: when a rig comes back, sweep its repos' worktrees and file one notice to its Chief of Staff listing those that need a look
   // (report only; started post-bind by index.ts). The core judges; these adapters read git, the process cwds (/proc on Linux, lsof on macOS) and the ledger file.
   const { WorktreeSweepService } = await import("./domain/worktree-sweep-service.js");
@@ -2044,6 +2074,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatModelErrorLoopNotifier,
     // workspaces-ja6y: told when a watched seat has been idle with no work for N minutes; index.ts starts and stops it.
     idleSeatAlertNotifier,
+    pendingRenewals,
+    pendingRenewalRunner,
     // workspaces-gy8r PR-C: tells a rig's CoS once when a live seat has had no open task for N minutes; index.ts starts and stops it.
     unrepresentedSeatPromptNotifier,
     // workspaces-o2ic U2: the report-only worktree sweep; index.ts starts and stops it.

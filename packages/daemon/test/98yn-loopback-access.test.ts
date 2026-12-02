@@ -1,3 +1,4 @@
+import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { transportRoutes } from "../src/routes/transport.js";
@@ -62,6 +63,25 @@ describe("loopback access with the tailnet boundary", () => {
     const response = await app.request("/api/queue/q-missing/claim", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "worker@rig" }, body: "{}" }, peer("127.0.0.1"));
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({ error: "seat_credential_required" });
+  });
+
+  it("31qf.3 cancellation uses the guarded write boundary", async () => {
+    const store = new SqlitePendingRenewal(db);
+    store.create({ id: "renew-guard", seat: "dev@rig", requestedAt: "2026-12-02T10:00:00.000Z", expiresAt: "2026-12-03T10:00:00.000Z", source: "rebuild", reason: "refresh", requestedBy: "lead@rig", state: "pending" });
+    const { app } = createTestApp(db, { terminalBearerToken: token, pendingRenewals: store });
+    const cancel = (address: string) => app.request("/api/seat/renewals/renew-guard/cancel", { method: "POST" }, peer(address));
+    expect((await cancel("100.64.0.9")).status).toBe(401);
+    expect(store.list()[0]).toMatchObject({ state: "pending" });
+    expect((await cancel("127.0.0.1")).status).toBe(200);
+    expect(store.list()[0]).toMatchObject({ state: "cancelled" });
+  });
+
+  it("31qf.3 gives deferred handover no more authority than immediate handover", async () => {
+    const { app } = createTestApp(db, { terminalBearerToken: token });
+    for (const whenIdle of [false, true]) {
+      const response = await app.request("/api/seat/handover/dev%40rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "refresh", whenIdle }) }, peer("100.64.0.9"));
+      expect(response.status).toBe(401);
+    }
   });
 
   it("commits a tokenless loopback queue write while a remote tokenless write remains refused", async () => {
