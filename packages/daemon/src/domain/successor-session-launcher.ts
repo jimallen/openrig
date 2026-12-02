@@ -342,12 +342,6 @@ export class SuccessorSessionLauncher {
       };
     }
 
-    try { input.beforeReplacement(); }
-    catch (error) {
-      return { ok: false, code: "handover_start_unrecorded", step: "create_successor", replacementStarted: false,
-        message: `Could not record the handover start: ${error instanceof Error ? error.message : String(error)}` };
-    }
-
     // 2. Terminate the retiree IN PLACE, then respawn the now-dead pane WITHOUT -k so native scrollback
     //    survives (respawn-pane -k CLEARS the pane history — verified on tmux 3.6a; that would defeat the
     //    money-proof). The swap: set remain-on-exit so the pane survives the exit → graceful SIGTERM
@@ -356,6 +350,12 @@ export class SuccessorSessionLauncher {
     if (input.beforeTermination && !await input.beforeTermination()) {
       return { ok: false, code: "renewal_deferred", step: "create_successor", message: "The renewal is no longer ready for cutover.", replacementStarted: false };
     }
+    try { input.beforeReplacement(); }
+    catch (error) {
+      return { ok: false, code: "handover_start_unrecorded", step: "create_successor", replacementStarted: false,
+        message: `Could not record the handover start: ${error instanceof Error ? error.message : String(error)}` };
+    }
+
     const terminated = await this.terminateRetiree(pane.id);
     if (!terminated.ok) {
       return { ok: false, code: "retiree_not_terminated", step: "create_successor", message: terminated.message, replacementStarted: false };

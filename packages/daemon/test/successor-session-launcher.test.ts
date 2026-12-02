@@ -94,12 +94,14 @@ describe("SuccessorSessionLauncher", () => {
 
   it("31qf.3 refuses cutover before touching the retiree when the internal final check fails", async () => {
     const beforeTermination = vi.fn(() => Promise.resolve(false));
+    const beforeReplacement = vi.fn();
     const result = await launcher().createSuccessor({
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
-      departingSessionName: mintSessionName("dev-impl@rig"), beforeTermination,
+      departingSessionName: mintSessionName("dev-impl@rig"), beforeTermination, beforeReplacement,
     });
     expect(result).toMatchObject({ ok: false, code: "renewal_deferred", replacementStarted: false });
     expect(beforeTermination).toHaveBeenCalledOnce();
+    expect(beforeReplacement).not.toHaveBeenCalled();
     expect(signalPaneProcess).not.toHaveBeenCalled();
     expect(respawnPane).not.toHaveBeenCalled();
   });
