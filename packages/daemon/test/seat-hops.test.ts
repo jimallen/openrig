@@ -292,6 +292,18 @@ describe("the hops", () => {
   });
 
   describe("Claude", () => {
+    it("does not write a socket if the address becomes shared after its first check", async () => {
+      const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: "t1" };
+      let checks = 0;
+      const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => ++checks === 1 };
+      const hop = new ClaudeSeatHop({ rows: store, guard: nodeGuard, client, input, now: () => now,
+        eligibility: () => Promise.resolve({ ok: true, nodeId: target.nodeId, endpoint }),
+        writeToSeat: (_e, sender, body) => { writes.push({ sender, text: body }); return Promise.resolve("all" as const); } });
+      expect(await hop.attempt({ ...message, expectedNodeId: target.nodeId, nodeAddressed: true })).toEqual({ kind: "paused", reason: "target_ambiguous" });
+      expect(checks).toBe(2);
+      expect(writes).toEqual([]);
+    });
+
     it.each(["missing", "duplicate", "unique"] as const)("checks a recorded node's %s address before a socket write", async (condition) => {
       const target = { nodeId: mintNodeId("n"), session: SEAT, occupant: "generation", pane: condition === "missing" ? null : "t1" };
       const nodeGuard: HopGuard = { ...guard, targetOfNode: () => target, terminalAddressIsUnique: () => condition !== "duplicate" };
