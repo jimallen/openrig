@@ -2,7 +2,8 @@
 // draft sends their words. The screens here are as measured on Codex 0.166.0 (s0 M4, M8).
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { CodexPasteHop, composerHoldsMessage, decideStagedAttempt, readCodexComposer } from "../src/adapters/codex-paste-hop.js";
+import { CodexPasteHop } from "../src/adapters/codex-paste-hop.js";
+import { composerHoldsMessage, decideStagedAttempt, readCodexComposer } from "../src/domain/seat-messaging/codex-composer.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { HcError, HcUnavailableError } from "../src/adapters/hc-client.js";
 

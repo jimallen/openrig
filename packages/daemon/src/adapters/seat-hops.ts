@@ -9,6 +9,7 @@ import { hcTerminalName } from "./hc-host.js";
 import { RESEND_LABEL_GATE_VERSION, SPOOL_GATE_VERSION } from "./hook-gate-version.js";
 import { spooledNote, type SeatMarker } from "./seat-gate-marker.js";
 import { CodexPasteHop, type CodexPasteInput } from "./codex-paste-hop.js";
+import { HcComposerScreen } from "./hc-composer-screen.js";
 import type { HcInput } from "./hc-input.js";
 import type { PiRunnerState } from "./pi-runner-protocol.js";
 import { nativeMarker, type NativeEndpointRow, type NativeEligibility } from "../domain/claude-native-inbox.js";
@@ -496,7 +497,7 @@ export interface CodexHopDeps {
 
 export class CodexSeatHop implements LastHop {
   private readonly hop: CodexPasteHop;
-  constructor(private readonly deps: CodexHopDeps) { this.hop = new CodexPasteHop(deps.client, deps.input); }
+  constructor(private readonly deps: CodexHopDeps) { this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client)); }
 
   attempt(whole: SeatMessage): Promise<LastHopResult> {
     const message = longGroupHead(whole, this.deps.rows, this.deps.spool);
