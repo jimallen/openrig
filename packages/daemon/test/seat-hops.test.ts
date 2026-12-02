@@ -9,6 +9,8 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SEAT_MESSAGE_ROLLBACK_SQL } from "../src/db/migrations/122_seat_message.js";
+import { SEAT_MESSAGE_STATE_ROLLBACK_SQL } from "../src/db/migrations/123_seat_message_state.js";
 import { CLAUDE_SPOOL_ROUTE, LONG_INLINE_AFTER_MS, PASTE_LIMIT, ClaudeSeatHop, CodexSeatHop, PiSeatHop, foregroundHoldsAgent, isSeatAgent, markedText, readClaudeComposer, type HopGuard, type SeatSpool } from "../src/adapters/seat-hops.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import type { SeatDirectory } from "../src/domain/seat-messaging/pump-ports.js";
@@ -45,6 +47,30 @@ it("umcb: upgrading existing delivery rows starts their first wait when observed
     migrate(db, ALL_MIGRATIONS);
     expect(store.startNoSocketWait(ID, T0)).toBe(T0);
     expect(store.startNoSocketWait(ID, T0 + 1)).toBe(T0);
+  } finally { db.close(); }
+});
+
+it("umcb: rollback remains valid before migration 140", () => {
+  const db = createDb();
+  try {
+    migrate(db, ALL_MIGRATIONS.filter((migration) => migration.name !== "140_outbox_no_socket_wait.sql"));
+    const store = new MessageStore(db);
+    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "held" }, targetNode.noLocalNode());
+    db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
+    expect(() => db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`)).not.toThrow();
+    expect(db.prepare("SELECT message_state, message_hold_released_at, delivery_state FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ message_state: null, message_hold_released_at: null, delivery_state: "retained" });
+  } finally { db.close(); }
+});
+
+it("umcb: a legacy drain row adopted after rollback starts a fresh wait", () => {
+  const db = createDb();
+  try {
+    migrate(db, ALL_MIGRATIONS);
+    const store = new MessageStore(db);
+    store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "legacy" }, targetNode.noLocalNode());
+    db.prepare("UPDATE outbox_entries SET message_state = NULL, delivery_state = 'pending', message_no_socket_since_ms = ? WHERE outbox_id = ?").run(T0, ID);
+    store.adoptClaimed([ID]);
+    expect(store.startNoSocketWait(ID, T0 + LONG_INLINE_AFTER_MS + 1)).toBe(T0 + LONG_INLINE_AFTER_MS + 1);
   } finally { db.close(); }
 });
 
@@ -640,6 +666,25 @@ describe("the hops", () => {
             db.close();
             rmSync(dir, { recursive: true, force: true });
           }
+        });
+        it("umcb: releasing an already-open held row keeps its wait", async () => {
+          eligible = false;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = NULL WHERE outbox_id = ?").run(ID);
+          expect(store.adoptHeld(ID, new Date(T0 + 1).toISOString(), null)).toBe(true);
+          expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
+        });
+        it("umcb: a held row re-adopted after rollback starts a fresh no-socket wait", async () => {
+          db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = ? WHERE outbox_id = ?").run(new Date(T0).toISOString(), ID);
+          eligible = false;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
+          db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
+          expect(store.adoptHeld(ID, new Date(T0 + LONG_INLINE_AFTER_MS + 1).toISOString(), null)).toBe(true);
+          now = T0 + LONG_INLINE_AFTER_MS + 1;
+          await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
+          expect(pasted()).toEqual([]);
+          expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: now });
         });
         it("umcb: a socket result clears the wait before a later no-socket interval", async () => {
           eligible = false;
