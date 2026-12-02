@@ -37,7 +37,7 @@ import { transportRoutes } from "../src/routes/transport.js";
 import { messageRoutes } from "../src/routes/messages.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory, OriginPollsSenderReturn } from "../src/domain/seat-messaging/far-daemon.js";
 import { QueueSenderReturn } from "../src/domain/seat-messaging/seat-directory.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -628,6 +628,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
       registry.registerSession(other.id, mintSessionName(SEAT));
       registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      const directory = new DbSeatDirectory(db, new SqliteSessionRecords(db));
+      expect(directory.fate(SEAT, { generation: null, acceptedAt: null, admitted: targetNode.node(mintNodeId(nodeId)) })).toMatchObject({ kind: "live", nodeId });
       const guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
       const reachedNodes: string[] = [];
       const guardedHop: LastHop = { attempt: (message) => guarded(guard, message.seat, () => {
