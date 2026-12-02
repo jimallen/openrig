@@ -75,4 +75,23 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
       expect(writes).toEqual([]);
     } finally { db.close(); }
   });
+
+  it("rejects a nested socket effect when its existing lease names the previous occupant", async () => {
+    const db = createDb();
+    db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
+    db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+    let current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
+    const guard = new SeatDeliveryGuard(db, () => current, () => current);
+    const writes: string[] = [];
+    try {
+      await guard.operation("shared@rig", async () => {
+        current = { ...current, occupant: "generation-b" };
+        await guard.outsideLifecycle("shared@rig", (clear) => {
+          if (clear()) writes.push("socket");
+          return Promise.resolve();
+        }, () => Promise.resolve(), current.nodeId);
+      }, undefined, current.nodeId);
+      expect(writes).toEqual([]);
+    } finally { db.close(); }
+  });
 });

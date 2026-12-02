@@ -249,7 +249,12 @@ export class SeatDeliveryGuard {
     const target = expectedNodeId === undefined ? this.maybeTarget(name) : this.targetOfNode(expectedNodeId);
     if (!target || target.session !== name) return expectedNodeId === undefined ? fn(() => true) : held();
     const nodeId = target.nodeId;
-    if (this.scope.getStore()?.get(nodeId)?.active) return fn(() => expectedNodeId === undefined || this.same(target, this.targetOfNode(expectedNodeId)));
+    const inherited = this.scope.getStore()?.get(nodeId);
+    if (inherited?.active) {
+      if (expectedNodeId === undefined) return fn(() => true);
+      if (!this.same(inherited.target, target)) return held();
+      return fn(() => inherited.active && this.same(inherited.target, this.targetOfNode(expectedNodeId)));
+    }
     if (this.lifecycleLeases.has(nodeId)) return held();
     const writes = this.socketWrites.get(nodeId) ?? { count: 0, drained: [] };
     writes.count += 1;
