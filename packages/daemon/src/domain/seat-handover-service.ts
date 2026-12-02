@@ -547,6 +547,10 @@ export class SeatHandoverService {
             ? HANDOVER_CWD_REFUSAL_GUIDANCE
             : launch.code === "claude_config_dir_missing"
             ? "Create the seat's Claude home and log in to it, or clear the seat's choice with rig seat set-claude-home <seat> --clear; the retiree was not touched."
+            : launch.step === "resolve_pane"
+            // workspaces-o5hv N2: a refusal at resolve_pane comes before the retiree's pane is touched, so the generic "after the
+            // in-place respawn" advice does not apply.
+            ? "Nothing was touched: the retiree still runs and the seat's registry binding is unchanged. Fix the cause named above and retry."
             : "The seat's registry binding is unchanged. If the failure was after the in-place respawn, the seat is re-wakeable from its provider session file. Inspect tmux/daemon logs and retry.",
         };
       }

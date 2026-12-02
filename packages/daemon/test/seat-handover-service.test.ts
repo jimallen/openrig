@@ -1307,6 +1307,8 @@ describe("SeatHandoverService", () => {
 
     expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
     expect((result as { message: string }).message).toContain("create_successor");
+    // workspaces-o5hv N2: past resolve_pane the generic advice stays.
+    expect(JSON.stringify(result)).toContain("If the failure was after the in-place respawn");
     expect(launchHarness).not.toHaveBeenCalled();
     expect(sendText).not.toHaveBeenCalled();
     expect(hasSession).not.toHaveBeenCalled();
@@ -1507,6 +1509,8 @@ describe("SeatHandoverService", () => {
 
     expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
     expect((result as { message: string }).message).toContain("resolve_pane");
+    // workspaces-o5hv N2: a refusal at resolve_pane says nothing was touched, not the after-the-respawn advice.
+    expect(result).toMatchObject({ guidance: "Nothing was touched: the retiree still runs and the seat's registry binding is unchanged. Fix the cause named above and retry." });
     // CUTOVER INVARIANT: the preserved seat is NEVER killed on unwind; verify + delivery never ran.
     expect(respawnPane).not.toHaveBeenCalled();
     expect(killSession).not.toHaveBeenCalled();
