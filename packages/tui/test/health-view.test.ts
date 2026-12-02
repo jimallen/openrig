@@ -70,6 +70,29 @@ afterEach(() => {
 });
 
 describe("fleet/system health TUI", () => {
+  it.each([58, 160])("shows a returned legacy remote message notice without treating it as partial coverage at width %i", (width) => {
+    const snap = healthSnapshot();
+    const reason = "1 legacy remote message(s) closed in the last 24 h. The original remote node was not recorded; delivery could not be confirmed.";
+    snap.health = { availability: "loaded", evaluatedAt: null, total: 0, truncated: false, records: [], coverage: [{ source: "seat-messaging", status: "notice", partial: false, reason }] };
+    const scope = { kind: "instance" as const, local: true };
+    const text = healthListLines(snap, scope, width).map((line) => line.text.trim()).join(" ");
+    expect(text).toContain(reason);
+    expect(text).not.toContain("PARTIAL");
+    expect(healthSummaryLine(snap, scope, 160).text).not.toContain("PARTIAL");
+  });
+
+  it("retains notice and partial explanations beside health findings", () => {
+    const snap = healthSnapshot();
+    snap.health!.coverage = [
+      { source: "seat-messaging", status: "notice", partial: false, reason: "Delivery could not be confirmed." },
+      { source: "queue", unit: "items", limit: 1, total: 2, evaluated: 1, omitted: 1, partial: true, order: "oldest" },
+    ];
+    const text = healthListLines(snap, { kind: "instance", local: true }, 160).map((line) => line.text).join(" ");
+    expect(text).toContain("Delivery could not be confirmed.");
+    expect(text).toContain("PARTIAL · queue evaluated 1 of 2 items");
+    expect(text).toContain("Guard context pressure");
+  });
+
   it.each([129, 89, 58])("makes active severity, type counts, and indeterminate totals self-defining at content width %i", (width) => {
     const snap = healthSnapshot();
     snap.health!.records.push(record({

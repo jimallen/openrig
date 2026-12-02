@@ -380,6 +380,11 @@ export interface HealthRecord {
 /** A source's evaluated share of its input; omitted items are unevaluated, not healthy. */
 export type HealthCoverage = {
   source: string;
+  status: "notice";
+  partial: false;
+  reason: string;
+} | {
+  source: string;
   status: "unavailable";
   partial: true;
   reason: string;

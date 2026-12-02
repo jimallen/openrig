@@ -270,8 +270,10 @@ export function healthListLines(snap: FleetSnapshot, scope: HealthDisplayScope, 
   if (unavailable) return wrapDetailLines([{ text: `HEALTH  Unknown · ${unavailable}` }], width);
   const records = healthRecordsForScope(snap, scope);
   // Wrap the complete page explanation; compact summary callers still fit one line.
-  const coverageLines = wrapDetailLines(partialCoverage(snap).map((c) => ({
-    text: c.status === "unavailable"
+  const coverageLines = wrapDetailLines((snap.health?.coverage ?? []).filter((c) => c.partial || c.status === "notice").map((c) => ({
+    text: c.status === "notice"
+      ? `NOTICE · ${c.source}: ${c.reason}`
+      : c.status === "unavailable"
       ? `UNAVAILABLE · ${c.source}: ${reasonWords(c.reason)}. This source was not assessed; the result is partial.`
       : `PARTIAL · ${c.source} evaluated ${c.evaluated} of ${c.total} ${c.unit}; ${c.omitted} omitted were not evaluated and are not healthy`,
   })), width).map(line => ({ ...line, segs: [{ text: line.text, token: "warn" as const, bold: true }] }));
