@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { HumanAnswers } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
@@ -68,6 +69,10 @@ export class SqliteQueueItems implements QueueItems {
            AND NOT EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
       .get(query.occurrence, query.instance, query.workflow, query.recovery) as { qitem_id: string; destination_session: string } | undefined;
     return row ? { qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session } : null;
+  }
+
+  setHumanAnswers(qitemId: QitemId, answers: HumanAnswers): void {
+    this.db.prepare("UPDATE queue_items SET human_answers = ? WHERE qitem_id = ?").run(JSON.stringify(answers), qitemId);
   }
 
   setSummary(qitemId: QitemId, summary: string): void {

@@ -1,4 +1,5 @@
 import type { QitemId } from "./qitem-id.js";
+import type { HumanAnswers } from "./human-questions.js";
 import type { QueueState } from "./queue-states.js";
 import type { Instant, StoredTime } from "./time-values.js";
 
@@ -199,6 +200,8 @@ export interface QueueItems {
   keepaliveFrontierOf(ids: readonly QitemId[]): ReviewFrontierPacket[];
   /** First historical stuck exception for the occurrence, excluding the current recovery. */
   historicalStuckExceptionOf(query: HistoricalStuckExceptionQuery): HistoricalStuckException | null;
+  /** Store the accepted human answers for this Queue item. */
+  setHumanAnswers(qitemId: QitemId, answers: HumanAnswers): void;
   /** Store the creation summary for this Queue item. */
   setSummary(qitemId: QitemId, summary: string): void;
   /** Store the creation evidence reference for this Queue item. */

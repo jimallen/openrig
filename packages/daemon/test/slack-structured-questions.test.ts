@@ -108,6 +108,30 @@ describe("structured human questions (#193)", () => {
     });
   });
 
+  it("uses the Queue writer for valid button and direct replies, but not refused requests", async () => {
+    const { qitemId } = await repo.create({ ...request, humanQuestions: questions });
+    const writer = vi.spyOn(repo["items"], "setHumanAnswers");
+    expect(repo.recordHumanAnswer({ qitemId, actorSession: "other@external", questionId: "db", optionId: "pg" })).toMatchObject({ status: "not-applicable" });
+    expect(repo.resolveDirectHumanReply({ qitemId, actorSession: "other@external", decision: "hello" })).toBe(false);
+    expect(writer).not.toHaveBeenCalled();
+    expect(repo.recordHumanAnswer({ qitemId, actorSession: human, questionId: "db", optionId: "pg" })).toMatchObject({ status: "recorded", complete: false });
+    expect(writer).toHaveBeenLastCalledWith(qitemId, { db: "pg" });
+    expect(repo.resolveDirectHumanReply({ qitemId, actorSession: human, decision: "  ship it  " })).toBe(true);
+    expect(writer).toHaveBeenLastCalledWith(qitemId, { db: "pg", ship: typedReply("ship it", 0) });
+    expect(repo.getById(qitemId)).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: typedReply("ship it", 0) } });
+  });
+
+  it("rolls back both answer paths if the injected writer fails", async () => {
+    const { qitemId } = await repo.create({ ...request, humanQuestions: questions });
+    const transitions = () => db.prepare("SELECT count(*) AS n FROM queue_transitions WHERE qitem_id = ?").get(qitemId);
+    const before = transitions();
+    vi.spyOn(repo["items"], "setHumanAnswers").mockImplementation(() => { throw new Error("answers write failed"); });
+    expect(() => repo.recordHumanAnswer({ qitemId, actorSession: human, questionId: "db", optionId: "pg" })).toThrow("answers write failed");
+    expect(() => repo.resolveDirectHumanReply({ qitemId, actorSession: human, decision: "text" })).toThrow("answers write failed");
+    expect(repo.getById(qitemId)).toMatchObject({ state: "pending", humanAnswers: null });
+    expect(transitions()).toEqual(before);
+  });
+
   describe("recording answers", () => {
     const answer = (qitemId: string, questionId: string, optionId: string, actorSession = human) => repo.recordHumanAnswer({ qitemId: mintQitemId(qitemId), actorSession, questionId, optionId });
 

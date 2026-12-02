@@ -3539,8 +3539,7 @@ export class QueueRepository {
           kind: "typed-reply", text, placement: "first-unanswered", unansweredCount: unanswered.length - 1,
         };
         const answers: HumanAnswers = { ...item.humanAnswers, [question.id]: typedReply };
-        this.db.prepare("UPDATE queue_items SET human_answers = ? WHERE qitem_id = ?")
-          .run(JSON.stringify(answers), input.qitemId);
+        this.items.setHumanAnswers(input.qitemId, answers);
         transitionNote += `; ${describeTypedReplyPlacement(question, typedReply)}`;
       }
       return this.updateInTransactionalContext({
@@ -3583,7 +3582,7 @@ export class QueueRepository {
         return { status: "recorded" as const, answers: recorded, complete: true, questions: item.humanQuestions };
       }
       const answers: HumanAnswers = { ...(item.humanAnswers ?? {}), [input.questionId]: input.optionId };
-      this.db.prepare("UPDATE queue_items SET human_answers = ? WHERE qitem_id = ?").run(JSON.stringify(answers), input.qitemId);
+      this.items.setHumanAnswers(input.qitemId, answers);
       const complete = unansweredQuestions(item.humanQuestions, answers).length === 0;
       return { status: "recorded" as const, answers, complete, questions: item.humanQuestions };
     })();
