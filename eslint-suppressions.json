@@ -4299,11 +4299,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/adapters/seat-hops.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 2
-    }
-  },
   "packages/daemon/src/adapters/seat-runtime-probe.ts": {
     "@typescript-eslint/prefer-promise-reject-errors": {
       "count": 1
