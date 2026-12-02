@@ -67,7 +67,10 @@ describe("Codex app server socket", () => {
   });
   it("sends queue and steer with their required protocol fields", async () => {
     const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
-    const path = await fake((method, params) => { calls.push({ method, params }); return {}; });
+    const path = await fake((method, params) => {
+      calls.push({ method, params });
+      return method === "thread/queue/add" ? { queuedSubmission: { id: "queued" } } : { turnId: "turn" };
+    });
     const socket = new CodexAppServerSocket(() => path);
     expect(await socket.enqueue("seat", conversationId("thread"), "body")).toBe("written");
     expect(await socket.steer("seat", conversationId("thread"), turnId("turn"), "urgent")).toBe("written");
@@ -76,6 +79,10 @@ describe("Codex app server socket", () => {
   });
   it("reports a lost reply after a queue write as uncertain", async () => {
     const path = await fake((method) => method === "thread/queue/add" ? "disconnect" : {});
+    expect(await new CodexAppServerSocket(() => path).enqueue("seat", conversationId("thread"), "body")).toBe("outcome_unknown");
+  });
+  it("reports a malformed write acknowledgment as uncertain", async () => {
+    const path = await fake(() => ({}));
     expect(await new CodexAppServerSocket(() => path).enqueue("seat", conversationId("thread"), "body")).toBe("outcome_unknown");
   });
   it("falls back when a fresh thread has no readable turns", async () => {

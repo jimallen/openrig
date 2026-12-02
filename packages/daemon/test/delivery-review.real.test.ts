@@ -3,6 +3,8 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 // relay run as a process for every event, and, for Pi and OMP, the REAL runner. Only the agent is a stub. The kit is the QA reviewer's.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { createServer } from "node:http";
+import { WebSocketServer } from "ws";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -32,6 +34,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { readOrCreateTerminalToken } from "../src/adapters/terminal-token-file.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { codexSeatSocketPath } from "../src/domain/provider/codex/codex-seat-home.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -158,6 +161,32 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   };
   const deadPid = () => spawnSync("/usr/bin/true").pid;
   const userRecord = (text: string) => JSON.stringify({ parentUuid: null, isSidechain: false, type: "user", message: { role: "user", content: [{ type: "text", text }] }, uuid: "u", timestamp: "1999-01-01T00:00:00.000Z", sessionId: "s" });
+
+  it("routes a Codex message through the per-seat socket wired by the real daemon", async () => {
+    const s = fixture(); await s.launch();
+    const path = codexSeatSocketPath(HOME, s.name); mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    const httpServer = createServer(); const wss = new WebSocketServer({ server: httpServer });
+    const writes: string[] = [];
+    wss.on("connection", (ws) => ws.on("message", (data) => {
+      const request = JSON.parse(String(data)) as { id?: number; method: string; params?: { input?: Array<{ text?: string }> } };
+      if (request.id === undefined) return;
+      let result: unknown = {};
+      if (request.method === "thread/loaded/list") result = { data: ["t"], nextCursor: null };
+      else if (request.method === "thread/read") result = { thread: { turns: [] } };
+      else if (request.method === "thread/queue/list") result = { data: [], nextCursor: null };
+      else if (request.method === "thread/queue/add") { writes.push(request.params?.input?.[0]?.text ?? ""); result = { queuedSubmission: { id: "q" } }; }
+      ws.send(JSON.stringify({ id: request.id, result }));
+    }));
+    await new Promise<void>((resolve) => httpServer.listen(path, resolve));
+    try {
+      s.accept("socket-pin"); daemon(s);
+      await until(() => writes, (rows) => rows.length > 0, "socket write", 30_000);
+      expect(writes[0]).toContain("[openrig-msg socket-pin:");
+      expect(agent(s, "socket-pin")).toHaveLength(0);
+    } finally {
+      wss.close(); await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+    }
+  }, 60_000 * MAX_LOAD_SCALE);
 
   describe("sec F1: a queued Claude message is not a received one", () => {
     it("an enqueue line alone does not read as received; the hook and the user record do", async () => {

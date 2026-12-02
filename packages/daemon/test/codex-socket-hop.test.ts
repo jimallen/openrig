@@ -15,10 +15,13 @@ function fixture() {
     steer: vi.fn(async () => "written" as const),
   };
   const paste = vi.fn(async () => ({ ok: true as const }));
+  const client = { call: async <T,>(method: string): Promise<T> => (method === "terminal.get"
+    ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+    : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T };
   const deps: CodexHopDeps = {
     rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
     guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
-    client: { call: vi.fn() }, input: { submitText: paste, sendKeys: paste },
+    client, input: { submitText: paste, sendKeys: paste },
     socket: server, inRollout: () => false,
   };
   return { hop: new CodexSeatHop(deps), server, queued, paste };
@@ -53,11 +56,25 @@ describe("Codex socket hop", () => {
     expect(server.enqueue).not.toHaveBeenCalled();
     expect(paste).not.toHaveBeenCalled();
   });
-  it("holds a repeated urgent steer until the relay records it", async () => {
+  it("does not resend when a queued message reaches the rollout while the queue is read", async () => {
+    let onFile = false;
+    const server: CodexSeatServer = {
+      look: vi.fn(async () => { onFile = true; return { kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [] } }; }),
+      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => "written" as const),
+    };
+    const deps: CodexHopDeps = {
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+      client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => onFile,
+    };
+    expect(await new CodexSeatHop(deps).attempt(message)).toEqual({ kind: "sent" });
+    expect(server.enqueue).not.toHaveBeenCalled();
+  });
+  it.each(["written", "outcome_unknown"] as const)("holds a repeated urgent steer after %s until the relay records it", async (result) => {
     let seen = false;
     const server: CodexSeatServer = {
       look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [] } })),
-      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => "written" as const),
+      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => result),
     };
     const deps: CodexHopDeps = {
       rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
@@ -66,7 +83,7 @@ describe("Codex socket hop", () => {
       inRollout: () => false, inGate: () => seen,
     };
     const hop = new CodexSeatHop(deps); const urgent = { ...message, urgency: "urgent" as const };
-    expect(await hop.attempt(urgent)).toEqual({ kind: "sent" });
+    expect(await hop.attempt(urgent)).toEqual(result === "written" ? { kind: "sent" } : { kind: "paused", reason: "busy" });
     hop.forget(message.seat); // an older head can settle while this urgent marker is in flight
     expect(await hop.attempt(urgent)).toEqual({ kind: "paused", reason: "busy" });
     expect(server.steer).toHaveBeenCalledTimes(1);

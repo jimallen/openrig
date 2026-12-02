@@ -33,8 +33,10 @@ export function decideCodexSocketAttempt(input: {
   marker: string;
   inRollout: boolean | null;
   urgency: "routine" | "urgent";
-}): { kind: "already_there" } | { kind: "enqueue" } | { kind: "steer"; turn: TurnId } | { kind: "fallback" } {
+  steerPending?: boolean;
+}): { kind: "already_there" } | { kind: "wait" } | { kind: "enqueue" } | { kind: "steer"; turn: TurnId } | { kind: "fallback" } {
   if (input.inRollout === true || input.conversation?.queued.some((text) => containsQueuedMarker(text, input.marker))) return { kind: "already_there" };
+  if (input.steerPending === true) return { kind: "wait" };
   if (input.conversation === null || input.inRollout === null) return { kind: "fallback" };
   if (input.urgency === "urgent" && input.conversation.runningTurn !== null) return { kind: "steer", turn: input.conversation.runningTurn };
   return { kind: "enqueue" };

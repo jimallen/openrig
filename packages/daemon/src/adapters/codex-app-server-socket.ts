@@ -82,7 +82,13 @@ export class CodexAppServerSocket implements CodexSeatServer {
   private async write(seat: string, method: string, params: JsonObject): Promise<SocketWrite> {
     let rpc: Rpc;
     try { rpc = await Rpc.connect(this.pathOf(seat)); } catch { return "nothing_written"; }
-    try { await rpc.call(method, params); return "written"; }
+    try {
+      const result = await rpc.call(method, params);
+      if (!object(result)) return "outcome_unknown";
+      if (method === "thread/queue/add" && (!object(result.queuedSubmission) || typeof result.queuedSubmission.id !== "string")) return "outcome_unknown";
+      if (method === "turn/steer" && result.turnId !== params.expectedTurnId) return "outcome_unknown";
+      return "written";
+    }
     catch (error) { return error instanceof RpcError ? "nothing_written" : "outcome_unknown"; }
     finally { rpc.close(); }
   }

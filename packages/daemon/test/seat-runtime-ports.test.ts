@@ -86,9 +86,14 @@ describe("the seats the pump serves", () => {
     const socket = { look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [] } })),
       enqueue, steer: vi.fn(async () => "written" as const) };
     const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
-    ports = new RuntimeSeatPorts({ ...portsDeps, rows, codexSocket: socket, rolloutOf: () => rollout });
+    const client = { call: async <T,>(method: string): Promise<T> => (method === "terminal.get"
+      ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
+      : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T };
+    const paste = vi.fn(async () => ({ ok: true as const }));
+    ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
     expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent" });
     expect(enqueue).toHaveBeenCalledOnce();
+    expect(paste).not.toHaveBeenCalled();
   });
 
   it("a Pi or OMP seat is gated when its runner says it carries the gate, and not on an older runner", () => {

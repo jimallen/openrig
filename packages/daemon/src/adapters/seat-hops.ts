@@ -534,18 +534,24 @@ export class CodexSeatHop implements LastHop {
   private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
     const server = this.deps.socket!;
     const holds = this.steered.get(message.seat);
-    const recorded = message.ids.map((id) => {
+    const records = () => message.ids.map((id) => {
       const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
       const key = nativeMarker(id, marker.nonce);
       const onFile = this.deps.inGate?.(message.seat, marker) === true ? true : this.deps.inRollout!(message.seat, marker);
       if (onFile === true) holds?.delete(key);
       return { marker, key, onFile };
     });
-    if (holds?.size === 0) this.steered.delete(message.seat);
-    if (holds !== undefined && recorded.every((r) => r.onFile === true)) return { kind: "sent" };
-    if (recorded.some((r) => holds?.has(r.key))) return { kind: "paused", reason: "busy" };
+    if (holds !== undefined) {
+      const before = records();
+      if (holds.size === 0) this.steered.delete(message.seat);
+      if (before.every((r) => r.onFile === true)) return { kind: "sent" };
+      if (before.some((r) => decideCodexSocketAttempt({ conversation: null, marker: r.key, inRollout: r.onFile,
+        urgency: message.urgency ?? "routine", steerPending: holds.has(r.key) }).kind === "wait")) return { kind: "paused", reason: "busy" };
+    }
     const found = await server.look(message.seat);
     if (found.kind !== "open") return null;
+    // Read the rollout after the queue: a queued prompt can leave the queue and reach the rollout while look is running.
+    const recorded = records();
     if (recorded.every((r) => r.onFile === true)) return { kind: "sent" };
     if (recorded.some((r) => r.onFile === true)) return { kind: "paused", reason: "busy" };
     const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,

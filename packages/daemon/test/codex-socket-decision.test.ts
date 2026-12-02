@@ -28,4 +28,8 @@ describe("Codex socket delivery decision", () => {
     expect(decideCodexSocketAttempt({ conversation: null, marker, inRollout: false, urgency: "routine" }).kind).toBe("fallback");
     expect(decideCodexSocketAttempt({ conversation, marker, inRollout: null, urgency: "routine" }).kind).toBe("fallback");
   });
+  it("holds an in-flight steer until the marker is recorded", () => {
+    expect(decideCodexSocketAttempt({ conversation: null, marker, inRollout: false, urgency: "urgent", steerPending: true }).kind).toBe("wait");
+    expect(decideCodexSocketAttempt({ conversation: null, marker, inRollout: true, urgency: "urgent", steerPending: true }).kind).toBe("already_there");
+  });
 });
