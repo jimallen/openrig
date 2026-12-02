@@ -1,3 +1,4 @@
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -17,7 +18,7 @@ afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); })
 
 function fixture() {
   const db = createFullTestDb(); opened.push(db);
-  const rigRepo = new RigRepository(db), records = new SqliteSessionRecords(db);
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), records = new SqliteSessionRecords(db);
   const registry = new SessionRegistry(db, records), rig = rigRepo.createRig("private-port-test");
   const seat = rigRepo.addNode(rig.id, logicalId("dev.worker"), { runtime: "codex" });
   const name = sessionName("dev-worker@private-port-test"), session = registry.registerSession(seat.id, name);

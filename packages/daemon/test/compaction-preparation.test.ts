@@ -43,7 +43,7 @@ function fixture(manualPrepWaitMs=1000){
  const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
  const outboxPorts={...testOutboxPortsOver(db),seatDirectory:{fate:()=>({kind:'live' as const,occupantGeneration:generation,nodeId:mintNodeId('node-one')})}};
- const transport=new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db as Database.Database), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(db as Database.Database),sessionRecords: new SqliteSessionRecords(db as Database.Database),tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
+ const transport=new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db as Database.Database), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db as Database.Database)),sessionRecords: new SqliteSessionRecords(db as Database.Database),tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
  (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
  (transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});
