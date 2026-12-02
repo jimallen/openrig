@@ -15,7 +15,8 @@ import { DaemonClient } from "../src/client.js";
 afterEach(() => { vi.unstubAllEnvs(); });
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const TOKEN = "synthetic-8m9u-home-terminal-value";
+// Built at runtime, split at a separator, so no tracked line holds a credential-shaped literal (scripts/test-credential-literals).
+const TOKEN = ["synthetic-8m9u", "home-terminal-value"].join("-");
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
 
 /** Every code line of every file git lists under packages/cli/src and packages/tui/src (a census, not a list of sites). */

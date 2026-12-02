@@ -18,6 +18,10 @@ else if (process.argv[2] === 'up') {
   console.log('FIXTURE_UP_READY');
 } else process.exitCode = 1;
 `);
+  // A real install ships the CLI's client.js beside its entry (front-door.ts sets OPENRIG_TUI_CLI_ENTRY to dist/bin-wrapper.js, beside
+  // dist/client.js), and the TUI takes the home-token transport from it (workspaces-8m9u F3). The stub CLI ships the real built one too (the CLI is built before the TUI suite).
+  await writeFile(path.join(root, "package.json"), JSON.stringify({ type: "module" })); // as the CLI package is
+  await writeFile(path.join(root, "client.js"), `export { DaemonClient, missingHomeTokenOf } from ${JSON.stringify(fileURLToPath(new URL("../../cli/dist/client.js", import.meta.url)))};\n`);
   const server = createServer((req, res) => {
     let data: unknown = [];
     if (req.url === "/api/specs/library") data = [{ id: "a1", kind: "rig", name: "signal-team", sourceType: "builtin" }];
