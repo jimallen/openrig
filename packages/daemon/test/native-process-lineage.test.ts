@@ -336,6 +336,43 @@ describe("Codex behind a spawning launcher", () => {
   });
 });
 
+describe("a socket seat: its own app-server beside the remote TUI (workspaces-hfdb.3)", () => {
+  // The process table of a live socket seat, measured (real Codex 0.166.0, private hc core, evidence hfdb3/m38): the wrapper sh is
+  // the terminal's root, and the app-server, the server watcher and the remote TUI are all its children in one foreground group.
+  const sock = "unix:///seat/run/app.sock";
+  const wrapper = "/bin/sh -c CODEX_HOME='/seat'; export CODEX_HOME";
+  const server = (args = `-c sandbox_mode="workspace-write" -c check_for_update_on_startup=false app-server --listen ${sock}`): NativeProcessRow =>
+    ({ pid: 11, ppid: 10, pgid: 10, tpgid: 10, executableName: "codex", command: `/opt/native/codex ${args}`, startedAt });
+  const tui = (args = `-c check_for_update_on_startup=false --remote ${sock} resume ${token}`, pid = 13): NativeProcessRow =>
+    ({ pid, ppid: 10, pgid: 10, tpgid: 10, executableName: "codex", command: `/opt/native/codex ${args}`, startedAt });
+  const seat = (...codex: NativeProcessRow[]): NativeProcessRow[] => [
+    { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "sh", command: wrapper, startedAt },
+    { pid: 12, ppid: 10, pgid: 10, tpgid: 10, executableName: "sh", command: wrapper, startedAt },
+    { pid: 14, ppid: 12, pgid: 10, tpgid: 10, executableName: "sleep", command: "sleep 1", startedAt },
+    ...codex,
+  ];
+
+  it("is the remote TUI, not the server, for every Codex reader", async () => {
+    expect((await check(() => seat(server(), tui())))?.process.pid).toBe(13);
+    expect(findExactNativeResumeProcess(seat(server(), tui()), 10, "codex", token)?.pid).toBe(13);
+    expect(await check(() => seat(server(), tui()), { expectedToken: "different" })).toBeNull();
+  });
+  it("a server alone (its TUI ended) is no seat Codex", async () => {
+    expect(await check(() => seat(server()), { requireResume: false, expectedToken: null })).toBeNull();
+    expect(findExactNativeResumeProcess(seat(server()), 10, "codex", token)).toBeNull();
+  });
+  it("two remote TUIs beside the server are still two Codex processes, and refused", async () => {
+    expect(await check(() => seat(server(), tui(), tui(undefined, 15)), { requireResume: false })).toBeNull();
+  });
+  it("the server is told by its subcommand, not by the word: a Codex on a profile named `app-server` is still the seat's Codex", async () => {
+    expect((await check(() => seat(tui(`-p app-server --remote ${sock} resume ${token}`))))?.process.pid).toBe(13);
+  });
+  it("a Claude seat with a socket seat's Codex in its foreground sees a conflicting runtime", async () => {
+    const claude = await observeClaudeDelivery({ target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses: () => seat(server(), tui()), expectedToken: token });
+    expect(claude.state).toBe("conflict");
+  });
+});
+
 // #1091: Claude's strict finder rejects a shallower token only when a deeper, verified Claude
 // runtime in the same chain positively names another conversation (Root's option (b)).
 describe("Claude exact-resume finder behind a spawning launcher", () => {

@@ -41,8 +41,10 @@ if (argv.includes("app-server")) {
   });
 } else {
   // The handler before the record: a TERM that follows the record always finds it.
-  if (process.env.FAKE_TUI === "wait") process.on("SIGTERM", () => { rec({ who: "tui-term" }); process.exit(143); });
-  rec({ who: "tui", argv, home: process.env.CODEX_HOME, cwd: process.cwd() });
+  // FAKE_TUI_TERM_MS: a TUI that takes a moment to shut down, as a real one does.
+  const termMs = Number(process.env.FAKE_TUI_TERM_MS ?? 0);
+  if (process.env.FAKE_TUI === "wait") process.on("SIGTERM", () => { setTimeout(() => { rec({ who: "tui-term" }); process.exit(143); }, termMs); });
+  rec({ who: "tui", argv, home: process.env.CODEX_HOME, cwd: process.cwd(), pid: process.pid });
   if (process.env.FAKE_TUI === "wait") setTimeout(() => process.exit(0), 20000);
   else process.exit(Number(process.env.FAKE_TUI_RC ?? 0));
 }
@@ -177,7 +179,11 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
 
   it("a server that dies under a running TUI ends the TUI", async () => {
     const f = fixture();
-    const out = await f.run({ FAKE_SERVER: "die", FAKE_TUI: "wait" });
+    // The watcher's `kill -TERM 0` also ends the outer sh (the pane's shell, no trap) at once, so its exit does not mean the TUI has
+    // handled the TERM: wait for the TUI itself (a 300 ms shutdown makes that race certain, not load-dependent; evidence hfdb3/w-race).
+    const out = await f.run({ FAKE_SERVER: "die", FAKE_TUI: "wait", FAKE_TUI_TERM_MS: "300" });
+    const tui = f.records().find((r) => r.who === "tui")!;
+    await until(() => !alive(tui.pid!), "the TUI to end", 6000);
     const rows = f.records().map((r) => r.who);
     expect(rows.slice(0, 2)).toEqual(["server", "tui"]);
     expect(rows).toContain("tui-term");

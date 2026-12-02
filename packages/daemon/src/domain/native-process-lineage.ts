@@ -145,22 +145,36 @@ function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expec
   return codexResumeToken(args) === expectedToken;
 }
 
-// undefined is a fresh command; null is a resume command without an exact token.
-function codexResumeToken(args: string[]): string | null | undefined {
-  const topLevelOptionsWithValues = new Set([
-    "-a", "--ask-for-approval", "-c", "--config", "-m", "--model",
-    "-p", "--profile", "-s", "--sandbox",
-    // workspaces-hfdb.3: a socket seat's TUI connects with `--remote unix://<socket>` ahead of its subcommand.
-    "--remote",
-  ]);
-  let resumeIndex = -1;
+/** Codex's top-level options that take a value, so the word after one is never the subcommand. */
+const CODEX_TOP_LEVEL_VALUE_OPTIONS = new Set([
+  "-a", "--ask-for-approval", "-c", "--config", "-m", "--model",
+  "-p", "--profile", "-s", "--sandbox",
+  // workspaces-hfdb.3: a socket seat's TUI connects with `--remote unix://<socket>` ahead of its subcommand.
+  "--remote",
+]);
+
+/** The index of a Codex argv's subcommand (`resume`, `app-server`, a prompt...): its first word that is neither an option nor an option's value. */
+function codexSubcommandIndex(args: string[]): number {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
-    if (topLevelOptionsWithValues.has(arg)) { index += 1; continue; }
+    if (CODEX_TOP_LEVEL_VALUE_OPTIONS.has(arg)) { index += 1; continue; }
     if (arg.startsWith("-")) continue;
-    if (arg === "resume") resumeIndex = index;
-    break;
+    return index;
   }
+  return -1;
+}
+
+/** workspaces-hfdb.3: a socket seat runs its own `codex app-server` in the terminal's foreground group beside the remote TUI (measured,
+ *  evidence hfdb3/m38). The server is the seat's, never its agent, so it is not a candidate for the seat's Codex. */
+function isCodexAppServer(args: string[]): boolean {
+  const index = codexSubcommandIndex(args);
+  return index >= 0 && args[index] === "app-server";
+}
+
+// undefined is a fresh command; null is a resume command without an exact token.
+function codexResumeToken(args: string[]): string | null | undefined {
+  const subcommand = codexSubcommandIndex(args);
+  const resumeIndex = subcommand >= 0 && args[subcommand] === "resume" ? subcommand : -1;
   if (resumeIndex < 0) return undefined;
   const resumeArgs = args.slice(resumeIndex + 1);
   let index = 0;
@@ -503,7 +517,8 @@ function nativeProcessCandidates(rows: NativeProcessRow[], panePid: number, runt
   for (const row of rows) {
     const osExecutable = runtime === "claude-code" ? executableName(row.executableName ?? "") : row.executableName;
     if ((runtime === "claude-code" ? !claudeProcess(row, selectedExecutable)
-      : osExecutable !== executable || executableName(tokens(row.command)[0] ?? "") !== executable)
+      : osExecutable !== executable || executableName(tokens(row.command)[0] ?? "") !== executable
+        || isCodexAppServer(tokens(row.command).slice(1)))
       || row.pgid !== root.tpgid || row.tpgid !== root.tpgid) continue;
     const chain: NativeProcessRow[] = [];
     const visited = new Set<number>();

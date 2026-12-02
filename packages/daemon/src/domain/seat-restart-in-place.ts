@@ -128,6 +128,8 @@ export interface InPlaceRestartTarget {
 export type InPlaceRestartRefusalCode =
   | "pane_unverified" | "pane_shape_unknown" | "resume_binding_unverified" | "settings_unverified"
   | "settings_drift" | "restart_in_progress" | "relaunch_unavailable" | "tmux_probe_failed" | "seat_cwd_unusable"
+  /** workspaces-hfdb.3: the seat's Codex is a remote TUI on the seat's own app-server; an in-place restart does not handle that seat. */
+  | "socket_seat"
   /** The process table could not be read (workspaces-o9o.72): the seat's Codex is unknown, not absent. */
   | "process_table_unavailable";
 
@@ -466,6 +468,13 @@ export class CodexInPlaceRestart {
       return { ok: false, code: "resume_binding_unverified", message: "No single Codex process in the seat's pane could be tied to the stored conversation (a running Codex that names another conversation is refused too). Nothing was stopped." };
     }
     const { process, panePid, rows } = codex;
+    // workspaces-hfdb.3: a socket seat's Codex is a remote TUI (`--remote unix://<socket>`) on the seat's own app-server, started by the
+    // seat's wrapper. Stopping the TUI ends the wrapper, the server and the terminal, and the relaunch below would build a paste-mode
+    // command, so it is refused here, before anything is stopped.
+    if (processArgv(process.command).includes("--remote")) {
+      return { ok: false, code: "socket_seat", message: "This Codex runs on its seat's own app-server (a socket seat), which an in-place restart does not handle. Nothing was stopped.",
+        guidance: "Launch the seat fresh instead: its wrapper starts the seat's app-server again." };
+    }
     const startedAt = process.startedAt ?? null;
     const facts = await this.io.readProcess(process.pid);
     if (!facts) return { ok: false, code: "settings_unverified", message: "The running Codex's working directory and Codex home could not be read (this observer reads /proc on Linux). Nothing was stopped." };

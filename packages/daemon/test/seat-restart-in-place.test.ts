@@ -543,6 +543,24 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
     expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "pane_shape_unknown" });
   });
 
+  it("workspaces-hfdb.3: refuses a socket seat (a remote TUI on the seat's own app-server) before anything is stopped", async () => {
+    // The measured shape (evidence hfdb3/m38): the wrapper sh is the terminal's root; the server, its watcher and the TUI are its children.
+    const sock = "unix:///seat/run/app.sock", wrapper = "/bin/sh -c CODEX_HOME='/seat'; export CODEX_HOME";
+    const socketSeat = (): NativeProcessRow[] => [
+      { pid: 100, ppid: 1, pgid: 100, tpgid: 100, executableName: "sh", command: wrapper, startedAt: LSTART },
+      codexRow(201, 100, `-c sandbox_mode="workspace-write" app-server --listen ${sock}`, LSTART, 100),
+      { pid: 202, ppid: 100, pgid: 100, tpgid: 100, executableName: "sh", command: wrapper, startedAt: LSTART },
+      codexRow(200, 100, `-m gpt-5.5 -s workspace-write --remote ${sock} resume ${TOKEN}`, LSTART, 100),
+    ];
+    for (const hc of [undefined, {}]) {
+      const w = world(hc ? { hc } : {});
+      w.setRows(socketSeat());
+      expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true }), `plan hc=${!!hc}`).toMatchObject({ ok: false, code: "socket_seat" });
+      expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" }), `run hc=${!!hc}`).toMatchObject({ ok: false, code: "socket_seat" });
+      expect(w.calls, `hc=${!!hc}`).toEqual([]);
+    }
+  });
+
   it("refuses while an earlier restart has no recorded result, and a request that waited behind another", async () => {
     const w = world();
     w.db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'seat.restart_in_place_started', '{}')").run("r", w.node.id);
