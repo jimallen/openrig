@@ -280,7 +280,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
       occupantGeneration: "g-1",
     });
-    expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", replacementStarted: false });
+    expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", step: "resolve_pane", replacementStarted: false });
     if (res.ok) throw new Error("expected a refusal");
     expect(res.message).toContain("ENOTDIR");
     expect(res.message).toContain("never launches on the shared");
@@ -302,7 +302,7 @@ describe("SuccessorSessionLauncher", () => {
         departingSessionName: mintSessionName("dev-impl@rig"),
         occupantGeneration: "g-1",
       });
-      expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", replacementStarted: false });
+      expect(res).toMatchObject({ ok: false, code: "codex_seat_home_failed", step: "resolve_pane", replacementStarted: false });
       if (res.ok) throw new Error("expected a refusal");
       expect(res.message).toContain("EACCES");
       expect(signalPaneProcess).not.toHaveBeenCalled();
