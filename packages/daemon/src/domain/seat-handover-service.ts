@@ -6,7 +6,7 @@ import type { SeatInventory } from "./node-inventory.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
-import type { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
@@ -150,7 +150,7 @@ interface SeatHandoverServiceDeps {
   /** The seat's native permission decisions (workspaces-pocg.15.4), for the seat status the planner and the service read. */
   nativePermissions: NativePermissionStore;
   /** The last launch's applied arguments (workspaces-yn3o.1), for the seat status the planner and the service read. */
-  launchObservations: AppliedLaunchObservationStore;
+  launchObservations: AppliedLaunchObservationReads;
   /** The host: which terminal host the daemon runs on, and its home, which the successor launcher uses for a Codex seat's folders. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent

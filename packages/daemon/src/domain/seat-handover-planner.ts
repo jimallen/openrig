@@ -1,6 +1,6 @@
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
-import type { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import type { LogicalId } from "./logical-id.js";
@@ -68,7 +68,7 @@ export type SeatHandoverPlanResult =
 export class SeatHandoverPlanner {
   private statusService: SeatStatusService;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationStore }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads }) {
     if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatHandoverPlanner: nativePermissions must share the same db handle");
     if (!deps.rigRepo.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatHandoverPlanner: launchObservations must share the same db handle");
     this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });

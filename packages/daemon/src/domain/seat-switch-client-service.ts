@@ -3,7 +3,7 @@ import type { SeatInventory } from "./node-inventory.js";
 import { setOff } from "./active-occupant.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
-import type { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import type { PaneObservation, SessionControl, SessionLifecycle, TerminalClient, TerminalWindow } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { SeatStatusService } from "./seat-status-service.js";
@@ -90,9 +90,9 @@ export class SeatSwitchClientService {
   private host: Pick<HostEnvironment, "hostKind">;
   private eventLog: RigEventLog;
   private readonly nativePermissions: NativePermissionStore;
-  private readonly launchObservations: AppliedLaunchObservationStore;
+  private readonly launchObservations: AppliedLaunchObservationReads;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationStore; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads; tmuxAdapter: SeatSwitchClientTerminal; host: Pick<HostEnvironment, "hostKind"> }) {
     this.rigRepo = deps.rigRepo;
     this.nativePermissions = deps.nativePermissions;
     this.launchObservations = deps.launchObservations;

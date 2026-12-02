@@ -1,11 +1,7 @@
 import type Database from "better-sqlite3";
 import type { AppliedLaunchAxis, AppliedLaunchObservation, AppliedLaunchState } from "./permission-drift.js";
 import type { NodeId } from "./node-id.js";
-
-export interface StoredAppliedLaunchObservation extends AppliedLaunchObservation {
-  generationUuid: string;
-  observedAt: string;
-}
+import type { AppliedLaunchObservationReads, StoredAppliedLaunchObservation } from "./applied-launch-observation-reads.js";
 
 interface ObservationRow {
   generation_uuid: string;
@@ -24,7 +20,7 @@ interface ObservationRow {
  * degrade to UNKNOWN; they never turn a successful provider launch into a
  * failed launch.
  */
-export class AppliedLaunchObservationStore {
+export class AppliedLaunchObservationStore implements AppliedLaunchObservationReads {
   constructor(private readonly db: Database.Database) {}
 
   /** TRANSITIONAL (workspaces-yn3o.1): the same-connection question a holder of the store asks, as of the other stores. */

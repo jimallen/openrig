@@ -5,7 +5,7 @@ import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.j
 import { parseSessionName } from "./session-name.js";
 import type { NodeInventoryEntry, SeatIdentityVerdict } from "./types.js";
 import type { NativePermissionStore, StoredNativePermissionSelection, ResolvedSeatPermission } from "./native-permission-store.js";
-import type { AppliedLaunchObservationStore, StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
+import type { AppliedLaunchObservationReads, StoredAppliedLaunchObservation } from "./applied-launch-observation-reads.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -63,9 +63,9 @@ export class SeatStatusService {
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
   private readonly nativePermissions: NativePermissionStore;
   /** The last launch's applied arguments (workspaces-yn3o.1): handed in, never built from the rig repository's handle in the domain. */
-  private readonly launchObservations: AppliedLaunchObservationStore;
+  private readonly launchObservations: AppliedLaunchObservationReads;
 
-  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationStore }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog; inventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: AppliedLaunchObservationReads }) {
     this.rigRepo = deps.rigRepo;
     this.nativePermissions = deps.nativePermissions;
     this.launchObservations = deps.launchObservations;
