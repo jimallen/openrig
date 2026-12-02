@@ -30,6 +30,22 @@ describe("NULL message-state transition census", () => {
       expect(db.prepare("SELECT message_state, message_no_socket_since_ms FROM outbox_entries WHERE outbox_id = ?").get(id)).toEqual({ message_state: "accepted", message_no_socket_since_ms: null });
     } finally { db.close(); }
   });
+  it("an INSERT of an active message clears an inherited wait", () => {
+    const f = setup(); try {
+      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name);
+      const selected = columns.map((column) => column === "outbox_id" || column === "message_id" ? "'insert-active'" : column === "message_state" ? "'accepted'" : `"${column}"`);
+      f.db.exec(`INSERT INTO outbox_entries (${columns.map((column) => `"${column}"`).join(",")}) SELECT ${selected.join(",")} FROM outbox_entries WHERE outbox_id = 'transition-1'`);
+      expect(f.db.prepare("SELECT message_no_socket_since_ms AS wait FROM outbox_entries WHERE outbox_id = 'insert-active'").get()).toEqual({ wait: null });
+    } finally { f.db.close(); }
+  });
+  it("an INSERT with NULL message state leaves its wait untouched", () => {
+    const f = setup(); try {
+      const columns = (f.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).map((column) => column.name);
+      const selected = columns.map((column) => column === "outbox_id" || column === "message_id" ? "'insert-null'" : `"${column}"`);
+      f.db.exec(`INSERT INTO outbox_entries (${columns.map((column) => `"${column}"`).join(",")}) SELECT ${selected.join(",")} FROM outbox_entries WHERE outbox_id = 'transition-1'`);
+      expect(f.db.prepare("SELECT message_no_socket_since_ms AS wait FROM outbox_entries WHERE outbox_id = 'insert-null'").get()).toEqual({ wait: stale });
+    } finally { f.db.close(); }
+  });
   it("a non-NULL state transition preserves an active interval", () => {
     const f = setup(); try {
       f.db.prepare("UPDATE outbox_entries SET message_state = 'accepted' WHERE outbox_id = ?").run(id);
