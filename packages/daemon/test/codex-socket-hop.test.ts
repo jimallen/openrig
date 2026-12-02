@@ -10,14 +10,14 @@ const target = () => ({ nodeId: nodeId("n"), session: "dev@rig", occupant: null,
 function fixture() {
   const queued: string[] = [];
   const server: CodexSeatServer = {
-    look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued } })),
-    enqueue: vi.fn(async (_s: string, _c: ReturnType<typeof conversationId>, text: string) => { queued.push(text); return "outcome_unknown" as const; }),
-    steer: vi.fn(async () => "written" as const),
+    look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued, atInputPoint: false } })),
+    enqueue: vi.fn((_s: string, _c: ReturnType<typeof conversationId>, text: string) => { queued.push(text); return Promise.resolve("outcome_unknown" as const); }),
+    steer: vi.fn(() => Promise.resolve("written" as const)),
   };
-  const paste = vi.fn(async () => ({ ok: true as const }));
-  const client = { call: async <T,>(method: string): Promise<T> => (method === "terminal.get"
+  const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
     ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
-    : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T };
+    : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
   const deps: CodexHopDeps = {
     rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
     guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
@@ -34,6 +34,26 @@ describe("Codex socket hop", () => {
     expect(await hop.attempt(message)).toEqual({ kind: "sent" });
     expect(server.enqueue).toHaveBeenCalledTimes(1);
     expect(paste).not.toHaveBeenCalled();
+  });
+  it("holds an uncertain enqueue through the empty-queue, delayed-relay gap, then retries only at an idle input point", async () => {
+    let atInputPoint = false;
+    const enqueue = vi.fn(() => Promise.resolve("outcome_unknown" as const));
+    const server: CodexSeatServer = {
+      look: () => Promise.resolve({ kind: "open", conversation: { id: conversationId("t"), runningTurn: atInputPoint ? null : turnId("turn"), queued: [], atInputPoint } }),
+      enqueue, steer: () => Promise.resolve("written"),
+    };
+    const deps: CodexHopDeps = {
+      rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
+      guard: { target, operation: async (_s, fn) => fn(), outsideLifecycle: async (_s, fn) => fn(() => true) },
+      client: { call: vi.fn() }, input: { submitText: vi.fn(), sendKeys: vi.fn() }, socket: server, inRollout: () => false,
+    };
+    const hop = new CodexSeatHop(deps);
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    atInputPoint = true;
+    expect(await hop.attempt(message)).toEqual({ kind: "paused", reason: "busy" });
+    expect(enqueue).toHaveBeenCalledTimes(2);
   });
   it("does not write while a lifecycle lease is held", async () => {
     const { server } = fixture();
@@ -59,8 +79,8 @@ describe("Codex socket hop", () => {
   it("does not resend when a queued message reaches the rollout while the queue is read", async () => {
     let onFile = false;
     const server: CodexSeatServer = {
-      look: vi.fn(async () => { onFile = true; return { kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [] } }; }),
-      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => "written" as const),
+      look: vi.fn(() => { onFile = true; return Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: false } }); }),
+      enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve("written" as const)),
     };
     const deps: CodexHopDeps = {
       rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
@@ -73,8 +93,8 @@ describe("Codex socket hop", () => {
   it.each(["written", "outcome_unknown"] as const)("holds a repeated urgent steer after %s until the relay records it", async (result) => {
     let seen = false;
     const server: CodexSeatServer = {
-      look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [] } })),
-      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => result),
+      look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [], atInputPoint: false } })),
+      enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve(result)),
     };
     const deps: CodexHopDeps = {
       rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },
@@ -93,8 +113,8 @@ describe("Codex socket hop", () => {
   });
   it("queues an urgent message when its turn ends before steering", async () => {
     const server: CodexSeatServer = {
-      look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [] } })),
-      enqueue: vi.fn(async () => "written" as const), steer: vi.fn(async () => "nothing_written" as const),
+      look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: turnId("turn"), queued: [], atInputPoint: false } })),
+      enqueue: vi.fn(() => Promise.resolve("written" as const)), steer: vi.fn(() => Promise.resolve("nothing_written" as const)),
     };
     const deps: CodexHopDeps = {
       rows: { nonceOf: () => "0123456789abcdef", partsOf: () => null, markParts: () => {} },

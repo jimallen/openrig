@@ -82,14 +82,14 @@ describe("the seats the pump serves", () => {
   it("routes a Codex message through the supplied seat socket and rollout reader", async () => {
     const name = seat("codex").name; declareHook(name);
     const rollout = join(home, "rollout.jsonl"); writeFileSync(rollout, "");
-    const enqueue = vi.fn(async () => "written" as const);
-    const socket = { look: vi.fn(async () => ({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [] } })),
-      enqueue, steer: vi.fn(async () => "written" as const) };
+    const enqueue = vi.fn(() => Promise.resolve("written" as const));
+    const socket = { look: vi.fn(() => Promise.resolve({ kind: "open" as const, conversation: { id: conversationId("t"), runningTurn: null, queued: [], atInputPoint: false } })),
+      enqueue, steer: vi.fn(() => Promise.resolve("written" as const)) };
     const rows = new MessageStore(db); vi.spyOn(rows, "nonceOf").mockReturnValue("0123456789abcdef");
-    const client = { call: async <T,>(method: string): Promise<T> => (method === "terminal.get"
+    const client = { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get"
       ? { state: "live", cols: 80, status: { state: "idle" }, foreground: { pid: 1, name: "codex", argv: ["codex"], cwd: "/w" } }
-      : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T };
-    const paste = vi.fn(async () => ({ ok: true as const }));
+      : { text: "› Ask Codex to do anything\n\n  GPT-6-Sol default · /work\n" }) as T) };
+    const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
     ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
     expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 })).toEqual({ kind: "sent" });
     expect(enqueue).toHaveBeenCalledOnce();

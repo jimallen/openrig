@@ -188,7 +188,7 @@ export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHop
   return guard.operation<LastHopResult>(seat, async () => {
     if (expectedNodeId !== undefined && guard.target(seat).nodeId !== expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
     return fn();
-  }, async () => ({ kind: "paused", reason: "guard_held" }))
+  }, () => Promise.resolve({ kind: "paused", reason: "guard_held" }))
     .catch((error: unknown) => {
       if ((error as { code?: string }).code === "typing_guard_enabled") return { kind: "paused", reason: "guard_held" } as const;
       if (expectedNodeId !== undefined && (error as { code?: string }).code === "guard_target_unknown") return { kind: "paused", reason: "target_ambiguous" } as const;
@@ -342,7 +342,7 @@ export class ClaudeSeatHop implements LastHop {
 
   /** The socket under the lifecycle exclusion (workspaces-o9o.7): a result, or why the socket did not take it. */
   private trySocket(message: SeatMessage, text: string): Promise<LastHopResult | string> {
-    const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
+    const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
     const guard = this.deps.guard;
     const attempt = guard.outsideLifecycle
       ? guard.outsideLifecycle(message.seat, (clear) => this.socketAttempt(message, text, clear), busy)
@@ -501,14 +501,14 @@ export interface CodexHopDeps {
 
 export class CodexSeatHop implements LastHop {
   private readonly hop: CodexPasteHop;
-  private readonly steered = new Map<string, Set<string>>();
+  private readonly pendingSocket = new Map<string, Map<string, "steer" | "enqueue">>();
   constructor(private readonly deps: CodexHopDeps) { this.hop = new CodexPasteHop(deps.client, deps.input, undefined, new HcComposerScreen(deps.client)); }
 
   async attempt(whole: SeatMessage): Promise<LastHopResult> {
     const text = markedText(whole, this.deps.rows);
     if (text === null) return unmarked;
     if (this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
-      const busy = async (): Promise<LastHopResult> => ({ kind: "paused", reason: "busy" });
+      const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
       const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
       let result: LastHopResult | null;
       try {
@@ -533,7 +533,7 @@ export class CodexSeatHop implements LastHop {
 
   private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | null> {
     const server = this.deps.socket!;
-    const holds = this.steered.get(message.seat);
+    const holds = this.pendingSocket.get(message.seat);
     const records = () => message.ids.map((id) => {
       const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
       const key = nativeMarker(id, marker.nonce);
@@ -543,36 +543,41 @@ export class CodexSeatHop implements LastHop {
     });
     if (holds !== undefined) {
       const before = records();
-      if (holds.size === 0) this.steered.delete(message.seat);
+      if (holds.size === 0) this.pendingSocket.delete(message.seat);
       if (before.every((r) => r.onFile === true)) return { kind: "sent" };
       if (before.some((r) => decideCodexSocketAttempt({ conversation: null, marker: r.key, inRollout: r.onFile,
-        urgency: message.urgency ?? "routine", steerPending: holds.has(r.key) }).kind === "wait")) return { kind: "paused", reason: "busy" };
+        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key) === "steer" }).kind === "wait")) return { kind: "paused", reason: "busy" };
     }
     const found = await server.look(message.seat);
-    if (found.kind !== "open") return null;
+    if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : null;
     // Read the rollout after the queue: a queued prompt can leave the queue and reach the rollout while look is running.
     const recorded = records();
     if (recorded.every((r) => r.onFile === true)) return { kind: "sent" };
     if (recorded.some((r) => r.onFile === true)) return { kind: "paused", reason: "busy" };
     const decisions = recorded.map(({ key, onFile }) => decideCodexSocketAttempt({ conversation: found.conversation, marker: key,
-      inRollout: onFile, urgency: message.urgency ?? "routine" }));
+      inRollout: onFile, urgency: message.urgency ?? "routine", enqueuePending: holds?.get(key) === "enqueue" }));
     if (decisions.every((d) => d.kind === "already_there")) return { kind: "sent" };
     if (decisions.some((d) => d.kind === "already_there")) return { kind: "paused", reason: "busy" };
+    if (decisions.some((d) => d.kind === "wait")) return { kind: "paused", reason: "busy" };
     if (decisions.some((d) => d.kind === "fallback")) return null;
+    for (const { key } of recorded) if (holds?.get(key) === "enqueue") holds.delete(key);
+    if (holds?.size === 0) this.pendingSocket.delete(message.seat);
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
     const step = decisions[0]!;
+    let writeKind: "steer" | "enqueue" = step.kind === "steer" ? "steer" : "enqueue";
     let written = step.kind === "steer" ? await server.steer(message.seat, found.conversation.id, step.turn, text)
       : await server.enqueue(message.seat, found.conversation.id, text);
-    if (step.kind === "steer" && written !== "nothing_written") {
-      const held = this.steered.get(message.seat) ?? new Set<string>();
-      for (const id of message.ids) held.add(nativeMarker(id, this.deps.rows.nonceOf(id)!));
-      this.steered.set(message.seat, held);
-    }
     if (step.kind === "steer" && written === "nothing_written") {
       if (!clear()) return { kind: "paused", reason: "busy" };
       if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return { kind: "target_replaced", reason: "the recorded target node was replaced" };
+      writeKind = "enqueue";
       written = await server.enqueue(message.seat, found.conversation.id, text);
+    }
+    if (written !== "nothing_written") {
+      const held = this.pendingSocket.get(message.seat) ?? new Map<string, "steer" | "enqueue">();
+      for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), writeKind);
+      this.pendingSocket.set(message.seat, held);
     }
     return written === "written" ? { kind: "sent" } : written === "outcome_unknown" ? { kind: "paused", reason: "busy" } : null;
   }

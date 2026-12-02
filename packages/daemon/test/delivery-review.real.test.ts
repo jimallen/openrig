@@ -168,7 +168,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const httpServer = createServer(); const wss = new WebSocketServer({ server: httpServer });
     const writes: string[] = [];
     wss.on("connection", (ws) => ws.on("message", (data) => {
-      const request = JSON.parse(String(data)) as { id?: number; method: string; params?: { input?: Array<{ text?: string }> } };
+      const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+      const request = JSON.parse(bytes.toString("utf8")) as { id?: number; method: string; params?: { input?: Array<{ text?: string }> } };
       if (request.id === undefined) return;
       let result: unknown = {};
       if (request.method === "thread/loaded/list") result = { data: ["t"], nextCursor: null };

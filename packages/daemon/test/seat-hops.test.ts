@@ -954,11 +954,19 @@ describe("the hops", () => {
     });
     it("uses the existing paste when the socket is unavailable", async () => {
       screen = `› Ask Codex to do anything\n\n${FOOTER}`;
-      const socket = { look: async () => ({ kind: "unreachable" as const, reason: "missing" }),
-        enqueue: async () => "written" as const, steer: async () => "written" as const };
+      const socket = { look: () => Promise.resolve({ kind: "unreachable" as const, reason: "missing" }),
+        enqueue: () => Promise.resolve("written" as const), steer: () => Promise.resolve("written" as const) };
       const hop = new CodexSeatHop({ rows: store, guard, client, input, socket, inRollout: () => false });
       await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(calls).toEqual([`paste:${text()}`]);
+    });
+    it("keeps a person's draft when an unavailable socket falls back", async () => {
+      screen = `› my own words\n${FOOTER}`;
+      const socket = { look: () => Promise.resolve({ kind: "unreachable" as const, reason: "missing" }),
+        enqueue: () => Promise.resolve("written" as const), steer: () => Promise.resolve("written" as const) };
+      const hop = new CodexSeatHop({ rows: store, guard, client, input, socket, inRollout: () => false });
+      await expect(hop.attempt(message)).resolves.toEqual({ kind: "paused", reason: "draft" });
+      expect(calls).toEqual([]);
     });
     it("a staged copy showing its marker gets Enter alone", async () => {
       screen = `› Do the thing\n  ${text().split("\n")[1]}\n${FOOTER}`;

@@ -18,7 +18,8 @@ async function fake(respond: (method: string, params: Record<string, unknown>) =
   const path = join(root, "socket"); const server = createServer(); servers.push(server);
   const wss = new WebSocketServer({ server });
   wss.on("connection", (ws) => ws.on("message", (raw) => {
-    const request = JSON.parse(String(raw)) as { id?: number; method: string; params: Record<string, unknown> };
+    const bytes = Buffer.isBuffer(raw) ? raw : Array.isArray(raw) ? Buffer.concat(raw) : Buffer.from(raw);
+    const request = JSON.parse(bytes.toString("utf8")) as { id?: number; method: string; params: Record<string, unknown> };
     if (request.id === undefined) return;
     const result = request.method === "initialize" ? {} : respond(request.method, request.params);
     if (result === "disconnect") { ws.terminate(); return; }
@@ -38,8 +39,8 @@ describe("Codex app server socket", () => {
       return {};
     });
     const server = new CodexAppServerSocket(() => path);
-    expect(await server.look("a@b")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: "turn", queued: ["hello"] } });
-    expect(calls).toEqual(["thread/loaded/list", "thread/read", "thread/read", "thread/queue/list"]);
+    expect(await server.look("a@b")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: "turn", queued: ["hello"], atInputPoint: false } });
+    expect(calls).toEqual(["thread/loaded/list", "thread/read", "thread/queue/list", "thread/read", "thread/read"]);
   });
   it("refuses a missing socket and multiple loaded threads", async () => {
     expect((await new CodexAppServerSocket(() => "/tmp/no-such-hfdb-socket").look("x")).kind).toBe("unreachable");
@@ -54,7 +55,7 @@ describe("Codex app server socket", () => {
       if (method === "thread/queue/list") return { data: [], nextCursor: null };
       return {};
     });
-    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: [] } });
+    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: [], atInputPoint: false } });
   });
   it("does not filter a thread whose metadata cannot be read", async () => {
     const path = await fake((method, params) => {
@@ -74,7 +75,8 @@ describe("Codex app server socket", () => {
     const socket = new CodexAppServerSocket(() => path);
     expect(await socket.enqueue("seat", conversationId("thread"), "body")).toBe("written");
     expect(await socket.steer("seat", conversationId("thread"), turnId("turn"), "urgent")).toBe("written");
-    expect(calls[0]).toMatchObject({ method: "thread/queue/add", params: { threadId: "thread", input: [{ type: "text", text: "body" }], clientUserMessageId: expect.any(String) } });
+    expect(calls[0]).toMatchObject({ method: "thread/queue/add", params: { threadId: "thread", input: [{ type: "text", text: "body" }] } });
+    expect(typeof calls[0]!.params.clientUserMessageId).toBe("string");
     expect(calls[1]).toEqual({ method: "turn/steer", params: { threadId: "thread", expectedTurnId: "turn", input: [{ type: "text", text: "urgent" }] } });
   });
   it("reports a lost reply after a queue write as uncertain", async () => {
@@ -89,6 +91,19 @@ describe("Codex app server socket", () => {
     const path = await fake((method) => method === "thread/loaded/list" ? { data: ["t"], nextCursor: null } : "error");
     expect((await new CodexAppServerSocket(() => path).look("seat")).kind).toBe("unreachable");
   });
+  it("can enqueue for an idle fresh thread without asking for unsaved turn history", async () => {
+    const calls: string[] = [];
+    const path = await fake((method, params) => {
+      calls.push(`${method}:${params.includeTurns === true ? "true" : params.includeTurns === false ? "false" : "none"}`);
+      if (method === "thread/loaded/list") return { data: ["t"], nextCursor: null };
+      if (method === "thread/read" && params.includeTurns === false) return { thread: { status: { type: "idle" } } };
+      if (method === "thread/read") return "error";
+      if (method === "thread/queue/list") return { data: [], nextCursor: null };
+      return {};
+    });
+    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: [], atInputPoint: true } });
+    expect(calls).not.toContain("thread/read:true");
+  });
   it("reads every page of the queue before deciding it is empty", async () => {
     const path = await fake((method, params) => {
       if (method === "thread/loaded/list") return { data: ["t"], nextCursor: null };
@@ -97,6 +112,6 @@ describe("Codex app server socket", () => {
         ? { data: [], nextCursor: "next" } : { data: [{ input: [{ type: "text", text: "later" }] }], nextCursor: null };
       return {};
     });
-    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: ["later"] } });
+    expect(await new CodexAppServerSocket(() => path).look("seat")).toEqual({ kind: "open", conversation: { id: "t", runningTurn: null, queued: ["later"], atInputPoint: false } });
   });
 });

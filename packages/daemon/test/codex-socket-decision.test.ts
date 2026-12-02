@@ -3,7 +3,7 @@ import { decideCodexSocketAttempt, conversationId, turnId } from "../src/domain/
 import { codexSeatHomePath, codexSeatSocketPath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { join } from "node:path";
 
-const conversation = { id: conversationId("thread-1"), runningTurn: turnId("turn-1"), queued: [] as string[] };
+const conversation = { id: conversationId("thread-1"), runningTurn: turnId("turn-1"), queued: [] as string[], atInputPoint: false };
 const marker = "[openrig-msg m1:0123456789abcdef]";
 
 describe("Codex socket delivery decision", () => {

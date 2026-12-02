@@ -12,7 +12,8 @@ class Rpc {
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private constructor(private readonly ws: WebSocket) {
     ws.on("message", (data) => {
-      let msg: unknown; try { msg = JSON.parse(String(data)); } catch { return; }
+      const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
+      let msg: unknown; try { msg = JSON.parse(bytes.toString("utf8")); } catch { return; }
       if (!object(msg) || typeof msg.id !== "number") return;
       const p = this.pending.get(msg.id); if (!p) return;
       this.pending.delete(msg.id);
@@ -50,20 +51,16 @@ export class CodexAppServerSocket implements CodexSeatServer {
       rpc = await Rpc.connect(this.pathOf(seat));
       const loaded = await rpc.call("thread/loaded/list", {});
       if (!object(loaded) || !Array.isArray(loaded.data) || loaded.data.length === 0 || !loaded.data.every((id: unknown) => typeof id === "string") || loaded.nextCursor != null) throw new Error("ambiguous loaded threads");
-      const candidates: string[] = [];
-      for (const id of loaded.data as string[]) {
+      const candidates: Array<{ id: string; metadata: JsonObject }> = [];
+      for (const id of loaded.data) {
         // A title-generator thread can remain loaded alongside the TUI. Exclude it only with all three positive identifiers.
         const metadata = await rpc.call("thread/read", { threadId: id, includeTurns: false });
         if (!object(metadata) || !object(metadata.thread)) throw new Error("thread metadata unavailable");
         if (metadata.thread.ephemeral === true && metadata.thread.threadSource === "thread_title" && metadata.thread.path === null) continue;
-        candidates.push(id);
+        candidates.push({ id, metadata: metadata.thread });
       }
       if (candidates.length !== 1) throw new Error("ambiguous loaded threads");
-      const id = candidates[0]!;
-      const read = await rpc.call("thread/read", { threadId: id, includeTurns: true });
-      if (!object(read) || !object(read.thread) || !Array.isArray(read.thread.turns)) throw new Error("thread unavailable");
-      const running = read.thread.turns.filter((t: unknown) => object(t) && t.status === "inProgress");
-      if (running.length > 1 || (running.length === 1 && (!object(running[0]) || typeof running[0].id !== "string"))) throw new Error("ambiguous turn");
+      const { id } = candidates[0]!;
       const queued: string[] = []; let cursor: string | null = null; const seen = new Set<string>();
       do {
         if (seen.size >= 256) throw new Error("queue exceeds page limit");
@@ -76,7 +73,17 @@ export class CodexAppServerSocket implements CodexSeatServer {
         cursor = page.nextCursor as string | null ?? null;
         if (cursor !== null) { if (seen.has(cursor)) throw new Error("queue cursor repeated"); seen.add(cursor); }
       } while (cursor !== null);
-      return { kind: "open", conversation: { id: conversationId(id), runningTurn: running.length ? turnId((running[0] as JsonObject).id as string) : null, queued } };
+      const current = await rpc.call("thread/read", { threadId: id, includeTurns: false });
+      if (!object(current) || !object(current.thread)) throw new Error("thread unavailable");
+      const idle = object(current.thread.status) && current.thread.status.type === "idle";
+      let running: unknown[] = [];
+      if (!idle) {
+        const read = await rpc.call("thread/read", { threadId: id, includeTurns: true });
+        if (!object(read) || !object(read.thread) || !Array.isArray(read.thread.turns)) throw new Error("thread unavailable");
+        running = read.thread.turns.filter((t: unknown) => object(t) && t.status === "inProgress");
+      }
+      if (running.length > 1 || (running.length === 1 && (!object(running[0]) || typeof running[0].id !== "string"))) throw new Error("ambiguous turn");
+      return { kind: "open", conversation: { id: conversationId(id), runningTurn: running.length ? turnId((running[0] as JsonObject).id as string) : null, queued, atInputPoint: idle && queued.length === 0 } };
     } catch { return { kind: "unreachable", reason: "server_unavailable" }; } finally { rpc?.close(); }
   }
   private async write(seat: string, method: string, params: JsonObject): Promise<SocketWrite> {
