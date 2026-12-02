@@ -176,7 +176,7 @@ export function runtimesInSpec(spec: unknown): string[] | null {
   return [...runtimes].sort();
 }
 
-/** Ask the daemon for its host rows. It sends the terminal token (`headers`, from homeTerminalHeaderSource), since the
+/** Ask the daemon for its host rows. Its caller sends the terminal token (through DaemonClient.homeFetch, workspaces-8m9u), since the
  *  route runs a login shell and sits behind the terminal guard. Null when the daemon cannot be reached. */
 export async function fetchDaemonHostRows(
   fetchFn: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,

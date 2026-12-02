@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DaemonClient, homeTerminalHeaderSource, remoteDaemonClient } from "../src/client.js";
+import { DaemonClient, remoteDaemonClient } from "../src/client.js";
 import { askCommand } from "../src/commands/ask.js";
 import { compactCommand } from "../src/commands/compact.js";
 import type { StatusDeps } from "../src/commands/status.js";
@@ -87,18 +87,31 @@ describe("workspaces-glpc: an explicit home-token site sends the token only to a
   });
 });
 
-describe("workspaces-glpc: the home-token header source (doctor's host-rows fetch, the TUI's client)", () => {
-  it.each(FOREIGN)("for %s it gives no token", (url) => {
+// workspaces-8m9u: the header source these rows pinned (doctor's host-rows fetch, the TUI's client) is retired; those callers now ask
+// DaemonClient.homeFetch, the one chokepoint. The same tables, read off the wire it sends.
+describe("workspaces-glpc, workspaces-8m9u: DaemonClient.homeFetch (doctor's host rows, the probes and streams, the TUI's client)", () => {
+  function onWire(url: string) {
+    const auths: Array<string | null> = [];
+    const client = new DaemonClient(url, { ...fakeProtection, homeAddresses: HOME,
+      fetchImpl: (_u, init) => { auths.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}", { status: 200 })); } });
+    return { auths, homeFetch: client.homeFetch() };
+  }
+
+  it.each(FOREIGN)("for %s it sends no token", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-    expect(homeTerminalHeaderSource(url, HOME)()).toEqual({});
+    const wire = onWire(url);
+    await wire.homeFetch(`${url}/healthz`);
+    await wire.homeFetch(`${url}/api/doctor/host`, { method: "POST", body: "{}" });
+    expect(wire.auths).toEqual([null, null]);
   });
 
-  it.each(SERVED)("for %s it gives the home token, read on each call", (url) => {
+  it.each(SERVED)("for %s it sends the home token, read on each call", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-    const source = homeTerminalHeaderSource(url, HOME);
-    expect(source()).toEqual({ Authorization: `Bearer ${TOKEN}` });
+    const wire = onWire(url);
+    await wire.homeFetch(`${url}/healthz`);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "rotated-glpc-value");
-    expect(source()).toEqual({ Authorization: "Bearer rotated-glpc-value" });
+    await wire.homeFetch(`${url}/api/doctor/host`, { method: "POST", body: "{}" });
+    expect(wire.auths).toEqual([`Bearer ${TOKEN}`, "Bearer rotated-glpc-value"]);
   });
 });
 

@@ -7,8 +7,7 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderDecision, homeTerminalHeaderSource, localDaemonUrl, verifiedHomeFetch } from "../client.js";
-import { homeTokenMaySendTo } from "@openrig/daemon/terminal-token-destination";
+import { DaemonClient, formatDaemonHostForUrl, localDaemonUrl, missingHomeTokenOf } from "../client.js";
 import { ConfigStore } from "../config-store.js";
 import type { ConnectionOwnership } from "../connection-ownership.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
@@ -458,11 +457,17 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
 export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
-  const addresses = homeDaemonAddresses();
-  const token = homeTerminalHeaderDecision(base, "POST", addresses);
-  const response = await fetchDaemonHostRows(verifiedHomeFetch(fetch, ownership), base, token.headers, input);
-  if (!homeTokenMaySendTo(base, addresses)) return { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" };
-  return response?.status === 401 && token.missing ? { ...response, missingToken: token.missing } : response;
+  // workspaces-8m9u: the home token through DaemonClient, the one chokepoint (its destination rule, its token rule, its verified transport).
+  const client = new DaemonClient(base, ownership ? { connectionOwnership: ownership } : undefined);
+  const homeFetch = client.homeFetch();
+  let missing: ReturnType<typeof missingHomeTokenOf>;
+  const response = await fetchDaemonHostRows(async (url, init) => {
+    const res = await homeFetch(url, init);
+    missing = missingHomeTokenOf(res);
+    return res;
+  }, base, {}, input);
+  if (!client.sendsHomeToken()) return { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" };
+  return response?.status === 401 && missing ? { ...response, missingToken: missing } : response;
 }
 
 export function doctorCommand(depsOverride?: DoctorDeps): Command {
@@ -501,14 +506,13 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const base = homeDaemonBase(); // workspaces-o9o.181: as above
           if (base === null) return null;
           try {
-            const protectedFetch = verifiedHomeFetch();
-            const headers = homeTerminalHeaderSource(base)();
-            const rigsRes = await protectedFetch(`${base}/api/rigs`, { headers });
+            const protectedFetch = new DaemonClient(base).homeFetch(); // workspaces-8m9u: the one home-token chokepoint
+            const rigsRes = await protectedFetch(`${base}/api/rigs`);
             if (!rigsRes.ok) return null;
             const rigs = (await rigsRes.json()) as Array<{ id?: string; name?: string }>;
             const rig = rigs.find((r) => r.name === rigName);
             if (!rig?.id) return null;
-            const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`, { headers });
+            const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`);
             if (!nodesRes.ok) return null;
             const nodes = (await nodesRes.json()) as Array<{ logicalId?: string | null }>;
             return nodes.map((n) => n.logicalId ?? "");

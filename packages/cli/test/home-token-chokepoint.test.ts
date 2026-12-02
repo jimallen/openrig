@@ -1,0 +1,150 @@
+// workspaces-8m9u (one token chokepoint; threat line, CoS 2026-12-02T08:11Z): the home terminal token is sent only where
+// homeTokenMaySendTo allows, decided in one place, DaemonClient. Every request whose Response its caller reads itself (doctor's host rows,
+// the health and kernel probes, the chatroom and workflow streams, the TUI's client) goes through DaemonClient.homeFetch; the separate
+// header source (homeTerminalHeaderSource / homeTerminalHeaderDecision) is retired. Out of scope (ruling Q2 = C, workspaces-aiyf): the
+// operator bearer's destination rule; its behaviour must not change.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/client.js";
+
+afterEach(() => { vi.unstubAllEnvs(); });
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const TOKEN = "synthetic-8m9u-home-terminal-value";
+const HOME = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
+
+/** Every code line of every file git lists under packages/cli/src and packages/tui/src (a census, not a list of sites). */
+function srcLines(): { files: string[]; lines: Array<{ file: string; line: number; text: string }> } {
+  const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: REPO, encoding: "utf8" })
+    .split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
+  const lines = files.flatMap((file) => fs.readFileSync(path.join(REPO, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
+  return { files, lines };
+}
+
+describe("workspaces-8m9u census: one home-token chokepoint", () => {
+  it("workspaces-8m9u: no cli/tui src outside client.ts names the retired home-token header source", () => {
+    const { files, lines } = srcLines();
+    const retired = lines.filter((l) => /\bhomeTerminalHeader(Source|Decision)\b/.test(l.text));
+    const homeFetchUsers = [...new Set(lines.filter((l) => /\.homeFetch\(\)/.test(l.text)).map((l) => l.file))].sort();
+    console.log(`8m9u census: ${files.length} cli+tui src files; ${retired.length} lines name the retired header source; homeFetch used in ${homeFetchUsers.length} files`);
+    // Positive controls: the population is real, and the census sees the chokepoint and the callers that moved onto it.
+    expect(files.length).toBeGreaterThan(200);
+    expect(retired.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    expect(lines.some((l) => l.file === "packages/cli/src/client.ts" && /^\s*homeFetch\(\): HomeFetch \{/.test(l.text))).toBe(true);
+    expect(homeFetchUsers).toEqual([
+      "packages/cli/src/commands/chatroom.ts", "packages/cli/src/commands/daemon.ts", "packages/cli/src/commands/doctor.ts",
+      "packages/cli/src/commands/host.ts", "packages/cli/src/commands/workflow-follow.ts", "packages/cli/src/daemon-lifecycle.ts",
+      "packages/cli/src/node-launchd-daemon.ts", "packages/tui/src/main.ts",
+    ]);
+  });
+
+  // Ruling Q1 = A: only client.ts builds the home terminal token's header. The other token kinds are named exceptions, each with the
+  // destination rule it has now (none is the home terminal token).
+  const EXCEPTIONS: Record<string, string> = {
+    "packages/cli/src/commands/queue.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), sent by DaemonClient as the caller's own header; destination rule: workspaces-aiyf",
+    "packages/cli/src/commands/rig-mode.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
+    "packages/cli/src/commands/spec-source.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
+    "packages/cli/src/host-registry.ts": "a hosts.yaml remote's own bearer, sent only to that host (remoteDaemonClient never carries the home token)",
+    "packages/cli/src/commands/ps.ts": "a hosts.yaml remote's own bearer, sent only to that host",
+    "packages/cli/src/commands/startup-proof.ts": "the seat's activity-hook token, sent to the endpoint its startup recorded",
+    "packages/cli/src/commands/project-jev.ts": "the TypeSafe API key, sent only to the fixed Jev endpoint",
+  };
+  it("every Bearer header built in cli/tui src is client.ts's home token or one of the named exceptions (the population is printed)", () => {
+    const { files, lines } = srcLines();
+    const bearer = lines.filter((l) => /Bearer \$\{|["'`]Bearer ["'`]\s*\+/.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
+    const kind = (file: string) => file === "packages/cli/src/client.ts" ? "client" : file in EXCEPTIONS ? "exception" : "unclassified";
+    const count = (k: string) => bearer.filter((l) => kind(l.file) === k).length;
+    console.log(`8m9u bearer census: ${files.length} cli+tui src files, ${bearer.length} lines build a Bearer header: client ${count("client")}, exception ${count("exception")}, unclassified ${count("unclassified")}`);
+    expect(count("client")).toBeGreaterThan(0); // positive control: the census sees the chokepoint's own header
+    // Tight: every named exception still builds one (a stale entry fails), and nothing else does.
+    expect([...new Set(bearer.filter((l) => kind(l.file) === "exception").map((l) => l.file))].sort()).toEqual(Object.keys(EXCEPTIONS).sort());
+    expect(bearer.filter((l) => kind(l.file) === "unclassified").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+  });
+});
+
+/** A real HTTP server on loopback recording each request's path and Authorization. */
+async function server(handler: (req: IncomingMessage, res: ServerResponse) => void) {
+  const seen: Array<{ path: string; auth: string | undefined }> = [];
+  const srv = createServer((req, res) => { seen.push({ path: req.url ?? "", auth: req.headers.authorization }); handler(req, res); });
+  await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => resolve()); }) };
+}
+
+describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
+  it("refuses a URL on another origin than its client's, before anything is sent", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const sent = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
+    const homeFetch = new DaemonClient("http://127.0.0.1:7433", { homeAddresses: HOME, fetchImpl: sent }).homeFetch();
+    await expect(homeFetch("http://203.0.113.9:7433/healthz")).rejects.toThrow("is not this client's daemon");
+    await expect(homeFetch("http://127.0.0.1:7434/healthz")).rejects.toThrow("nothing was sent");
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("sends the home token on loopback, and a redirect to another origin carries none (the verified transport)", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const other = await server((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
+    const home = await server((_req, res) => { res.writeHead(302, { location: `${other.url}/landed` }); res.end(); });
+    try {
+      const res = await new DaemonClient(home.url).homeFetch()(`${home.url}/healthz`);
+      expect(res.status).toBe(200);
+      expect(home.seen).toEqual([{ path: "/healthz", auth: `Bearer ${TOKEN}` }]);
+      expect(other.seen).toEqual([{ path: "/landed", auth: undefined }]);
+    } finally { await home.close(); await other.close(); }
+  });
+
+  it("returns a stream's Response before its body ends, the body unread", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    let finish: (() => void) | undefined;
+    const stream = await server((_req, res) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.write("data: first\n\n"); finish = () => res.end("data: last\n\n"); });
+    try {
+      const res = await new DaemonClient(stream.url).homeFetch()(`${stream.url}/api/workflow/sse`, { headers: { Accept: "text/event-stream" } });
+      expect(res.ok).toBe(true);
+      expect(stream.seen).toEqual([{ path: "/api/workflow/sse", auth: `Bearer ${TOKEN}` }]);
+      const reader = res.body!.getReader();
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: first\n\n");
+      finish!();
+      let rest = "";
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += new TextDecoder().decode(chunk.value);
+      expect(rest).toBe("data: last\n\n");
+    } finally { await stream.close(); }
+  });
+
+  it("with an injected ownership check, sends through the caller's protector, never the bare transport", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const bare = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
+    const protectedAuth: Array<string | null> = [];
+    const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: bare, connectionOwnership: { ownedByCurrentUser: () => true },
+      protectFetch: () => (_u, init) => { protectedAuth.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}")); } });
+    await client.homeFetch()("http://127.0.0.1:7433/healthz");
+    expect(protectedAuth).toEqual([`Bearer ${TOKEN}`]);
+    expect(bare).not.toHaveBeenCalled();
+  });
+
+  it("keeps a caller's own Authorization (the operator bearer), never replacing it with the home token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const srv = await server((_req, res) => { res.writeHead(200); res.end("{}"); });
+    try {
+      await new DaemonClient(srv.url).homeFetch()(`${srv.url}/healthz`, { headers: { Authorization: "Bearer operator-8m9u" } });
+      expect(srv.seen).toEqual([{ path: "/healthz", auth: "Bearer operator-8m9u" }]);
+    } finally { await srv.close(); }
+  });
+});
+
+describe("workspaces-8m9u: the operator bearer's behaviour is unchanged (ruling Q2 = C, workspaces-aiyf)", () => {
+  it("DaemonClient still sends a caller's operator bearer to a daemon this home does not serve, and adds no home token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    const seen: Array<string | null> = [];
+    const client = new DaemonClient("http://203.0.113.9:7444", { homeAddresses: HOME,
+      connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport) => transport,
+      fetchImpl: (_u, init) => { seen.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}", { status: 200, headers: { "content-type": "application/json" } })); } });
+    await client.post("/api/mission-control/action", { verb: "resolve" }, { headers: { Authorization: "Bearer operator-8m9u" } });
+    await client.get("/api/rigs");
+    expect(seen).toEqual(["Bearer operator-8m9u", null]);
+  });
+});

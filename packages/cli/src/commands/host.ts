@@ -22,7 +22,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, validateHostRegistry, hostDisplayTarget, resolveHost, resolveRemoteBearer, bearerAuthHeaders, type HostEntry, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
-import { connectionErrorCode, DaemonClient, DaemonConnectionError, requestProvablyNotSent, homeTerminalHeaderSource, verifiedHomeFetch } from "../client.js";
+import { connectionErrorCode, DaemonClient, DaemonConnectionError, requestProvablyNotSent } from "../client.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -128,7 +128,7 @@ function defaultDoctorDeps(): DoctorDeps {
         const status = await getDaemonStatus(realDeps());
         if (status.state !== "running") return null;
         const base = getDaemonUrl(status);
-        const res = await verifiedHomeFetch()(`${base}/healthz`, { headers: homeTerminalHeaderSource(base)(), signal: AbortSignal.timeout(2_000) });
+        const res = await new DaemonClient(base).homeFetch()(`${base}/healthz`, { signal: AbortSignal.timeout(2_000) }); // workspaces-8m9u: the one chokepoint
         return res.ok ? bindHealthOf(await res.json()) : null;
       } catch {
         return null;

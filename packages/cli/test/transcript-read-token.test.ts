@@ -124,17 +124,10 @@ describe("workspaces-omm9: the transcript reads carry the home terminal token to
 // (which bypass DaemonClient) may name one.
 describe("workspaces-1tob census: no cli/tui call site asks for the home token; DaemonClient sends it", () => {
   const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource|resolveTerminalToken)\b/;
-  /** Callers that send their request without a DaemonClient, so they take the header source (the glpc destination rule) themselves. */
-  const RAW_FETCH: Record<string, string> = {
-    "packages/cli/src/commands/chatroom.ts": "chat watch opens its own authenticated SSE stream",
-    "packages/cli/src/commands/daemon.ts": "daemon status and owned-start health probes use direct fetch",
-    "packages/cli/src/commands/host.ts": "the local bind health probe uses direct fetch",
-    "packages/cli/src/commands/workflow-follow.ts": "workflow follow opens its own authenticated SSE stream",
-    "packages/cli/src/daemon-lifecycle.ts": "kernel readiness polls directly after owned daemon startup",
-    "packages/cli/src/node-launchd-daemon.ts": "launchd startup verifies its child's health directly",
-    "packages/cli/src/commands/doctor.ts": "fetchDaemonHostRows posts with its own fetch; the source decides by the same homeTokenMaySendTo",
-    "packages/tui/src/main.ts": "the TUI's own daemon client takes a header source on every request (tui/src/daemon-client.ts)",
-  };
+  /** Callers that send their request without a DaemonClient. workspaces-8m9u retired the header source: every former raw-fetch caller
+   *  (chatroom and workflow-follow streams, daemon/host/launchd/kernel probes, doctor's host rows, the TUI) now asks DaemonClient.homeFetch,
+   *  so none may name a home-token helper. */
+  const RAW_FETCH: Record<string, string> = {};
   it("every line naming a home-token helper is in client.ts, a comment, or a raw-fetch caller (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: root, encoding: "utf8" })
@@ -148,11 +141,13 @@ describe("workspaces-1tob census: no cli/tui call site asks for the home token; 
     process.stdout.write(`1tob census: ${files.length} cli+tui src files, ${hits.length} lines name a home-token helper: client ${count("client")}, `
       + `raw-fetch ${count("raw-fetch")}, comment ${count("comment")}, call-site ${count("call-site")}\n`);
     expect(files.length).toBeGreaterThan(100);
-    // Positive controls: the census sees the client's own attach, and both raw-fetch callers.
+    // Positive control: the census sees the client's one token decision (workspaces-8m9u: DaemonClient.homeTokenDecision, which both
+    // DaemonClient.fetch and DaemonClient.homeFetch call), and it is the only one in client.ts.
     const clientLines = fs.readFileSync(path.join(root, "packages/cli/src/client.ts"), "utf8").split("\n");
-    const fetchStart = clientLines.findIndex((line) => line.includes("private async fetch("));
-    const fetchEnd = clientLines.findIndex((line) => line.includes("private async requestJson<"));
-    const attachments = classes.filter((c) => c.kind === "client" && c.line > fetchStart && c.line <= fetchEnd && /decideHomeToken\(resolveTerminalToken\(\), writes\)/.test(c.text));
+    const decisionStart = clientLines.findIndex((line) => line.includes("private homeTokenDecision("));
+    const decisionEnd = clientLines.findIndex((line, i) => i > decisionStart && line.startsWith("  }"));
+    const attachments = classes.filter((c) => c.kind === "client" && c.line > decisionStart && c.line <= decisionEnd + 1 && /decideHomeToken\(resolveTerminalToken\(\), writes\)/.test(c.text));
+    expect(classes.filter((c) => c.kind === "client" && /decideHomeToken\(resolveTerminalToken\(\)/.test(c.text))).toHaveLength(1);
     process.stdout.write(`1tob token attachment count: ${attachments.length}\n`);
     expect(attachments).toHaveLength(1);
     const transcript = fs.readFileSync(path.join(root, "packages/cli/src/commands/transcript.ts"), "utf8");

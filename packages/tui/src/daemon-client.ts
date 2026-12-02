@@ -1,5 +1,4 @@
-import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
-import { PeerUidUnverifiedError, requiresCredentialProtection, verifiedHomeFetch } from "@openrig/daemon/credential-transport";
+import { requiresCredentialProtection } from "@openrig/daemon/credential-transport";
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
@@ -478,41 +477,32 @@ export class DaemonClient {
   }
 }
 
+/** workspaces-8m9u (one token chokepoint): the CLI's home-token rule as the TUI uses it, from the CLI's DaemonClient. `fetchFor` is that
+ *  client's homeFetch for the address the TUI client resolved; `missingTokenOf` says where a write answered 401 without its token looked. */
+export interface HomeTokenTransport {
+  fetchFor(resolvedBaseUrl: string): typeof fetch;
+  missingTokenOf(response: Response): { source: string; tokenPath: string } | undefined;
+}
+
 /**
  * workspaces-glpc (threat: the home terminal token is never sent to an address that is not loopback, this host's tailnet address, or
- * the host the home daemon.json records, from any CLI or TUI path): the TUI's client, whose headers come from `headerSourceFor` given
- * the address the client actually resolved (--url, then OPENRIG_URL, then the default), so the CLI's destination rule decides.
+ * the host the home daemon.json records, from any CLI or TUI path), workspaces-8m9u: the TUI's client. Every request goes through the
+ * CLI's DaemonClient (`home`, for the address this client resolved: --url, then OPENRIG_URL, then the default), which decides the token,
+ * its destination and the verified transport; the TUI adds no Authorization of its own. Without the CLI's chokepoint (`home` null) the
+ * client sends no token at all (fail closed).
  */
-export function homeTokenDaemonClient(
-  baseUrl: string | undefined,
-  headerSourceFor: (resolvedBaseUrl: string) => ((method?: string) => Record<string, string>) & { takeMissing?: () => { source: string; tokenPath: string } | undefined },
-  fetchImpl?: typeof fetch,
-  protect?: (fetchImpl: typeof fetch) => typeof fetch,
-): DaemonClient {
-  let source: ((method?: string) => Record<string, string>) & { takeMissing?: () => { source: string; tokenPath: string } | undefined } = () => ({});
-  const transport = fetchImpl ?? fetch;
-  const protectedTransport: typeof fetch = protect ? protect(transport) : (input, init) => {
-    const headers = new Headers(init?.headers);
-    if (requiresCredentialProtection(init?.method, headers.has("authorization"))) {
-      const target = typeof input === "string" || input instanceof URL ? input : input.url;
-      throw new PeerUidUnverifiedError(new URL(target).origin, false, "inspection-unavailable");
-    }
-    headers.delete("authorization");
-    return transport(input, { ...init, headers });
-  };
+export function homeTokenDaemonClient(baseUrl: string | undefined, home: HomeTokenTransport | null, fetchImpl?: typeof fetch): DaemonClient {
+  let send: typeof fetch = fetchImpl ?? fetch;
   const safeTransport: typeof fetch = async (input, init) => {
-    const missing = source.takeMissing?.();
-    const target = typeof input === "string" || input instanceof URL ? input : input.url;
-    const local = isLoopbackAddress(new URL(target).hostname);
-    const localTransport = protect ? protectedTransport : transport === globalThis.fetch ? verifiedHomeFetch(transport) : transport;
-    const response = local ? await localTransport(input, init) : await protectedTransport(input, init);
+    const response = await send(input, init);
+    const missing = home?.missingTokenOf(response);
     if (!missing || response.status !== 401 || !requiresCredentialProtection(init?.method, true)) return response;
     const body: unknown = await response.clone().json().catch(() => null);
     const fields = typeof body === "object" && body !== null && !Array.isArray(body) ? body : { error: body };
     const headers = new Headers(response.headers); headers.delete("content-length"); headers.delete("content-encoding");
     return new Response(JSON.stringify({ ...fields, withheld_reason: "token-file-missing", withheld_token_path: missing.tokenPath, withheld_token_source: missing.source }), { status: response.status, statusText: response.statusText, headers });
   };
-  const client = new DaemonClient({ baseUrl, headers: (method) => source(method), fetchImpl: safeTransport });
-  source = headerSourceFor(client.baseUrl);
+  const client = new DaemonClient({ baseUrl, fetchImpl: safeTransport });
+  if (home) send = home.fetchFor(client.baseUrl);
   return client;
 }

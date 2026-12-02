@@ -1,4 +1,4 @@
-import { homeTerminalHeaderSource, verifiedHomeFetch, type DaemonClient } from "../client.js";
+import { DaemonClient } from "../client.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 
 /**
@@ -195,8 +195,9 @@ export async function followInstance(
     //    snapshot and attach. Events are buffered by the reader until
     //    the snapshot has rendered.
     const sseUrl = `${client.baseUrl}/api/workflow/sse`;
-    const streamFetch = verifiedHomeFetch(io.fetchImpl);
-    const streamHeaders = { Accept: "text/event-stream", ...homeTerminalHeaderSource(client.baseUrl)() };
+    // workspaces-8m9u: the home token through DaemonClient, the one chokepoint, on the same transport (io.fetchImpl, verified).
+    const streamFetch = new DaemonClient(client.baseUrl, io.fetchImpl ? { fetchImpl: io.fetchImpl } : undefined).homeFetch();
+    const streamHeaders = { Accept: "text/event-stream" };
     let streamRes: Response | null = null;
     try {
       streamRes = await fetchWithTimeout(streamFetch, sseUrl, {

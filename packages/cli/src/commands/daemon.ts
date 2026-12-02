@@ -12,7 +12,7 @@ import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
-import { formatDaemonHostForUrl, homeDaemonAddresses, homeTerminalHeaderSource, verifiedHomeFetch } from "../client.js";
+import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses } from "../client.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -108,7 +108,8 @@ export function realDeps(): LifecycleDeps {
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
-      const res = await fetchWithTimeout(verifiedHomeFetch(), url, { headers: homeTerminalHeaderSource(url)() }, {
+      // workspaces-8m9u: the home token through DaemonClient, the one chokepoint.
+      const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
       });
@@ -121,7 +122,7 @@ export function realDeps(): LifecycleDeps {
       // This is called only under the start lock for the spawned child's selected/reported listeners.
       // The verified transport still strips the bearer unless the accepting socket belongs to this user.
       const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
-      const res = await fetchWithTimeout(verifiedHomeFetch(), url, { headers: homeTerminalHeaderSource(url, addresses)() }, {
+      const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses }).homeFetch(), url, {}, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon startup health probe timed out for ${url}`,
       });

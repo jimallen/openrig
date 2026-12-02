@@ -194,11 +194,11 @@ describe("workspaces-cmkn: refusalHintLine reads the body's what_to_do and nothi
 
 describe("workspaces-cmkn/x29a census: every CLI and TUI src file that can be refused by the auth middleware prints the hint, or says why not", () => {
   // The positional predicate (widened by workspaces-x29a): a file that sends the terminal token, by a token helper as named at
-  // release-7 and after workspaces-glpc (homeTerminalHeaders, homeTerminalHeaderSource) or by send.ts's exported wrapper
+  // release-7 and after workspaces-glpc (homeTerminalHeaders, homeTerminalHeaderSource; since workspaces-8m9u DaemonClient.homeFetch) or by send.ts's exported wrapper
   // transportBroadcastOptions (how rig broadcast sends it; cmkn's census missed it), OR that names the path of a route behind
   // the auth middleware (the producer of what_to_do): the terminal-guarded and operator-guarded routes of daemon/src/routes at
   // release-7 (hosts pair-request is deliberately open, so /api/hosts/pair matches only exactly).
-  const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|transportBroadcastOptions)\b/;
+  const SENDS_TOKEN = /\b(terminalAuthHeaders|homeTerminalHeaders|homeTerminalHeaderSource|homeFetch|transportBroadcastOptions)\b/;
   const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;
   const EXEMPT: Record<string, string> = {
     "packages/cli/src/commands/daemon.ts": "internal health probes return status to the daemon lifecycle",

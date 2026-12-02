@@ -71,6 +71,13 @@ function hasAuthorizationHeader(headers: RequestInit["headers"]): boolean {
   return new Headers(headers).has("authorization");
 }
 
+/** Headers with one more entry, kept in the shape the caller gave (a plain record stays a plain record). */
+function withHeader(headers: RequestInit["headers"], name: string, value: string): RequestInit["headers"] {
+  if (headers instanceof Headers) { const copy = new Headers(headers); copy.set(name, value); return copy; }
+  if (Array.isArray(headers)) return [...headers, [name, value]];
+  return { ...(headers ?? {}), [name]: value };
+}
+
 /** A refused terminal-token file is said once per process (stderr), not on every request. */
 let terminalTokenRefusalSaid = false;
 
@@ -250,27 +257,14 @@ export function homeDaemonAddresses(): HomeDaemonAddresses {
   return { tailnetAddress, recordedHost, port };
 }
 
-/**
- * workspaces-glpc (threat: the home terminal token is never sent to an address that is not loopback, this host's tailnet address, or
- * the host the home daemon.json records, from any CLI or TUI path): the home token for a request that does not go through a
- * DaemonClient (doctor's host-rows fetch, the TUI's client). Decided once for `targetUrl`; the token itself is read on each call.
- */
-export function homeTerminalHeaderDecision(targetUrl: string, method?: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): { headers: Record<string, string>; missing?: { source: TokenSource; tokenPath: string } } {
-  if (!homeTokenMaySendTo(targetUrl, addresses)) return { headers: {} };
-  const local = isLoopbackAddress(new URL(targetUrl).hostname);
-  const decision = decideHomeToken(resolveTerminalToken(), method !== undefined && method !== "GET" && method !== "HEAD");
-  if (decision.kind === "refuse") {
-    if (local) return { headers: {} };
-    throw new PeerUidUnverifiedError(new URL(targetUrl).origin, false, decision.reason, decision.source);
-  }
-  return decision.kind === "send" ? { headers: { Authorization: `Bearer ${decision.token}` } } : { headers: {}, ...(decision.missing ? { missing: decision.missing } : {}) };
+/** workspaces-8m9u: where a request DaemonClient sent without the home token (its file was missing) looked for it, for a response a
+ *  caller of `homeFetch` reads itself (doctor's host rows, the TUI's writes). Undefined when the token was sent, or not needed. */
+export function missingHomeTokenOf(response: Response): { source: TokenSource; tokenPath: string } | undefined {
+  return missingTokenByResponse.get(response);
 }
 
-export function homeTerminalHeaderSource(targetUrl: string, addresses: HomeDaemonAddresses = homeDaemonAddresses()): ((method?: string) => Record<string, string>) & { takeMissing: () => { source: TokenSource; tokenPath: string } | undefined } {
-  let missing: { source: TokenSource; tokenPath: string } | undefined;
-  const source = (method?: string) => { const decision = homeTerminalHeaderDecision(targetUrl, method, addresses); missing = decision.missing; return decision.headers; };
-  return Object.assign(source, { takeMissing: () => { const value = missing; missing = undefined; return value; } });
-}
+/** workspaces-8m9u: a fetch bound to one DaemonClient's daemon (DaemonClient.homeFetch). */
+export type HomeFetch = typeof fetch;
 
 /** Routing state published by daemon start, not a health check or sibling-home discovery. */
 /** A refused daemon.json is said once per process (stderr), not on every client. */
@@ -321,6 +315,75 @@ export class DaemonClient {
   private mayCarryHomeToken(): boolean {
     this.homeTokenAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
     return this.homeTokenAllowed;
+  }
+
+  /** workspaces-8m9u: whether this client sends the home token at all (its address is one this home's daemon serves and it is not a
+   *  hosts.yaml remote), so a caller can say a token was withheld without deciding the destination rule itself. */
+  sendsHomeToken(): boolean {
+    return !this.remoteTarget && this.mayCarryHomeToken();
+  }
+
+  /** The home token for one request to this client's daemon, once mayCarryHomeToken has allowed the destination: the token to send, or
+   *  where a missing one was looked for. workspaces-clkz (CoS ruling 2026-11-29T19:04Z): the rule is the domain's decideHomeToken. A
+   *  refused token file stops a request beyond loopback (nothing is sent); on loopback the request goes without it. */
+  private homeTokenDecision(writes: boolean): { token?: string; missing?: { source: TokenSource; tokenPath: string } } {
+    const decision = decideHomeToken(resolveTerminalToken(), writes);
+    if (decision.kind === "refuse") {
+      if (isLoopbackAddress(new URL(this.baseUrl).hostname)) return {};
+      throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, decision.reason, decision.source);
+    }
+    if (decision.kind === "send") return { token: decision.token };
+    return decision.missing ? { missing: decision.missing } : {};
+  }
+
+  /**
+   * workspaces-8m9u (one token chokepoint): a fetch for a request whose Response its caller reads itself (a health probe, an SSE stream,
+   * doctor's host rows, the TUI's client). It carries the home terminal token under the same rule as every other request of this client
+   * (mayCarryHomeToken, then homeTokenDecision; a request naming its own Authorization keeps it) and goes through the verified transport.
+   * Only this client's daemon may be asked: a URL on another origin is refused before anything is sent. A write (any method but GET and
+   * HEAD, as the header source it replaces decided) answered 401 without a token whose file was missing names where it was looked for
+   * (missingHomeTokenOf). It adds no other header, and its errors are the transport's own.
+   */
+  homeFetch(): HomeFetch {
+    const origin = new URL(this.baseUrl).origin;
+    const loopback = isLoopbackAddress(new URL(this.baseUrl).hostname);
+    // The transport, as the TUI's client and the header-source sites chose it: the real fetch (or an injected ownership check) is
+    // verified (or the caller's own protector); an injected transport with no ownership check is used as is at loopback, and beyond
+    // loopback a credentialed write is refused before anything is sent while any other request goes without the token.
+    const guarded = this.fetchImpl === globalThis.fetch || this.injectedOwnership;
+    const verified = this.protectFetch && this.injectedOwnership
+      ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
+      : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
+    const transportFor = (init: RequestInit, tokenAdded: boolean): { transport: typeof fetch; init: RequestInit } => {
+      if (guarded) return { transport: verified, init };
+      if (loopback || !tokenAdded) return { transport: this.fetchImpl, init };
+      if (requiresCredentialProtection(init.method, true)) throw new PeerUidUnverifiedError(origin, false, "inspection-unavailable");
+      const headers = new Headers(init.headers);
+      headers.delete("authorization");
+      return { transport: safeCredentialFetch(this.fetchImpl), init: { ...init, headers } };
+    };
+    return async (input, init = {}) => {
+      const target = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
+      if (target.origin !== origin) {
+        throw new Error(`DaemonClient.homeFetch: ${target.origin} is not this client's daemon (${origin}); nothing was sent.`);
+      }
+      const method = (init.method ?? "GET").toUpperCase();
+      const writes = method !== "GET" && method !== "HEAD";
+      let missing: { source: TokenSource; tokenPath: string } | undefined;
+      let tokenAdded = false;
+      if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
+        const decision = this.homeTokenDecision(writes);
+        missing = decision.missing;
+        if (decision.token !== undefined) {
+          init = { ...init, headers: withHeader(init.headers, "Authorization", `Bearer ${decision.token}`) };
+          tokenAdded = true;
+        }
+      }
+      const chosen = transportFor({ ...init, method }, tokenAdded);
+      const response = await chosen.transport(target.toString(), chosen.init);
+      if (missing && writes && response.status === 401) missingTokenByResponse.set(response, missing);
+      return response;
+    };
   }
 
   private async identityHeaders(): Promise<Record<string, string>> {
@@ -452,11 +515,9 @@ export class DaemonClient {
     const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
     const loopbackTarget = isLoopbackAddress(new URL(this.baseUrl).hostname);
     if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
-      // workspaces-clkz (CoS ruling 2026-11-29T19:04Z): the rule is the domain's decideHomeToken.
-      const decision = decideHomeToken(resolveTerminalToken(), writes);
-      if (decision.kind === "refuse" && !loopbackTarget) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, decision.reason, decision.source);
-      if (decision.kind === "anonymous") missingToken = decision.missing;
-      else if (decision.kind === "send") {
+      const decision = this.homeTokenDecision(writes);
+      missingToken = decision.missing;
+      if (decision.token !== undefined) {
         init = { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${decision.token}` } };
         homeTokenAdded = true;
       }

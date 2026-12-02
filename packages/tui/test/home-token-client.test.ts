@@ -4,15 +4,26 @@ import path from "node:path";
 // workspaces-glpc (CoS threat line, 2026-11-27): the home terminal token is never sent to an address that is not loopback, this host's
 // tailnet address, or the host the home daemon.json records, from any CLI or TUI path. The TUI handed its client the CLI's
 // terminalAuthHeaders for every request, whatever --url or OPENRIG_URL named. Now the CLI's rule decides for the address the client
-// resolved: these rows drive the real CLI rule (homeTerminalHeaderSource) through the TUI's client.
+// resolved: these rows drive the real CLI rule through the TUI's client. workspaces-8m9u: that rule is now the CLI DaemonClient's
+// homeFetch (the one chokepoint), which the TUI's client sends every request through.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { homeTokenDaemonClient } from "../src/daemon-client.js";
-import { homeTerminalHeaderSource } from "../../cli/src/client.js";
+import { homeTokenDaemonClient, type HomeTokenTransport } from "../src/daemon-client.js";
+import { DaemonClient as CliDaemonClient, missingHomeTokenOf } from "../../cli/src/client.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
 const TOKEN = "synthetic-glpc-tui-value";
 const HOME = { tailnetAddress: "100.64.7.8", recordedHost: null, port: 7433 };
+// An in-memory transport's protector is a fake, never a network boundary (as the CLI's home-token-sites rows use it).
+const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
+
+/** The CLI's chokepoint for the TUI, as main.ts builds it, over the given CLI client options. */
+function cliHome(options: ConstructorParameters<typeof CliDaemonClient>[1], resolved?: string[]): HomeTokenTransport {
+  return {
+    fetchFor: (base) => { resolved?.push(base); return new CliDaemonClient(base, { homeAddresses: HOME, ...options }).homeFetch(); },
+    missingTokenOf: missingHomeTokenOf,
+  };
+}
 
 function recording() {
   const seen: Array<{ url: string; auth: string | null }> = [];
@@ -35,7 +46,7 @@ describe("workspaces-glpc: the TUI's client sends the home token only to an addr
     if (envUrl) vi.stubEnv("OPENRIG_URL", envUrl);
     const resolved: string[] = [];
     const r = recording();
-    const client = homeTokenDaemonClient(url, (base) => { resolved.push(base); return homeTerminalHeaderSource(base, HOME); }, r.fetchImpl, (fake) => fake);
+    const client = homeTokenDaemonClient(url, cliHome({ ...fakeProtection, fetchImpl: r.fetchImpl }, resolved));
     await client.openTerminal("rig:acme");
     expect(resolved).toEqual([url ?? envUrl]);
     expect(r.seen.map((s) => s.auth)).toEqual([expected]);
@@ -44,7 +55,6 @@ describe("workspaces-glpc: the TUI's client sends the home token only to an addr
 
 it("uses a loopback TUI connection without inspecting ownership", async () => {
   const { createServer } = await import("node:http");
-  const { verifiedHomeFetch } = await import("../../cli/src/verified-home-fetch.js");
   const seen: Array<string | undefined> = [];
   const server = createServer((request, response) => {
     seen.push(request.headers.authorization);
@@ -58,8 +68,7 @@ it("uses a loopback TUI connection without inspecting ownership", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     let own = false;
     const inspect = vi.fn(() => own);
-    const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, (base) => homeTerminalHeaderSource(base, HOME), undefined,
-      (transport) => verifiedHomeFetch(transport, { ownedByCurrentUser: inspect }));
+    const client = homeTokenDaemonClient(`http://127.0.0.1:${address.port}`, cliHome({ connectionOwnership: { ownedByCurrentUser: inspect } }));
     await client.openTerminal("rig:acme");
     own = true;
     await client.openTerminal("rig:acme");
@@ -73,7 +82,7 @@ it("uses a loopback TUI connection without inspecting ownership", async () => {
 it("uses an injected loopback transport without a socket protector", async () => {
   const r = recording();
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-  const client = homeTokenDaemonClient("http://127.0.0.1:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
+  const client = homeTokenDaemonClient("http://127.0.0.1:7433", cliHome({ fetchImpl: r.fetchImpl }));
   expect((await client.openTerminal("rig:acme")).ok).toBe(true);
   expect(r.seen.map((row) => row.auth)).toEqual([`Bearer ${TOKEN}`]);
 });
@@ -81,7 +90,7 @@ it("uses an injected loopback transport without a socket protector", async () =>
 it("refuses the write if the protected transport is unavailable", async () => {
   const r = recording();
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-  const client = homeTokenDaemonClient("http://100.64.7.8:7433", (base) => homeTerminalHeaderSource(base, HOME), r.fetchImpl);
+  const client = homeTokenDaemonClient("http://100.64.7.8:7433", cliHome({ fetchImpl: r.fetchImpl }));
   await expect(client.openTerminal("rig:acme")).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
   expect(r.seen).toEqual([]);
 });
@@ -92,7 +101,7 @@ it("names a missing home token on a rejected TUI write", async () => {
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", undefined);
     const transport: typeof fetch = () => Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "content-type": "application/json" } }));
-    const client = homeTokenDaemonClient("http://100.64.7.8:7433", (base) => homeTerminalHeaderSource(base, HOME), transport, (fake) => fake);
+    const client = homeTokenDaemonClient("http://100.64.7.8:7433", cliHome({ ...fakeProtection, fetchImpl: transport }));
     const expected = `token-file-missing: ${path.join(home, "terminal-token")} (source: OPENRIG_HOME)`;
     await expect(client.openTerminal("rig:acme")).rejects.toThrow(expected);
     await expect(client.startupRequest("/fixture", {})).rejects.toThrow(expected);
@@ -100,14 +109,18 @@ it("names a missing home token on a rejected TUI write", async () => {
 });
 
 it("keeps missing-token details with each concurrent rejected TUI write", async () => {
+  // Each response carries the missing-token detail of its own request (the CLI keys it by response), so concurrent writes keep theirs.
   let index = 0;
-  let missing: { tokenPath: string; source: string } | undefined;
-  const source = Object.assign(() => { index++; missing = { tokenPath: `/fixture/token-${index}`, source: `source-${index}` }; return {}; }, {
-    takeMissing: () => { const value = missing; missing = undefined; return value; },
-  });
+  const missingByResponse = new Map<Response, { tokenPath: string; source: string }>();
   const replies: Array<(response: Response) => void> = [];
-  const transport: typeof fetch = () => new Promise<Response>((resolve) => { replies.push(resolve); });
-  const client = homeTokenDaemonClient("http://127.0.0.1:7433", () => source, transport, (fake) => fake);
+  const home: HomeTokenTransport = {
+    fetchFor: () => () => {
+      const n = ++index;
+      return new Promise<Response>((resolve) => { replies.push((response) => { missingByResponse.set(response, { tokenPath: `/fixture/token-${n}`, source: `source-${n}` }); resolve(response); }); });
+    },
+    missingTokenOf: (response) => missingByResponse.get(response),
+  };
+  const client = homeTokenDaemonClient("http://127.0.0.1:7433", home);
   const first = client.openTerminal("rig:first");
   const second = client.openTerminal("rig:second");
   expect(replies).toHaveLength(2);
@@ -117,4 +130,12 @@ it("keeps missing-token details with each concurrent rejected TUI write", async 
     expect(first).rejects.toThrow("token-file-missing: /fixture/token-1 (source: source-1)"),
     expect(second).rejects.toThrow("token-file-missing: /fixture/token-2 (source: source-2)"),
   ]);
+});
+
+it("workspaces-8m9u: without the CLI's chokepoint the TUI's client sends no token (fail closed)", async () => {
+  const r = recording();
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+  const client = homeTokenDaemonClient("http://127.0.0.1:7433", null, r.fetchImpl);
+  expect((await client.openTerminal("rig:acme")).ok).toBe(true);
+  expect(r.seen.map((row) => row.auth)).toEqual([null]);
 });

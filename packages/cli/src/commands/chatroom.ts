@@ -1,6 +1,6 @@
 import { Command, Option } from "commander";
 import { printRefusalHint } from "../daemon-refusal.js";
-import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, homeTerminalHeaderSource, verifiedHomeFetch, type DaemonResponse } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -267,8 +267,9 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       // Direct SSE watch
       const url = `${client.baseUrl}/api/rigs/${encodeURIComponent(rigId)}/chat/watch`;
       try {
-        const res = await verifiedHomeFetch()(url, {
-          headers: { Accept: "text/event-stream", ...homeTerminalHeaderSource(client.baseUrl)() },
+        // workspaces-8m9u: the home token through DaemonClient, the one chokepoint; the stream body is read here.
+        const res = await new DaemonClient(client.baseUrl).homeFetch()(url, {
+          headers: { Accept: "text/event-stream" },
         });
 
         if (!res.ok || !res.body) {
