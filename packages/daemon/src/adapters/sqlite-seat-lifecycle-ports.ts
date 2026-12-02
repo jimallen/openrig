@@ -12,6 +12,7 @@ import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler
 import { CodexInPlaceRestart } from "../domain/seat-restart-in-place.js";
 import { writeStartupContext } from "../domain/startup-orchestrator.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
+import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 
 /** The adapter owns the one lifecycle store and validates its collaborators before exposing it. */
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
@@ -29,7 +30,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
     readonly ports: SeatLifecyclePorts = {
       seats: new SqliteSeatReader(db),
       paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, db }) },
-      inPlaceRestart: { restarter: (restartDeps) => new CodexInPlaceRestart({ ...restartDeps, db, listProcesses: restartDeps.listProcesses, resolveHomeDirByPid: restartDeps.resolveHomeDirByPid }) },
+      inPlaceRestart: { restarter: (restartDeps) => new CodexInPlaceRestart({ ...restartDeps, db, personaLaunchWriter: new SqlitePersonaLaunchWriter(db), listProcesses: restartDeps.listProcesses, resolveHomeDirByPid: restartDeps.resolveHomeDirByPid }) },
       startupContext: { record: (input) => writeStartupContext(db, {
         nodeId: input.nodeId,
         entries: input.entries,

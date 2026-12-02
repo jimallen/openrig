@@ -48,7 +48,7 @@ function node(logicalId: string, extra: Record<string, unknown> = {}) {
     ...extra,
   };
 }
-const NODES = [node("lab.asked", { heldMessages: HELD }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain")];
+const NODES = [node("lab.asked", { heldMessages: HELD }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain", { personaRelease: { state: "unknown", reason: "no launch record" } })];
 
 describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
@@ -75,6 +75,11 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   }
   const line = (lines: string[], seat: string) => lines.find((l) => l.includes(seat));
 
+  it("shows a persona verdict and its unknown reason in the human node view", async () => {
+    const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
+    expect(lines).toContain("Persona (lab-plain@q-rig): unknown: no launch record");
+  });
+
   it("compact text: a seat with waiting messages carries the held line, even when it is not busy; a seat with none does not", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
     expect(line(lines, "lab-asked@q-rig"), lines.join("\n")).toContain(`question_dialog; ${HELD.line}`);   // a seat that needs input: the held count joins its reason
@@ -94,9 +99,10 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
 
   it("--json (compact) carries heldMessages whole where there is a wait and leaves the key off every other row (token budget)", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
-    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; heldMessages?: unknown }>;
+    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; heldMessages?: unknown; personaRelease?: unknown }>;
     expect(nodes.find((n) => n.canonicalSessionName === "lab-asked@q-rig")!.heldMessages).toEqual(HELD);
     expect("heldMessages" in nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!).toBe(false);
+    expect(nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!.personaRelease).toEqual({ state: "unknown", reason: "no launch record" });
   });
 
   it("--fields heldMessages selects it", async () => {

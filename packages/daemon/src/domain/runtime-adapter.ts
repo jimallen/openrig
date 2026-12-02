@@ -78,6 +78,8 @@ export interface StartupDeliveryResult {
   warnings?: string[];
   delivered: number;
   failed: Array<{ path: string; error: string }>;
+  /** Digest the role bytes already read by the adapter, only after delivery succeeds. */
+  deliveredFiles?: Array<{ absolutePath: string; digest: string }>;
 }
 
 export interface ReadinessResult {

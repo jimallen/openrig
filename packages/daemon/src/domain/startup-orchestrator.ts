@@ -232,6 +232,8 @@ export type StartupResult = { warnings?: string[] } & (
 export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, "hasSession">;
 
 interface StartupOrchestratorDeps {
+  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
+  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   seatHistory?: SeatHistory;
   db: Database.Database;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
@@ -286,6 +288,8 @@ interface StartupOrchestratorDeps {
  * then calls startNode() with the full startup payload.
  */
 export class StartupOrchestrator {
+  private readonly personaLaunchWriter: StartupOrchestratorDeps["personaLaunchWriter"];
+  private readonly personaDeliveryEvidence: StartupOrchestratorDeps["personaDeliveryEvidence"];
   readonly db: Database.Database;
   private readonly nativePermissions: NativePermissionStore;
   private sessionRecords: SessionRecords;
@@ -304,6 +308,9 @@ export class StartupOrchestrator {
   private startupTextWaitMs: number;
 
   constructor(deps: StartupOrchestratorDeps) {
+    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
+    this.personaLaunchWriter = deps.personaLaunchWriter;
+    this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
     if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
     if (deps.db !== deps.eventBus.db) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
     if (!deps.nativePermissions.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
@@ -408,6 +415,10 @@ export class StartupOrchestrator {
     let appliedLaunch: AppliedLaunchObservation | undefined;
     const launchGeneration = this.sessionRecords.currentTenureOf(input.nodeId)?.generationUuid;
     deliveryInput.occupantGeneration = launchGeneration ?? null;
+    const deliveredPersonas: Array<{ absolutePath: string; digest: string }> = [];
+    let personaNonce: string | null = null;
+    try { personaNonce = this.personaLaunchWriter?.nonceForSession(input.nodeId, input.sessionId) ?? null; }
+    catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
 
     // 1. Mark pending
     this.sessionRecords.transitionStartup(input.sessionId, "pending");
@@ -468,6 +479,7 @@ export class StartupOrchestrator {
     // Always call even with empty list so adapters can provision runtime-specific config (e.g. context collectors)
     try {
       const deliveryResult = await input.adapter.deliverStartup(preLaunchFiles, input.binding);
+      deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
       warnings.push(...(deliveryResult.warnings ?? []));
       if (deliveryResult.failed.length > 0) {
         for (const f of deliveryResult.failed) {
@@ -791,6 +803,7 @@ export class StartupOrchestrator {
           if (failure) throw new Error(failure.error);
         };
         const deliveryResult = await input.adapter.deliverStartup(postLaunchFiles, input.binding, checkedSend);
+        deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
         warnings.push(...(deliveryResult.warnings ?? []));
         // R4: the adapter turns an optional file's failed send into a warning. A stop that send recorded was swallowed
         // with it, so it must not convert a later, unrelated failure of this run into attention_required.
@@ -881,6 +894,12 @@ export class StartupOrchestrator {
     }
     this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
 
+    if (!input.skipHarnessLaunch && !input.resumeToken && !input.forkSource && !withholdStartup && personaNonce && launchGeneration && deliveredPersonas.length === 1) {
+      try {
+        const evidence = this.personaDeliveryEvidence?.fromDelivered(deliveredPersonas[0]!);
+        if (evidence) this.personaLaunchWriter?.recordDelivered(input.nodeId, personaNonce, { ...evidence, occupantGeneration: launchGeneration });
+      } catch (error) { console.error(`[openrig] persona provenance unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+    }
     return { ok: true, startupStatus: "ready", continuityOutcome, ...(submission ? { submission } : {}) };
   }
 

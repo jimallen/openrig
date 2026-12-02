@@ -296,11 +296,12 @@ describe("Claude Code runtime adapter", () => {
     const fs = mockFs({ "/rig/startup/guide.md": "# Guide content" });
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = {
-      path: "startup/guide.md", absolutePath: "/rig/startup/guide.md", ownerRoot: "/rig",
+      orientation: "role", path: "startup/guide.md", absolutePath: "/rig/startup/guide.md", ownerRoot: "/rig",
       deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"],
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.delivered).toBe(1);
+    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/startup/guide.md", digest: "95a6b36ffcfe3aa62c251a73bc158e7c7c998083232ab5510a052cd6c329ae00" });
     const store = (fs as unknown as { _store: Record<string, string> })._store;
     expect(store["/project/CLAUDE.md"]).toContain("Guide content");
   });
@@ -938,7 +939,7 @@ describe("Claude Code runtime adapter", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = {
-      path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
+      orientation: "role", path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
       deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"],
     };
 
@@ -947,6 +948,7 @@ describe("Claude Code runtime adapter", () => {
     // StartupDeliveryResult contract: skip does NOT count as delivered —
     // otherwise delivered drifts from actual writes (violates honest-detection).
     expect(result.delivered).toBe(0);
+    expect(result.deliveredFiles).toBeUndefined();
     expect(result.failed).toEqual([]);
     const store = (fs as unknown as { _store: Record<string, string> })._store;
     expect(store["/project/CLAUDE.md"]).toBeUndefined();

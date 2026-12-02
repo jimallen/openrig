@@ -237,6 +237,31 @@ describe("SeatHandoverService", () => {
     expect(listener).toHaveBeenCalledWith(expect.objectContaining({ type: "seat.handover_completed" }));
   });
 
+  it("rotates the persona nonce when a discovered successor becomes current", async () => {
+    const { node } = seedSeat();
+    db.prepare("UPDATE bindings SET launch_nonce = 'old-nonce', covered_started_seq = 0 WHERE node_id = ?").run(node.id);
+    const discovered = seedDiscovery();
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "nonce", source: `discovered:${discovered.id}` });
+    expect(result.ok).toBe(true);
+    const row = db.prepare("SELECT launch_nonce FROM bindings WHERE node_id = ?").get(node.id) as { launch_nonce: string | null };
+    expect(row.launch_nonce).toMatch(/^[a-f0-9]{32}$/);
+    expect(row.launch_nonce).not.toBe("old-nonce");
+  });
+
+  it("keeps a discovered handover running and the successor unknown when nonce storage fails", async () => {
+    const { node, sessionId } = seedSeat();
+    const generation = db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(node.id) as { generation_uuid: string };
+    db.prepare("UPDATE bindings SET launch_nonce = 'old-nonce', persona_session_id = ?, covered_started_seq = 0 WHERE node_id = ?").run(sessionId, node.id);
+    db.prepare("INSERT INTO persona_launch_provenance (launch_nonce,node_id,occupant_generation,role_realpath,release_id,relative_path,digest) VALUES ('old-nonce', ?, ?, '/release/role', 'release', 'role', ?)").run(node.id, generation.generation_uuid, "a".repeat(64));
+    const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
+    const reader = new SqliteLaunchedPersona(db);
+    expect(reader.launchedPersonaOf(node.id)).toMatchObject({ kind: "known" });
+    db.exec("CREATE TRIGGER refuse_persona_nonce BEFORE UPDATE OF launch_nonce ON bindings BEGIN SELECT RAISE(FAIL, 'no provenance'); END");
+    const discovered = seedDiscovery();
+    expect((await service.handover({ seatRef: "dev-impl@seat-rig", reason: "nonce failure", source: `discovered:${discovered.id}` })).ok).toBe(true);
+    expect(reader.launchedPersonaOf(node.id)).toMatchObject({ kind: "unknown" });
+  });
+
   // hc cutover: a discovery record names a tmux session and pane and carries no terminal address, so this path binds tmux.
   // A seat the migration moved to hc must not keep its type or address when a tmux successor takes the seat.
   it("a discovered successor takes a seat the migration moved to hc: the row becomes tmux, with the record's window and pane and no address", async () => {
@@ -1318,7 +1343,10 @@ describe("SeatHandoverService", () => {
     expect(hasSession).not.toHaveBeenCalled();
     // The seat's binding is unchanged — commit never ran.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
-    expect(durableRows()).toBe(before);
+    const beforeRows = JSON.parse(before) as Record<string, unknown> & { events: unknown[] };
+    const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: Array<{ type: string }> };
+    expect(afterRows.events.map(event => event.type)).toEqual(["seat.handover_started"]);
+    expect({ ...afterRows, events: beforeRows.events }).toEqual(beforeRows);
   });
 
   // OF-124: the seat's folder is gone, so respawn-pane would put the successor in $HOME. Refused through the real

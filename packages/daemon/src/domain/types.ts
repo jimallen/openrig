@@ -205,6 +205,7 @@ export type RigEvent =
   // OPR.0.7.0.5 — in-place restart (same conversation, same pane). Started is persisted before any signal, so
   // a request that waited behind it, or a restart that never recorded a result, is refused rather than repeated.
   | { type: "seat.restart_in_place_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
+  | { type: "seat.handover_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
   | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
   | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
@@ -514,6 +515,8 @@ export function identityVerdictConfirmsSessionMissing(verdict: Pick<SeatIdentity
 export type RigLifecycleState = "running" | "recoverable" | "stopped" | "degraded" | "attention_required";
 
 export interface NodeInventoryEntry {
+  /** Current occupant's persona compared with the deployed release. */
+  personaRelease?: import("./persona-release-drift.js").PersonaReleaseDrift;
   /** Stable daemon node identity. Health scopes and other canonical records
    * key seats by this value; logicalId remains the human-facing address. */
   nodeId: NodeId;

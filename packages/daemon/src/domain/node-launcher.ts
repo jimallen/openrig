@@ -61,6 +61,7 @@ interface LaunchOpts {
 }
 
 interface NodeLauncherDeps {
+  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
@@ -109,6 +110,7 @@ interface NodeLauncherDeps {
 }
 
 export class NodeLauncher {
+  private readonly personaLaunchWriter: NodeLauncherDeps["personaLaunchWriter"];
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
@@ -133,6 +135,8 @@ export class NodeLauncher {
   private readonly seatWriter: SeatWriter;
 
   constructor(deps: NodeLauncherDeps) {
+    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
+    this.personaLaunchWriter = deps.personaLaunchWriter;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.host = deps.host;
     // Hard runtime invariant: all domain services must share the same db handle.
@@ -400,6 +404,8 @@ export class NodeLauncher {
             tmuxSession: sessionName,
             ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
           });
+          try { this.personaLaunchWriter?.beginOccupant(node.id, session.id); }
+          catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
           if (!paneObservation.ok) {
             this.seatWriter.recordIdentityVerdict(seatId(rigId, node.logicalId), identityOfVerdict(paneObservationVerdict({
               nodeId: node.id,

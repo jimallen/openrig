@@ -36,6 +36,8 @@ import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
+import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
@@ -338,6 +340,10 @@ const ROWS: Row[] = [
   // workspaces-yn3o.1: these guards compared a handle with rigRepo.db; they ask the repository now, and each has its row.
   { site: "domain/node-launcher.ts", text: "NodeLauncher: rigRepo must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), rigRepo: on(other).rigRepo })) },
+  { site: "domain/node-launcher.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
+    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+  { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
+    act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ db, personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
   { site: "domain/rigspec-exporter.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
     act: (db, other) => new RigSpecExporter({ ...on(db), rigRepo: on(other).rigRepo }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
@@ -374,6 +380,8 @@ const ROWS: Row[] = [
       rigRepo: on(other).rigRepo })) },
   { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
     act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
+  { site: "domain/startup-orchestrator.ts", text: "StartupOrchestrator: personaLaunchWriter must share the same db handle",
+    act: (db, other) => new StartupOrchestrator(partial<ConstructorParameters<typeof StartupOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "domain/seat-status-service.ts", text: "SeatStatusService: nativePermissions must share the same db handle",
     act: (db, other) => new SeatStatusService({ ...on(db), nativePermissions: on(other).nativePermissions }) },
   { site: "domain/seat-switch-client-service.ts", text: "SeatSwitchClientService: nativePermissions must share the same db handle",
@@ -404,6 +412,8 @@ const ROWS: Row[] = [
     act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({
       ...on(db), startupStore: partial<ConstructorParameters<typeof RestoreOrchestrator>[0]["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] })),
   })),
+  { site: "domain/restore-orchestrator.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
+    act: (db, other) => new RestoreOrchestrator(partial<ConstructorParameters<typeof RestoreOrchestrator>[0]>({ ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   ...(["rigRepo", "snapshotRepo", "checkpointStore", "continuityStates", "podRepo"] as const).map((member): Row => ({
     site: "domain/snapshot-capture.ts", text: `SnapshotCapture: ${member} must share the same db handle`,
     act: (db, other) => new SnapshotCapture(partial<ConstructorParameters<typeof SnapshotCapture>[0]>({ ...on(db), [member]: on(other)[member] })),

@@ -140,6 +140,7 @@ import { outboxFarBindingSchema } from "./migrations/136_outbox_far_binding.js";
 import { seatCredentialsSchema } from "./migrations/137_seat_credentials.js";
 import { queueItemsCreatedIndexSchema } from "./migrations/138_queue_items_created_index.js";
 import { nodeTaskRefSchema } from "./migrations/139_node_task_ref.js";
+import { personaLaunchProvenanceSchema } from "./migrations/141_persona_launch_provenance.js";
 import { outboxReplaceKeySchema } from "./migrations/142_outbox_replace_key.js";
 import { pendingRenewalSchema } from "./migrations/143_pending_renewal.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
@@ -152,6 +153,7 @@ import { seatMessageSchema } from "./migrations/122_seat_message.js";
 export const RESERVED_MIGRATION_NAMES: Readonly<Record<string, string>> = {
   "115": "115_node_pda_binding.sql",
   "116": "116_pda_usage_entries.sql",
+  "141": "141_persona_launch_provenance.sql",
 };
 
 /** Ordered migrations; numbers may be reserved by independent changes (RESERVED_MIGRATION_NAMES). */
@@ -294,6 +296,7 @@ export const ALL_MIGRATIONS: Migration[] = [
   queueItemsCreatedIndexSchema,
   nodeTaskRefSchema,
   outboxNoSocketWaitSchema,
+  personaLaunchProvenanceSchema,
   outboxReplaceKeySchema,
   pendingRenewalSchema,
 ];

@@ -273,6 +273,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const warnings: string[] = [];
     let delivered = 0;
     const failed: Array<{ path: string; error: string }> = [...bootstrapRefusals];
+    const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
 
     for (const file of files) {
       try {
@@ -306,6 +307,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           }
         }
         delivered++;
+        if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
+          try { deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(content).digest("hex") }); }
+          catch (error) { console.error(`[openrig] persona digest unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+        }
       } catch (err) {
         if (file.required) {
           failed.push({ path: file.path, error: (err as Error).message });
@@ -316,7 +321,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { delivered, failed, ...(warnings.length ? { warnings } : {}) };
+    return { delivered, failed, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
   }
 
   async launchHarness(

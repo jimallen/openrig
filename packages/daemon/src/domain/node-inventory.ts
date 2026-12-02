@@ -433,6 +433,7 @@ export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>
 /** What the inventory is built from: the facts port, which also answers the seats' identity observations inside its one snapshot. */
 export interface SeatInventoryDeps {
   facts: SeatInventoryFacts;
+  personaRelease?: (nodeId: NodeId) => import("./persona-release-drift.js").PersonaReleaseDrift;
 }
 
 /** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
@@ -464,7 +465,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, personaRelease: d.personaRelease }),
     );
   });
 }
@@ -475,6 +476,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
  *  byte-identical by construction — the collapse changes only HOW the context +
  *  rows are fetched (per-rig vs batched), never how an entry is derived. */
 interface InventoryBuildContext {
+  personaRelease?: SeatInventoryDeps["personaRelease"];
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
   identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
@@ -528,6 +530,7 @@ function buildInventoryEntry(
   });
   return {
     nodeId: row.nodeId,
+    personaRelease: ctx.personaRelease?.(row.nodeId) ?? { state: "unknown", reason: "persona release assessment unavailable" },
     rigId: row.rigId,
     rigName: row.rigName,
     logicalId: row.logicalId,
@@ -624,6 +627,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       identityVerdicts: verdictsByRig.get(row.rigId) ?? new Map(),
       restoreOutcomes,
       orienteds,
+      personaRelease: d.personaRelease,
     });
     let list = out.get(row.rigId);
     if (!list) { list = []; out.set(row.rigId, list); }

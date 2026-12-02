@@ -11,7 +11,7 @@
 
 import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
 import nodePath from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { piTrust, yoloEnabled } from "./yolo-mode.js";
@@ -193,6 +193,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     const warnings: string[] = [];
     let delivered = 0;
     const failed: Array<{ path: string; error: string }> = [];
+    const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
 
     for (const file of files) {
       try {
@@ -227,6 +228,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
           }
         }
         delivered++;
+        if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
+          try { deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(content).digest("hex") }); }
+          catch (error) { console.error(`[openrig] persona digest unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+        }
       } catch (err) {
         if (file.required) {
           failed.push({ path: file.path, error: (err as Error).message });
@@ -234,7 +239,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { delivered, failed, ...(warnings.length ? { warnings } : {}) };
+    return { delivered, failed, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
   }
 
   async launchHarness(

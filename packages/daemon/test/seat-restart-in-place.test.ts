@@ -309,6 +309,28 @@ function world(options: WorldOptions = {}) {
 }
 
 describe("restart event selection", () => {
+  it("rotates the launch nonce on a same-session restart, leaving persona evidence unknown", async () => {
+    const w = world();
+    w.db.prepare("UPDATE bindings SET launch_nonce = 'old-nonce', persona_session_id = ? WHERE node_id = ?").run(w.session.id, w.node.id);
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "nonce" });
+    expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
+    const row = w.db.prepare("SELECT launch_nonce, persona_session_id FROM bindings WHERE node_id = ?").get(w.node.id) as { launch_nonce: string | null; persona_session_id: string | null };
+    expect(row.launch_nonce).toMatch(/^[a-f0-9]{32}$/);
+    expect(row.launch_nonce).not.toBe("old-nonce");
+    expect(row.persona_session_id).toBe(w.session.id);
+  });
+  it("keeps the restart running and unknown when its nonce write fails", async () => {
+    const w = world();
+    w.db.prepare("UPDATE bindings SET launch_nonce = 'old-nonce', persona_session_id = ?, covered_started_seq = 0 WHERE node_id = ?").run(w.session.id, w.node.id);
+    const generation = w.db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(w.node.id) as { generation_uuid: string };
+    w.db.prepare("INSERT INTO persona_launch_provenance (launch_nonce,node_id,occupant_generation,role_realpath,release_id,relative_path,digest) VALUES ('old-nonce', ?, ?, '/release/role', 'release', 'role', ?)").run(w.node.id, generation.generation_uuid, "a".repeat(64));
+    const { SqliteLaunchedPersona } = await import("../src/adapters/sqlite-launched-persona.js");
+    expect(new SqliteLaunchedPersona(w.db).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "known" });
+    w.db.exec("CREATE TRIGGER refuse_new_persona_nonce BEFORE UPDATE OF launch_nonce ON bindings BEGIN SELECT RAISE(FAIL, 'no provenance'); END");
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "nonce failure" });
+    expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
+    expect(new SqliteLaunchedPersona(w.db).launchedPersonaOf(w.node.id)).toMatchObject({ kind: "unknown" });
+  });
   it("records the newest started sequence rather than a newer finished event", () => {
     const w = world();
     const insert = w.db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)");

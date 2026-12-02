@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createTestApp, createFullTestDb } from "./helpers/test-app.js";
 import { validateAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
+import { parseStartupContextShape } from "../src/domain/seat-startup-source.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -14,6 +15,11 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("explicit role orientation", () => {
+  it("keeps the explicit role marker when a stored startup context is replayed", () => {
+    const role = { path: "role.md", absolutePath: "/release/role.md", ownerRoot: "/release", orientation: "role", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] };
+    expect(parseStartupContextShape({ projectionEntries: [], resolvedStartupFiles: [role], startupActions: [], runtime: "codex" }))
+      .toMatchObject({ ok: true, resolvedStartupFiles: [{ orientation: "role" }] });
+  });
   it("validates the marker and preserves it through normalization and startup layering", () => {
     const spec = { name: "worker", version: "1.0", startup: { files: [
       { path: "instructions.md", orientation: "role" }, { path: "setup.md" },

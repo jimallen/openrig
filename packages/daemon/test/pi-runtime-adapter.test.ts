@@ -800,7 +800,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
 // S4g: a Pi send_text startup file goes by the one send, the orchestrator's, which strips it (OF-160, OF-169: startup-pump.test.ts).
 describe("S4g: Pi send_text startup files go by the one send", () => {
   const file = {
-    path: "startup/pack.md", absolutePath: "/work/startup/pack.md", ownerRoot: "/work",
+    orientation: "role" as const, path: "startup/pack.md", absolutePath: "/work/startup/pack.md", ownerRoot: "/work",
     deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start"],
   };
 
@@ -810,6 +810,7 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
     const send = vi.fn(async () => undefined);
     const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never, send);
     expect(result).toMatchObject({ delivered: 1, failed: [] });
+    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/work/startup/pack.md", digest: "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1" });
     expect(send).toHaveBeenCalledWith("text");
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
@@ -820,6 +821,7 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
     const adapter = adapterWith(memFs({ "/work/startup/pack.md": "text" }), tmux);
     const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never);
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: NO_STARTUP_SEND }]);
+    expect(result.deliveredFiles).toBeUndefined();
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 });

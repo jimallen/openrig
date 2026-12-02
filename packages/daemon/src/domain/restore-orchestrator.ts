@@ -173,6 +173,8 @@ export interface NarrowLaunchResult {
 }
 
 interface RestoreOrchestratorDeps {
+  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
+  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   seatHistory?: SeatHistory;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
@@ -238,6 +240,8 @@ type RestoreSeatOpts = {
 };
 
 export class RestoreOrchestrator {
+  private readonly personaLaunchWriter: RestoreOrchestratorDeps["personaLaunchWriter"];
+  private readonly personaDeliveryEvidence: RestoreOrchestratorDeps["personaDeliveryEvidence"];
   readonly db: Database.Database;
   private readonly nativePermissions: NativePermissionStore;
   private readonly continuityStates: ContinuityStates;
@@ -274,6 +278,9 @@ export class RestoreOrchestrator {
 
   private readonly notifyHeldSeats: RestoreOrchestratorDeps["notifyHeldSeats"];
   constructor(deps: RestoreOrchestratorDeps) {
+    if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(deps.db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+    this.personaLaunchWriter = deps.personaLaunchWriter;
+    this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
     this.continuityStates = deps.continuityStates;
     this.startupStore = deps.startupStore;
     this.startupRecords = deps.startupStore.startupRecords;
@@ -1838,6 +1845,7 @@ export class RestoreOrchestrator {
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
             const startupOrch = new StartupOrchestrator({ seatWriter: this.seatWriter, guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, nativePermissions: this.nativePermissions, rigRepo: this.rigRepo, sessionRecords: this.sessionRecords, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter, host: this.host, launchLines: this.launchLines,
+              personaLaunchWriter: this.personaLaunchWriter, personaDeliveryEvidence: this.personaDeliveryEvidence,
               outboxPorts: this.outboxPorts, ...(this.startupSleep ? { sleep: this.startupSleep } : {}),
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), seatHistory: this.seatHistory });
             const replayAsRestore = baseStatus !== "fresh-primed";

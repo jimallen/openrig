@@ -337,11 +337,12 @@ describe("Codex runtime adapter", () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/file.md": "content" }), sleep: async () => {} });
     const file: ResolvedStartupFile = {
-      path: "file.md", absolutePath: "/rig/file.md", ownerRoot: "/rig",
+      orientation: "role", path: "file.md", absolutePath: "/rig/file.md", ownerRoot: "/rig",
       deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"],
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.delivered).toBe(1);
+    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/file.md", digest: "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73" });
     // No action-related methods called — only file delivery
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
@@ -1853,7 +1854,7 @@ describe("Codex runtime adapter", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = {
-      path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
+      orientation: "role", path: "rig-role", absolutePath: "/rig/rig-role", ownerRoot: "/rig",
       deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"],
     };
 
@@ -1861,6 +1862,7 @@ describe("Codex runtime adapter", () => {
 
     // StartupDeliveryResult contract: skip does NOT count as delivered.
     expect(result.delivered).toBe(0);
+    expect(result.deliveredFiles).toBeUndefined();
     expect(result.failed).toEqual([]);
     const store = (fs as unknown as { _store: Record<string, string> })._store;
     expect(store["/project/AGENTS.md"]).toBeUndefined();

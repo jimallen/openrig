@@ -4,6 +4,7 @@ import { AppliedLaunchObservationStore } from "../domain/applied-launch-observat
 import { handoverResultOf, type HandoverCommitInput, type HandoverPersistenceDependencies, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { writeSeatBinding } from "./sqlite-seat-binding.js";
+import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 
 export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
   private readonly appliedLaunchObservations: AppliedLaunchObservationStore;
@@ -27,6 +28,8 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
         reservedGeneration: input.occupantGeneration,
         origin: input.decision.origin,
       });
+      try { new SqlitePersonaLaunchWriter(this.db).beginOccupant(input.node.id, newSession.id); }
+      catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
       // workspaces-o9o.123: the mode the successor's conversation was launched in (a fork: the forked conversation's).
       if (input.codeMode !== undefined) this.deps.sessionRecords.recordCodeMode(newSession.id, input.codeMode);
       // W3: registerClaimedSession mints the successor generation. Only now may

@@ -91,6 +91,7 @@ export interface InPlaceRestartIo {
 }
 
 export interface InPlaceRestartDeps {
+  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   /** The host, for the home the thread-id read falls back to. */
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
   db: BetterSqlite3.Database;
@@ -667,6 +668,7 @@ export class CodexInPlaceRestart {
       db: this.deps.db, sessionRecords: this.deps.sessionRecords, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
       seat: seatId(target.seat.rigId, target.seat.logicalId), nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
       expectedResumeToken: report.conversationId, requireExactResumeLineage: true, listProcesses: this.listProcesses,
+      ...(this.deps.personaLaunchWriter ? { personaLaunch: { writer: this.deps.personaLaunchWriter, sessionId: target.sessionId } } : {}),
     });
     // The pane as the identity check just observed it: a respawn on hc mints a new terminal address, and the check has already
     // rebound the seat's binding to it. Reading the retiree's address here would observe its finished terminal.

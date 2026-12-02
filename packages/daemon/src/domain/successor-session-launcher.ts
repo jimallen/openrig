@@ -216,6 +216,8 @@ export class SuccessorSessionLauncher {
     onReplacementStarted?: () => void;
     /** Internal deferred-renewal check, called under the handover lease immediately before termination. */
     beforeTermination?: () => Promise<boolean>;
+    /** Persist the lifecycle start before the retiring process is touched. */
+    beforeReplacement: () => void;
     /** OPR.0.5.5.5 fork source: the successor launches as a NATIVE FORK of this
      *  resolved id (adapter forkSource seam) — it carries the incumbent's
      *  conversation from its first byte; the returned resume token is the NEW
@@ -338,6 +340,12 @@ export class SuccessorSessionLauncher {
         replacementStarted: false,
         message: `Could not resolve a tmux pane for departing session "${departingSession}".`,
       };
+    }
+
+    try { input.beforeReplacement(); }
+    catch (error) {
+      return { ok: false, code: "handover_start_unrecorded", step: "create_successor", replacementStarted: false,
+        message: `Could not record the handover start: ${error instanceof Error ? error.message : String(error)}` };
     }
 
     // 2. Terminate the retiree IN PLACE, then respawn the now-dead pane WITHOUT -k so native scrollback

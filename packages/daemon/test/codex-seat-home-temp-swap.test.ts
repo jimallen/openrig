@@ -100,7 +100,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
       seatCwdFault: () => null,
       sleep: async () => {},
     });
-    const result = await launcher.createSuccessor({
+    const result = await launcher.createSuccessor({ beforeReplacement: () => {},
       node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: mintSessionName("dev-impl@rig"),
       occupantGeneration: "g-1",

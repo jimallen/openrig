@@ -46,6 +46,7 @@ function storedRotation(db: Database.Database, nodeId: NodeId, expectedToken: st
 export async function rebindAndVerifyPaneIdentity(input: {
   db: Database.Database;
   sessionRecords: SessionRecords;
+  personaLaunch?: { writer: import("./persona-release-drift.js").PersonaLaunchWriter; sessionId: string };
   /** Where the observed identity is recorded (workspaces-pocg.10.5.6): the seat context's writer, by SeatId. */
   seatWriter: SeatWriter;
   tmux: PaneIdentityTmux;
@@ -62,6 +63,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   listProcesses?: NativeProcessLister;
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
+  if (input.personaLaunch && !input.personaLaunch.writer.sharesConnectionWith(input.db)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
   const observedAt = (input.now ?? (() => new Date()))().toISOString();
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
@@ -187,12 +189,16 @@ export async function rebindAndVerifyPaneIdentity(input: {
   // the same current binding. A non-green verdict remains applicable and
   // therefore keeps the public topology in attention_required.
   // The pane id the host reports is the terminal address for an hc seat: it belongs in `terminal_address`, never in `tmux_pane`.
-  input.sessionRecords.bind(input.nodeId, {
-    tmuxSession: input.sessionName,
-    ...(input.sessionRecords.bindingOf(input.nodeId)?.attachmentType === "hc"
-      ? { terminalAddress: pane.id }
-      : { tmuxPane: pane.id }),
-  });
+  const bind = () => {
+    input.sessionRecords.bind(input.nodeId, {
+      tmuxSession: input.sessionName,
+      ...(input.sessionRecords.bindingOf(input.nodeId)?.attachmentType === "hc"
+        ? { terminalAddress: pane.id }
+        : { tmuxPane: pane.id }),
+    });
+  };
+  if (input.personaLaunch) input.personaLaunch.writer.bindOccupant(input.nodeId, input.personaLaunch.sessionId, bind);
+  else bind();
   input.seatWriter.recordIdentityVerdict(input.seat, identityOfVerdict(verdict));
 
   if (verdict.verdict === "pane_missing") {

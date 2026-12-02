@@ -503,6 +503,7 @@ function startupContextOf(
   const startupFiles = parsed.resolvedStartupFiles.map((file) => ({
     kind: file.kind,
     path: file.path,
+    ...(file.orientation === "role" ? { orientation: "role" as const } : {}),
     deliveryHint: file.deliveryHint,
     required: file.required,
     appliesOn: file.appliesOn,
@@ -626,6 +627,7 @@ export function parseStartupContextShape(raw: { projectionEntries: unknown; reso
       deliveryHint: raw["deliveryHint"],
       required: raw["required"],
       appliesOn: raw["appliesOn"],
+      ...(raw["orientation"] === "role" ? { orientation: "role" as const } : {}),
       ...(raw["kind"] === "file" ? { kind: "file" as const } : {}),
       // The guarded-reader flag must survive the reload, or a relaunch reads the culture file unguarded.
       ...(raw["guardedRead"] === true ? { guardedRead: true as const } : {}),

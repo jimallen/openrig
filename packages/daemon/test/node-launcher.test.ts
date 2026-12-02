@@ -2,6 +2,7 @@ import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
 import { promises as fs } from "node:fs";
 import * as os from "node:os";
@@ -106,6 +107,7 @@ describe("NodeLauncher", () => {
     launchGenerations = testLaunchGenerations(db, sessionRegistry),
     host: HostEnvironment = { ...hostOfAdapter(tmux ?? {}), homeDir: () => fakeHomes, openrigHome: () => path.join(fakeHomes, "openrig") },   // the home the suite's beforeEach also names in OPENRIG_HOME
     seatCredentials?: SeatCredentials,
+    personaLaunchWriter?: SqlitePersonaLaunchWriter,
   ) {
     return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
       db,
@@ -118,6 +120,7 @@ describe("NodeLauncher", () => {
       tmuxOptionDefaults,
       shimFiles,
       ...(seatCredentials ? { seatCredentials } : {}),
+      ...(personaLaunchWriter ? { personaLaunchWriter } : {}),
     });
   }
 
@@ -129,6 +132,32 @@ describe("NodeLauncher", () => {
     });
     return { rig, node };
   }
+
+  it("commits a fresh persona nonce with the new occupant binding", async () => {
+    const { rig, node } = seedRigWithNode();
+    const writer = new SqlitePersonaLaunchWriter(db, () => "test-launch-nonce");
+    const launched = await createLauncher(undefined, undefined, undefined, undefined, undefined, undefined, undefined, writer).launchNode(rig.id, mintLogicalId("dev1-impl"));
+    expect(launched.ok).toBe(true);
+    expect(db.prepare("SELECT launch_nonce FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ launch_nonce: "test-launch-nonce" });
+  });
+
+  it("keeps launching and leaves persona unknown when the nonce writer fails", async () => {
+    const { rig, node } = seedRigWithNode();
+    const writer = new SqlitePersonaLaunchWriter(db);
+    const begin = vi.spyOn(writer, "beginOccupant").mockImplementation(() => { throw new Error("provenance unavailable"); });
+    const launched = await createLauncher(undefined, undefined, undefined, undefined, undefined, undefined, undefined, writer).launchNode(rig.id, mintLogicalId("dev1-impl"));
+    expect(launched.ok).toBe(true);
+    expect(begin).toHaveBeenCalledOnce();
+    expect(db.prepare("SELECT launch_nonce FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ launch_nonce: null });
+  });
+
+  it("refuses a persona writer on another database before launching", () => {
+    const other = createFullTestDb();
+    try {
+      expect(() => createLauncher(undefined, undefined, undefined, undefined, undefined, undefined, undefined, new SqlitePersonaLaunchWriter(other)))
+        .toThrow("NodeLauncher: personaLaunchWriter must share the same db handle");
+    } finally { other.close(); }
+  });
 
   it("refuses a relative shared Codex home before creating a session", async () => {
     const rig = rigRepo.createRig("relative-home-rig");

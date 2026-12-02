@@ -1,5 +1,14 @@
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
+import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
+import { NodePersonaDeliveryEvidence } from "../src/adapters/node-persona-delivery-evidence.js";
+import { NodeDeployedAgentsRelease } from "../src/adapters/node-deployed-agents-release.js";
+import { evaluatePersonaReleaseDrift } from "../src/domain/persona-release-drift.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -143,7 +152,7 @@ describe("StartupOrchestrator", () => {
   });
 
   function createOrchestrator(
-    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number },
+    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
   ): StartupOrchestrator {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
@@ -154,6 +163,8 @@ describe("StartupOrchestrator", () => {
       eventBus,
       tmuxAdapter: normalized.tmux ?? tmux,
       readFile: normalized.readFile,
+      personaLaunchWriter: normalized.personaLaunchWriter,
+      personaDeliveryEvidence: normalized.personaDeliveryEvidence,
       readinessSettings: normalized.readinessSettings ?? ({
         resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }),
       } as unknown as Pick<SettingsStore, "resolveOne">),
@@ -194,6 +205,58 @@ describe("StartupOrchestrator", () => {
       ...overrides,
     };
   }
+
+  it("records the delivered role digest only for the committed session after launch succeeds", async () => {
+    const seed = seedSession();
+    const recordDelivered = vi.fn();
+    const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const mapped = { roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) };
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: mapped.digest }] })) });
+    const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => mapped } }).startNode(makeInput(seed, { adapter }));
+    expect(result.ok).toBe(true);
+    expect(recordDelivered).toHaveBeenCalledOnce();
+    expect(recordDelivered).toHaveBeenCalledWith(seed.nodeId, "nonce", expect.objectContaining(mapped));
+  });
+
+  it("never claims a newly delivered role for an exact resume", async () => {
+    const seed = seedSession(); const recordDelivered = vi.fn();
+    const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: "a".repeat(64) }] })) });
+    const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: mapper }).startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "native-original" }));
+    expect(result.ok).toBe(true);
+    expect(recordDelivered).not.toHaveBeenCalled();
+  });
+
+  it("does not claim persona delivery when the harness launch was skipped", async () => {
+    const seed = seedSession(); const recordDelivered = vi.fn();
+    const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: "a".repeat(64) }] })) });
+    const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: mapper }).startNode(makeInput(seed, { adapter, skipHarnessLaunch: true }));
+    expect(result.ok).toBe(true);
+    expect(recordDelivered).not.toHaveBeenCalled();
+  });
+
+  it("reports current then drifted from a privately delivered role and a moved release", async () => {
+    const seed = seedSession(); const root = mkdtempSync(join(tmpdir(), "persona-startup-"));
+    try {
+      const a = join(root, "release-a"), b = join(root, "release-b"), current = join(root, "current");
+      mkdirSync(a); mkdirSync(b); writeFileSync(join(a, "role.md"), "old role"); writeFileSync(join(b, "role.md"), "new role"); symlinkSync(a, current);
+      sessionRegistry.updateBinding(seed.nodeId, { tmuxSession: "r01-impl" });
+      const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-a");
+      db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
+      const role: ResolvedStartupFile = { path: "role.md", absolutePath: join(a, "role.md"), ownerRoot: a, orientation: "role", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] };
+      const digest = createHash("sha256").update("old role").digest("hex");
+      const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: role.absolutePath, digest }] })) });
+      const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: new NodePersonaDeliveryEvidence(current) }).startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role] }));
+      expect(result.ok).toBe(true);
+      const ports = { launched: new SqliteLaunchedPersona(db), deployed: new NodeDeployedAgentsRelease(current) };
+      expect(evaluatePersonaReleaseDrift(seed.nodeId, ports)).toMatchObject({ state: "current" });
+      unlinkSync(current); symlinkSync(b, current);
+      expect(evaluatePersonaReleaseDrift(seed.nodeId, ports)).toMatchObject({ state: "drifted", launchedRelease: "release-a", currentRelease: "release-b" });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 
   it.each([false, true])("returns projection and delivery warnings on launch outcomes (fails=%s)", async fails => {
     const seed = seedSession();

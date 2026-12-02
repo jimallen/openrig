@@ -3,6 +3,7 @@ import type { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
@@ -19,6 +20,7 @@ import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -300,6 +302,52 @@ describe("createDaemon startup composition", () => {
     expect(Array.isArray(body)).toBe(true);
 
     db.close();
+  });
+
+  it("the composed node route reports unknown persona provenance for an old seat", async () => {
+    const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("persona-test");
+      daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
+      const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
+      expect(response.status).toBe(200);
+      const body = await response.json() as Array<{ logicalId: string; personaRelease: { state: string } }>;
+      expect(body.find(entry => entry.logicalId === "dev.worker")?.personaRelease.state).toBe("unknown");
+      const health = await daemon.app.request("/api/health");
+      expect(health.status).toBe(200);
+      const healthBody = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      expect(healthBody.coverage.find(row => row.source === "seat-persona-release")?.reason).toContain("dev.worker@persona-test");
+    } finally { daemon.db.close(); }
+  });
+
+  it("the composed node route and health use the current release for a recorded persona", async () => {
+    const fixtureHome = process.env["OPENRIG_HOME"];
+    if (!fixtureHome || !fixtureHome.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture")) || os.homedir() !== `${fixtureHome}-user-home`) throw new Error("private fixture home required");
+    const releases = path.join(os.homedir(), ".agents-release");
+    const a = path.join(releases, "release-a"), b = path.join(releases, "release-b"), current = path.join(releases, "current");
+    fs.mkdirSync(a, { recursive: true }); fs.mkdirSync(b, { recursive: true });
+    fs.writeFileSync(path.join(a, "role.md"), "old role"); fs.writeFileSync(path.join(b, "role.md"), "new role"); fs.symlinkSync(a, current);
+    const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+    try {
+      const rig = daemon.deps.rigRepo.createRig("persona-live-fixture");
+      const node = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
+      const session = daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@persona-live-fixture"));
+      daemon.deps.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName });
+      const generation = daemon.db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(node.id) as { generation_uuid: string };
+      const writer = new SqlitePersonaLaunchWriter(daemon.db, () => "nonce-test");
+      writer.beginOccupant(node.id, session.id);
+      writer.recordDelivered(node.id, "nonce-test", { occupantGeneration: generation.generation_uuid, roleRealpath: path.join(a, "role.md"), releaseId: "release-a", relativePath: "role.md", digest: createHash("sha256").update("old role").digest("hex") });
+      const readNode = async () => {
+        const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
+        return (await response.json() as Array<{ personaRelease: { state: string } }>)[0]?.personaRelease.state;
+      };
+      expect(await readNode()).toBe("current");
+      fs.unlinkSync(current); fs.symlinkSync(b, current);
+      expect(await readNode()).toBe("drifted");
+      const health = await daemon.app.request("/api/health");
+      const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      expect(body.coverage.find(row => row.source === "seat-persona-release")?.reason).toContain("dev.worker@persona-live-fixture");
+    } finally { daemon.db.close(); fs.rmSync(releases, { recursive: true, force: true }); }
   });
 
   it("createDaemon queue validation accepts first-class human seats without a materialized kernel rig", async () => {

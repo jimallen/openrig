@@ -698,6 +698,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       // null (not absent) when the daemon predates the field.
       nodeId: n.nodeId ?? null,
       seatCredentialReady: n.seatCredentialReady ?? null,
+      ...(n.personaRelease ? { personaRelease: n.personaRelease } : {}),
       canonicalSessionName: n.canonicalSessionName,
       // Slice 13 fix 2 — host attribution rides the compact projection too; a
       // projected roster must stay attributable or partial reads as authoritative.
@@ -1340,6 +1341,10 @@ async function handleNodes(
   // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the
   // daemon names when the seat's terminal has ended.
   for (const n of humanList as NodeEntry[]) {
+    if (n.personaRelease && typeof n.personaRelease === "object" && "state" in n.personaRelease) {
+      const persona = n.personaRelease as { state: string; reason?: string };
+      console.log(`Persona (${n.canonicalSessionName ?? n.logicalId}): ${persona.state}${persona.reason ? `: ${persona.reason}` : ""}`);
+    }
     if (n.startupStatus === "attention_required" && (n.latestError?.includes("rig seat continue ") || n.latestError?.includes("rig seat launch "))) {
       console.log(`Startup details (${n.canonicalSessionName ?? n.logicalId}): ${n.latestError}`);
     }

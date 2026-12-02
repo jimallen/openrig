@@ -537,6 +537,7 @@ export class SeatHandoverService {
         node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
         departingSessionName: latestSession.session_name,
         ...(beforeTermination ? { beforeTermination } : {}),
+        beforeReplacement: () => { this.eventBus.emit({ type: "seat.handover_started", rigId: statusResult.status.rig_id, nodeId: node.id, logicalId: statusResult.status.logical_id, sessionName: latestSession.session_name }); },
         occupantGeneration,
         ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
         // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
