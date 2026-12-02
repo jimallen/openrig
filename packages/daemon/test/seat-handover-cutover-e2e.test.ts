@@ -1,5 +1,5 @@
 import { seatPersistence } from "./helpers/seat-persistence.js";
-import { hostOfAdapter } from "./helpers/host-environment.js";
+import { launchHostOf } from "./helpers/host-environment.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -92,7 +92,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         };
         const service = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
           ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
-          tmuxAdapter: adapter, host: hostOfAdapter(adapter), runtimeAdapters: { codex: marker as any },
+          tmuxAdapter: adapter, host: launchHostOf(adapter), runtimeAdapters: { codex: marker as any },
           predecessorRecapResolver: () => ({ recap: [{ role: "user", content: "finish A5" }, { role: "assistant", content: "A5 landed; handing to v2" }], recordPath: "/tmp/pred-record.jsonl" }),
           readinessTimeoutMs: 3000, sleep,
           seatCwdFault: () => null, // fixture seat folders are fake paths
