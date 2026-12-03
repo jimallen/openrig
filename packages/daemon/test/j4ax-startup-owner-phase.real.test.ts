@@ -43,7 +43,10 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
     expect(spawned?.stdout()).not.toContain("database ownership claim complete");
     ownership.release();
     const result = await settled;
-    if (result.error) throw result.error;
+    if (result.error) {
+      if (result.error instanceof Error) throw result.error;
+      throw new Error(String(result.error));
+    }
     expect(result.daemon?.stdout()).toMatch(/\[startup\] \S+ database ownership claim complete/);
   } finally {
     ownership.release();
