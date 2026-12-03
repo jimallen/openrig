@@ -8,6 +8,26 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 
 describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
+  it("retains malformed completion text as evidence that a failed launch reached startup", () => {
+    const db = createFullTestDb();
+    try {
+      const setup = createTestApp(db); const rig = setup.rigRepo.createRig("ij3o-damaged-time");
+      const node = setup.rigRepo.addNode(rig.id, logicalId("seat"), { runtime: "claude-code" });
+      const first = setup.sessionRegistry.registerSession(node.id, sessionName("seat@ij3o-damaged-time"));
+      const second = setup.sessionRegistry.registerSession(node.id, sessionName("seat@ij3o-damaged-time"));
+      const [old, current] = [first, second].sort((a, b) => a.id.localeCompare(b.id));
+      if (!old || !current) throw new Error("two sessions required");
+      db.prepare("UPDATE sessions SET status='exited', resume_type='claude_id', resume_token='old-token', startup_status='ready' WHERE id=?").run(old.id);
+      db.prepare("UPDATE sessions SET status='detached', resume_type=NULL, resume_token=NULL, startup_status='failed', startup_completed_at='damaged', fresh_start=0 WHERE id=?").run(current.id);
+      const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
+      const live = setup.rigRepo.getRig(rig.id)!; const events = setup.eventBus.eventLog; const occupants = setup.sessionRegistry.sessionRecords;
+      const reader = new SqliteRehydrateSnapshotFacts(db); const rows = reader.sessionsOfRig(rig.id);
+      const recorded = readFreshOccupantRelations(occupants, events, rig.id);
+      expect(rows.find((row) => row.id === current.id)?.startupCompletedAt).toEqual({ at: null, text: "damaged" });
+      expect(legacyMatch(db, events, live, snapshot, occupants)).toBe(true);
+      expect(decideSnapshotOccupants(live, snapshot, rows, recorded)).toBe(true);
+    } finally { db.close(); }
+  });
   it("keeps the empty-rig match and the no-nodes blocker", () => {
     const db = createFullTestDb();
     try {
@@ -22,7 +42,7 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
       expect(decideRehydrateEligibility(live, facts, recorded)).toEqual({ ok: false, blockers: ["rig has no nodes to rehydrate"] });
     } finally { db.close(); }
   });
-  it.each(["running", "detached", "exited", "superseded", "stopped", "failed-launch", "ambiguous", "with-context", "no-token"])("agrees for %s history", (state) => {
+  it.each(["running", "detached", "exited", "superseded", "stopped", "failed-launch", "ambiguous", "with-context", "no-token", "damaged-completion", "empty-completion"])("agrees for %s history", (state) => {
     const db = createFullTestDb();
     try {
       const setup = createTestApp(db); const rig = setup.rigRepo.createRig(`ij3o-${state}`);
@@ -31,10 +51,13 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
       db.prepare("UPDATE sessions SET resume_type='claude_id', resume_token='old-token', startup_status='ready' WHERE id=?").run(old.id);
       const prior = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
       const current = setup.sessionRegistry.registerSession(node.id, sessionName(`seat@ij3o-${state}`));
-      const status = state === "stopped" ? "exited" : ["failed-launch", "ambiguous", "with-context", "no-token"].includes(state) ? "detached" : state;
+      const status = state === "stopped" ? "exited" : ["failed-launch", "ambiguous", "with-context", "no-token", "damaged-completion", "empty-completion"].includes(state) ? "detached" : state;
       db.prepare("UPDATE sessions SET status=?, resume_type=?, resume_token=?, startup_status=?, intentionally_stopped=? WHERE id=?")
         .run(status, state === "failed-launch" || state === "no-token" ? null : "claude_id", state === "failed-launch" || state === "no-token" ? null : "current-token", state === "failed-launch" ? "failed" : "ready", state === "stopped" ? 1 : 0, current.id);
       if (state === "ambiguous") db.prepare("UPDATE sessions SET status='detached' WHERE id=?").run(old.id);
+      if (state === "damaged-completion" || state === "empty-completion") {
+        db.prepare("UPDATE sessions SET startup_status='failed', startup_completed_at=?, resume_type=NULL, resume_token=NULL WHERE id=?").run(state === "empty-completion" ? "" : "damaged", current.id);
+      }
       if (state === "with-context") {
         db.prepare("UPDATE sessions SET resume_type=NULL, resume_token=NULL WHERE node_id=?").run(node.id);
         db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
@@ -46,7 +69,7 @@ describe("ij3o: full persisted rows and old/new rehydrate decisions", () => {
       const facts = { sessions, activeSessions: reader.activeSessionsOfNodes(live.nodes.map((n) => n.id)), startupContexts: new Set(live.nodes.filter((n) => reader.hasStartupContext(n.id)).map((n) => n.id)) };
       expect(sessions.length).toBeGreaterThanOrEqual(2);
       expect(sessions.map((row) => row.id)).toEqual(expect.arrayContaining([old.id, current.id]));
-      expect(sessions).toEqual(db.prepare(`SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
+      expect(sessions.map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }))).toEqual(db.prepare(`SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
         s.startup_status AS startupStatus, s.startup_completed_at AS startupCompletedAt, s.fresh_start AS freshStart,
         s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
         FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`).all(rig.id));

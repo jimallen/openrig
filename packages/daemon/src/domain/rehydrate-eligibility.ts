@@ -33,8 +33,10 @@ export function matchesSnapshotOccupants(
 
 /** Pure snapshot decision over the complete stored rows and occupant relation. */
 export function decideSnapshotOccupants(
-  rig: RigWithRelations, snapshot: Snapshot, rows: RehydrateSessionRow[], recorded: ReturnType<typeof readFreshOccupantRelations>,
+  rig: RigWithRelations, snapshot: Snapshot, storedRows: RehydrateSessionRow[], recorded: ReturnType<typeof readFreshOccupantRelations>,
 ): boolean {
+  // The legacy failed-launch rule tests whether the stored text is present, even if it is not a parseable instant.
+  const rows = storedRows.map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }));
   // A clean down exits the fresh occupant without revoking its relation.
   // Keep that row for snapshot comparison, but exclude unrelated exited history.
   // OF-255: a row a LATER deliberate stop of the same seat ended behind is not the seat's occupant (the capture drops it too).
@@ -125,7 +127,7 @@ export function decideRehydrateEligibility(
   // OF-260: the seat the capture records as having NO occupant (its fresh successor was stopped, or a deliberate stop came after
   // its last live row) and whose history holds a resume token is stopped for a decision by restore, which starts nothing in
   // it. It needs no startup context or live token, so it cannot make the rig ineligible. The rule is the capture's own.
-  const allRows = facts.sessions;
+  const allRows = facts.sessions.map((row) => ({ ...row, startupCompletedAt: row.startupCompletedAt?.text ?? null }));
   const stoppedIds = new Set(allRows.filter((row) => row.status === "exited" && row.stopMark === 1).map((row) => row.id));
   const occupantRows = markDeliberateStops(allRows, stoppedIds);
   // OF-263: likewise a seat whose occupant is ambiguous: restore fails that seat before starting anything in it.
