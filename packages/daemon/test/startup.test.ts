@@ -392,17 +392,18 @@ describe("createDaemon startup composition", () => {
         expect(oldRuntimeSeats.find(entry => entry.logicalId === logicalId)?.conversationSize).toEqual({ state: "unknown", reason: "no record path" });
       }
     } finally {
-      daemon?.db.close();
+      try { daemon?.db.close(); } finally {
+        if (priorThreshold === undefined) delete process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
+        else process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = priorThreshold;
+        if (priorCodexHome === undefined) delete process.env["CODEX_HOME"];
+        else process.env["CODEX_HOME"] = priorCodexHome;
+      }
       // The suite's private fixture-home cleanup owns the sidecar directory.
       fs.writeFileSync(sidecar, "{}");
-      for (const file of [record, path.join(dir, "state_5.sqlite"), path.join(dir, "state_5.sqlite-wal"), path.join(dir, "state_5.sqlite-shm")]) {
+      for (const file of [record, path.join(dir, "config.toml"), path.join(dir, "state_5.sqlite"), path.join(dir, "state_5.sqlite-wal"), path.join(dir, "state_5.sqlite-shm")]) {
         if (fs.existsSync(file)) fs.unlinkSync(file);
       }
       fs.rmdirSync(dir);
-      if (priorThreshold === undefined) delete process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
-      else process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = priorThreshold;
-      if (priorCodexHome === undefined) delete process.env["CODEX_HOME"];
-      else process.env["CODEX_HOME"] = priorCodexHome;
     }
   });
 
