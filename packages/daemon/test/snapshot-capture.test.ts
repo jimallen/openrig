@@ -89,6 +89,18 @@ describe("SnapshotCapture", () => {
     } finally { readStops.mockRestore(); }
   });
 
+  it("serializes the original session row after using the deliberate-stop mark for occupant derivation", () => {
+    const { rig, n1 } = seedRig();
+    const row = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
+    sessionRegistry.markIntentionallyStopped(row.id);
+    const expectedRows = new SqliteSessionRecords(db).sessionsOfRig(rig.id);
+    expect(expectedRows).toHaveLength(1);
+    expect(sessionRegistry.sessionRecords.deliberatelyStoppedIdsOfRig(rig.id)).toEqual(new Set([row.id]));
+    const snap = capture.captureSnapshot(rig.id, "auto-rehydrate");
+    expect(snap.data.sessions).toEqual(expectedRows);
+    expect(snap.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "absent" });
+  });
+
   it("does not collapse a dangling current effect into a never-occupied seat", () => {
     expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
   });
