@@ -38,9 +38,11 @@ export const SWEEP_FIELD_MAX = 240;
 /** `rig worktree gc`'s age floor in the next command: the example its own opt-in error gives. A suggestion only: the command is a dry run. */
 export const SWEEP_GC_OLDER_THAN = "24h";
 /** The notice's one line on its gc rows (workspaces-2kk9 U2): what gc's dry run reports, how to remove, and which branch it judges against.
- *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels, `git worktree remove` never --force, no branch deleted. */
-export const SWEEP_GC_NOTE = "Each `rig worktree gc ... --dry-run` command marks its repo's trees REMOVE or KEEP, each with its reason; nothing is removed. "
-  + "The same command without --dry-run removes exactly the trees it marks REMOVE (git worktree remove, never --force; their branches stay). "
+ *  Every claim is gc's own behaviour (packages/cli/src/worktree-gc.ts): REMOVE/KEEP labels with a reason under each KEEP only, a run that reads
+ *  every tree afresh (so a removal run re-checks, never replays the preview), `git worktree remove` never --force, no branch deleted
+ *  (verify-qa2 F1 and F2, measured on the installed gc). */
+export const SWEEP_GC_NOTE = "Each `rig worktree gc ... --dry-run` command marks its repo's trees REMOVE or KEEP, with the reason for each KEEP, and removes nothing. "
+  + "The same command without --dry-run checks every tree again and removes those it then finds removable (git worktree remove, never --force; their branches stay). "
   + "Its --into is the repo's origin/HEAD: where this rig integrates into another branch, name that branch instead.";
 /** The most rows one notice lists; the rest are counted. */
 export const SWEEP_ROWS_MAX = 200;

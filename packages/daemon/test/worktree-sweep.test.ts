@@ -182,8 +182,10 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     expect(lines.filter((l) => l === SWEEP_GC_NOTE)).toHaveLength(1);
     expect(lines.indexOf(SWEEP_GC_NOTE)).toBeGreaterThan(lines.indexOf("path | owner | class | why | command"));
     expect(lines.indexOf(SWEEP_GC_NOTE)).toBeLessThan(lines.indexOf("footer"));
-    expect(SWEEP_GC_NOTE).toContain("REMOVE or KEEP");
-    expect(SWEEP_GC_NOTE).toContain("without --dry-run removes exactly the trees it marks REMOVE");
+    expect(SWEEP_GC_NOTE).toContain("REMOVE or KEEP, with the reason for each KEEP, and removes nothing");
+    // verify-qa2 F1/F2: a REMOVE line has no reason, and a removal run re-checks every tree rather than replaying the preview.
+    expect(SWEEP_GC_NOTE).toContain("without --dry-run checks every tree again and removes those it then finds removable");
+    expect(SWEEP_GC_NOTE).not.toMatch(/exactly|each with its reason/);
     expect(SWEEP_GC_NOTE).toContain("never --force");
     expect(SWEEP_GC_NOTE).toContain("name that branch instead");
     expect(withGc.fingerprint.includes(SWEEP_GC_NOTE)).toBe(false);
