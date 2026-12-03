@@ -16,9 +16,9 @@ it("finishes wake recovery before starting the pump or native sender", async () 
   delete process.env.OPENRIG_PORT;
   process.env.OPENRIG_NO_KERNEL = "1";
   const events: string[] = [];
-  const recover = Reflect.get(QueueRepository.prototype, "reconcileAbandonedWakeIntents") as QueueRepository["reconcileAbandonedWakeIntents"];
-  const start = Reflect.get(MessagePump.prototype, "start") as MessagePump["start"];
-  const sweep = Reflect.get(ClaudeNativeInbox.prototype, "sweep") as ClaudeNativeInbox["sweep"];
+  const recover = Reflect.get(QueueRepository.prototype, "reconcileAbandonedWakeIntents");
+  const start = Reflect.get(MessagePump.prototype, "start");
+  const sweep = Reflect.get(ClaudeNativeInbox.prototype, "sweep");
   const recoverySpy = vi.spyOn(QueueRepository.prototype, "reconcileAbandonedWakeIntents").mockImplementation(function (this: QueueRepository, ...args) {
     const result = recover.apply(this, args);
     events.push("recovered");
