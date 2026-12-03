@@ -32,7 +32,7 @@ it("uses the current Codex seat home even when the shared home has a conflicting
   populate(seatHome, record);
   let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
   try {
-    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     const rig = daemon.deps.rigRepo.createRig("qa-conversation");
     const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("dev.codex"), { runtime: "codex" });
     const current = daemon.deps.sessionRegistry.registerSession(node.id, name);
@@ -74,7 +74,7 @@ it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
   fs.writeFileSync(sidecar, JSON.stringify({ ready: true, launchId: "old-launch", updatedAt: "2020-01-01T00:00:00.000Z", sessionFile: record }));
   let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
   try {
-    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+    daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     const rig = daemon.deps.rigRepo.createRig("qa-conversation");
     const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("dev.pi"), { runtime: "pi" });
     const prior = daemon.deps.sessionRegistry.registerSession(node.id, name);
