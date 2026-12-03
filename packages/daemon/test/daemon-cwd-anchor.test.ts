@@ -5,6 +5,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { anchorDaemonCwd } from "../src/daemon-cwd-anchor.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
 
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
@@ -60,6 +62,17 @@ describe("daemon cwd anchor (OF-31)", () => {
       OPENRIG_DB: "/launch/state/x.sqlite", RIGGED_HOME: "/launch/rh", OPENRIG_WORKSPACE_ROOT: "/launch/ws",
       OPENRIG_TOPOLOGY_ROOT: "/abs/topo", OPENRIG_PROGRESS_SCAN_ROOTS: "a:b", OPENRIG_PORT: "7433", OTHER_DIR: "keep",
     });
+  });
+
+  // workspaces-5nd1: started from a relative cwd, as `rig daemon start` is, OPENRIG_TRANSPORT_CODEX_SOCKET=true is the setting's value,
+  // not "<cwd>/true" (which the store rejected, falling back to the default off). Control: OPENRIG_DB beside it is still rebased.
+  it("leaves OPENRIG_TRANSPORT_CODEX_SOCKET=true as it is, and the settings store then reads transport.codex_socket as true from env", () => {
+    const env: NodeJS.ProcessEnv = { OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_DB: "state/x.sqlite" };
+    anchorDaemonCwd(env, { cwd: () => "/launch", chdir: () => {}, home: () => "/home/u" });
+    expect(env).toEqual({ OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_DB: "/launch/state/x.sqlite" });
+    const file: SettingsFile = { path: "/mem/.openrig/config.json", read: () => ({ ok: false, problem: "missing", message: "no config.json" }),
+      exists: () => false, write: () => { throw new Error("never written"); }, remove: () => undefined };
+    expect(new SettingsStore(file, "/mem", env).resolveOne("transport.codex_socket")).toMatchObject({ value: true, source: "env" });
   });
 
   it("does not rewrite :memory:, ~ or file: values", () => {

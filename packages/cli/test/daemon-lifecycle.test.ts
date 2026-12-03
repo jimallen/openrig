@@ -1634,6 +1634,14 @@ describe("buildDaemonEnv caller-relative paths (OF-31)", () => {
     expect(env["OPENRIG_FOO"]).toBe("bar");
   });
 
+  // workspaces-5nd1: OPENRIG_TRANSPORT_CODEX_SOCKET is a boolean setting whose name ends in _SOCKET; it reached the daemon as
+  // "<cwd>/true" and the override was rejected. Control: a path-valued name in the same env is still rebased.
+  it("leaves the transport.codex_socket boolean alone, while a path-valued name beside it is rebased", () => {
+    const env = buildDaemonEnv({ OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_HOME: "rh" }, opts());
+    expect(env["OPENRIG_TRANSPORT_CODEX_SOCKET"]).toBe("true");
+    expect(env["OPENRIG_HOME"]).toBe(path.resolve("rh"));
+  });
+
   it("does not turn :memory:, ~ or file: values into cwd-relative paths", () => {
     expect(buildDaemonEnv({}, opts({ db: ":memory:" }))["OPENRIG_DB"]).toBe(":memory:");
     const env = buildDaemonEnv({ OPENRIG_HOME: "~/x", OPENRIG_SKILLS_ROOT: "file:y" }, opts());
