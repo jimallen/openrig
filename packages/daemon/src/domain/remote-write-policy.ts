@@ -28,7 +28,7 @@ export type RequestAction =
   | "credential-read"
   /** It changes state. */
   | "write"
-  /** It changes state, and its handler checks the local activity hook token itself (domain/hook-checked-post-routes.ts): from loopback the
+  /** It changes state, and its handler checks the local activity hook token itself: from loopback the
    *  gate leaves it to that check; beyond loopback it is a write (workspaces-lxf5). */
   | "hook-checked-write"
   /** Another host asks to pair: the one write it can make before it holds any token of this daemon. It creates a human-approved

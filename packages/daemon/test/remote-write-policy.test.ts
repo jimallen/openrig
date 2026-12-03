@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { writeVerdict } from "../src/domain/remote-write-policy.js";
 import { requestAction } from "../src/middleware/auth-bearer-token.js";
-import { HOOK_CHECKED_POST_ROUTES } from "../src/domain/hook-checked-post-routes.js";
+import { HOOK_CHECKED_POST_ROUTES } from "../src/middleware/hook-checked-post-routes.js";
 import { activityRoutes } from "../src/routes/activity.js";
 
 describe("writeVerdict (the pure rule)", () => {

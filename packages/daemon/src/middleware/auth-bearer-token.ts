@@ -22,7 +22,7 @@ import { isTailnetAddress, tailnetAddressAmong } from "../domain/tailnet-address
 import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
-import { isHookCheckedPostRoute } from "../domain/hook-checked-post-routes.js";
+import { isHookCheckedPostRoute } from "./hook-checked-post-routes.js";
 import { isPairingPollRoute } from "../domain/pairing-poll-route.js";
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
@@ -183,7 +183,7 @@ const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** The anti-corruption step for the write rule: an HTTP method and path become a domain action. A trailing slash is folded first, so the
  *  gate never decides by it (the router then decides whether that path exists). Only POST to the pairing request route is it; a POST to a
- *  hook-checked activity route (domain/hook-checked-post-routes.ts) is a hook-checked write (workspaces-lxf5); a POST to a route of the
+ *  hook-checked activity route (middleware/hook-checked-post-routes.ts) is a hook-checked write (workspaces-lxf5); a POST to a route of the
  *  daemon's read-only list (domain/read-only-post-routes.ts) is a read or a credential read; any other
  *  method on those paths writes (fail closed). */
 export function requestAction(method: string, path: string): RequestAction {
