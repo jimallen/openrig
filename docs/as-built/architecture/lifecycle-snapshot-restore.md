@@ -108,9 +108,11 @@ All under `packages/daemon/src/domain/`:
   splits a snapshot's nodes into intended and excluded (§3).
 - `restore-attempt-receipt.ts` — `deriveRestoreAttemptReceipt` (`:42`), the
   read-only per-attempt receipt (§4).
-- `rehydrate-eligibility.ts` — `snapshotMatchesCurrentOccupants` (`:20`) and
-  `assessCurrentStateRehydrateEligibility` (`:69`), shared by `routes/up.ts`
-  and `routes/restore-check.ts`.
+- `rehydrate-snapshot-facts.ts` — the `RehydrateSnapshotFacts` port supplies
+  stored and active session rows and startup-context presence for rehydrate.
+- `rehydrate-eligibility.ts` — the pure `decideSnapshotOccupants` and
+  `decideRehydrateEligibility` decisions, shared by `routes/up.ts` and the
+  restore-check composition.
 - `active-occupant.ts` — the shared rule for which snapshot session row is a
   node's occupant (`resolveActiveSnapshotSession`, `:73`).
 
@@ -261,7 +263,7 @@ cited here by number with the code that carries them):
 - `rig up <rig-name> --plan` is a read-only restore preview that never
   captures a snapshot (`routes/up.ts:127`).
 - If no usable snapshot exists, or the chosen one names an older occupant
-  (`snapshotMatchesCurrentOccupants`, `routes/up.ts:110`), `rig up` captures
+  (the `decideSnapshotOccupants` decision over `RehydrateSnapshotFacts`), `rig up` captures
   an `auto-rehydrate` snapshot of current DB state when that state is
   eligible (`routes/up.ts:137–146`). Otherwise it errors with code
   `no_snapshot` and guidance ("… current DB state is insufficient for
