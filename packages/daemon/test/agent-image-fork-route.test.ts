@@ -397,6 +397,23 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(existsSync(join(libRoot, "lookup-throw"))).toBe(false);
       });
 
+      it("a lookup failure after a seat is created names the unknown seat and rig while cleaning the image", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const lib = newLib();
+        let lookups = 0;
+        const targetRig = () => { if (++lookups === 1) return { name: "dst", seats: new Set<string>() }; throw new Error("lookup unavailable"); };
+        const addMember = addMemberThen(() => { dstSeats.add("dev.forked"); return Promise.resolve({ ok: false, code: "materialize_error", message: "launch failed" }); });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission, targetRig });
+        const res = await forkKeepingImage(app, "unknown-seat");
+        const body = await res.json() as { ok?: boolean; message?: string; image?: unknown };
+        expect(res.status).toBe(500);
+        expect(body.ok).toBe(false);
+        for (const text of ["unknown", "dst", "dev.forked", "lookup unavailable"]) expect(body.message).toContain(text);
+        expect(body.image).toBeUndefined();
+        expect(dstSeats.has("dev.forked")).toBe(true);
+        expect(existsSync(join(libRoot, "unknown-seat"))).toBe(false);
+      });
+
       it("a refused fork pins nothing of a same-named image in another root (QA_R2_COLLISION)", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
         const workspace = join(tmp, "workspace");

@@ -101,7 +101,8 @@ Examples:
           console.error(msg);
           if (data.retainedSeat && data.image?.pinned) {
             console.error(`Kept seat: ${data.retainedSeat}; kept image: ${data.image.name} v${data.image.version} (pinned).`);
-            console.error(`Inspect the seat, then retry its launch or remove it with rig remove ${shellWord(opts.rig)} ${shellWord(data.retainedSeat)}.`);
+            console.error("Inspect the seat, then retry its launch or remove it with:");
+            console.error(`rig remove ${shellWord(opts.rig)} ${shellWord(data.retainedSeat)}`);
           }
           process.exitCode = 1;
           return;

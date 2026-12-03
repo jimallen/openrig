@@ -392,7 +392,8 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
         || (!(outcome && !outcome.ok && outcome.code === "member_conflict") && deps.targetRig?.(rigId)?.seats.has(logicalId) === true));
     } catch (err) {
       // Whether this fork created its seat could not be checked (the seat lookup threw): the image is not kept, and the answer says so.
-      result = { status: 500, body: { ...(result?.body ?? {}), error: "fork_failed", message: `the forked seat could not be checked after the fork: ${errorMessage(err)}` } };
+      result = { status: 500, body: { ...(result?.body ?? {}), ok: false, error: "fork_failed",
+        message: `The state of seat ${logicalId} in rig ${target.name} (${rigId}) is unknown: the forked seat could not be checked after the fork: ${errorMessage(err)}. Check the rig and seat.` } };
     } finally {
       if (installed && !keep) cleanup = discardKeptImage(lib, installed);
     }

@@ -9,6 +9,7 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import http from "node:http";
+import { execFileSync } from "node:child_process";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -200,6 +201,11 @@ describe("rig fork", () => {
     expect(output).toContain(`dev.${member}`);
     expect(output).toContain("kept v1");
     expect(output).toContain("rig remove");
+    const command = text.logs.find((line) => line.trimStart().startsWith("rig remove "))?.trim();
+    expect(command).toBeDefined();
+    if (!command) throw new Error("cleanup command was not printed");
+    const argv = execFileSync("/bin/sh", ["-c", `rig() { printf '%s\\n' "$@"; }\n${command}`], { encoding: "utf8" }).trim().split("\n");
+    expect(argv).toEqual(["remove", "dst-rig", `dev.${member}`]);
   });
 
   it("requires --rig, --pod, --member", async () => {
