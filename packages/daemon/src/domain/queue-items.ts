@@ -192,6 +192,10 @@ export interface QueueItems {
   blockedWaitersOf(id: QitemId): BlockedWaiterFact[];
   /** Handoff successors addressed to the given destination, in database order. */
   handoffSuccessorIdsOf(id: QitemId, destination: string): QitemId[];
+  /** Move a blocked waiter to its blocker's successor. */
+  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: string): void;
+  /** Resume a blocked waiter after its blocker reaches a terminal state. */
+  resumeBlockedItem(id: QitemId, updatedAt: string): void;
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */

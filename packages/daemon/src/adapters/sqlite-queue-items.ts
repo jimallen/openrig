@@ -38,6 +38,14 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
+  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: string): void {
+    this.db.prepare("UPDATE queue_items SET blocked_on = ?, ts_updated = ? WHERE qitem_id = ?").run(successor, updatedAt, id);
+  }
+
+  resumeBlockedItem(id: QitemId, updatedAt: string): void {
+    this.db.prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?").run(updatedAt, id);
+  }
+
   wakeItemStateOf(id: QitemId): string | undefined {
     return (this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(id) as { state: string } | undefined)?.state;
   }

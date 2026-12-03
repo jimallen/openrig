@@ -3303,8 +3303,7 @@ export class QueueRepository {
         // Onward custody is a changed blocker. Returning to the waiting owner
         // below is the result arrival that actually resumes its continuation.
         const oldWake = this.wakeRepo.getStatus(r.qitemId);
-        this.db.prepare("UPDATE queue_items SET blocked_on = ?, ts_updated = ? WHERE qitem_id = ?")
-          .run(successor.qitemId, input.ts, r.qitemId);
+        this.items.retargetBlocker(r.qitemId, successor.qitemId, input.ts);
         const rebound = this.transitionLog.append({ qitemId: r.qitemId, state: "blocked", actorSession: input.actorSession,
           transitionNote: `blocker custody moved from ${input.qitemId} to ${successor.qitemId}`,
           identityProvenance: input.identityProvenance });
@@ -3320,9 +3319,7 @@ export class QueueRepository {
         dependentEvents.push(event);
         continue;
       }
-      this.db
-        .prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?")
-        .run(input.ts, r.qitemId);
+      this.items.resumeBlockedItem(r.qitemId, input.ts);
       this.clearActiveClosure(r.qitemId, "pending");
       const resumeTransition = this.transitionLog.append({
         qitemId: r.qitemId,

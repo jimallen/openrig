@@ -1299,6 +1299,49 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
   // reason (the blocked row stays blocked), then the full effect-set parity the update path
   // already produces (transition, wake intent, event).
 
+  it("delegates blocker retarget and resume to the injected QueueItems writer", async () => {
+    const retarget = vi.spyOn(repo["items"], "retargetBlocker");
+    const resume = vi.spyOn(repo["items"], "resumeBlockedItem");
+    const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
+    const waiter = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter" });
+    repo.update({ qitemId: waiter.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
+    const handed = await repo.handoff({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
+    expect(retarget).toHaveBeenCalledWith(waiter.qitemId, handed.created.qitemId, expect.any(String));
+    expect(resume).not.toHaveBeenCalled();
+    expect(repo.getById(waiter.qitemId)?.blockedOn).toBe(handed.created.qitemId);
+    repo.claim({ qitemId: handed.created.qitemId, destinationSession: "dave@rig" });
+    repo.update({ qitemId: handed.created.qitemId, actorSession: "dave@rig", state: "done", closureReason: "no-follow-on" });
+    expect(resume).toHaveBeenCalledWith(waiter.qitemId, expect.any(String));
+    expect(repo.getById(waiter.qitemId)).toMatchObject({ state: "pending", blockedOn: null });
+  });
+
+  it("rolls back a blocker completion if its writer persists then fails", async () => {
+    const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
+    const waiter = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter" });
+    repo.update({ qitemId: waiter.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
+    repo.claim({ qitemId: blocker.qitemId, destinationSession: "bob@rig" });
+    const before = repo.transitionLog.listForQitem(waiter.qitemId).length;
+    const original = repo["items"].resumeBlockedItem.bind(repo["items"]);
+    vi.spyOn(repo["items"], "resumeBlockedItem").mockImplementation((...args) => { original(...args); throw new Error("resume failed"); });
+    expect(() => repo.update({ qitemId: blocker.qitemId, actorSession: "bob@rig", state: "done", closureReason: "no-follow-on" })).toThrow("resume failed");
+    expect(repo.getById(blocker.qitemId)?.state).toBe("in-progress");
+    expect(repo.getById(waiter.qitemId)).toMatchObject({ state: "blocked", blockedOn: blocker.qitemId });
+    expect(repo.transitionLog.listForQitem(waiter.qitemId)).toHaveLength(before);
+  });
+
+  it("rolls back a handoff if retargeting persists then fails", async () => {
+    const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
+    const waiter = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter" });
+    repo.update({ qitemId: waiter.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
+    const before = repo.transitionLog.listForQitem(waiter.qitemId).length;
+    const original = repo["items"].retargetBlocker.bind(repo["items"]);
+    vi.spyOn(repo["items"], "retargetBlocker").mockImplementation((...args) => { original(...args); throw new Error("retarget failed"); });
+    await expect(repo.handoff({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false })).rejects.toThrow("retarget failed");
+    expect(repo.getById(blocker.qitemId)?.state).toBe("pending");
+    expect(repo.getById(waiter.qitemId)).toMatchObject({ state: "blocked", blockedOn: blocker.qitemId });
+    expect(repo.transitionLog.listForQitem(waiter.qitemId)).toHaveLength(before);
+  });
+
   it("uses injected blocker facts inside the transaction and rolls back a failed read", async () => {
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
     const waiter = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter" });
