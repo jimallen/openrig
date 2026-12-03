@@ -5,6 +5,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 const source = readFileSync(fileURLToPath(new URL("../src/domain/queue-repository.ts", import.meta.url)), "utf8");
+const adapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-queue-items.ts", import.meta.url)), "utf8");
 
 // Census SQL state writers by enclosing method. A new writer, even in an existing
 // method, changes the counts and requires classification and invariant coverage.
@@ -26,8 +27,9 @@ function census(text: string): Record<string, number> {
 }
 
 it("classifies every queue state SQL writer and requires the active closure invariant", () => {
-  const expected = { handoff: 1, handoffAndComplete: 1, closeCrossHostHandoffSource: 1, claim: 2, unclaim: 1, updateInTransactionalContext: 1, propagateBlockerCompletion: 1, releaseClaimsByGeneration: 1 };
+  const expected = { handoff: 1, handoffAndComplete: 1, closeCrossHostHandoffSource: 1, claim: 2, unclaim: 1, updateInTransactionalContext: 1, releaseClaimsByGeneration: 1 };
   expect(census(source)).toEqual(expected);
+  expect(census(adapter)).toEqual({ resumeBlockedItem: 1 });
   const file = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true);
   const activeWriters = new Set(["claim", "unclaim", "updateInTransactionalContext", "propagateBlockerCompletion", "releaseClaimsByGeneration"]);
   const covered: string[] = [];
@@ -40,6 +42,15 @@ it("classifies every queue state SQL writer and requires the active closure inva
       }
       collect(node);
       expect(calls, node.name.getText(file)).toHaveLength(1);
+      if (node.name.getText(file) === "propagateBlockerCompletion") {
+        const writes: ts.CallExpression[] = [];
+        function findWrite(child: ts.Node): void {
+          if (ts.isCallExpression(child) && child.expression.getText(file) === "this.items.resumeBlockedItem") writes.push(child);
+          ts.forEachChild(child, findWrite);
+        }
+        findWrite(node);
+        expect(writes).toHaveLength(1);
+      }
       covered.push(node.name.getText(file));
     }
     ts.forEachChild(node, visit);
@@ -70,5 +81,5 @@ it("finds direct queue state writers across all daemon source files", () => {
   }
   walk(root);
   expect(scanned).toBeGreaterThan(100);
-  expect(writers).toEqual(["domain/queue-repository.ts"]);
+  expect(writers).toEqual(["adapters/sqlite-queue-items.ts", "domain/queue-repository.ts"]);
 });
