@@ -344,7 +344,7 @@
   "test/s02-p3-sender.test.ts": 4,
   "test/s03-bound-launch.test.ts": 15,
   "test/s03-native-permissions.test.ts": 8,
-  "test/s03-permission-corrections.test.ts": 10,
+  "test/s03-permission-corrections.test.ts": 9,
   "test/s23-silent-erasure.test.ts": 2,
   "test/scenario-daemon-cli-guard.test.ts": 1,
   "test/scenario-daemon-mode.test.ts": 2,
