@@ -19,7 +19,6 @@ describe("RigExpansionService", () => {
     db = createFullTestDb();
     setup = createTestApp(db);
     service = new RigExpansionService({ seatAdmission: { tracker: () => null },
-      db,
       rigRepo: setup.rigRepo,
       eventBus: setup.eventBus,
       nodeLauncher: setup.nodeLauncher,
@@ -246,7 +245,6 @@ describe("RigExpansionService", () => {
 
     setup = createTestApp(db, { adapters: { terminal: failingTerminalAdapter } });
     service = new RigExpansionService({ seatAdmission: { tracker: () => null },
-      db,
       rigRepo: setup.rigRepo,
       eventBus: setup.eventBus,
       nodeLauncher: setup.nodeLauncher,
@@ -290,7 +288,6 @@ describe("RigExpansionService", () => {
 
     setup = createTestApp(db, { adapters: { terminal: failingTerminalAdapter } });
     service = new RigExpansionService({ seatAdmission: { tracker: () => null },
-      db,
       rigRepo: setup.rigRepo,
       eventBus: setup.eventBus,
       nodeLauncher: setup.nodeLauncher,

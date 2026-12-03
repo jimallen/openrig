@@ -916,7 +916,6 @@ describe("rig-expansion session_source pass-through (structured spec)", () => {
     } as never;
 
     const svc = new RigExpansionService({ seatAdmission: { tracker: () => null },
-      db: {} as never,
       rigRepo: fakeRigRepo,
       eventBus: fakeEventBus,
       nodeLauncher: {} as never,

@@ -500,7 +500,7 @@ export function createTestApp(
   const sessionReconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
-  const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
+  const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, rigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = new ContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({

@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
@@ -13,7 +12,6 @@ import { admitSeats, type SeatAdmission } from "./seat-tasks/seat-admission.js";
 import { RigSpecSchema as PodRigSpecSchema } from "./rigspec-schema.js";
 
 interface RigExpansionServiceDeps {
-  db: Database.Database;
   rigRepo: RigRepository;
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;

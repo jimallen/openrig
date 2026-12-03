@@ -14,7 +14,6 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     db = createFullTestDb();
     setup = createTestApp(db);
     service = new RigExpansionService({ seatAdmission: { tracker: () => null },
-      db,
       rigRepo: setup.rigRepo,
       eventBus: setup.eventBus,
       nodeLauncher: setup.nodeLauncher,
