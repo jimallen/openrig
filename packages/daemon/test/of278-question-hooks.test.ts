@@ -22,7 +22,7 @@ const hook = require_(resolve(ASSETS, "scripts/question-wait.cjs")) as {
 
 const QUESTION = { questions: [{ question: "Which target?", header: "T", multiSelect: false, options: [{ label: "Staging (Recommended)" }, { label: "Production" }] }] };
 const PAYLOAD = { hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: QUESTION };
-const ENV = { OPENRIG_SESSION_NAME: "dev-impl@qrig", OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
+const ENV = { OPENRIG_SESSION_NAME: "dev-impl@qrig", OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok-leftover", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
 
 type Seen = Array<{ url: string; body: Record<string, unknown>; auth: string }>;
 function fakeFetch(replies: Array<unknown | Error>, seen: Seen = []) {
@@ -39,13 +39,16 @@ function fakeFetch(replies: Array<unknown | Error>, seen: Seen = []) {
 const instant = { sleep: async () => {}, protection: fakeCredentialProtection };
 
 describe("question-wait.cjs", () => {
-  it("does not disclose the token to an opaque injected fetch and keeps retry timing", async () => {
+  // workspaces-06u5 (D3): the activity hook token is deleted, so the hook carries no credential (ENV's leftover variable is ignored) and
+  // an opaque injected fetch has nothing to withhold: the request goes out once, with no Authorization, and "none" stops at once. This
+  // replaces the "does not disclose the token to an opaque injected fetch" row; retry timing stays pinned by the retry row below.
+  it("sends no token, so an opaque injected fetch carries the request once with no Authorization", async () => {
     const { fetchImpl, seen } = fakeFetch([{ ok: true, action: "none" }]);
     let elapsed = 0;
     const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, now: () => elapsed, sleep: (ms) => { elapsed += ms; return Promise.resolve(); } });
     expect(decision).toBeNull();
-    expect(seen).toHaveLength(0);
-    expect(elapsed).toBeGreaterThanOrEqual(hook.HOOK_TIMEOUT_SECONDS * 1000);
+    expect(seen.map((s) => s.auth)).toEqual([""]);
+    expect(elapsed).toBe(0);
   });
   it("prints the allow decision with the daemon's answers when the daemon sends an answer", async () => {
     const updatedInput = { ...QUESTION, answers: { "Which target?": "Staging (Recommended)" } };
@@ -54,7 +57,7 @@ describe("question-wait.cjs", () => {
     expect(decision).toEqual({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput } } });
     expect(seen).toHaveLength(1);
     expect(seen[0]!.url).toBe("http://127.0.0.1:1/api/activity/question-wait");
-    expect(seen[0]!.auth).toBe("Bearer tok");
+    expect(seen[0]!.auth).toBe("");
     expect(seen[0]!.body).toMatchObject({ requestId: "req-00000001", sessionName: "dev-impl@qrig", nodeId: "node-1", generation: "gen-1", toolInput: QUESTION });
   });
 

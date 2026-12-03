@@ -108,7 +108,7 @@ export function realDeps(): LifecycleDeps {
     acquireStartLock: () => acquireDaemonStartLock(OPENRIG_DIR),
     spawn: (cmd, args, opts) => spawn(cmd, args, opts as Parameters<typeof spawn>[2]),
     fetch: async (url) => {
-      // workspaces-8m9u: the home token through DaemonClient, the one chokepoint.
+      // workspaces-8m9u: through DaemonClient, the one chokepoint (since workspaces-06u5 it adds no token).
       const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, {
         timeoutMs: 1_500,
         timeoutMessage: `Daemon health probe timed out for ${url}`,
@@ -120,7 +120,7 @@ export function realDeps(): LifecycleDeps {
     fetchOwnedStartup: async (url) => {
       const target = new URL(url);
       // This is called only under the start lock for the spawned child's selected/reported listeners.
-      // The verified transport still strips the bearer unless the accepting socket belongs to this user.
+      // Since workspaces-06u5 it carries no token; a seat credential, when one is set, is stripped unless the accepting socket belongs to this user.
       const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
       const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses }).homeFetch(), url, {}, {
         timeoutMs: 1_500,

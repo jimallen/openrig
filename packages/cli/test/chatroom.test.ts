@@ -212,13 +212,14 @@ describe("Chatroom CLI", () => {
     expect(logs.join("\n")).toContain("--- topic: standup ---");
   });
 
-  it("chatroom watch presents the home bearer to the verified local daemon", async () => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-watch-token");
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the stream carries no token, a leftover variable ignored. The streamed line proves the request reached the server.
+  it("chatroom watch streams from the local daemon with no token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-watch-leftover");
     watchAuthorization = undefined;
     try {
       const { logs } = await captureLogs(async () => { await makeCmd().parseAsync(["node", "rig", "chatroom", "watch", "my-rig"]); });
       expect(logs.join("\n")).toContain("[alice] streamed");
-      expect(watchAuthorization).toBe("Bearer fixture-watch-token");
+      expect(watchAuthorization).toBeUndefined();
     } finally { vi.unstubAllEnvs(); }
   });
 

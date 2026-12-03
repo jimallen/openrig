@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type React from "react";
 import { SessionPreviewPane } from "../src/components/preview/SessionPreviewPane.js";
-import { BROWSER_NOT_PAIRED } from "../src/components/mission-control/missionControlAuth.js";
+import { OUTSIDE_TAILNET } from "../src/components/mission-control/outsideTailnet.js";
 
 const mockFetch = vi.fn();
 let scrollHeightDescriptor: PropertyDescriptor | undefined;
@@ -147,12 +147,12 @@ describe("SessionPreviewPane", () => {
     expect(unavailable.textContent).not.toContain("rig capture");
   });
 
-  // workspaces-uxth review N1: an unpaired browser (the daemon answers 401) sees the pairing hint in the compact terminal, not the
+  // workspaces-uxth review N1, workspaces-06u5: a browser outside the tailnet (the daemon answers 403) sees that hint in the compact terminal, not the
   // generic waiting line.
-  it("renders the not-paired hint in the compact unavailable state when the preview answers 401", async () => {
+  it("renders the outside-tailnet hint in the compact unavailable state when the preview answers 403", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (url === "/api/config") return Promise.resolve(new Response(JSON.stringify(settingsResponse())));
-      if (url.includes("/api/sessions/")) return Promise.resolve(new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }));
+      if (url.includes("/api/sessions/")) return Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet" }), { status: 403 }));
       return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
 
@@ -167,7 +167,7 @@ describe("SessionPreviewPane", () => {
     const unavailable = await screen.findByTestId("compact-terminal-unpaired-unavailable");
 
     expect(unavailable.textContent).toContain("Preview unavailable.");
-    expect(unavailable.textContent).toContain(BROWSER_NOT_PAIRED);
+    expect(unavailable.textContent).toContain(OUTSIDE_TAILNET);
     expect(unavailable.textContent).not.toContain("$ waiting for terminal output");
   });
 });

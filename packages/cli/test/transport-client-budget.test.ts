@@ -125,7 +125,8 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
   }, 30_000);
 });
 
-describe("rig broadcast sends the terminal bearer (security M10: it sent none before hc-w45 and nothing pinned it back)", () => {
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the broadcast POST carries no token (security M10's bearer is gone with the token); the shared fan-out wait is unchanged.
+describe("rig broadcast sends no token, with the shared fan-out wait (security M10, carried by workspaces-06u5)", () => {
   let exit: typeof process.exitCode;
   beforeEach(() => { exit = process.exitCode; process.exitCode = undefined; vi.spyOn(console, "log").mockImplementation(() => undefined); });
   afterEach(() => { process.exitCode = exit; vi.restoreAllMocks(); vi.unstubAllEnvs(); });
@@ -143,10 +144,10 @@ describe("rig broadcast sends the terminal bearer (security M10: it sent none be
     return { timeoutMs: post.mock.calls[0]?.[2]?.timeoutMs, authorization: seen[0]!.authorization };
   }
 
-  it("the Authorization header is on the broadcast POST when a terminal bearer is configured, with the shared fan-out wait", async () => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "broadcast-canary-token");
+  it("no Authorization on the broadcast POST even with a leftover variable set, with the shared fan-out wait", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "broadcast-canary-leftover");
     const sent = await broadcastSent();
-    expect(sent.authorization).toBe("Bearer broadcast-canary-token");
+    expect(sent.authorization).toBeNull();
     expect(sent.timeoutMs).toBe(4 * 30_000 + 15_000);
   });
   it("and no header when none is configured", async () => {

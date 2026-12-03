@@ -9,7 +9,6 @@
 // path both surfaces converge on.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { missionControlAuthHeaders } from "../components/mission-control/missionControlAuth.js";
 import { LOCAL_HOST_ID } from "../lib/host-param.js";
 
 export interface HostRow {
@@ -134,7 +133,7 @@ export function usePairHost() {
     mutationFn: async (input) => {
       const res = await fetch("/api/hosts/pair", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...missionControlAuthHeaders() },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
       });
       const body = (await res.json().catch(() => ({}))) as PairStart & { error?: string; message?: string };
@@ -158,9 +157,7 @@ export function usePairPoll(pairId: string | null) {
     queryKey: ["hosts-pair", pairId],
     enabled: pairId !== null,
     queryFn: async () => {
-      const res = await fetch(`/api/hosts/pair/${pairId}`, {
-        headers: { ...missionControlAuthHeaders() },
-      });
+      const res = await fetch(`/api/hosts/pair/${pairId}`);
       const body = (await res.json().catch(() => ({}))) as PairPollResult & { error?: string; message?: string };
       if (!res.ok) throw new Error(body.message ?? body.error ?? `HTTP ${res.status}`);
       if (body.status === "approved") void qc.invalidateQueries({ queryKey: ["hosts"] });

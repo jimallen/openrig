@@ -2,6 +2,8 @@
 // tailnet address, or the host the home daemon.json records, from any CLI or TUI path. Since o9o.78 these sites passed the CLI's
 // terminalAuthHeaders() as their own Authorization, which DaemonClient never replaces, so they sent the home token wherever the client
 // pointed: a non-home OPENRIG_URL included. Each row runs the real command through a real DaemonClient and records what left it.
+// Since workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token") there is no home token: the rows for the addresses this
+// home's daemon serves, which used to carry it, now assert that nothing does, whatever a leftover OPENRIG_TERMINAL_BEARER_TOKEN holds.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +30,7 @@ const FOREIGN = ["http://203.0.113.9:7444", "http://100.64.9.9:7444", "http://da
 // Addresses this home's daemon serves.
 const SERVED = ["http://127.0.0.1:7433", "http://100.64.7.8:7444", "http://192.0.2.4:7444"];
 
-/** A real DaemonClient at the command's address; `seen` records each request's path, method and whether it carried the home token. */
+/** A real DaemonClient at the command's address; `seen` records each request's path, method and whether it carried any Authorization. */
 function harness() {
   const seen: Array<{ path: string; method: string; token: boolean }> = [];
   const clientFactory = (url: string) => new DaemonClient(url, {
@@ -36,7 +38,7 @@ function harness() {
     homeAddresses: HOME,
     fetchImpl: (u, init) => {
       const href = typeof u === "string" ? u : u instanceof URL ? u.href : u.url;
-      seen.push({ path: new URL(href).pathname, method: (init?.method ?? "GET").toUpperCase(), token: new Headers(init?.headers).get("authorization") === `Bearer ${TOKEN}` });
+      seen.push({ path: new URL(href).pathname, method: (init?.method ?? "GET").toUpperCase(), token: new Headers(init?.headers).has("authorization") });
       return Promise.resolve(new Response(JSON.stringify({ question: "q", rig: { name: "r", status: "running", nodeCount: 1, runningCount: 1, uptime: "1h" }, evidence: { backend: "rg", excerpts: [] }, insufficient: true, preparation: null, stage: "compact-sent" }), { status: 200, headers: { "content-type": "application/json" } }));
     },
   });
@@ -49,7 +51,7 @@ function quiet(): void {
   vi.spyOn(console, "error").mockImplementation(() => {});
 }
 
-describe("workspaces-glpc: an explicit home-token site sends the token only to an address this home's daemon serves", () => {
+describe("workspaces-glpc, workspaces-06u5: an explicit home-token site sends no token, to a foreign address or a served one", () => {
   it.each(FOREIGN)("rig ask to %s sends no home token", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     target.url = url;
@@ -59,13 +61,13 @@ describe("workspaces-glpc: an explicit home-token site sends the token only to a
     expect(h.seen.filter((r) => r.path === "/api/ask")).toEqual([{ path: "/api/ask", method: "POST", token: false }]);
   });
 
-  it.each(SERVED)("rig ask to %s, an address this home's daemon serves, carries it", async (url) => {
+  it.each(SERVED)("rig ask to %s, an address this home's daemon serves, sends no token either", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     target.url = url;
     quiet();
     const h = harness();
     await askCommand(h.deps).parseAsync(["node", "ask", "my-rig", "what happened?"]);
-    expect(h.seen.filter((r) => r.path === "/api/ask")).toEqual([{ path: "/api/ask", method: "POST", token: true }]);
+    expect(h.seen.filter((r) => r.path === "/api/ask")).toEqual([{ path: "/api/ask", method: "POST", token: false }]);
   });
 
   it.each(FOREIGN)("rig compact --state (a GET) to %s sends no home token", async (url) => {
@@ -77,13 +79,13 @@ describe("workspaces-glpc: an explicit home-token site sends the token only to a
     expect(h.seen).toEqual([{ path: "/api/compaction/state", method: "GET", token: false }]);
   });
 
-  it.each(SERVED)("rig compact --state to %s carries it", async (url) => {
+  it.each(SERVED)("rig compact --state to %s sends no token either", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     target.url = url;
     quiet();
     const h = harness();
     await compactCommand(h.deps).parseAsync(["node", "rig", "writer@demo", "--state"]);
-    expect(h.seen).toEqual([{ path: "/api/compaction/state", method: "GET", token: true }]);
+    expect(h.seen).toEqual([{ path: "/api/compaction/state", method: "GET", token: false }]);
   });
 });
 
@@ -105,13 +107,13 @@ describe("workspaces-glpc, workspaces-8m9u: DaemonClient.homeFetch (doctor's hos
     expect(wire.auths).toEqual([null, null]);
   });
 
-  it.each(SERVED)("for %s it sends the home token, read on each call", async (url) => {
+  it.each(SERVED)("for %s it sends no token either, before or after the leftover variable changes", async (url) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const wire = onWire(url);
     await wire.homeFetch(`${url}/healthz`);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "rotated-glpc-value");
     await wire.homeFetch(`${url}/api/doctor/host`, { method: "POST", body: "{}" });
-    expect(wire.auths).toEqual([`Bearer ${TOKEN}`, "Bearer rotated-glpc-value"]);
+    expect(wire.auths).toEqual([null, null]);
   });
 });
 
@@ -127,12 +129,12 @@ describe("workspaces-glpc with workspaces-1tob: a hosts.yaml remote client never
     return { seen, client };
   }
 
-  it("a hosts.yaml remote client gets no home token even at an address this home serves (its caller sets that host's bearer)", async () => {
+  it("neither a local client nor a hosts.yaml remote client carries a token at an address this home serves", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const local = recordingAt("http://127.0.0.1:7433", false);
     await local.client.get("/api/transcripts/s/tail");
     await local.client.post("/api/transport/capture", {});
-    expect(local.seen).toEqual([{ method: "GET", auth: `Bearer ${TOKEN}` }, { method: "POST", auth: `Bearer ${TOKEN}` }]);
+    expect(local.seen).toEqual([{ method: "GET", auth: null }, { method: "POST", auth: null }]);
     const remote = recordingAt("http://127.0.0.1:7433", true);
     await remote.client.get("/api/transcripts/s/tail");
     await remote.client.post("/api/transport/capture", {});
@@ -176,8 +178,8 @@ function classify(hit: { file: string; text: string }, uiImporters: ReadonlySet<
   return "cli-helper-outside-home";
 }
 
-describe("workspaces-glpc census: the CLI's terminalAuthHeaders is called only inside client.ts, across every package's src", () => {
-  it("no package src outside client.ts calls the CLI's helper (every match is classified; the population is printed)", () => {
+describe("workspaces-glpc census, carried by workspaces-06u5: the CLI's terminalAuthHeaders is gone, across every package's src", () => {
+  it("no package src calls or defines the CLI's helper, client.ts included (every match is classified; the population is printed)", () => {
     const { files, hits } = census();
     const uiImporters = new Set(hits.filter((h) => h.file.startsWith("packages/ui/src/") && /from\s+["'][^"']*missionControlAuth(\.js)?["']/.test(h.text)).map((h) => h.file));
     const classes = hits.map((h) => ({ ...h, kind: classify(h, uiImporters) }));
@@ -185,9 +187,10 @@ describe("workspaces-glpc census: the CLI's terminalAuthHeaders is called only i
     console.log(`glpc census: ${files} src files under packages/*/src, ${hits.length} lines name terminalAuthHeaders: `
       + `cli-helper-home ${count("cli-helper-home")}, ui-own-helper ${count("ui-own-helper")}, comment ${count("comment")}, `
       + `cli-helper-outside-home ${count("cli-helper-outside-home")}`);
-    // Positive controls: the population is real, and the census sees the helper's own definition.
+    // Positive controls: the population is real, and the classifier sorts base's definition and a stray call as code, not comment.
     expect(files).toBeGreaterThan(1000);
-    expect(classes.some((c) => c.kind === "cli-helper-home" && /export function terminalAuthHeaders\(/.test(c.text))).toBe(true);
-    expect(classes.filter((c) => c.kind === "cli-helper-outside-home").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
+    expect(classify({ file: CLI_HELPER_HOME, text: "export function terminalAuthHeaders(): Record<string, string> {" }, new Set())).toBe("cli-helper-home");
+    expect(classify({ file: "packages/cli/src/commands/ask.ts", text: "headers: terminalAuthHeaders()," }, new Set())).toBe("cli-helper-outside-home");
+    expect(classes.filter((c) => c.kind === "cli-helper-home" || c.kind === "cli-helper-outside-home").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
   });
 });

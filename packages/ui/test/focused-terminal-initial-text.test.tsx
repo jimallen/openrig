@@ -66,12 +66,10 @@ function keysFrames(ws: MockWS): Array<{ type: string }> {
 describe("FocusedTerminal initialText (delta-C)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    window.localStorage.setItem("openrig.terminalBearerToken", "test-tok");
     instances.length = 0;
   });
   afterEach(() => {
     cleanup();
-    window.localStorage.removeItem("openrig.terminalBearerToken");
     vi.useRealTimers();
   });
 

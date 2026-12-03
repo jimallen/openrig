@@ -1,14 +1,21 @@
 import http from "node:http";
 import { Socket } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
+import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { DaemonClient } from "../src/client.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
-it("loopback accepts the optional home token without a uid check", async () => {
-  let authorization: string | undefined;
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone. The optional credential a
+// loopback request carries is now the seat's launch credential (the one credential DaemonClient adds), so the loopback rows below send
+// that and read its header; the rule they pin (loopback needs no uid check, and the socket is never inspected) is unchanged.
+const SEAT = "synthetic-b67f-seat-credential";
+const seatHeader = SEAT_CREDENTIAL_HEADER.toLowerCase();
+
+it("loopback accepts the optional seat credential without a uid check", async () => {
+  let credential: string | string[] | undefined;
   const server = http.createServer((request, response) => {
-    authorization = request.headers.authorization;
+    credential = request.headers[seatHeader];
     response.writeHead(200, { "content-type": "application/json" });
     response.end("{}");
   });
@@ -16,13 +23,13 @@ it("loopback accepts the optional home token without a uid check", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
       connectionOwnership: { ownedByCurrentUser: () => false },
     });
     await client.get("/healthz");
-    expect(authorization).toBe("Bearer synthetic-b67f-token");
+    expect(credential).toBe(SEAT);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -30,10 +37,10 @@ it("loopback accepts the optional home token without a uid check", async () => {
 
 it("loopback client sends without inspecting the connected socket", async () => {
   let dataSeen = false;
-  let authorization: string | undefined;
+  let credential: string | string[] | undefined;
   const writes = vi.spyOn(Socket.prototype, "write");
   const server = http.createServer((request, response) => {
-    authorization = request.headers.authorization;
+    credential = request.headers[seatHeader];
     response.writeHead(200, { "content-type": "application/json" });
     response.end("{}");
   });
@@ -42,7 +49,7 @@ it("loopback client sends without inspecting the connected socket", async () => 
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const observed: Array<{ local: { address: string; port: number }; peer: { address: string; port: number } }> = [];
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
@@ -55,7 +62,7 @@ it("loopback client sends without inspecting the connected socket", async () => 
     });
     await client.get("/healthz");
     expect(observed).toHaveLength(0);
-    expect(authorization).toBe("Bearer synthetic-b67f-token");
+    expect(credential).toBe(SEAT);
     expect(writes.mock.contexts.some((stream) => stream instanceof Socket && stream.remotePort === address.port)).toBe(true);
   } finally {
     writes.mockRestore();
@@ -172,10 +179,10 @@ it("verifies ownership of a live loopback TCP peer through the host OS inspector
   }
 });
 
-it("sends to a real loopback peer with the optional home token", async () => {
-  let authorization: string | undefined;
+it("sends to a real loopback peer with the optional seat credential", async () => {
+  let credential: string | string[] | undefined;
   const server = http.createServer((request, response) => {
-    authorization = request.headers.authorization;
+    credential = request.headers[seatHeader];
     response.writeHead(200, { "content-type": "application/json" });
     response.end("{}");
   });
@@ -183,10 +190,10 @@ it("sends to a real loopback peer with the optional home token", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: null, port: null } });
     await client.get("/healthz");
-    expect(authorization).toBe("Bearer synthetic-b67f-token");
+    expect(credential).toBe(SEAT);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
@@ -213,7 +220,7 @@ it("does not write an already-cancelled loopback request", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, SEAT);
     const controller = new AbortController();
     const client = new DaemonClient(`http://127.0.0.1:${address.port}`, {
       homeAddresses: { tailnetAddress: null, recordedHost: null, port: null },
@@ -227,7 +234,7 @@ it("does not write an already-cancelled loopback request", async () => {
   }
 });
 
-it("doctor reaches loopback without inspecting ownership", async () => {
+it("doctor reaches loopback without inspecting ownership, and sends no token (workspaces-06u5)", async () => {
   const { fetchProtectedDoctorHostRows } = await import("../src/commands/doctor.js");
   const seen: Array<string | undefined> = [];
   const server = http.createServer((request, response) => {
@@ -239,12 +246,14 @@ it("doctor reaches loopback without inspecting ownership", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-leftover");
     const base = `http://127.0.0.1:${address.port}`;
     const input = { seatShell: false, runtimes: null };
-    await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => false });
+    const inspected = vi.fn(() => false);
+    await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: inspected });
     await fetchProtectedDoctorHostRows(base, input, { ownedByCurrentUser: () => true });
-    expect(seen).toEqual(["Bearer synthetic-b67f-token", "Bearer synthetic-b67f-token"]);
+    expect(seen).toEqual([undefined, undefined]);
+    expect(inspected).not.toHaveBeenCalled();
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

@@ -6,7 +6,7 @@
 // the tick reaches the daemon end to end (the runner's write, the daemon's reader, the sweep, the served projection).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, startTuiHarness, privateDaemonHeaders, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, startTuiHarness, type TuiHarness } from "./helpers/tui-harness.js";
 
 const FIXTURE = "topo-stub-baton"; // one stub seat, dev.worker, in the harness's private hc core
 const START_MS = 60_000;
@@ -33,10 +33,10 @@ describe.skipIf(!canRunTuiHarness())("a live stub seat keeps its last hook state
 
   /** The fixture seat as the daemon serves it to the TUI. */
   async function servedWorker(): Promise<ServedNode | undefined> {
-    const rigs = (await (await fetch(`${h.daemon.baseUrl}/api/rigs`, { headers: privateDaemonHeaders(h) })).json()) as { id: string; name: string }[];
+    const rigs = (await (await fetch(`${h.daemon.baseUrl}/api/rigs`)).json()) as { id: string; name: string }[];
     const rig = rigs.find((r) => r.name === "scn-baton");
     if (!rig) return undefined;
-    const nodes = (await (await fetch(`${h.daemon.baseUrl}/api/rigs/${encodeURIComponent(rig.id)}/nodes`, { headers: privateDaemonHeaders(h) })).json()) as ServedNode[];
+    const nodes = (await (await fetch(`${h.daemon.baseUrl}/api/rigs/${encodeURIComponent(rig.id)}/nodes`)).json()) as ServedNode[];
     return nodes.find((n) => n.logicalId === "dev.worker");
   }
 

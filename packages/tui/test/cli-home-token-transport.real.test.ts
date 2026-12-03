@@ -35,7 +35,7 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
         child.once("exit", (exitCode) => { clearTimeout(timer); done(exitCode); });
       });
       expect(code).toBe(1);
-      expect(stderr).toContain(`the CLI at ${entry} lacks DaemonClient.homeFetch and missingHomeTokenOf`);
+      expect(stderr).toContain(`the CLI at ${entry} lacks DaemonClient.homeFetch`);
       expect(stderr).not.toContain("fixture-8m9u-older-cli");
       expect(requests).toEqual([]);
     } finally {

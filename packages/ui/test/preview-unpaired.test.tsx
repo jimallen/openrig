@@ -7,16 +7,16 @@ import { useNodePreview, useSessionPreview } from "../src/hooks/useNodePreview.j
 vi.mock("../src/hooks/useSettings.js", () => ({ useSettings: () => ({ data: undefined }) }));
 afterEach(() => { cleanup(); focusManager.setFocused(undefined); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-it.each(["node", "session"] as const)("%s preview stops polling and reports unpaired after 401", async (kind) => {
+it.each(["node", "session"] as const)("%s preview stops polling and reports outside_tailnet after 403 (workspaces-06u5)", async (kind) => {
   vi.useFakeTimers();
   focusManager.setFocused(true);
-  const fetcher = vi.fn(() => Promise.resolve(new Response('{}', { status: 401, headers: { 'content-type': 'application/json' } })));
+  const fetcher = vi.fn(() => Promise.resolve(new Response('{}', { status: 403, headers: { 'content-type': 'application/json' } })));
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   const { result } = renderHook(() => kind === "node" ? useNodePreview({ rigId: "r", logicalId: "s" }) : useSessionPreview({ sessionName: "s@r" }), { wrapper });
   await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-  expect(result.current.data).toMatchObject({ unavailable: true, reason: "browser_not_paired" });
+  expect(result.current.data).toMatchObject({ unavailable: true, reason: "outside_tailnet" });
   await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
   expect(fetcher).toHaveBeenCalledTimes(1);
   client.clear();

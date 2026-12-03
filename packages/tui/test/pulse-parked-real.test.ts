@@ -1,11 +1,11 @@
-// workspaces-egy6.7 (HEX-003 F009) live row, through the real `rig tui` (startTuiHarness, privateDaemonHeaders, a private instance): PULSE's PARKED section follows the
+// workspaces-egy6.7 (HEX-003 F009) live row, through the real `rig tui` (startTuiHarness, a private instance): PULSE's PARKED section follows the
 // daemon's own parked diagnosis. The row reads the diagnosis from the same private daemon the TUI reads and pins the SHAPE the TUI's reader
 // assumes (a verdict per seat: true, false or "indeterminate", plus the open-obligation count), so a daemon whose shape differs fails here and
 // not silently in the field. It then opens the pulse view and checks the section against the verdicts: no seat the daemon calls parked means no
 // PARKED WITH BATON section; a seat it does call parked means the section is not omitted for a missing raw pane signal.
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, privateDaemonHeaders, STOP_MS, stopHarnesses, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, STOP_MS, stopHarnesses, type TuiHarness } from "./helpers/tui-harness.js";
 
 const SCREEN_MS = 30_000;
 const ROW_MS = (RIG_UP_MS + 30_000 + 2 * SCREEN_MS + STOP_MS) * MAX_LOAD_SCALE;
@@ -27,7 +27,7 @@ describe.skipIf(!canRunTuiHarness())("PULSE's PARKED section follows the daemon'
       stubScripts: { "dev.refused": "launch-exit", "dev.held": "launch-hold", "dev.fine": "launch-exit" },
     });
     started.push(h);
-    const body = (await (await fetch(`${h.daemon.baseUrl}/api/activity/parked?rig=tui-blocked`, { headers: privateDaemonHeaders(h) })).json()) as ParkedRead;
+    const body = (await (await fetch(`${h.daemon.baseUrl}/api/activity/parked?rig=tui-blocked`)).json()) as ParkedRead;
     const seats = body.rig?.seats ?? [];
     expect(seats.length, `positive control: the daemon diagnoses the fixture rig's seats\n${JSON.stringify(body)}`).toBeGreaterThan(0);
     for (const seat of seats) {

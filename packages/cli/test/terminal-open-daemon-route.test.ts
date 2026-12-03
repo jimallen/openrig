@@ -50,14 +50,17 @@ describe("rig terminal open without --provider goes through the daemon", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it("sends the terminal bearer the daemon's guard needs (security F5), and none when none is configured", async () => {
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the daemon gates the open by the peer's socket address (security F5 is now the peer-trust gate), so the CLI sends no token,
+  // with or without a leftover variable.
+  it("sends no token, with a leftover variable set or not", async () => {
     const saved = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;
     const savedHome = process.env.OPENRIG_HOME;
     try {
-      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "cli-token-for-open";
+      process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "cli-leftover-for-open";
       const withToken = fixture(100);
       await withToken.run(["--json", "--", "acme"]);
-      expect(withToken.calls[0]!.headers).toEqual({ Authorization: "Bearer cli-token-for-open" });
+      expect(withToken.calls).toHaveLength(1);
+      expect(withToken.calls[0]!.headers).toBeUndefined();
       process.env.OPENRIG_TERMINAL_BEARER_TOKEN = "";
       process.env.OPENRIG_HOME = "/nonexistent-w41-home";
       const without = fixture(100);

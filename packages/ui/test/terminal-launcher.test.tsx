@@ -29,7 +29,6 @@ vi.mock("../src/hooks/useTerminalViews.js", () => ({
   useTerminalViews: () => ({ data: { saved: [{ id: "watchtower", name: "Watchtower", members: [{ seat: "lead@acme-ops", readOnly: true }] }], rigs: ["acme-build"] } }),
 }));
 vi.mock("../src/hooks/useReviewAgents.js", () => ({ useReviewAgents: () => ({ data: undefined }) }));
-vi.mock("../src/components/mission-control/missionControlAuth.js", () => ({ terminalAuthHeaders: () => ({}), BROWSER_NOT_PAIRED: "Not paired; pair this browser." }));
 
 import {
   TerminalLauncher,
@@ -207,13 +206,13 @@ describe("describeOpenResult — Guard G2: a 200 body is authoritative, not auto
 });
 
 describe("TerminalLauncher — mounts with its live hooks (collapsed)", () => {
-  it("shows unpaired on a 401 instead of throwing", async () => {
+  it("shows outside-tailnet on a 403 instead of throwing (workspaces-06u5)", async () => {
     window.history.replaceState({}, "", "/topology/rig/rig-1?launcher=open&provider=herdr&view=rig%3Arig-1");
-    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{}', { status: 401 }));
+    const fetcher = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{}', { status: 403 }));
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(<QueryClientProvider client={qc}><TerminalLauncher rigId="rig-1" rigName="acme" /></QueryClientProvider>);
     fireEvent.click(screen.getByTestId("launcher-open"));
-    await waitFor(() => expect(screen.getByTestId("launcher-open-zero").textContent).toMatch(/not paired.*pair this browser/i));
+    await waitFor(() => expect(screen.getByTestId("launcher-open-zero").textContent).toMatch(/not on the daemon's tailnet/i));
     expect(fetcher).toHaveBeenCalledTimes(1);
     fetcher.mockRestore();
   });

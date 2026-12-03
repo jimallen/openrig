@@ -11,11 +11,6 @@ function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
 }
-function decideHomeToken(lookup, writes) {
-  if (lookup.token !== null) return { kind: "send", token: lookup.token };
-  if (lookup.reason === "token-file-missing") return { kind: "anonymous", missing: { source: lookup.source, tokenPath: lookup.tokenPath } };
-  return writes ? { kind: "refuse", reason: lookup.reason, source: lookup.source } : { kind: "anonymous" };
-}
 
 // packages/daemon/src/adapters/connection-ownership.ts
 import { spawnSync } from "node:child_process";
@@ -207,9 +202,9 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
   };
 }
 var PeerUidUnverifiedError = class extends Error {
-  /** workspaces-clkz: why it was withheld (an inspection reason, or a token-file reason), and where the token was looked for. */
+  /** workspaces-clkz: why it was withheld (an inspection reason), and, when the caller knows it, where the credential came from. */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source) {
-    super(`Could not verify that the daemon at ${origin} runs as this user or obtain its token (${reason}${source ? `; source: ${source}` : ""}), so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, token configuration and local socket inspection permissions.`);
+    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
     this.reason = reason;
     this.source = source;
     this.name = "PeerUidUnverifiedError";
@@ -218,6 +213,12 @@ var PeerUidUnverifiedError = class extends Error {
 };
 function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable") {
   return new PeerUidUnverifiedError(origin, false, reason);
+}
+async function refusesWithheldCredential(response) {
+  if (response.status === 401) return true;
+  if (response.status !== 403) return false;
+  const body = await response.clone().json().catch(() => null);
+  return typeof body === "object" && body !== null && body.error === "seat_credential_required";
 }
 function credentialFetch(fallback, ownership, locality, trustLoopback = false) {
   return async (input, init = {}) => {
@@ -262,7 +263,7 @@ function credentialFetch(fallback, ownership, locality, trustLoopback = false) {
       url = next;
       if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
         const next2 = await fallback(url, { ...options, headers });
-        if (next2.status === 401) withheldResponses.set(next2, "cross-origin-redirect");
+        if (await refusesWithheldCredential(next2)) withheldResponses.set(next2, "cross-origin-redirect");
         return next2;
       }
     }
@@ -387,7 +388,6 @@ export {
   canonicalAddress,
   checkedLsofOutput,
   connectionOwnership,
-  decideHomeToken,
   localConnectionLocality,
   localConnectionOwnership,
   lsofEstablished,

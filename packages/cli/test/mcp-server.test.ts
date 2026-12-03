@@ -46,11 +46,13 @@ describe("MCP Server", () => {
 
   // workspaces-o9o.78: the transport routes take the terminal token whenever the daemon listens beyond loopback, so the MCP server sends
   // it on rig_send and rig_capture, as the rig CLI does (OPENRIG_TERMINAL_BEARER_TOKEN, else <OPENRIG_HOME>/terminal-token). Since
-  // workspaces-1tob the DaemonClient sends it itself, so the row reads what left a real client.
+  // workspaces-1tob the DaemonClient sent it itself. Since workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token") the
+  // daemon gates by the peer's socket address and no token exists: the row reads what left a real client, and the request it finds
+  // carries no Authorization, whatever a leftover variable holds.
   it.each([
     ["rig_send", { session: "dev@r", text: "hi" }, "/api/transport/send"],
     ["rig_capture", { session: "dev@r" }, "/api/transport/capture"],
-  ])("%s sends the terminal token", async (tool, args, route) => {
+  ])("%s reaches its route with no token", async (tool, args, route) => {
     const token = "tok-" + "c".repeat(16);
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", token);
     try {
@@ -66,7 +68,8 @@ describe("MCP Server", () => {
         await caller.close();
         await server.close();
       }
-      expect(seen.find((r) => r.path === route)?.authorization).toBe(`Bearer ${token}`);
+      // null (sent, no header), not undefined (never sent).
+      expect(seen.find((r) => r.path === route)?.authorization).toBeNull();
     } finally {
       vi.unstubAllEnvs();
     }

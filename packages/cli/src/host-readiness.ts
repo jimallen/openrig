@@ -176,8 +176,8 @@ export function runtimesInSpec(spec: unknown): string[] | null {
   return [...runtimes].sort();
 }
 
-/** Ask the daemon for its host rows. Its caller sends the terminal token (through DaemonClient.homeFetch, workspaces-8m9u), since the
- *  route runs a login shell and sits behind the terminal guard. Null when the daemon cannot be reached. */
+/** Ask the daemon for its host rows, through DaemonClient.homeFetch (workspaces-8m9u). The route runs a login shell; since workspaces-06u5
+ *  the daemon admits it by the peer's socket address (a tailnet peer), so no token is sent. Null when the daemon cannot be reached. */
 export async function fetchDaemonHostRows(
   fetchFn: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,
   base: string,
@@ -199,21 +199,16 @@ export async function fetchDaemonHostRows(
 }
 
 /** The daemon's rows. Null input means the daemon could not be asked; the rows then say so instead of passing. */
-export function daemonHostRows(response: { status: number; rows: HostCheck[] | null; withheldReason?: string; missingToken?: { tokenPath: string; source: string } } | null, seatShell: boolean): HostCheck[] {
+export function daemonHostRows(response: { status: number; rows: HostCheck[] | null } | null, seatShell: boolean): HostCheck[] {
   const needs = seatShell ? "a seat's login shell, runtime paths, spec folders and the skill catalog root" : "spec folders and the skill catalog root";
-  if (response?.withheldReason === "not-eligible-destination") {
-    const warning: HostCheck = { name: "home_token_target", status: "warn", message: "not-eligible-destination: the home token was not sent because this target is not the home daemon.", fix: "Check the selected daemon address and its credentials." };
-    const rest = response.status === 0 ? daemonHostRows(null, seatShell) : daemonHostRows({ status: response.status, rows: response.rows }, seatShell);
-    return [warning, ...rest];
-  }
   if (response === null) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `The daemon could not be reached, so ${needs} were not checked.`, fix: "rig daemon start, then rig doctor again" }];
   }
   if (response.status === 404) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `This daemon has no host check (an older version), so ${needs} were not checked.`, fix: "Upgrade OpenRig, then have the operator restart the daemon." }];
   }
-  if (response.status === 401) {
-    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check without its terminal token${response.missingToken ? ` (token-file-missing: ${response.missingToken.tokenPath}; source: ${response.missingToken.source})` : ""}, so ${needs} were not checked.`, fix: "Run rig doctor where the CLI can read the daemon's terminal token (OPENRIG_TERMINAL_BEARER_TOKEN, or <OPENRIG_HOME>/terminal-token)." }];
+  if (response.status === 403) {
+    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check: this connection is not from its tailnet (HTTP 403), so ${needs} were not checked.`, fix: "Run rig doctor on this host or another host of the same tailnet, against the daemon's tailnet address." }];
   }
   if (response.status >= 400 || response.rows === null) {
     return [{ name: "host_daemon_checks", status: "fail", message: `The daemon's host check failed (HTTP ${response.status}), so ${needs} were not checked.` }];

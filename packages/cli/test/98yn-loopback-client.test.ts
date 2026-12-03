@@ -37,7 +37,8 @@ it("sends a loopback write with a seat credential despite an unsafe home token a
   }
 });
 
-it("submits a loopback startup proof without inspecting the socket", async () => {
+// workspaces-06u5 (D3): the activity hook token is deleted, so the proof carries no Authorization, whatever a leftover variable holds.
+it("submits a loopback startup proof without inspecting the socket, and with no token", async () => {
   const received: Array<string | undefined> = [];
   const server = http.createServer((request, response) => {
     received.push(request.headers.authorization);
@@ -48,9 +49,9 @@ it("submits a loopback startup proof without inspecting the socket", async () =>
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected TCP listener");
-    const result = await submitStartupProof({ challengeId: "c", answer: "a" }, { env: { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook" } });
+    const result = await submitStartupProof({ challengeId: "c", answer: "a" }, { env: { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" } });
     expect(result.oriented).toBe("verified");
-    expect(received).toEqual(["Bearer synthetic-hook"]);
+    expect(received).toEqual([undefined]);
     expect(inspect).not.toHaveBeenCalled();
   } finally {
     inspect.mockRestore();

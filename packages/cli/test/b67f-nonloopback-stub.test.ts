@@ -15,14 +15,19 @@ vi.mock("node:net", async (importOriginal) => {
 });
 
 import { DaemonClient } from "../src/client.js";
+import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { verifiedHomeFetch } from "../src/verified-home-fetch.js";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-it("checks a 100.x home destination and sends only on a positive ownership result", async () => {
-  const seen: Array<string | undefined> = [];
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone. The credential DaemonClient adds,
+// and so the one these ownership rows guard, is now the seat's launch credential (its header, SEAT_CREDENTIAL_HEADER); the rule they pin
+// (a non-loopback home destination is checked before the credential is sent, and an unverified peer gets the request without it) is
+// unchanged. verifiedHomeFetch guards that header exactly as it guarded Authorization.
+it("checks a 100.x home destination and sends the seat credential only on a positive ownership result", async () => {
+  const seen: Array<string | string[] | undefined> = [];
   const server = http.createServer((request, response) => {
-    if (request.url === "/protected-probe") seen.push(request.headers.authorization);
+    if (request.url === "/protected-probe") seen.push(request.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]);
     response.writeHead(200, { "content-type": "application/json" });
     response.end("{}");
   });
@@ -30,7 +35,7 @@ it("checks a 100.x home destination and sends only on a positive ownership resul
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-b67f-token");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-b67f-seat");
     vi.stubGlobal("fetch", () => Promise.reject(new Error("Unprotected transport refused by test")));
     const url = `http://100.64.7.8:${address.port}`;
     let own = false;
@@ -42,11 +47,11 @@ it("checks a 100.x home destination and sends only on a positive ownership resul
     await client.get("/protected-probe");
     own = false;
     const protectedFetch = verifiedHomeFetch(fetch, ownership);
-    await protectedFetch(`${url}/protected-probe`, { headers: { authorization: "Bearer synthetic-b67f-token" } });
+    await protectedFetch(`${url}/protected-probe`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-b67f-seat" } });
     own = true;
-    await protectedFetch(`${url}/protected-probe`, { headers: { authorization: "Bearer synthetic-b67f-token" } });
+    await protectedFetch(`${url}/protected-probe`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-b67f-seat" } });
     expect(checks).toBe(4);
-    expect(seen).toEqual([undefined, "Bearer synthetic-b67f-token", undefined, "Bearer synthetic-b67f-token"]);
+    expect(seen).toEqual([undefined, "synthetic-b67f-seat", undefined, "synthetic-b67f-seat"]);
   } finally {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }

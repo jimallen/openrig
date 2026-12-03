@@ -1,5 +1,6 @@
 // OPR.0.4.0.22 FR-1 CLI — rig seat set-resume-token. Token is read from STDIN
-// only (never argv), carried to the authed route, and never echoed.
+// only (never argv), carried to the route, and never echoed. Since workspaces-06u5 the route is gated by the peer's socket address, so
+// the request carries no Authorization, whatever a leftover OPENRIG_TERMINAL_BEARER_TOKEN holds.
 
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
@@ -25,7 +26,7 @@ function makeDeps(opts: {
   postCalls: PostCall[];
 }): SeatDeps & { readStdin?: () => Promise<string> } {
   const response = opts.response ?? { status: 200, data: { ok: true, resumeType: "claude_id", provenance: "operator", redacted: true } };
-  // A real client of this home's daemon (workspaces-1tob: it sends the home token itself); postCalls is what left it.
+  // A real client of this home's daemon; postCalls is what left it.
   vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TERMINAL);
   const { client } = wireDaemonClient("http://localhost:7433", (r) => {
     opts.postCalls.push({ path: r.path, body: r.body, authorization: r.authorization });
@@ -50,7 +51,7 @@ describe("rig seat set-resume-token", () => {
     process.exitCode = undefined;
   });
 
-  it("reads the token from stdin, posts it in the body with auth headers, and never echoes it", async () => {
+  it("reads the token from stdin, posts it in the body with no Authorization, and never echoes it", async () => {
     const postCalls: PostCall[] = [];
     const deps = makeDeps({ stdin: "claude-stdin-tok-789\n", postCalls });
     await seatCommand(deps).parseAsync(["node", "rig", "set-resume-token", "dev-impl@my-rig", "--token-stdin", "--reason", "founder re-authed"]);
@@ -58,8 +59,8 @@ describe("rig seat set-resume-token", () => {
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/resume-token");
     expect(postCalls[0]!.body).toEqual({ token: "claude-stdin-" + "tok-789", reason: "founder re-authed" });
-    // The terminal token left the client (workspaces-1tob: DaemonClient sends it).
-    expect(postCalls[0]!.authorization).toBe(`Bearer ${TERMINAL}`);
+    // No token left the client (workspaces-06u5), the leftover variable included.
+    expect(postCalls[0]!.authorization).toBeNull();
     // The token never appears in stdout.
     expect(logs.join("\n")).not.toContain("claude-stdin-tok-789");
     expect(logs.join("\n")).toContain("Token redacted");

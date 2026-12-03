@@ -9,6 +9,9 @@ import { HC_GENERATION, HC_TESTED_VERSION, probeHcInstall, type HcHelloOutcome }
 import { ConfigStore } from "../src/config-store.js";
 import { preflightCommand } from "../src/commands/preflight.js";
 import type { DaemonStatus } from "../src/daemon-lifecycle.js";
+import { ownDaemonEndpoint } from "../src/own-daemon-endpoint.js";
+
+const FIXTURE_INTERFACES = [{ address: "127.0.0.1", internal: true }, { address: "100.64.7.8", internal: false }];
 
 
 
@@ -64,6 +67,8 @@ describe("SystemPreflight", () => {
     hcMode?: HcMode;
     configOverrides?: Record<string, unknown>;
     daemonStatus?: Partial<DaemonStatus>;
+    /** workspaces-06u5: "test" (default) is a test home's loopback test listener (D2); "tailnet" is the production rule, no test listener. */
+    listener?: "test" | "tailnet";
   }) {
     const configPath = join(tmpDir, "config.json");
     // workspaces-o9o.181: the test fixture home is not ~/.openrig, so a start needs a port of its own. Port 0 is always
@@ -80,6 +85,11 @@ describe("SystemPreflight", () => {
       configStore: config,
       getDaemonStatus: makeStatus(opts?.daemonStatus),
       riggedHome: homeDir,
+      // workspaces-06u5: the daemon's own bind rule over fixed inputs, so no row depends on this machine's interfaces: a host whose
+      // tailnet address is 100.64.7.8, in a test home (not the account default), with the loopback test listener (D2) unless the row
+      // asks for the production rule, under which an explicit bind host must be a tailnet address of this host (D1).
+      ownDaemonEndpoint: (input) => ownDaemonEndpoint({ ...input, interfaces: FIXTURE_INTERFACES,
+        testListener: opts?.listener === "tailnet" ? undefined : "loopback", userHome: join(tmpDir, "account"), openrigHome: homeDir }),
     });
   }
 
@@ -243,27 +253,38 @@ describe("SystemPreflight", () => {
     expect(portCheck!.fix).toContain("rig config set daemon.port");
   });
 
-  // Test 6
+  // Test 6 (carried by workspaces-06u5: the endpoint is the daemon's own, the test home's loopback test listener, not a named host)
   it("port check skipped when daemon running on same host:port", async () => {
     const pf = createPreflight({
       daemonStatus: { state: "running", port: 7433, host: "127.0.0.1", healthy: true },
     });
-    const result = await pf.run({ port: 7433, host: "127.0.0.1" });
+    const result = await pf.run({ port: 7433 });
     const portCheck = result.checks.find((c) => c.name === "port_available");
     expect(portCheck!.ok).toBe(true);
   });
 
-  // Test 7
+  // Test 7 (carried by workspaces-06u5: the other host is this host's tailnet address, the one explicit bind D1 accepts)
   it("port check NOT skipped when daemon running on different host:port", async () => {
-    // Daemon running on 127.0.0.1:7433 but checking 10.0.0.5:7433
+    // Daemon running on 127.0.0.1:7433 but checking this host's tailnet address 100.64.7.8:7433
     const pf = createPreflight({
       daemonStatus: { state: "running", port: 7433, host: "127.0.0.1", healthy: true },
+      listener: "tailnet",
     });
-    // Use a port that's actually available, but the skip rule should not apply
-    const result = await pf.run({ port: 7433, host: "10.0.0.5" });
+    const result = await pf.run({ port: 7433, host: "100.64.7.8" });
     const portCheck = result.checks.find((c) => c.name === "port_available");
     // Should have attempted the check (not skipped)
     expect(portCheck).toBeDefined();
+  });
+
+  // workspaces-06u5 (D1): an explicit bind host that is not a tailnet address of this host is refused before any port check.
+  it.each(["10.0.0.5", "127.0.0.1"])("an explicit bind host %s is refused with daemon_listener, and no port is checked", async (host) => {
+    const pf = createPreflight({ listener: "tailnet" });
+    const result = await pf.run({ port: 7433, host });
+    expect(result.ready).toBe(false);
+    const listener = result.checks.find((c) => c.name === "daemon_listener");
+    expect(listener?.ok).toBe(false);
+    expect(listener?.error).toContain(`${host} is not one`);
+    expect(result.checks.find((c) => c.name === "port_available")).toBeUndefined();
   });
 
   // Test 8

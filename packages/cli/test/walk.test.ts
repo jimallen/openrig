@@ -599,16 +599,18 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     expect(exitCode).toBeUndefined();
   });
 
-  it("R2 HIGH-2 CLI — every generation-record read and transport send/capture carries the terminal token [workspaces-1tob: DaemonClient sends it]", async () => {
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the chokepoint still carries every call (R2 HIGH-2), and since
+  // the token is gone no call carries an Authorization, a leftover variable ignored.
+  it("R2 HIGH-2 CLI — every generation-record read and transport send/capture goes through DaemonClient, with no token [workspaces-06u5]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
-    const authedCalls: Array<{ kind: string; hasHeaders: boolean }> = [];
+    const authedCalls: Array<{ kind: string; authorization: string | null }> = [];
     const base = consumptionDeps(w);
     const inner = (base.clientFactory as unknown as () => { get: (p: string) => Promise<{ status: number; data: unknown }>; post: (p: string, b: unknown) => Promise<{ status: number; data: unknown }> })();
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-walk-terminal-value");
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-walk-terminal-leftover");
     // A real client of this home's daemon in front of the scripted world: `authedCalls` reads the Authorization that left it.
     const { client } = wireDaemonClient("http://localhost:7433", (r) => {
-      if (r.path.includes("/generation-record")) authedCalls.push({ kind: "record-get", hasHeaders: r.authorization === "Bearer synthetic-walk-terminal-value" });
-      if (r.path.startsWith("/api/transport/")) authedCalls.push({ kind: r.path.slice(15), hasHeaders: r.authorization === "Bearer synthetic-walk-terminal-value" });
+      if (r.path.includes("/generation-record")) authedCalls.push({ kind: "record-get", authorization: r.authorization });
+      if (r.path.startsWith("/api/transport/")) authedCalls.push({ kind: r.path.slice(15), authorization: r.authorization });
       return r.method === "GET" ? inner.get(`${r.path}${r.query}`) : inner.post(r.path, r.body);
     });
     (base as { clientFactory: unknown }).clientFactory = () => client;
@@ -620,7 +622,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       await makeCmd(base).parseAsync(walkArgs);
     });
     expect(authedCalls.length).toBeGreaterThan(0);
-    const bare = authedCalls.filter((c) => !c.hasHeaders);
-    expect(bare).toEqual([]); // every transport/record call goes through the auth chokepoint
+    expect(authedCalls.map((c) => c.kind)).toEqual(expect.arrayContaining(["record-get", "send"]));
+    expect(authedCalls.filter((c) => c.authorization !== null)).toEqual([]); // every call went through the chokepoint, none with a token
   });
 });

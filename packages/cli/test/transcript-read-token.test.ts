@@ -2,8 +2,8 @@ import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 // workspaces-omm9: every /api/transcripts route sits behind the daemon's terminal guard (daemon/src/routes/transcripts.ts), but
 // `rig transcript` (local) and `rig restore-packet write --source-session` sent no token, so a daemon with a terminal token (every
 // daemon that listens beyond loopback) refused them even when the CLI held the right one. Each row runs the real command through a
-// real DaemonClient into the daemon's real auth middleware and records what left the client and what came back. The token goes only
-// to an address this home's daemon serves (workspaces-glpc); since workspaces-1tob DaemonClient sends it on every request itself.
+// real DaemonClient into the daemon's real auth middleware and records what left the client and what came back. Since workspaces-06u5
+// the guard is the peer-trust gate and no request carries a token (a leftover one in the environment is ignored).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -111,41 +111,31 @@ describe("workspaces-omm9, 06u5: the transcript reads reach the daemon and succe
   });
 });
 
-// workspaces-1tob (CoS ruling 2026-11-27) replaces omm9's census (every file that reads a guarded GET route must ask for the token):
-// DaemonClient now sends the home token on every request itself, so no call site asks for it, and none may. The census is over every
-// line in cli and tui src that names one of the home-token helpers; each is classified, and only client.ts and the two raw-fetch callers
-// (which bypass DaemonClient) may name one.
-describe("workspaces-1tob census: no cli/tui call site asks for the home token; DaemonClient sends it", () => {
-  const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource|resolveTerminalToken)\b/;
-  /** Callers that send their request without a DaemonClient. workspaces-8m9u retired the header source: every former raw-fetch caller
-   *  (chatroom and workflow-follow streams, daemon/host/launchd/kernel probes, doctor's host rows, the TUI) now asks DaemonClient.homeFetch,
-   *  so none may name a home-token helper. */
-  const RAW_FETCH: Record<string, string> = {};
-  it("every line naming a home-token helper is in client.ts, a comment, or a raw-fetch caller (the population is printed)", () => {
+// workspaces-1tob (CoS ruling 2026-11-27) replaced omm9's census: DaemonClient sent the home token itself, so no call site might ask for
+// it. workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token") deleted the token, so the census tightens: no line of cli or
+// tui src outside a comment names a home-token helper, client.ts included. The positive controls run the same classifier over
+// synthetic lines (it must see a call and must not count a comment), since the real tree now holds no hit to control against.
+describe("workspaces-1tob census, carried by workspaces-06u5: no cli/tui code names a home-token helper", () => {
+  const HELPERS = /\b(homeTerminalHeaders|terminalAuthHeaders|homeTerminalHeaderSource|resolveTerminalToken|decideHomeToken)\b/;
+  const isComment = (text: string) => /^(\/\/|\/\*|\*)/.test(text);
+  it("every line naming a home-token helper is a comment (the population is printed)", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const files = execFileSync("git", ["ls-files", "--", "packages/cli/src", "packages/tui/src"], { cwd: root, encoding: "utf8" })
       .split("\n").filter((f) => /\.(ts|tsx)$/.test(f));
     const hits = files.flatMap((file) => fs.readFileSync(path.join(root, file), "utf8").split("\n")
       .map((text, i) => ({ file, line: i + 1, text: text.trim() })).filter((h) => HELPERS.test(h.text)));
-    const kind = (h: { file: string; text: string }) => /^(\/\/|\/\*|\*)/.test(h.text) ? "comment"
-      : h.file === "packages/cli/src/client.ts" ? "client" : h.file in RAW_FETCH ? "raw-fetch" : "call-site";
-    const classes = hits.map((h) => ({ ...h, kind: kind(h) }));
-    const count = (k: string) => classes.filter((c) => c.kind === k).length;
-    process.stdout.write(`1tob census: ${files.length} cli+tui src files, ${hits.length} lines name a home-token helper: client ${count("client")}, `
-      + `raw-fetch ${count("raw-fetch")}, comment ${count("comment")}, call-site ${count("call-site")}\n`);
+    const code = hits.filter((h) => !isComment(h.text));
+    process.stdout.write(`06u5 census: ${files.length} cli+tui src files, ${hits.length} lines name a home-token helper: comment ${hits.length - code.length}, code ${code.length}\n`);
     expect(files.length).toBeGreaterThan(100);
-    // Positive control: the census sees the client's one token decision (workspaces-8m9u: DaemonClient.homeTokenDecision, which both
-    // DaemonClient.fetch and DaemonClient.homeFetch call), and it is the only one in client.ts.
-    const clientLines = fs.readFileSync(path.join(root, "packages/cli/src/client.ts"), "utf8").split("\n");
-    const decisionStart = clientLines.findIndex((line) => line.includes("private homeTokenDecision("));
-    const decisionEnd = clientLines.findIndex((line, i) => i > decisionStart && line.startsWith("  }"));
-    const attachments = classes.filter((c) => c.kind === "client" && c.line > decisionStart && c.line <= decisionEnd + 1 && /decideHomeToken\(resolveTerminalToken\(\), writes\)/.test(c.text));
-    expect(classes.filter((c) => c.kind === "client" && /decideHomeToken\(resolveTerminalToken\(\)/.test(c.text))).toHaveLength(1);
-    process.stdout.write(`1tob token attachment count: ${attachments.length}\n`);
-    expect(attachments).toHaveLength(1);
+    expect(files).toContain("packages/cli/src/client.ts");
+    // Instrument controls: the classifier sees a call (each helper name) and does not count a comment.
+    for (const name of ["homeTerminalHeaders", "terminalAuthHeaders", "homeTerminalHeaderSource", "resolveTerminalToken", "decideHomeToken"]) {
+      const line = `const h = ${name}();`;
+      expect(HELPERS.test(line) && !isComment(line)).toBe(true);
+    }
+    expect(isComment("// resolveTerminalToken() was deleted")).toBe(true);
     const transcript = fs.readFileSync(path.join(root, "packages/cli/src/commands/transcript.ts"), "utf8");
     expect(transcript).not.toMatch(/\b(?:resolveTerminalToken|readCredentialFile|readFileSync)\s*\(/);
-    expect([...new Set(classes.filter((c) => c.kind === "raw-fetch").map((c) => c.file))].sort()).toEqual(Object.keys(RAW_FETCH).sort());
-    expect(classes.filter((c) => c.kind === "call-site").map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
+    expect(code.map((c) => `${c.file}:${c.line}: ${c.text}`)).toEqual([]);
   });
 });

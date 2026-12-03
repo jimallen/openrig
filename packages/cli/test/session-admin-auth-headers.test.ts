@@ -4,7 +4,8 @@
 // `rig reconcile-session` / `rig seat clear-attention` would 401 against a
 // non-loopback daemon — the exact mode this slice protects. Since
 // workspaces-1tob DaemonClient sends it itself, so each row reads what left a
-// real client. Mirrors seat-set-resume-token.test.ts.
+// real client. Mirrors seat-set-resume-token.test.ts. Since workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token") the
+// daemon gates these routes by the peer's socket address, so the callers send no token at all, whatever a leftover variable holds.
 
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
@@ -35,30 +36,30 @@ function makeDeps(response: { status: number; data: Record<string, unknown> }, p
   return { lifecycleDeps: {} as StatusDeps["lifecycleDeps"], clientFactory: () => client };
 }
 
-describe("session-admin CLI callers attach the terminal bearer header (OPR.0.4.3.02)", () => {
+describe("session-admin CLI callers send no token (OPR.0.4.3.02, workspaces-06u5)", () => {
   beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     process.exitCode = undefined;
   });
 
-  it("rig reconcile-session sends the terminal bearer", async () => {
+  it("rig reconcile-session posts to its route with no Authorization", async () => {
     const postCalls: PostCall[] = [];
     const deps = makeDeps({ status: 200, data: { ok: true, result: {} } }, postCalls);
     await reconcileSessionCommand(deps).parseAsync(["node", "rig", "dev-impl@my-rig", "--no-launch", "--json"]);
 
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/reconcile");
-    expect(postCalls[0]!.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(postCalls[0]!.authorization).toBeNull();
   });
 
-  it("rig seat clear-attention sends the terminal bearer", async () => {
+  it("rig seat clear-attention posts to its route with no Authorization", async () => {
     const postCalls: PostCall[] = [];
     const deps = makeDeps({ status: 200, data: { from: "attention_required", clearedBy: "evidence" } }, postCalls);
     await seatCommand(deps).parseAsync(["node", "rig", "clear-attention", "dev-impl@my-rig", "--json"]);
 
     expect(postCalls.length).toBe(1);
     expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/clear-attention");
-    expect(postCalls[0]!.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(postCalls[0]!.authorization).toBeNull();
   });
 });

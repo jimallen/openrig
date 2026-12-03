@@ -16,9 +16,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 10
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "packages/cli/src/commands/ask.ts": {
@@ -3432,7 +3429,7 @@
       "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -17018,11 +17015,6 @@
     }
   },
   "packages/ui/test/tailwind-foundation.test.tsx": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
-  "packages/ui/test/terminal-token-carry.test.ts": {
     "@typescript-eslint/require-await": {
       "count": 1
     }

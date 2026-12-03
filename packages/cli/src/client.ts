@@ -1,15 +1,13 @@
-import { recordMissingToken } from "./daemon-refusal.js";
-import fs from "node:fs";
-import { homedir, networkInterfaces } from "node:os";
+import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { getOpenRigHome, readOpenRigEnv } from "./openrig-compat.js";
 import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
-import { DAEMON_STATE_POLICY, readCredentialFile, readOwnFile, TERMINAL_TOKEN_POLICY } from "@openrig/daemon/credential-file";
+import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
 import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
-import { decideHomeToken, requiresCredentialProtection, safeCredentialFetch, type HomeTokenLookup, type TokenSource } from "@openrig/daemon/credential-transport";
+import { requiresCredentialProtection, safeCredentialFetch } from "@openrig/daemon/credential-transport";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
 import type { ConnectionOwnership } from "./connection-ownership.js";
@@ -23,11 +21,6 @@ import { homeWithoutDaemonAddress, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, re
 export function seatCredentialHeaders(): Record<string, string> {
   const credential = process.env[SEAT_CREDENTIAL_ENV]?.trim();
   return credential ? { [SEAT_CREDENTIAL_HEADER]: credential } : {};
-}
-
-export function terminalAuthHeaders(): Record<string, string> {
-  const lookup = resolveTerminalToken();
-  return lookup.token ? { Authorization: `Bearer ${lookup.token}` } : {};
 }
 
 /** The header carrying the caller's seat identity, derived ONCE at the transport chokepoint. */
@@ -69,40 +62,6 @@ function hasAuthorizationHeader(headers: RequestInit["headers"]): boolean {
   if (!headers) return false;
   if (headers instanceof Headers) return headers.has("authorization");
   return new Headers(headers).has("authorization");
-}
-
-/** Headers with one more entry, kept in the shape the caller gave (a plain record stays a plain record). */
-function withHeader(headers: RequestInit["headers"], name: string, value: string): RequestInit["headers"] {
-  if (headers instanceof Headers) { const copy = new Headers(headers); copy.set(name, value); return copy; }
-  if (Array.isArray(headers)) return [...headers, [name, value]];
-  return { ...(headers ?? {}), [name]: value };
-}
-
-/** A refused terminal-token file is said once per process (stderr), not on every request. */
-let terminalTokenRefusalSaid = false;
-
-/** A 401 to a write sent without the home token because its file was missing: where the token was looked for (workspaces-clkz). */
-const missingTokenByResponse = new WeakMap<Response, { source: TokenSource; tokenPath: string }>();
-
-function resolveTerminalToken(): HomeTokenLookup {
-  const env = process.env.OPENRIG_TERMINAL_BEARER_TOKEN?.trim();
-  if (env) return { token: env, source: "bearer-env" };
-  // workspaces-clkz: with HOME absent (a seat whose environment lost it), the passwd home is where this user's daemon keeps its token.
-  const source: TokenSource = process.env.OPENRIG_HOME !== undefined ? "OPENRIG_HOME" : process.env.HOME !== undefined ? "HOME" : "passwd-home";
-  const homeDir = process.env.OPENRIG_HOME ?? path.join(process.env.HOME ?? homedir(), ".openrig");
-  const tokenPath = path.join(homeDir, "terminal-token");
-  // workspaces-o9o.151: read under the credential rule (no link, ours, no group/other bits, capped). A missing file sends no token,
-  // as before; a refused one sends none either, and says why once, naming the file and the fix.
-  const read = readCredentialFile(tokenPath, TERMINAL_TOKEN_POLICY);
-  if (read.ok) {
-    const token = read.content.trim();
-    return token ? { token, source } : { token: null, reason: "token-file-empty", source, tokenPath };
-  }
-  if (read.problem !== "missing" && !terminalTokenRefusalSaid) {
-    terminalTokenRefusalSaid = true;
-    process.stderr.write(`rig: not sending the terminal token: ${read.message}\n`);
-  }
-  return { token: null, reason: read.problem === "missing" ? "token-file-missing" : "token-file-unreadable", source, tokenPath };
 }
 
 /** The OS code behind a failed connection (`EPERM`, `ECONNREFUSED`, …) when Node exposes one.
@@ -222,7 +181,7 @@ interface DaemonRequestOptions {
   timeoutMs?: number;
   /** Caller cancellation applies to the request and its finite response body. */
   signal?: AbortSignal;
-  /** Per-call header overrides (e.g., `Authorization: Bearer ...`). */
+  /** Per-call header overrides. */
   headers?: Record<string, string>;
 }
 
@@ -257,12 +216,6 @@ export function homeDaemonAddresses(): HomeDaemonAddresses {
   return { tailnetAddress, recordedHost, port };
 }
 
-/** workspaces-8m9u: where a request DaemonClient sent without the home token (its file was missing) looked for it, for a response a
- *  caller of `homeFetch` reads itself (doctor's host rows, the TUI's writes). Undefined when the token was sent, or not needed. */
-export function missingHomeTokenOf(response: Response): { source: TokenSource; tokenPath: string } | undefined {
-  return missingTokenByResponse.get(response);
-}
-
 /** workspaces-8m9u: a fetch bound to one DaemonClient's daemon (DaemonClient.homeFetch). */
 export type HomeFetch = typeof fetch;
 
@@ -272,7 +225,7 @@ let daemonStateRefusalSaid = false;
 
 export function localDaemonUrl(): string | undefined {
   // Resolve at construction time: embedders may change OPENRIG_HOME after import.
-  // workspaces-o9o.160: daemon.json chooses where the terminal token is sent, so it is read under the credential rule: a link or
+  // workspaces-o9o.160: daemon.json chooses which daemon is asked and where a seat credential is sent, so it is read under the credential rule: a link or
   // another user's file is not used (said once); group/other write on our own file is narrowed. Absent: no recorded endpoint.
   const read = readOwnFile(path.join(getOpenRigHome(), "daemon.json"), DAEMON_STATE_POLICY);
   if (!read.ok) {
@@ -312,88 +265,37 @@ export class DaemonClient {
   private identity?: Promise<Record<string, string>>;
   private originUnknown = false;
   private homeAddresses?: HomeDaemonAddresses;
-  private homeTokenAllowed?: boolean;
+  private seatCredentialAllowed?: boolean;
   private connectionOwnership: ConnectionOwnership = localConnectionOwnership;
   private protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
   private injectedOwnership = false;
 
-  /** workspaces-annq (CoS ruling 2026-11-27): whether this client's address is one this home's daemon serves, so the home's terminal
-   *  token may go there (homeTokenMaySendTo). Decided once per client. */
-  private mayCarryHomeToken(): boolean {
-    this.homeTokenAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
-    return this.homeTokenAllowed;
-  }
-
-  /** workspaces-8m9u: whether this client sends the home token at all (its address is one this home's daemon serves and it is not a
-   *  hosts.yaml remote), so a caller can say a token was withheld without deciding the destination rule itself. */
-  sendsHomeToken(): boolean {
-    return !this.remoteTarget && this.mayCarryHomeToken();
-  }
-
-  /** The home token for one request to this client's daemon, once mayCarryHomeToken has allowed the destination: the token to send, or
-   *  where a missing one was looked for. workspaces-clkz (CoS ruling 2026-11-29T19:04Z): the rule is the domain's decideHomeToken. A
-   *  refused token file stops a request beyond loopback (nothing is sent); on loopback the request goes without it. */
-  private homeTokenDecision(writes: boolean): { token?: string; missing?: { source: TokenSource; tokenPath: string } } {
-    const decision = decideHomeToken(resolveTerminalToken(), writes);
-    if (decision.kind === "refuse") {
-      if (isLoopbackAddress(new URL(this.baseUrl).hostname)) return {};
-      throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, decision.reason, decision.source);
-    }
-    if (decision.kind === "send") return { token: decision.token };
-    return decision.missing ? { missing: decision.missing } : {};
+  /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0: whether this client's address is one this home's daemon serves, so the
+   *  seat's launch credential may go there (homeTokenMaySendTo, the destination rule the terminal token used until workspaces-06u5
+   *  deleted it). Decided once per client. */
+  private mayCarrySeatCredential(): boolean {
+    this.seatCredentialAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
+    return this.seatCredentialAllowed;
   }
 
   /**
-   * workspaces-8m9u (one token chokepoint): a fetch for a request whose Response its caller reads itself (a health probe, an SSE stream,
-   * doctor's host rows, the TUI's client). It carries the home terminal token under the same rule as every other request of this client
-   * (mayCarryHomeToken, then homeTokenDecision; a request naming its own Authorization keeps it) and goes through the verified transport.
-   * Only this client's daemon may be asked: a URL on another origin is refused before anything is sent. A write (any method but GET and
-   * HEAD, as the header source it replaces decided) answered 401 without a token whose file was missing names where it was looked for
-   * (missingHomeTokenOf). It adds no other header, and its errors are the transport's own.
+   * workspaces-8m9u: a fetch for a request whose Response its caller reads itself (a health probe, an SSE stream, doctor's host rows,
+   * the TUI's client). Only this client's daemon may be asked: a URL on another origin is refused before anything is sent. Since
+   * workspaces-06u5 it adds no token (the daemon trusts the socket address); a request naming its own credential still goes through
+   * the verified transport, as the CLI's real fetch (or an injected ownership check) chooses it. Its errors are the transport's own.
    */
   homeFetch(): HomeFetch {
     const origin = new URL(this.baseUrl).origin;
-    const loopback = isLoopbackAddress(new URL(this.baseUrl).hostname);
-    // The transport, as the TUI's client and the header-source sites chose it: the real fetch (or an injected ownership check) is
-    // verified (or the caller's own protector); an injected transport with no ownership check is used as is only for a request that
-    // carries no token. With the token: at loopback the verified transport opens its own socket; beyond loopback a credentialed write is
-    // refused before anything is sent while any other request goes without the token.
     const guarded = this.fetchImpl === globalThis.fetch || this.injectedOwnership;
-    const verified = this.protectFetch && this.injectedOwnership
-      ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
-      : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
-    const transportFor = (init: RequestInit, tokenAdded: boolean): { transport: typeof fetch; init: RequestInit } => {
-      if (guarded) return { transport: verified, init };
-      if (!tokenAdded) return { transport: this.fetchImpl, init };
-      // workspaces-8m9u F1: an injected transport with no ownership check never receives the home token. At loopback the verified
-      // transport opens the socket itself, as base's verifiedHomeFetch(io.fetchImpl) did; the injected function is not called.
-      if (loopback) return { transport: verified, init };
-      if (requiresCredentialProtection(init.method, true)) throw new PeerUidUnverifiedError(origin, false, "inspection-unavailable");
-      const headers = new Headers(init.headers);
-      headers.delete("authorization");
-      return { transport: safeCredentialFetch(this.fetchImpl), init: { ...init, headers } };
-    };
+    const transport = !guarded ? this.fetchImpl
+      : this.protectFetch && this.injectedOwnership ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
+        : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership);
     return async (input, init = {}) => {
       const target = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
       if (target.origin !== origin) {
         throw new Error(`DaemonClient.homeFetch: ${target.origin} is not this client's daemon (${origin}); nothing was sent.`);
       }
-      const method = (init.method ?? "GET").toUpperCase();
-      const writes = method !== "GET" && method !== "HEAD";
-      let missing: { source: TokenSource; tokenPath: string } | undefined;
-      let tokenAdded = false;
-      if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
-        const decision = this.homeTokenDecision(writes);
-        missing = decision.missing;
-        if (decision.token !== undefined) {
-          init = { ...init, headers: withHeader(init.headers, "Authorization", `Bearer ${decision.token}`) };
-          tokenAdded = true;
-        }
-      }
-      const chosen = transportFor({ ...init, method }, tokenAdded);
-      const response = await chosen.transport(target.toString(), chosen.init);
-      if (missing && writes && response.status === 401) missingTokenByResponse.set(response, missing);
-      return response;
+      return transport(target.toString(), { ...init, method: (init.method ?? "GET").toUpperCase() });
     };
   }
 
@@ -415,12 +317,8 @@ export class DaemonClient {
       try {
         const target = await Promise.race([
           (async () => {
-            const protectedTransport = !isLoopbackAddress(new URL(this.baseUrl).hostname)
-              && this.mayCarryHomeToken() && (this.fetchImpl === globalThis.fetch || this.injectedOwnership);
-            const transport = protectedTransport
-              ? this.protectFetch && this.injectedOwnership ? this.protectFetch(this.fetchImpl, this.connectionOwnership) : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
-              : this.fetchImpl;
-            const res = await transport(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal, ...(protectedTransport ? { headers: terminalAuthHeaders() } : {}) });
+            // workspaces-06u5: /healthz needs no token, so the probe carries no credential and uses the plain transport.
+            const res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal });
             return res.ok ? (await res.json() as { selfHostId?: unknown }).selfHostId : undefined;
           })(),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), Math.min(this.timeoutMs, 1000)); }),
@@ -512,27 +410,13 @@ export class DaemonClient {
     if (options?.headers) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...options.headers } };
     }
-    // workspaces-annq review F1: beyond loopback the daemon refuses any request but GET and HEAD that carries no token it holds, and
-    // its terminal-guarded routes (transcripts, transport, messages, compaction, startup, previews) refuse a GET without one too. A
-    // client of this home's daemon (not a hosts.yaml remote, whose bearer its caller sets) sends the home's terminal token on EVERY
-    // request that names no Authorization of its own, whatever the method or route, so no call site has to know which routes the
-    // daemon guards (workspaces-1tob, CoS ruling 2026-11-27: one site forgetting was workspaces-omm9). Only to an address this home's
-    // daemon serves (CoS ruling 2026-11-27): a direct OPENRIG_URL or an explicit address naming another host gets no token.
-    let homeTokenAdded = false;
-    let missingToken: { source: TokenSource; tokenPath: string } | undefined;
-    const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
+    // workspaces-06u5: no terminal token is sent; the daemon trusts the socket address. The seat credential below is the one
+    // credential this client adds.
     const loopbackTarget = isLoopbackAddress(new URL(this.baseUrl).hostname);
-    if (!this.remoteTarget && !hasAuthorizationHeader(init.headers) && this.mayCarryHomeToken()) {
-      const decision = this.homeTokenDecision(writes);
-      missingToken = decision.missing;
-      if (decision.token !== undefined) {
-        init = { ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${decision.token}` } };
-        homeTokenAdded = true;
-      }
-    }
-    // workspaces-8en0: the seat's credential goes where the home token may go, and nowhere else (remoteDaemonClient, another host).
+    // workspaces-8en0: the seat's credential goes only to an address this home's daemon serves, never elsewhere (remoteDaemonClient,
+    // another host).
     let seatCredentialAdded = false;
-    if (!this.remoteTarget && this.mayCarryHomeToken()) {
+    if (!this.remoteTarget && this.mayCarrySeatCredential()) {
       const seatHeaders = seatCredentialHeaders();
       seatCredentialAdded = SEAT_CREDENTIAL_HEADER in seatHeaders;
       init = { ...init, headers: { ...(init.headers ?? {}), ...seatHeaders } };
@@ -552,12 +436,11 @@ export class DaemonClient {
         } else if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
             ? this.protectFetch(this.fetchImpl, this.connectionOwnership)
-            : homeTokenAdded || seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
+            : seatCredentialAdded ? verifiedHomeFetch(this.fetchImpl, this.connectionOwnership)
               : verifiedLocalFetch(this.fetchImpl, this.connectionOwnership);
         } else {
-          if (requiresCredentialProtection(init.method, homeTokenAdded || seatCredentialAdded)) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
+          if (requiresCredentialProtection(init.method, seatCredentialAdded)) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
           const headers = new Headers(init.headers);
-          if (homeTokenAdded) headers.delete("authorization");
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
           init = { ...init, headers };
           transport = safeCredentialFetch(this.fetchImpl);
@@ -576,7 +459,6 @@ export class DaemonClient {
           timeoutMessage: `Request to ${this.baseUrl}${path} timed out after ${timeoutMs}ms`,
         },
       );
-      if (response.status === 401 && missingToken && writes) missingTokenByResponse.set(response, missingToken);
       if (response.ok && this.originUnknown) {
         console.error("Origin instance unknown: local durable identity is unavailable; delivery continues with origin-unknown provenance.");
         this.originUnknown = false;
@@ -618,22 +500,10 @@ export class DaemonClient {
     if (res.status === 204) return { status: res.status, data: undefined as T };
     try {
       const data: unknown = JSON.parse(text);
-      const missingToken = missingTokenByResponse.get(res);
-      if (typeof data !== "object" || data === null || Array.isArray(data)) {
-        if (!missingToken) return { status: res.status, data: data as T };
-        const enriched = { error: data, withheld_reason: "token-file-missing", withheld_token_path: missingToken.tokenPath, withheld_token_source: missingToken.source };
-        recordMissingToken(enriched, missingToken);
-        return { status: res.status, data: enriched as T };
-      }
-      const writes = requestWrites((init.method ?? "GET").toUpperCase(), path);
-      // A 401 to a write this client sent to a daemon that is not this home's carried no home token: say so (CoS 2026-11-29 15:36Z).
-      const nonHome = res.status === 401 && writes && !this.remoteTarget && !this.mayCarryHomeToken()
-        && !hasAuthorizationHeader(init.headers) && !hasAuthorizationHeader(options?.headers);
-      const withheldReason = responseWithheldReason(res) ?? (nonHome ? "not-eligible-destination" : undefined);
-      const enriched = withheldReason ? { ...data, withheld_reason: withheldReason }
-        : missingToken ? { ...data, withheld_reason: "token-file-missing", withheld_token_path: missingToken.tokenPath, withheld_token_source: missingToken.source } : data;
-      if (missingToken) recordMissingToken(enriched, missingToken);
-      return { status: res.status, data: enriched as T };
+      if (typeof data !== "object" || data === null || Array.isArray(data)) return { status: res.status, data: data as T };
+      // A credential the verified transport withheld on the way (a cross-origin redirect) is said on the body.
+      const withheldReason = responseWithheldReason(res);
+      return { status: res.status, data: (withheldReason ? { ...data, withheld_reason: withheldReason } : data) as T };
     } catch {
       throw new DaemonResponseError(res.status, text);
     }

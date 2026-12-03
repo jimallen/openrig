@@ -7,12 +7,15 @@ import { join, resolve } from "node:path";
 import { waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
-it("a directly launched TUI authenticates its reads to the owned daemon", async () => {
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the built TUI, launched directly, reads from its daemon with no
+// token; a leftover OPENRIG_TERMINAL_BEARER_TOKEN in its environment is ignored. Replaces the uxth "authenticates its reads" row.
+it("a directly launched TUI reads from its daemon with no token, a leftover variable ignored", async () => {
   const root = mkdtempSync(join(tmpdir(), "uxth-tui-"));
-  let authenticatedReads = 0;
+  let reads = 0;
+  const tokened: string[] = [];
   const server = createServer((request, response) => {
-    if (request.headers.authorization !== "Bearer fixture-tui-token") { response.writeHead(401).end(); return; }
-    if (request.method === "GET") authenticatedReads++;
+    if (request.headers.authorization !== undefined) tokened.push(`${request.method} ${request.url}`);
+    if (request.method === "GET") reads++;
     response.writeHead(200, { "content-type": "application/json" }).end("[]");
   });
   const claimedPort = await claimTestPort();
@@ -20,17 +23,18 @@ it("a directly launched TUI authenticates its reads to the owned daemon", async 
   const port = (server.address() as { port: number }).port;
   const child = spawn(process.execPath, [resolve("dist/main.js"), "--url", `http://127.0.0.1:${port}`, "--socket", join(root, "t.sock")], {
     cwd: root,
-    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-tui-token", NO_COLOR: "1" },
+    env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: root, OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-tui-leftover", NO_COLOR: "1" },
     stdio: ["pipe", "pipe", "pipe"],
   });
   child.stdout.resume(); child.stderr.resume();
   try {
     const bound = waitBound(15000);
-    while (authenticatedReads === 0 && child.exitCode === null) {
-      if (bound.expired()) throw waitTimedOut("TUI did not issue an authenticated read", bound);
+    while (reads === 0 && child.exitCode === null) {
+      if (bound.expired()) throw waitTimedOut("TUI did not issue a read", bound);
       await new Promise((done) => setTimeout(done, 50));
     }
-    expect(authenticatedReads).toBeGreaterThan(0);
+    expect(reads).toBeGreaterThan(0);
+    expect(tokened).toEqual([]);
   } finally {
     if (child.exitCode === null && child.signalCode === null) {
       const exited = new Promise<void>((done) => child.once("exit", () => done()));

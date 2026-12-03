@@ -1,4 +1,4 @@
-// workspaces-dcz8, through the real `rig tui` (startTuiHarness, privateDaemonHeaders, a private instance): a seat the activity oracle arbitrates
+// workspaces-dcz8, through the real `rig tui` (startTuiHarness, a private instance): a seat the activity oracle arbitrates
 // idle reads "activity: idle" in its detail, not "unknown". The fixture's stub seat is idle on its runner's Stop hook; this
 // row posts the seat a fresh Stop of its own once the detail is open (the hook route, with no token since workspaces-06u5 and
 // the seat's generation), so the oracle answers idle-at-prompt from lifecycle-hooks while the line is read, whatever the hook
@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readActivityEndpointFallback } from "../../daemon/src/adapters/activity-endpoint-file.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, startTuiHarness, privateDaemonHeaders, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, startTuiHarness, type TuiHarness } from "./helpers/tui-harness.js";
 
 const FIXTURE = "topo-stub-baton"; // one stub seat, dev.worker, in the harness's private hc core
 const START_MS = 60_000;
@@ -30,10 +30,10 @@ describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle
   afterAll(async () => { await h?.stop(); }, ROW_MS);
 
   async function servedWorker(): Promise<ServedNode | undefined> {
-    const rigs = (await (await fetch(`${h.daemon.baseUrl}/api/rigs`, { headers: privateDaemonHeaders(h) })).json()) as { id: string; name: string }[];
+    const rigs = (await (await fetch(`${h.daemon.baseUrl}/api/rigs`)).json()) as { id: string; name: string }[];
     const rig = rigs.find((r) => r.name === "scn-baton");
     if (!rig) return undefined;
-    const nodes = (await (await fetch(`${h.daemon.baseUrl}/api/rigs/${encodeURIComponent(rig.id)}/nodes`, { headers: privateDaemonHeaders(h) })).json()) as ServedNode[];
+    const nodes = (await (await fetch(`${h.daemon.baseUrl}/api/rigs/${encodeURIComponent(rig.id)}/nodes`)).json()) as ServedNode[];
     return nodes.find((n) => n.logicalId === "dev.worker");
   }
 

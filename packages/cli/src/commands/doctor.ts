@@ -7,7 +7,7 @@ import path from "node:path";
 import net from "node:net";
 import { execSync } from "node:child_process";
 import { resolveDaemonPath } from "../daemon-lifecycle.js";
-import { DaemonClient, formatDaemonHostForUrl, localDaemonUrl, missingHomeTokenOf } from "../client.js";
+import { DaemonClient, formatDaemonHostForUrl, localDaemonUrl } from "../client.js";
 import { ConfigStore } from "../config-store.js";
 import type { ConnectionOwnership } from "../connection-ownership.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
@@ -93,7 +93,7 @@ export interface DoctorDeps {
   /** workspaces-o9o.11: this machine's reads for the host rows (default: the real ones). */
   localHostFacts?: LocalHostFacts;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
-  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; missingToken?: { tokenPath: string; source: string } } | null>;
+  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null } | null>;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
    *  Required (workspaces-o9o.185): the real reader reads every live process's environment, so no default can reach it unasked. */
   readSeatProcesses: () => SeatProcess[] | null;
@@ -457,17 +457,9 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
 export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
-  // workspaces-8m9u: the home token through DaemonClient, the one chokepoint (its destination rule, its token rule, its verified transport).
+  // workspaces-8m9u: through DaemonClient's homeFetch (its origin check and verified transport); workspaces-06u5: no token is sent.
   const client = new DaemonClient(base, ownership ? { connectionOwnership: ownership } : undefined);
-  const homeFetch = client.homeFetch();
-  let missing: ReturnType<typeof missingHomeTokenOf>;
-  const response = await fetchDaemonHostRows(async (url, init) => {
-    const res = await homeFetch(url, init);
-    missing = missingHomeTokenOf(res);
-    return res;
-  }, base, {}, input);
-  if (!client.sendsHomeToken()) return { ...(response ?? { status: 0, rows: null }), withheldReason: "not-eligible-destination" };
-  return response?.status === 401 && missing ? { ...response, missingToken: missing } : response;
+  return fetchDaemonHostRows(client.homeFetch(), base, {}, input);
 }
 
 export function doctorCommand(depsOverride?: DoctorDeps): Command {

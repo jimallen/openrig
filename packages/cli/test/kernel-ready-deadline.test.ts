@@ -4,10 +4,11 @@ import { waitForKernelReady } from "../src/daemon-lifecycle.js";
 import { realDeps } from "../src/commands/daemon.js";
 
 describe("waitForKernelReady deadline bounds", () => {
-  it("reads the owned daemon's full health through the lifecycle probe", async () => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-health-token");
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the daemon answers its full health to a trusted peer by socket address, so the probe reads it with no token.
+  it("reads the owned daemon's full health through the lifecycle probe, with no token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-health-leftover");
     const server = http.createServer((req, res) => {
-      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(req.headers.authorization === "Bearer test-health-token" ? { status: "ok", pid: 42 } : { status: "ok" }));
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(req.headers.authorization === undefined ? { status: "ok", pid: 42 } : { status: "ok" }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
@@ -17,10 +18,10 @@ describe("waitForKernelReady deadline bounds", () => {
     } finally { server.close(); vi.unstubAllEnvs(); }
   });
 
-  it("presents the home token to the owned daemon for the kernel status read", async () => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-kernel-token");
+  it("reads the kernel status from the owned daemon with no token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "test-kernel-leftover");
     const server = http.createServer((req, res) => {
-      if (req.headers.authorization !== "Bearer test-kernel-token") { res.writeHead(401).end(); return; }
+      if (req.headers.authorization !== undefined) { res.writeHead(401).end(); return; }
       res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ kernel_state: "ready" }));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -54,7 +54,6 @@ vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 
 beforeEach(() => {
   instances.length = 0;
-  window.localStorage.setItem("openrig.terminalBearerToken", "test-tok");
   vi.useFakeTimers();
 });
 
@@ -62,7 +61,6 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  window.localStorage.removeItem("openrig.terminalBearerToken");
 });
 
 async function renderWithHealth(sessionName: string, signal: DaemonHealthSignal) {

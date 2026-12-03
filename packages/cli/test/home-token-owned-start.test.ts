@@ -20,7 +20,8 @@ vi.mock("../src/client.js", async (importOriginal) => {
 afterEach(() => { vi.unstubAllEnvs(); constructed.length = 0; });
 
 it("workspaces-8m9u: the owned-start probe hands the reported listener to the chokepoint as a recorded home address", async () => {
-  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-8m9u-owned-start");
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the probe carries no token, a leftover variable ignored.
+  vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-8m9u-owned-start-leftover");
   const seen: Array<string | undefined> = [];
   const srv = createServer((req, res) => { seen.push(req.headers.authorization); res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
@@ -29,7 +30,7 @@ it("workspaces-8m9u: the owned-start probe hands the reported listener to the ch
     const { realDeps } = await import("../src/commands/daemon.js");
     const res = await realDeps().fetchOwnedStartup!(`http://127.0.0.1:${port}/healthz`);
     expect(res.ok).toBe(true);
-    expect(seen).toEqual(["Bearer synthetic-8m9u-owned-start"]);
+    expect(seen).toEqual([undefined]);
     expect(constructed).toHaveLength(1);
     expect(constructed[0]!.baseUrl).toBe(`http://127.0.0.1:${port}`);
     expect(constructed[0]!.homeAddresses).toMatchObject({ recordedHost: "127.0.0.1", port });

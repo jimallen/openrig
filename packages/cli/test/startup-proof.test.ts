@@ -34,22 +34,21 @@ describe("rig startup-proof", () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => vi.restoreAllMocks());
 
-  it("resolves endpoint and token from the activity endpoint file", () => {
+  // workspaces-06u5 (decision D3): the activity hook token is deleted. The endpoint file still names where the proof goes; a token an
+  // older daemon wrote into it is ignored, and the proof carries no Authorization.
+  it("resolves the endpoint from the activity endpoint file, and ignores a token an older daemon left in it", () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-startup-proof-"));
     try {
       mkdirSync(root, { recursive: true });
       writeFileSync(join(root, "activity-endpoint.json"), JSON.stringify({ baseUrl: "http://127.0.0.1:17433", token: "tok-file" }), { mode: 0o600 });
-      expect(resolveStartupProofEndpoint({ env: { OPENRIG_HOME: root } })).toEqual({
-        baseUrl: "http://127.0.0.1:17433",
-        token: "tok-file",
-      });
+      expect(resolveStartupProofEndpoint({ env: { OPENRIG_HOME: root } })).toEqual({ baseUrl: "http://127.0.0.1:17433" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  // workspaces-o9o.151: the file's baseUrl decides where the token goes, so it is taken only from a plain file of ours with no
-  // group/other bits (the daemon's credential rule).
+  // workspaces-o9o.151: the file's baseUrl decides where the proof goes, so it is taken only from a plain file of ours with no
+  // group/other bits (the daemon's credential rule). Since workspaces-06u5 the rows read the endpoint (its port), not a token.
   it.each([
     ["others can read it", (p: string) => { writeFileSync(p, ENDPOINT_JSON); chmodSync(p, 0o644); }],
     ["the group can read it", (p: string) => { writeFileSync(p, ENDPOINT_JSON); chmodSync(p, 0o640); }],
@@ -58,13 +57,13 @@ describe("rig startup-proof", () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-startup-proof-"));
     try {
       make(join(root, "activity-endpoint.json"));
-      expect(JSON.stringify(resolveStartupProofEndpoint({ env: { OPENRIG_HOME: root } }))).not.toContain("tok-file");
+      expect(JSON.stringify(resolveStartupProofEndpoint({ env: { OPENRIG_HOME: root } }))).not.toContain("17433");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("posts startup_proof through the authenticated activity hook", async () => {
+  it("posts startup_proof to the activity hook with no Authorization, a leftover hook token ignored (workspaces-06u5, D3)", async () => {
     const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({
       ok: true,
       oriented: "verified",
@@ -89,8 +88,8 @@ describe("rig startup-proof", () => {
     expect(result).toMatchObject({ ok: true, oriented: "verified", nodeId: "node-1" });
     expect(fetchImpl).toHaveBeenCalledWith("http://127.0.0.1:7433/api/activity/hooks", expect.objectContaining({
       method: "POST",
-      headers: expect.objectContaining({ authorization: "Bearer tok-env" }),
     }));
+    expect(new Headers((fetchImpl.mock.calls[0]?.[1] as RequestInit).headers).has("authorization")).toBe(false);
     const body = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(body).toMatchObject({
       eventFamily: "startup_proof",

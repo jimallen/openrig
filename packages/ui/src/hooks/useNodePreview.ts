@@ -8,7 +8,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useSettings } from "./useSettings.js";
-import { BROWSER_NOT_PAIRED, terminalAuthHeaders } from "../components/mission-control/missionControlAuth.js";
+import { OUTSIDE_TAILNET, OUTSIDE_TAILNET_REASON } from "../components/mission-control/outsideTailnet.js";
 
 export interface NodePreviewResponse {
   content: string;
@@ -29,8 +29,8 @@ export async function fetchNodePreview(
   lines: number,
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
   const url = `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}/preview?lines=${lines}`;
-  const res = await fetch(url, { headers: terminalAuthHeaders() });
-  if (res.status === 401) return { unavailable: true, reason: "browser_not_paired", hint: BROWSER_NOT_PAIRED };
+  const res = await fetch(url);
+  if (res.status === 403) return { unavailable: true, reason: OUTSIDE_TAILNET_REASON, hint: OUTSIDE_TAILNET };
   // 404 from a daemon without the route OR with no such node → unavailable.
   if (res.status === 404) {
     const body = await res.json().catch(() => ({})) as { error?: string };
@@ -72,7 +72,7 @@ export function useNodePreview(opts: UseNodePreviewOpts) {
     queryKey: ["node-preview", opts.rigId, opts.logicalId, lines],
     queryFn: () => fetchNodePreview(opts.rigId!, opts.logicalId!, lines),
     enabled: !!opts.rigId && !!opts.logicalId && !opts.paused,
-    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === "browser_not_paired" ? false : refetchInterval,
+    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,
     staleTime: 0,
   });
@@ -93,8 +93,8 @@ export async function fetchSessionPreview(
   lines: number,
 ): Promise<NodePreviewResponse | NodePreviewUnavailable> {
   const url = `/api/sessions/${encodeURIComponent(sessionName)}/preview?lines=${lines}`;
-  const res = await fetch(url, { headers: terminalAuthHeaders() });
-  if (res.status === 401) return { unavailable: true, reason: "browser_not_paired", hint: BROWSER_NOT_PAIRED };
+  const res = await fetch(url);
+  if (res.status === 403) return { unavailable: true, reason: OUTSIDE_TAILNET_REASON, hint: OUTSIDE_TAILNET };
   if (res.status === 404) {
     const body = await res.json().catch(() => ({})) as { error?: string };
     return { unavailable: true, reason: body.error ?? "preview_unavailable" };
@@ -122,7 +122,7 @@ export function useSessionPreview(opts: {
     queryKey: ["session-preview", opts.sessionName, lines],
     queryFn: () => fetchSessionPreview(opts.sessionName!, lines),
     enabled: !!opts.sessionName && !opts.paused,
-    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === "browser_not_paired" ? false : refetchInterval,
+    refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,
     staleTime: 0,
   });

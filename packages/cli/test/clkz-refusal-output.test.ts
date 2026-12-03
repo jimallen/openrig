@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { runProgram } from "../src/cli-error.js";
 import { fetchProtectedDoctorHostRows } from "../src/commands/doctor.js";
+import { SEAT_CREDENTIAL_ENV } from "@openrig/daemon/seat-credential";
+// workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone; the credential these rows guard
+// is the seat's launch credential, the one credential DaemonClient adds. The refusal rule is unchanged.
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -14,7 +17,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-secret");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-secret");
     const ownership = { ownedByCurrentUser: () => false, inspect: () => ({ ok: false as const, reason: "inspection-timeout" as const }) };
     const client = new DaemonClient(`http://localhost.:${address.port}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: ownership });
     const program = new Command().option("--json").action(async () => { await client.post("/write", {}); });
@@ -35,7 +38,7 @@ it("doctor probe reaches loopback without inspecting ownership", async () => {
   try {
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-secret");
+    vi.stubEnv(SEAT_CREDENTIAL_ENV, "synthetic-secret");
     const ownership = { ownedByCurrentUser: () => false, inspect: () => ({ ok: false as const, reason: "inspection-stderr" as const }) };
     const result = await fetchProtectedDoctorHostRows(`http://127.0.0.1:${address.port}`, { seatShell: false, runtimes: null }, ownership);
     expect(result?.status).toBe(200);

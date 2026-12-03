@@ -1,5 +1,6 @@
-// workspaces-8m9u (one token chokepoint; threat line, CoS 2026-12-02T08:11Z): the home terminal token is sent only where
-// homeTokenMaySendTo allows, decided in one place, DaemonClient. Every request whose Response its caller reads itself (doctor's host rows,
+// workspaces-8m9u (one token chokepoint; threat line, CoS 2026-12-02T08:11Z), carried by workspaces-06u5 (Jim, 2026-12-03: "writes and
+// reads need no token"): there is no home terminal token any more, and no cli/tui src reads one or builds its header. The chokepoint
+// itself stays: DaemonClient.homeFetch. Every request whose Response its caller reads itself (doctor's host rows,
 // the health and kernel probes, the chatroom and workflow streams, the TUI's client) goes through DaemonClient.homeFetch; the separate
 // header source (homeTerminalHeaderSource / homeTerminalHeaderDecision) is retired. Out of scope (ruling Q2 = C, workspaces-aiyf): the
 // operator bearer's destination rule; its behaviour must not change.
@@ -44,24 +45,26 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
     ]);
   });
 
-  // Ruling Q1 = A: only client.ts builds the home terminal token's header. The other token kinds are named exceptions, each with the
-  // destination rule it has now (none is the home terminal token).
+  // Ruling Q1 = A, carried by workspaces-06u5: no cli/tui src builds a home-token header, client.ts included. The other token kinds
+  // are named exceptions, each with the destination rule it has now (none is the home terminal token). The seat's activity-hook token
+  // (startup-proof.ts) is gone with the token (D3).
   const EXCEPTIONS: Record<string, string> = {
     "packages/cli/src/commands/queue.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), sent by DaemonClient as the caller's own header; destination rule: workspaces-aiyf",
     "packages/cli/src/commands/rig-mode.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
     "packages/cli/src/commands/spec-source.ts": "operator bearer (--bearer / OPENRIG_AUTH_BEARER_TOKEN), as above",
     "packages/cli/src/host-registry.ts": "a hosts.yaml remote's own bearer, sent only to that host (remoteDaemonClient never carries the home token)",
     "packages/cli/src/commands/ps.ts": "a hosts.yaml remote's own bearer, sent only to that host",
-    "packages/cli/src/commands/startup-proof.ts": "the seat's activity-hook token, sent to the endpoint its startup recorded",
     "packages/cli/src/commands/project-jev.ts": "the TypeSafe API key, sent only to the fixed Jev endpoint",
   };
-  it("every Bearer header built in cli/tui src is client.ts's home token or one of the named exceptions (the population is printed)", () => {
+  it("every Bearer header built in cli/tui src is one of the named exceptions, and client.ts builds none (the population is printed)", () => {
     const { files, lines } = srcLines();
     const bearer = lines.filter((l) => /Bearer \$\{|["'`]Bearer ["'`]\s*\+/.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
     const kind = (file: string) => file === "packages/cli/src/client.ts" ? "client" : file in EXCEPTIONS ? "exception" : "unclassified";
     const count = (k: string) => bearer.filter((l) => kind(l.file) === k).length;
     console.log(`8m9u bearer census: ${files.length} cli+tui src files, ${bearer.length} lines build a Bearer header: client ${count("client")}, exception ${count("exception")}, unclassified ${count("unclassified")}`);
-    expect(count("client")).toBeGreaterThan(0); // positive control: the census sees the chokepoint's own header
+    expect(files.length).toBeGreaterThan(200);
+    expect(count("exception")).toBeGreaterThan(0); // positive control: the census sees the exceptions' headers
+    expect(bearer.filter((l) => kind(l.file) === "client").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
     // Tight: every named exception still builds one (a stale entry fails), and nothing else does.
     expect([...new Set(bearer.filter((l) => kind(l.file) === "exception").map((l) => l.file))].sort()).toEqual(Object.keys(EXCEPTIONS).sort());
     expect(bearer.filter((l) => kind(l.file) === "unclassified").map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
@@ -69,7 +72,7 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
 
   // Review F2 (CoS ruling, 2026-12-02): the census keys on where the home token comes from, not on how a header is spelled. Only
   // client.ts may read its variable, its file or its reader; a header built any other way from any of them is caught here.
-  it("workspaces-8m9u: no cli/tui src outside client.ts reads the home token: its variable, its file name or its reader", () => {
+  it("workspaces-06u5: no cli/tui src reads the home token, client.ts included: its variable, its file name or its reader", () => {
     const { files, lines } = srcLines();
     // A read of the variable: an env access (env.X, env["X"]), the name as a whole string literal (an env lookup by name), or a
     // destructuring of it; a message that only names it reads nothing. The reader, its policy, and the token file's own name.
@@ -79,11 +82,14 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
       "\\bresolveTerminalToken\\b", "\\bterminalAuthHeaders\\b", "\\bTERMINAL_TOKEN_POLICY\\b", "[\"'`/]terminal-token[\"'`]",
     ].join("|"));
     const hits = lines.filter((l) => SOURCE.test(l.text) && !/^\s*(\/\/|\*|\/\*)/.test(l.text));
-    const outside = hits.filter((l) => l.file !== "packages/cli/src/client.ts");
-    console.log(`8m9u token-source census: ${files.length} cli+tui src files; ${hits.length} code lines name the home token's source, ${outside.length} outside client.ts`);
+    console.log(`06u5 token-source census: ${files.length} cli+tui src files (${lines.length} lines); ${hits.length} code lines name the home token's source`);
     expect(files.length).toBeGreaterThan(200);
-    expect(hits.length - outside.length).toBeGreaterThan(0); // positive control: the census sees client.ts reading it
-    expect(outside.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
+    // Positive control for the instrument: each form it must catch, as base's client.ts spelled them, is caught.
+    for (const form of ['const token = process.env.OPENRIG_TERMINAL_BEARER_TOKEN;', 'readOpenRigEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "RIGGED_TERMINAL_BEARER_TOKEN")',
+      'const { OPENRIG_TERMINAL_BEARER_TOKEN } = env;', "resolveTerminalToken(home)", 'path.join(home, "terminal-token")']) {
+      expect(SOURCE.test(form), form).toBe(true);
+    }
+    expect(hits.map((l) => `${l.file}:${l.line}: ${l.text.trim()}`)).toEqual([]);
   });
 });
 
@@ -106,14 +112,14 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it("sends the home token on loopback, and a redirect to another origin carries none (the verified transport)", async () => {
+  it("sends no token on loopback, whatever a leftover variable holds, and follows a redirect to another origin with none", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const other = await server((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
     const home = await server((_req, res) => { res.writeHead(302, { location: `${other.url}/landed` }); res.end(); });
     try {
       const res = await new DaemonClient(home.url).homeFetch()(`${home.url}/healthz`);
       expect(res.status).toBe(200);
-      expect(home.seen).toEqual([{ path: "/healthz", auth: `Bearer ${TOKEN}` }]);
+      expect(home.seen).toEqual([{ path: "/healthz", auth: undefined }]);
       expect(other.seen).toEqual([{ path: "/landed", auth: undefined }]);
     } finally { await home.close(); await other.close(); }
   });
@@ -125,7 +131,7 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
     try {
       const res = await new DaemonClient(stream.url).homeFetch()(`${stream.url}/api/workflow/sse`, { headers: { Accept: "text/event-stream" } });
       expect(res.ok).toBe(true);
-      expect(stream.seen).toEqual([{ path: "/api/workflow/sse", auth: `Bearer ${TOKEN}` }]);
+      expect(stream.seen).toEqual([{ path: "/api/workflow/sse", auth: undefined }]);
       const reader = res.body!.getReader();
       expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: first\n\n");
       finish!();
@@ -135,28 +141,28 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
     } finally { await stream.close(); }
   });
 
-  // Review F1 (CoS ruling, 2026-12-02): a caller-supplied transport receives the home token only with an ownership check DaemonClient
-  // verifies. Without one, at loopback, the verified transport opens the socket itself, as base's verifiedHomeFetch(io.fetchImpl) did.
-  it("an injected transport with no ownership check is never handed the home token: at loopback the verified socket carries it", async () => {
+  // Review F1 (CoS ruling, 2026-12-02), carried by workspaces-06u5: with no token, an injected transport with no ownership check is the
+  // transport the request goes through, and it carries no Authorization.
+  it("an injected transport with no ownership check carries the request, with no Authorization", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const srv = await server((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
     const injected = vi.fn<typeof fetch>((input, init) => fetch(input, init));
     try {
       const res = await new DaemonClient(srv.url, { fetchImpl: injected }).homeFetch()(`${srv.url}/healthz`);
       expect(res.status).toBe(200);
-      expect(srv.seen).toEqual([{ path: "/healthz", auth: `Bearer ${TOKEN}` }]);
-      expect(injected).not.toHaveBeenCalled();
+      expect(srv.seen).toEqual([{ path: "/healthz", auth: undefined }]);
+      expect(injected).toHaveBeenCalledTimes(1);
     } finally { await srv.close(); }
   });
 
-  it("with an injected ownership check, sends through the caller's protector, never the bare transport", async () => {
+  it("with an injected ownership check, sends through the caller's protector, never the bare transport, with no Authorization", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
     const bare = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
     const protectedAuth: Array<string | null> = [];
     const client = new DaemonClient("http://127.0.0.1:7433", { fetchImpl: bare, connectionOwnership: { ownedByCurrentUser: () => true },
       protectFetch: () => (_u, init) => { protectedAuth.push(new Headers(init?.headers).get("authorization")); return Promise.resolve(new Response("{}")); } });
     await client.homeFetch()("http://127.0.0.1:7433/healthz");
-    expect(protectedAuth).toEqual([`Bearer ${TOKEN}`]);
+    expect(protectedAuth).toEqual([null]);
     expect(bare).not.toHaveBeenCalled();
   });
 

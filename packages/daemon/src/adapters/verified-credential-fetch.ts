@@ -46,14 +46,26 @@ export function safeCredentialFetch(transport: typeof fetch = globalThis.fetch, 
 /** A credential-bearing request was withheld before the unverified peer received it. */
 export class PeerUidUnverifiedError extends Error {
   readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
-  /** workspaces-clkz: why it was withheld (an inspection reason, or a token-file reason), and where the token was looked for. */
+  /** workspaces-clkz: why it was withheld (an inspection reason), and, when the caller knows it, where the credential came from. */
   constructor(origin: string, afterRedirect = false, readonly reason: WithheldReason = "inspection-unavailable", readonly source?: string) {
-    super(`Could not verify that the daemon at ${origin} runs as this user or obtain its token (${reason}${source ? `; source: ${source}` : ""}), so the token and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, token configuration and local socket inspection permissions.`);
+    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
     this.name = "PeerUidUnverifiedError";
   }
 }
 function unverifiedConnection(origin = "the requested destination", reason: WithheldReason = "inspection-unavailable"): PeerUidUnverifiedError {
   return new PeerUidUnverifiedError(origin, false, reason);
+}
+
+/**
+ * The refusal a withheld credential causes, so the caller can say the credential was withheld: a 401 (an older daemon refusing a
+ * missing token) or a 403 seat_credential_required (workspaces-06u5: the seat credential is the one credential a client adds). Never the
+ * peer-trust gate's 403 outside_tailnet, which no credential changes. The body is read from a clone; the caller's response is untouched.
+ */
+async function refusesWithheldCredential(response: Response): Promise<boolean> {
+  if (response.status === 401) return true;
+  if (response.status !== 403) return false;
+  const body: unknown = await response.clone().json().catch(() => null);
+  return typeof body === "object" && body !== null && (body as { error?: unknown }).error === "seat_credential_required";
 }
 
 function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership, locality?: ConnectionLocality, trustLoopback = false): typeof fetch {
@@ -96,7 +108,7 @@ function credentialFetch(fallback: typeof fetch, ownership: ConnectionOwnership,
       url = next;
       if (!headers.has("authorization") && !headers.has(SEAT_CREDENTIAL_HEADER)) {
         const next = await fallback(url, { ...options, headers });
-        if (next.status === 401) withheldResponses.set(next, "cross-origin-redirect");
+        if (await refusesWithheldCredential(next)) withheldResponses.set(next, "cross-origin-redirect");
         return next;
       }
     }

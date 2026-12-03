@@ -12,6 +12,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useSessionPreview, isNodePreviewUnavailable } from "../../hooks/useNodePreview.js";
 import { cn } from "../../lib/utils.js";
+import { OUTSIDE_TAILNET_REASON } from "../mission-control/outsideTailnet.js";
 import {
   LIVE_TERMINAL_COLS,
   LIVE_TERMINAL_FONT_FAMILY,
@@ -115,7 +116,7 @@ export function SessionPreviewPane({
           {compactTerminal ? (
             <>
               <div>Preview unavailable.</div>
-              <div className="text-stone-400">{preview.data.reason === "browser_not_paired" ? preview.data.hint : "$ waiting for terminal output"}</div>
+              <div className="text-stone-400">{preview.data.reason === OUTSIDE_TAILNET_REASON ? preview.data.hint : "$ waiting for terminal output"}</div>
             </>
           ) : (
             <>

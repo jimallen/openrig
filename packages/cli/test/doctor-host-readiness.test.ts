@@ -134,15 +134,17 @@ describe("rig doctor's host section", () => {
     expect(row?.fix).toContain("rig config set pi.operator_login_dir");
   });
 
-  it("FIX 1: the host check sends the terminal token, and a 401 reads as a failure naming it, never a pass", async () => {
+  // FIX 1, carried by workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the host check sends only the headers it is given (doctor gives none), and a 401 still reads as a
+  // failure, never a pass.
+  it("FIX 1: the host check sends no token of its own, and a 401 reads as a failure, never a pass", async () => {
     const calls: Array<{ url: string; headers: Record<string, string> }> = [];
     const fetchFn = async (url: string, init: { headers: Record<string, string> }) => {
       calls.push({ url, headers: init.headers });
       return { ok: false, status: 401, json: async () => ({}) };
     };
-    const response = await fetchDaemonHostRows(fetchFn, "http://127.0.0.1:7433", { Authorization: "Bearer from-terminal-auth" }, { seatShell: true, runtimes: null });
-    expect(calls).toEqual([{ url: "http://127.0.0.1:7433/api/doctor/host", headers: { Authorization: "Bearer from-terminal-auth", "content-type": "application/json" } }]);
-    expect(daemonHostRows(response, true)).toEqual([expect.objectContaining({ name: "host_daemon_checks", status: "fail", fix: expect.stringContaining("OPENRIG_TERMINAL_BEARER_TOKEN") })]);
+    const response = await fetchDaemonHostRows(fetchFn, "http://127.0.0.1:7433", {}, { seatShell: true, runtimes: null });
+    expect(calls).toEqual([{ url: "http://127.0.0.1:7433/api/doctor/host", headers: { "content-type": "application/json" } }]);
+    expect(daemonHostRows(response, true)).toEqual([expect.objectContaining({ name: "host_daemon_checks", status: "fail", message: expect.stringContaining("HTTP 401") })]);
   });
 
   it("rig setup's checks never start a probe shell", () => {

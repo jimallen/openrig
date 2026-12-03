@@ -28,7 +28,7 @@ import { useNodeInventory, type NodeInventoryEntry } from "../../hooks/useNodeIn
 import { useSlices } from "../../hooks/useSlices.js";
 import { useTerminalViews } from "../../hooks/useTerminalViews.js";
 import { useReviewAgents } from "../../hooks/useReviewAgents.js";
-import { BROWSER_NOT_PAIRED, terminalAuthHeaders } from "../mission-control/missionControlAuth.js";
+import { OUTSIDE_TAILNET, OUTSIDE_TAILNET_REASON } from "../mission-control/outsideTailnet.js";
 
 type ProviderId = "herdr";
 
@@ -274,10 +274,10 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps) {
     mutationFn: async (): Promise<OpenViewResult> => {
       const res = await fetch(withHostParam("/api/terminal/open", hostId), {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...terminalAuthHeaders() },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ provider, view: selected?.id ?? `rig:${rigId}` }),
       });
-      if (res.status === 401) return { provider, ok: false, opened: [], absent: [], degraded: [], pages: 0, code: "browser_not_paired", error: BROWSER_NOT_PAIRED };
+      if (res.status === 403) return { provider, ok: false, opened: [], absent: [], degraded: [], pages: 0, code: OUTSIDE_TAILNET_REASON, error: OUTSIDE_TAILNET };
       const body = (await res.json().catch(() => null)) as OpenViewResult | null;
       if (!res.ok || !body) throw new Error(body?.error ?? `HTTP ${res.status}`);
       return body;

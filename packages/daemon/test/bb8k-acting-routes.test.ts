@@ -69,7 +69,8 @@ describe.each(routes)("acting identity before write on $id", (route) => {
   it("requires an actor when header, credential and body actor are all absent", async () => {
     const w = world(route.id);
     const field = route.id.startsWith("workflow.instantiate") ? "createdBySession" : "actorSession";
-    const { [field]: _named, ...bodyWithoutActor } = route.body as Record<string, unknown>;
+    const bodyWithoutActor = { ...(route.body as Record<string, unknown>) };
+    delete bodyWithoutActor[field];
     const res = await w.call(route, {}, bodyWithoutActor);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "actor_required" });

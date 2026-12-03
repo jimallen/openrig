@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { Terminal } from "@xterm/xterm";
-import { BROWSER_NOT_PAIRED, readTerminalBearerToken } from "../mission-control/missionControlAuth.js";
+import { OUTSIDE_TAILNET } from "../mission-control/outsideTailnet.js";
 import { useDaemonHealthSignal } from "../../hooks/useDaemonHealth.js";
 import {
   LIVE_TERMINAL_RENDER_BACKGROUND,
@@ -270,14 +270,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
   const connectForGeneration = useCallback((gen: number) => {
     const base = daemonBaseUrl ?? window.location.origin;
     const wsUrl = base.replace(/^http/, "ws");
-    const token = readTerminalBearerToken();
-    if (!token) {
-      disposeTerminal();
-      setError(BROWSER_NOT_PAIRED);
-      return;
-    }
-    const tokenParam = token ? `?token=${encodeURIComponent(token)}` : "";
-    const ws = new WebSocket(`${wsUrl}/api/terminal/${encodeURIComponent(sessionName)}${tokenParam}`);
+    const ws = new WebSocket(`${wsUrl}/api/terminal/${encodeURIComponent(sessionName)}`);
 
     ws.onopen = () => {
       if (generationRef.current !== gen) { ws.close(); return; }
@@ -341,15 +334,13 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
           const abort = new AbortController();
           const timeout = setTimeout(() => abort.abort(), 3000);
           try {
-            const response = await fetch(`${base}/api/terminal-auth-check`, {
-              headers: { Authorization: `Bearer ${token}` }, signal: abort.signal, cache: "no-store",
-            });
-            if (response.status === 401 && mountedRef.current && generationRef.current === gen) {
+            const response = await fetch(`${base}/api/terminal-auth-check`, { signal: abort.signal, cache: "no-store" });
+            if (response.status === 403 && mountedRef.current && generationRef.current === gen) {
               disposeTerminal();
-              setError(BROWSER_NOT_PAIRED);
+              setError(OUTSIDE_TAILNET);
               return;
             }
-          } catch { /* An unavailable check is a transport failure, not proof of an auth refusal. */ }
+          } catch { /* An unavailable check is a transport failure, not proof of a refusal. */ }
           finally { clearTimeout(timeout); }
         }
         if (!mountedRef.current || generationRef.current !== gen) return;

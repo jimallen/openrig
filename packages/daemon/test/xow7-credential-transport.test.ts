@@ -111,6 +111,8 @@ it("does not claim that a redirected request was never sent when the next connec
   }
 });
 
+// workspaces-06u5 (D3): the activity hook token is deleted, so the relay sends no Authorization (a leftover variable is ignored); it still
+// sends only through its packaged guard, and a copy whose guard is missing sends nothing.
 it("the managed hook copy sends with its packaged guard and fails closed if that guard is missing", async () => {
   const dir = await mkdtemp(join(tmpdir(), "xow7-hook-"));
   const seen: Array<string | undefined> = [];
@@ -127,15 +129,15 @@ it("the managed hook copy sends with its packaged guard and fails closed if that
     const hook = requireFile(relay) as { postHookPayload: (payload: object, env: NodeJS.ProcessEnv) => Promise<void> };
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Expected TCP listener");
-    const env = { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-token" };
+    const env = { OPENRIG_URL: `http://127.0.0.1:${address.port}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-hook-leftover" };
     await hook.postHookPayload({ eventFamily: "test" }, env);
-    expect(seen).toEqual(["Bearer synthetic-hook-token"]);
+    expect(seen).toEqual([undefined]);
     const missingDir = await mkdtemp(join(dir, "missing-"));
     const missingRelay = join(missingDir, "activity-relay.cjs");
     await copyFile(relay, missingRelay);
     const missingHook = requireFile(missingRelay) as typeof hook;
     await missingHook.postHookPayload({ eventFamily: "test" }, env);
-    expect(seen).toEqual(["Bearer synthetic-hook-token"]);
+    expect(seen).toEqual([undefined]);
   } finally {
     await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
     await rm(dir, { recursive: true, force: true });

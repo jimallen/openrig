@@ -103,11 +103,14 @@ const ACTIVE_SNAPSHOT = {
 };
 
 describe("workflow-follow (WF3 FR-1)", () => {
-  it("presents the home bearer on the owned workflow stream", async () => {
-    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-workflow-token");
+  // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the stream carries no token, a leftover variable ignored.
+  it("opens the owned workflow stream with no token", async () => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-workflow-leftover");
     let authorization: string | undefined;
+    let reached = false;
     const server = http.createServer((request, response) => {
       authorization = request.headers.authorization;
+      reached = true;
       response.writeHead(200, { "Content-Type": "text/event-stream" }).end();
     });
     await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -117,7 +120,8 @@ describe("workflow-follow (WF3 FR-1)", () => {
       Object.defineProperty(h.client, "baseUrl", { value: `http://127.0.0.1:${port}` });
       h.io.fetchImpl = fetch;
       expect(await followInstance(h.client, "WF1", { json: false, io: h.io })).toBe(0);
-      expect(authorization).toBe("Bearer fixture-workflow-token");
+      expect(reached).toBe(true);
+      expect(authorization).toBeUndefined();
     } finally { server.close(); vi.unstubAllEnvs(); }
   });
 
