@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 // OF-241: one lifecycle operation, end to end, on a real daemon and a private hc core, observed for the identity reconciler (OF-235).
 // The real createDaemon, its real routes, the real services and the real delivery guard; stubbed through DaemonOptions and the runtime registry and nothing else
 // (the seat's runtime adapter, which types a stub program into the shell the real launcher made; the gate and hop of the handover). The child records, at the
@@ -6,7 +7,7 @@
 // every lease, as the 5 s timer runs) inside each of those gaps. It writes one JSON report; lifecycle-ops.real.test.ts asserts on it.
 // Env: LOD_OP (handover | fresh), LOD_DB, LOD_DIR, plus the private core's env (HC_SESSION, HOME, XDG_*) from the parent.
 import { AsyncLocalStorage } from "node:async_hooks";
-import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
@@ -181,7 +182,33 @@ let seatName = "";
 let controlNode = "";   // the node whose seat the control crashes after the operation
 let result: unknown = null;
 try {
-  if (op === "renewal") {
+  if (op === "i7u4") {
+    seatName = "dev-impl2@i7u4-private";
+    const seeded = await seedSeat("i7u4-private", "dev.impl2", seatName, "codex");
+    controlNode = seeded.node.id;
+    const root = join(homedir(), ".agents-release");
+    const oldRelease = join(root, "old");
+    const newRelease = join(root, "new");
+    for (const release of [oldRelease, newRelease]) {
+      mkdirSync(join(release, "agents", "impl", "guidance"), { recursive: true });
+      writeFileSync(join(release, "agents", "impl", "agent.yaml"), 'name: impl\nversion: "1.0"\nprofiles:\n  default:\n    uses:\n      skills: []\nstartup:\n  files: []\n  actions: []\n');
+      writeFileSync(join(release, "rig.yaml"), 'version: "0.2"\nname: i7u4-private\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: codex\n        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n    edges: []\nedges: []\n');
+    }
+    mkdirSync(join(process.env.OPENRIG_HOME!, "context", "system"), { recursive: true });
+    writeFileSync(join(process.env.OPENRIG_HOME!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
+    symlinkSync(newRelease, join(root, "current"));
+    rigs.setRigSpecSource(seeded.rig.id, join(root, "current", "rig.yaml"));
+    rigs.setNodeIdentityRefs(seeded.node.id, { agentRef: `path:${join(oldRelease, "agents", "impl")}`, profile: "old" });
+    const plan = () => post(`/api/seat/launch-plan/${encodeURIComponent(seatName)}`, { fresh: true, stop: true });
+    const before = await plan();
+    const dry = await post(`/api/seat/apply-spec/${encodeURIComponent(seatName)}`, {});
+    const dryIdentity = rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id);
+    const apply = await post(`/api/seat/apply-spec/${encodeURIComponent(seatName)}`, { yes: true, operator: "operator@private", reason: "adopt spec" });
+    const after = await plan();
+    const detail = await daemon.deps.podInstantiator.readSeatStartupFromSpec({ rigId: seeded.rig.id, nodeId: seeded.node.id, adapter: daemon.deps.runtimeAdapters!.codex!, sessionName: seatName });
+    note({ kind: "i7u4-proof", before, dry, dryIdentity, apply, after, detail, identity: rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id), audit: db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied'").all() });
+    result = apply;
+  } else if (op === "renewal") {
     seatName = "dev@lod-renewal";
     const seeded = await seedSeat("lod-renewal", "dev", seatName, "codex");
     controlNode = seeded.node.id;

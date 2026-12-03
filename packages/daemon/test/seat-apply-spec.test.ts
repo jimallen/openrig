@@ -388,8 +388,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       expect(await apply("verify.qa@eztrack")).toMatchObject({ ok: false, code: "apply_spec_seat_undeclared" });
     });
 
-    it("refuses a seat whose runtime is neither pi nor claude-code", async () => {
-      const s = seat("eztrack", { runtime: "codex" });
+    it("refuses a seat whose runtime is neither pi, claude-code nor codex", async () => {
+      const s = seat("eztrack", { runtime: "stub" });
       writeSpec("", "codex");
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result).toMatchObject({ ok: false, code: "apply_spec_unsupported_runtime" });
@@ -669,6 +669,36 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       return { rig, node, ref };
     }
     const identityOf = (nodeId: string) => db.prepare("SELECT agent_ref AS agentRef, profile FROM nodes WHERE id = ?").get(nodeId) as { agentRef: string | null; profile: string | null };
+
+    it("a Codex seat previews and atomically adopts only identity, with one audit and no terminal work", async () => {
+      writeSpec("", "codex");
+      const s = readded("eztrack", "verify.ops", { runtime: "codex", profile: "old-profile" });
+      const before = row(s.node.id);
+      const dry = await apply(s.ref);
+      expect(dry).toMatchObject({ ok: true, dryRun: true, written: false, changed: true, fields: [] });
+      expect(row(s.node.id)).toEqual(before);
+      expect(events()).toEqual([]);
+      expect(await apply(s.ref, { yes: true, actor: null })).toMatchObject({ ok: false, code: "missing_actor" });
+      const written = await apply(s.ref, { yes: true, actor: "jim@host", reason: "adopt" });
+      expect(written).toMatchObject({ ok: true, written: true, changed: true, fields: [] });
+      expect(identityOf(s.node.id)).toEqual({ agentRef: "local:agents/ops", profile: "default" });
+      expect(events()).toHaveLength(1);
+      expect(events()[0]).toMatchObject({ fields: [], actor: "jim@host", identity: [
+        { field: "agent_ref", from: OLD_REF, to: "local:agents/ops" },
+        { field: "profile", from: "old-profile", to: "default" },
+      ] });
+      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: true, changed: false, written: false });
+      expect(events()).toHaveLength(1);
+      expect(tmuxCalls).toEqual([]);
+    });
+
+    it("refuses Codex identity adoption when the spec changes the runtime", async () => {
+      writeSpec("", "claude-code");
+      const s = readded("eztrack", "verify.ops", { runtime: "codex" });
+      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false, code: "apply_spec_runtime_mismatch" });
+      expect(identityOf(s.node.id).agentRef).toBe(OLD_REF);
+      expect(events()).toEqual([]);
+    });
 
     it("the dry run shows agent_ref retained -> spec beside the Claude fields, and writes nothing", async () => {
       writeSpec("", "claude-code");

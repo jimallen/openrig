@@ -703,7 +703,7 @@ export class SeatLifecycleService {
    * whole-spec validation), and reports `retained -> spec` per field. Without `yes` that is all it does. With `yes` it writes the
    * runtime's fields (three for Pi, two for Claude Code) in ONE transaction with one audit event (names only, never a value). No
    * terminal, session or process is touched and nothing is relaunched: the new values take effect at the seat's next launch. A
-   * field the spec does not carry clears the retained value. Other runtimes, and a kernel seat's Claude Code fields, are refused.
+   * field the spec does not carry clears the retained value. Codex seats adopt identity only. Other runtimes, and a kernel seat's Claude Code fields, are refused.
    *
    * It also realigns the seat's identity (agent_ref, profile) to the member's, in the same transaction and audit event: a seat
    * re-added with `rig add` or added by rig-here as a surge seat records an absolute `path:` agent_ref, which a fresh launch
@@ -723,8 +723,8 @@ export class SeatLifecycleService {
     const seat = this.describe(resolved);
     const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
-    if (node.runtime !== "pi" && node.runtime !== "claude-code") {
-      return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal and code_mode to claude-code seats.` };
+    if (node.runtime !== "pi" && node.runtime !== "claude-code" && node.runtime !== "codex") {
+      return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal and code_mode to claude-code seats; identity fields are supported for pi, claude-code and codex seats.` };
     }
     const claude = node.runtime === "claude-code";
     // The kernel's seats are launched by the kernel boot, and its spec may not declare ask_in_modal: this step does not change a
@@ -757,7 +757,7 @@ export class SeatLifecycleService {
     let envAdded: string[] = [];
     let envRemoved: string[] = [];
     let retainedWrite: DeclaredRetainedFields;
-    if (surgeOf || kernelClaude) {
+    if (surgeOf || kernelClaude || node.runtime === "codex") {
       // A surge seat's per-seat fields are its own (set when it was added); the base member's do not describe it. A kernel
       // seat's Claude Code fields are not this step's to change (above).
       fields = [];
@@ -800,7 +800,7 @@ export class SeatLifecycleService {
 
     if (!input.yes) {
       const what = surgeOf ? `the seat's agent_ref and profile (from ${surgeOf}, the member this surge seat copies)`
-        : kernelClaude ? "the seat's agent_ref and profile"
+        : kernelClaude || node.runtime === "codex" ? "the seat's agent_ref and profile"
         : `these three fields${identityChanged ? " and the seat's agent_ref and profile" : ""}`;
       return { ok: true, ...base, dryRun: true, written: false, effect: (changed
         ? `Dry run: nothing was written. Pass --yes to write ${what}; they then take effect at the seat's next launch.`
