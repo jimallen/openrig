@@ -12,7 +12,7 @@ import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
-import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses } from "../client.js";
+import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
@@ -417,8 +417,21 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
   cmd
     .command("status")
     .description("Show daemon status")
-    .action(async () => {
+    .option("--json", "Output machine-readable status")
+    .action(async (options: { json?: boolean }) => {
       const status = await getDaemonStatus(getDeps());
+      if (options.json) {
+        const url = homeDaemonClientUrl();
+        let port: number | null = null;
+        if (url !== null) {
+          try {
+            const parsed = new URL(url);
+            port = parsed.port ? Number(parsed.port) : parsed.protocol === "http:" ? 80 : parsed.protocol === "https:" ? 443 : null;
+          } catch { /* An invalid explicit URL remains visible, with no known port. */ }
+        }
+        console.log(JSON.stringify({ state: status.state, running: status.state === "unverified" ? null : status.state === "running", port, url }));
+        return;
+      }
       const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
       switch (status.state) {
         case "running":

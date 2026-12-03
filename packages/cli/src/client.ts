@@ -295,6 +295,13 @@ export function localDaemonUrl(): string | undefined {
   }
 }
 
+/** The endpoint this home's client would dial, or null when the home names none. */
+export function homeDaemonClientUrl(): string | null {
+  const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
+  return home.kind === "none" ? null
+    : home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url;
+}
+
 export class DaemonClient {
   readonly baseUrl: string;
   private fetchImpl: typeof fetch = fetch;
@@ -432,10 +439,7 @@ export class DaemonClient {
       // workspaces-o9o.181: the one resolver says which daemon this home means: OPENRIG_URL, then this home's recorded
       // endpoint (--port/--host can differ from configured startup defaults), then its configured target. A non-default
       // home that names none of them gets the no-daemon address, never the built-in default.
-      const home = resolveHomeDaemon({ recordedUrl: localDaemonUrl() });
-      this.baseUrl = home.kind === "none"
-        ? NO_HOME_DAEMON_URL
-        : home.kind === "configured" ? `http://${formatDaemonHostForUrl(home.host)}:${home.port}` : home.url;
+      this.baseUrl = homeDaemonClientUrl() ?? NO_HOME_DAEMON_URL;
     }
 
     this.fetchImpl = options?.fetchImpl ?? fetch;
