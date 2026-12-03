@@ -9,6 +9,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { activeOccupantAmbiguityError } from "../src/domain/active-occupant.js";
 import type { RestoreContextFields } from "../src/domain/seat-startup-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
 const seat = nodeId("seat-1");
 const decoded = (value: unknown) => ({ ok: true as const, value });
@@ -56,7 +57,7 @@ describe("restore-check stored context", () => {
       const node = repo.addNode(rig.id, logicalId("dev.impl"));
       const live = repo.getRig(rig.id)!;
       const session = (id: string, status: string) => ({ id, nodeId: node.id, sessionName: sessionName(`seat-${id}`), status,
-        resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: "2020-01-01",
+        resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: timeTextOf("2020-01-01"),
         origin: "launched" as const, startupStatus: "ready" as const, startupCompletedAt: null });
       const rows = [session("1", "detached"), session("2", "detached"), session("3", "exited")];
       const events = { freshLaunchEvents: () => [] };

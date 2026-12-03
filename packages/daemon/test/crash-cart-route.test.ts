@@ -13,8 +13,9 @@ import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/
 import type { Session } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
-const kernelSession = (id: string, nodeId: string, name: string): Session => ({ id, nodeId: mintNodeId(nodeId), sessionName: mintSessionName(name), status: "running", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: "2026-11-25T00:00:00Z", origin: "launched", startupStatus: "ready", startupCompletedAt: null });
+const kernelSession = (id: string, nodeId: string, name: string): Session => ({ id, nodeId: mintNodeId(nodeId), sessionName: mintSessionName(name), status: "running", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: timeTextOf("2026-11-25T00:00:00Z"), origin: "launched", startupStatus: "ready", startupCompletedAt: null });
 
 beforeEach(() => __resetFleetAttempts());
 

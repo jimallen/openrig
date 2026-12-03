@@ -278,7 +278,7 @@ describe("SnapshotRepository", () => {
           resumeToken: null,
           restorePolicy: "resume_if_possible",
           lastSeenAt: null,
-          createdAt: "2026-04-28T00:00:00Z",
+          createdAt: timeTextOf("2026-04-28T00:00:00Z"),
           origin: "launched",
           startupStatus: "ready",
           startupCompletedAt: null,

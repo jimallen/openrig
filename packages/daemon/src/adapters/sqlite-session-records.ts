@@ -115,11 +115,11 @@ function rowToSession(row: SessionRow): Session {
     resumeLastVerified: row.resume_last_verified ?? null,
     resumeLastProbeStatus: row.resume_last_probe_status ?? null,
     restorePolicy: row.restore_policy ?? "resume_if_possible",
-    lastSeenAt: row.last_seen_at,
-    createdAt: row.created_at,
+    lastSeenAt: row.last_seen_at === null ? null : timeTextOf(row.last_seen_at),
+    createdAt: timeTextOf(row.created_at),
     origin: (row.origin === "claimed" ? "claimed" : "launched"),
     startupStatus: (row.startup_status as Session["startupStatus"]) ?? "pending",
-    startupCompletedAt: row.startup_completed_at ?? null,
+    startupCompletedAt: row.startup_completed_at == null ? null : timeTextOf(row.startup_completed_at),
     ...(row.fresh_start === 1 ? { freshStart: true } : {}),
   };
 }

@@ -138,11 +138,14 @@ export interface Session {
   resumeLastVerified?: string | null;
   resumeLastProbeStatus?: string | null;
   restorePolicy: string;
-  lastSeenAt: string | null;
-  createdAt: string;
+  /** The session's three times, as the store holds them, verbatim (workspaces-pocg.15): a Session is copied whole into a snapshot's
+   *  JSON and served. A decision reads createdAt as text, as it always has (kernel-boot-tracker's newest row, rigspec-exporter's
+   *  newest restorePolicy). */
+  lastSeenAt: TimeText | null;
+  createdAt: TimeText;
   origin: "launched" | "claimed";
   startupStatus: "pending" | "ready" | "attention_required" | "failed";
-  startupCompletedAt: string | null;
+  startupCompletedAt: TimeText | null;
   /** True when the launch was a deliberate fresh start (OF-30). Absent on rows and snapshots written before it. */
   freshStart?: boolean;
 }
