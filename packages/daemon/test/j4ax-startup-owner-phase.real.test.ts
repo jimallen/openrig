@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, readlinkSync, readdirSync, rmSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { claimDatabaseOwnership } from "../src/daemon-database-claim.js";
+import Database from "better-sqlite3";
+import { createDatabaseOwnershipClaim } from "../src/adapters/sqlite-database-ownership.js";
 import { spawnDaemonEntrypoint, type EntrypointDaemon } from "./helpers/daemon-entrypoint.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
@@ -12,7 +13,11 @@ it.skipIf(process.platform !== "linux")("logs the database claim boundary while 
   const instance = join(root, "instance");
   mkdirSync(instance, { mode: 0o700 });
   const dbPath = join(instance, "openrig.sqlite");
-  const ownership = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+  // workspaces-ipzz: the in-process holder claims under a private identity root (the database is absent, so it takes the legacy lock the
+  // child waits on); only the spawned real daemon uses the production root.
+  const ownershipRoot = join(root, "owner-root");
+  mkdirSync(ownershipRoot, { mode: 0o700 });
+  const ownership = createDatabaseOwnershipClaim(() => Database, () => ownershipRoot)(dbPath, { waitMs: 0 });
   if (ownership.kind !== "owned") throw new Error(`private lock not held: ${ownership.kind}`);
   let spawned: EntrypointDaemon | undefined;
   const pending = spawnDaemonEntrypoint({ home: instance, readyTimeoutMs: 80_000, onSpawn: (daemon) => { spawned = daemon; } });

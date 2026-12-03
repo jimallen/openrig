@@ -145,6 +145,30 @@ describe("workspaces-s4jl: the database-ownership lock", () => {
       expect(result.kind).toBe("owned_elsewhere");
     } finally { old.close(); }
   });
+  it("takes canonical, alias, then identity locks against one shared deadline", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const alias = `${dbPath}.alias`;
+    symlinkSync(dbPath, alias);
+    let now = 1_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    const observed: Array<{ file: string; timeout: number }> = [];
+    try {
+      const claim = createDatabaseOwnershipClaim(() => Database, testOwnershipRoot, { onLockAttempt: (file, timeout) => {
+        observed.push({ file, timeout });
+        now += 30;
+      } });
+      const result = claim(alias, { waitMs: 100 });
+      if (result.kind === "owned") result.release();
+      expect(result.kind).toBe("owned");
+      const identity = statSync(dbPath, { bigint: true });
+      expect(observed).toEqual([
+        { file: `${dbPath}.owner`, timeout: 100 },
+        { file: `${alias}.owner`, timeout: 70 },
+        { file: join(testOwnershipRoot(), `${identity.dev}-${identity.ino}.owner`), timeout: 40 },
+      ]);
+    } finally { clock.mockRestore(); }
+  });
   it("creates a missing daemon database before another start can claim it", () => {
     const dbPath = scratchDb();
     let contender = "not run";
@@ -195,6 +219,22 @@ process.stdout.write(result.kind); if (result.kind === "owned") result.release()
       expect(open.mock.calls.some(([file]) => file === dbPath)).toBe(false);
       expect(open.mock.calls.some(([file]) => file === `${dbPath}.owner`)).toBe(true);
     } finally { open.mockRestore(); }
+  });
+  it("refuses an unsafe identity-lock root, and accepts a private directory", () => {
+    const dbPath = scratchDb();
+    writeFileSync(dbPath, "");
+    const root = testOwnershipRoot();
+    chmodSync(root, 0o770);
+    expect(claimDatabaseOwnership(dbPath, { waitMs: 0 }).kind).toBe("unknown");
+    chmodSync(root, 0o700);
+    const safe = claimDatabaseOwnership(dbPath, { waitMs: 0 });
+    if (safe.kind === "owned") safe.release();
+    expect(safe.kind).toBe("owned");
+    // The link lives inside this row's own scratch directory (already cleaned by afterEach), never beside the root.
+    const alias = join(dbPath, "..", "root-link");
+    symlinkSync(root, alias);
+    const linkedRoot = createDatabaseOwnershipClaim(() => Database, () => alias);
+    expect(linkedRoot(dbPath, { waitMs: 0 }).kind).toBe("unknown");
   });
   it("is held against another process, and a second claim in the holder's own process is refused too", async () => {
     const dbPath = scratchDb();
