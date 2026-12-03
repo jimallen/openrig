@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-286: on 2026-11-10 verify-qa and verify-sec@eztrack (Pi, openai-codex) had a model request cut off about every 2 minutes for up to an hour. Pi retried
 // each time and some steps succeeded in between, so the seat read busy, `rig ps` showed nothing, and the Chief of Staff relaunched seats blind. The rule,
@@ -723,7 +724,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     let now = T0 + 120 * MIN;
     const notifier = new SeatModelErrorLoopNotifier({
       db, queue: { create: async (input) => { created.push(input); if (opts.queueFails && opts.queueFails.n-- > 0) throw new Error("queue down"); return queue.create(input); } },
-      inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), read: (_rt, s) => reads[s] ?? { observed: true, loop: null }, now: () => new Date(now), log: (l) => log.push(l),
+      inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => reads[s] ?? { observed: true, loop: null }, now: () => new Date(now), log: (l) => log.push(l),
     });
     const flagged = (since = T0 + 100 * MIN): PublishedModelErrorLoop => ({ count: 3, total: 4, since: iso(since), lastAt: iso(since + 4 * MIN), lastError: "terminated" });
     return { db, queue, notifier, created, log, reads, flagged, advance: (m: number) => { now += m * MIN; } };
@@ -875,7 +876,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
     await w.notifier.tick();
-    const restarted = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
+    const restarted = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
     await restarted.tick();
     expect(rows(w.db)).toHaveLength(1);
   });
@@ -915,7 +916,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("only Pi and OMP seats are read; a failing reader never throws out of a pass", async () => {
     const w = setup();
     const asked: string[] = [];
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)),
+    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)),
       read: (_rt, s) => { asked.push(s); if (s === "verify-sec@eztrack") throw new Error("boom"); return { observed: true, loop: w.flagged(), launchId: "L1" }; }, now: () => new Date(T0), log: (l) => w.log.push(l) });
     await expect(n.tick()).resolves.toBeUndefined();
     expect(asked.sort()).toEqual(["verify-qa@eztrack", "verify-sec@eztrack"]);
@@ -925,7 +926,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("start() runs passes on its timer and stop() ends them", async () => {
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(w.db, inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
+    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
     n.start();
     await new Promise((r) => setTimeout(r, 60));
     n.stop();

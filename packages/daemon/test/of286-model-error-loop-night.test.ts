@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-286 acceptance on the recorded night (verify-qa / verify-sec@eztrack, 2026-11-10): the REAL notifier and a REAL QueueRepository are driven over the flag
 // timeline the real tracker produced from the recorded sessions (flag raised/cleared times from the replay; relaunches at the session-file boundaries), polled
 // every 30 s. What the Chief of Staff receives is counted as queue ROWS. The timeline is the review's (scratchpad/r2/drive.out); the review measured the first
@@ -74,7 +75,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     };
     const at: Array<{ t: string; id: string }> = [];
     const n = new SeatModelErrorLoopNotifier({ db, queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
-      inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
+      inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
     for (; now < Date.parse(T("10:00:00")); now += 30_000) await n.tick();
     const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as Array<{ qitem_id: string; tags: string; body: string }>;
     const byId = new Map(rows.map((r) => [r.qitem_id, r]));

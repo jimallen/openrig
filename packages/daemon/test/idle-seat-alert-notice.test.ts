@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-ja6y: the idle-seat alert end to end, with a REAL QueueRepository, topology, node inventory and AgentActivityStore (the notifier is the
 // OF-286 pattern: injected inventory and queue, a single-flight tick, a queue item from daemon@kernel to the rig's Chief of Staff). What the CoS
@@ -125,7 +126,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
       getById: (id) => queue.getById(mintQitemId(id)),
     },
     // THE production composition (startup.ts hands the same function the real services); tmux is never reached on its capture-free path.
-    inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(db, inventoryOver(db), { host: fixedHostEnvironment(),
+    inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(new SqliteArchivedRigFacts(db), inventoryOver(db), { host: fixedHostEnvironment(),
       tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
       activityStore: store, seatActivity,
     }, new Date(clock)); },

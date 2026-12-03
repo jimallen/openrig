@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-235, from the OF-205/207 review (review-of205-f5c6cbc1.md, F1/Q2): the two-poll rule (OF-205 b) narrows a false `seat.lost` but does not close it. A
 // respawn, `rig down`, restart, handover or restore can leave every labelled terminal absent for far longer than two 5 s polls, and the laptop core holds 27 seats.
 // The reconciler now records no missing-session verdict for a seat while the delivery guard's lifecycle lease holds it (`SeatDeliveryGuard.lifecycleHeld`).
@@ -70,7 +71,7 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   });
   const store = new SeatIdentityStore(db);
   const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
     .flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   /** `n` polls, each followed by what seat.lost reports at that moment. */
   // The reconciler's timer is created outside every operation, so its polls run outside the lease's async context even while the test body is inside one: the

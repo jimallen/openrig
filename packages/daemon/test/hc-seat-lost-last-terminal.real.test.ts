@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-207 against a real private hc core: the core holds ONE seat terminal and nothing else. When that terminal ends, `seat.lost` must fire.
 // (Measured at 0ef2941c with a real Claude seat: 240+ s without a finding; a second seat launched in the core flipped it within 10 s.)
 import { hostOfAdapter } from "./helpers/host-environment.js";
@@ -38,7 +39,7 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
     const store = new SeatIdentityStore(db);
-    const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null }).read();
+    const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null }).read();
     await rec.reconcileAll();
     expect(store.getForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
     expect(lost()).toEqual([]);

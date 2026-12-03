@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-205 (b), from the OF-200 review G3: a supported stop (`rig down`), a script-backed restart, a handover respawn or a restore ends a seat's terminal a moment
 // before the session row is written. A reconcile poll inside that moment read `session_missing`, and the verdict stays until the next poll (5 s), so `rig health`
 // reported a `seat.lost` (critical if messages wait) that cleared by itself. The reconciler now records a missing session only when two polls in a row read it:
@@ -53,7 +54,7 @@ function fixture(seatNames = [A]) {
   const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
   const store = new SeatIdentityStore(db);
   const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
-  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db, inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
+  const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   return { db, core, rec, store, reason, lost };
 }
 

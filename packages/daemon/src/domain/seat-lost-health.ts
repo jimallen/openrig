@@ -1,6 +1,7 @@
 import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceReference } from "./health/health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health/health-detectors.js";
-import type Database from "better-sqlite3";
+import type { ArchivedRigFacts } from "./archived-rig-facts.js";
+import { rigId } from "./rig-id.js";
 import { attachAgentActivity, type SeatInventory } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry } from "./types.js";
 
@@ -18,9 +19,9 @@ function isLost(entry: NodeInventoryEntry): boolean {
 }
 
 /** The seats of every rig that is not archived: an archived rig is put away on purpose, whatever its sessions say. */
-export function inventoryOfLiveRigs(db: Database.Database, inventory: SeatInventory): NodeInventoryEntry[] {
-  const archived = new Set((db.prepare("SELECT id FROM rigs WHERE archived_at IS NOT NULL").all() as Array<{ id: string }>).map((row) => row.id));
-  return [...inventory.ofAllRigs().entries()].filter(([rigId]) => !archived.has(rigId)).flatMap(([, entries]) => entries);
+export function inventoryOfLiveRigs(archive: ArchivedRigFacts, inventory: SeatInventory): NodeInventoryEntry[] {
+  const archived = archive.archivedRigIds();
+  return [...inventory.ofAllRigs().entries()].filter(([id]) => !archived.has(rigId(id))).flatMap(([, entries]) => entries);
 }
 
 /** What the activity enrichment of `rig ps` reads: the activity store, the cached structural and motion observations, the terminal status of a Pi seat. */
@@ -31,8 +32,8 @@ type ActivityEnrichment = Pick<Parameters<typeof attachAgentActivity>[1], "tmuxA
  * (attachAgentActivity: hook activity, pane motion, background jobs, a waiting question), capture-free like its default path. `inventoryOfLiveRigs`
  * alone carries no `agentActivity`, so a caller that judges whether a seat is working now must come through here.
  */
-export function inventoryOfLiveRigsWithActivity(db: Database.Database, inventory: SeatInventory, enrichment: ActivityEnrichment, now?: Date): Promise<NodeInventoryEntry[]> {
-  return attachAgentActivity(inventoryOfLiveRigs(db, inventory), { ...enrichment, captureFallback: false, ...(now ? { now } : {}) });
+export function inventoryOfLiveRigsWithActivity(archive: ArchivedRigFacts, inventory: SeatInventory, enrichment: ActivityEnrichment, now?: Date): Promise<NodeInventoryEntry[]> {
+  return attachAgentActivity(inventoryOfLiveRigs(archive, inventory), { ...enrichment, captureFallback: false, ...(now ? { now } : {}) });
 }
 
 export interface SeatLostHealthDeps {

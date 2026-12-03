@@ -1,5 +1,6 @@
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { SqliteResumeTokenFacts } from "./adapters/sqlite-resume-token-facts.js";
+import { SqliteArchivedRigFacts } from "./adapters/sqlite-archived-rig-facts.js";
 import { timeTextOf } from "./domain/time-values.js";
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { nodeReviewFiles } from "./adapters/node-review-files.js";
@@ -1651,9 +1652,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatMessagingPorts = opts?.wrapSeatMessagingPorts?.(realSeatMessagingPorts) ?? realSeatMessagingPorts;
   const heldMessages = new GuardHeldMessages(deliveryGuard);
   const { SeatLostHealthSource, inventoryOfLiveRigs } = await import("./domain/seat-lost-health.js");
+  const archivedRigFacts = new SqliteArchivedRigFacts(db);
   const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, undefined, (seat) => {
     // The restart command a stuck hold names needs the seat's rig id and logical id, which the node inventory holds against its session name.
-    const entry = inventoryOfLiveRigs(db, seatInventory).find((e) => e.canonicalSessionName === seat);
+    const entry = inventoryOfLiveRigs(archivedRigFacts, seatInventory).find((e) => e.canonicalSessionName === seat);
     return entry ? { rigId: entry.rigId, logicalId: entry.logicalId } : null;
   })] : [];
   // OF-243: a long message's part the gate stopped resending, because its text never showed on the agent's file.
@@ -1661,33 +1663,33 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)))] : [];
   // OF-200: a seat whose agent ended its terminal is a finding (read-only; it restarts nothing).
   const seatLostHealth = new SeatLostHealthSource({
-    inventory: () => inventoryOfLiveRigs(db, seatInventory),
+    inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     waiting: (seat) => { const open = seatMessages.openFor(seat); return open ? { open: open.open, headId: seatMessages.headOf(seat)?.id ?? null } : null; },
   });
   const { SeatCredentialHealthSource } = await import("./domain/seat-identity/seat-credential-health.js");
   const seatCredentialHealth = new SeatCredentialHealthSource(() => {
     if (seatCredentialEnforce.routes.size === 0) return [];
-    return inventoryOfLiveRigs(db, seatInventory).filter((entry) => {
+    return inventoryOfLiveRigs(archivedRigFacts, seatInventory).filter((entry) => {
       if (entry.storedSessionStatus !== "running") return false;
       try { return !seatCredentials.ready(entry.nodeId); } catch { return true; }
     }).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
   }, undefined, () => {
     const failures = new Set(seatCredentials.failedRespawnRevocations());
-    return inventoryOfLiveRigs(db, seatInventory).filter((entry) => failures.has(entry.nodeId)).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
+    return inventoryOfLiveRigs(archivedRigFacts, seatInventory).filter((entry) => failures.has(entry.nodeId)).map((entry) => entry.canonicalSessionName ?? entry.logicalId);
   });
   // OF-286: a Pi or OMP seat looping on model errors (3 failed requests in 15 min), read from the runner's sidecar; read-only.
   const { SeatModelErrorLoopHealthSource } = await import("./domain/seat-model-error-loop-health.js");
   const seatModelErrorLoopHealth = new SeatModelErrorLoopHealthSource({
-    inventory: () => inventoryOfLiveRigs(db, seatInventory),
+    inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     modelErrorLoop: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(session),
   });
   // OF-286: the rig's Chief of Staff is told once when such a seat starts looping and once when it stops (OF-221's queue notice path; started post-bind by index.ts).
   const { SeatModelErrorLoopNotifier } = await import("./domain/seat-model-error-loop-notice.js");
   const seatModelErrorLoopNotifier = new SeatModelErrorLoopNotifier({
-    db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db, seatInventory),
+    db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     read: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(db, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(db, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(healthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),
@@ -1766,7 +1768,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const queueTasks = queueSeatTasks(sqliteOpenQueueRows(db));
   const commandTasks = commandSeatTasks({ setting: seatTasksCommand });
   const seatRepresentation = seatRepresentationReader({
-    seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
+    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
   });
   // workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat these same sources read unrepresented for `seat_tasks.prompt_minutes`
@@ -1775,7 +1777,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const unrepresentedSeatPromptNotifier = new UnrepresentedSeatPromptNotifier({
     db,
     queue: queueRepoInstance,
-    inventory: () => inventoryOfLiveRigs(db, seatInventory),
+    inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
     config: () => ({ minutes: Number(openSettingsStore().resolveOne("seat_tasks.prompt_minutes").value) }),
   });
@@ -1791,7 +1793,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { hcSeatTerminals } = await import("./adapters/hc-seat-terminals.js");
   const { seatPlacementReader } = await import("./domain/seat-placement/seat-placement.js");
   const seatPlacement = seatPlacementReader({
-    seats: () => inventoryOfLiveRigs(db, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
+    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
     app: herdrAppSeatView(createHerdrAppCli(resolveOnPath("herdr-app", process.env.PATH) ?? "herdr-app", undefined, 5000)),
     terminals: hcSeatTerminals(hcClient),
   });
@@ -1803,7 +1805,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const idleSeatAlertNotifier = new IdleSeatAlertNotifier({
     db, queue: queueRepoInstance,
     // The live-state veto reads each seat's activity as `rig ps` does (hooks, pane motion, background jobs): the same enrichment, capture-free.
-    inventory: () => inventoryOfLiveRigsWithActivity(db, seatInventory, {
+    inventory: () => inventoryOfLiveRigsWithActivity(archivedRigFacts, seatInventory, {
       tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
       seatTerminalStatus, codexOpenCalls,
     }),
@@ -1824,7 +1826,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { rigChiefOfStaff: renewalChiefOfStaff } = await import("./domain/rig-chief-of-staff.js");
   const pendingRenewals = new SqlitePendingRenewal(db);
   const pendingRenewalRunner = new PendingRenewalRunner(pendingRenewals, async (row) => {
-    const inventory = await inventoryOfLiveRigsWithActivity(db, seatInventory, {
+    const inventory = await inventoryOfLiveRigsWithActivity(archivedRigFacts, seatInventory, {
       tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
       seatTerminalStatus, codexOpenCalls,
     });
@@ -1892,7 +1894,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       let table: Promise<import("./domain/native-process-lineage.js").NativeProcessRow[]> | null = null;
       const listProcesses = () => (table ??= Promise.resolve(nativeListProcesses()));
       const seats: import("./domain/background-held-seat.js").WatchedSeat[] = [];
-      for (const entry of inventoryOfLiveRigs(db, seatInventory)) {
+      for (const entry of inventoryOfLiveRigs(archivedRigFacts, seatInventory)) {
         if (entry.runtime !== "claude-code" || !entry.canonicalSessionName || !entry.cwd) continue;
         seats.push({
           sessionName: entry.canonicalSessionName, logicalId: entry.logicalId, rigId: entry.rigId, rigName: entry.rigName, cwd: entry.cwd,

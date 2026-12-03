@@ -1,3 +1,4 @@
+import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat no open task represents for `seat_tasks.prompt_minutes` is reported, by
 // one queue item, to its rig's Chief of Staff; OpenRig removes nothing. End to end with a REAL database, RigRepository, SessionRegistry and
 // QueueRepository, the seats read through the production inventory function, OpenRig's own queue as one task source and a fake tracker as the other.
@@ -96,7 +97,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
       },
     },
     // THE production read (startup.ts hands the same function the real seat inventory).
-    inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(db, inventoryOver(db)); },
+    inventory: () => { asked.inventory += 1; return inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)); },
     sources: () => [queueSource, trackerSource],
     config: () => ({ minutes: config.minutes }),
     now: () => new Date(clock),
