@@ -21,7 +21,7 @@ import {
   stripComposerPromptGlyph,
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
-import { WAKE_INTENT_PREFIX, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
 import type { OutboxPorts } from "./outbox-ports.js";
 import { mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -73,6 +73,14 @@ import { sessionName as mintSessionName, type SessionName } from "./session-name
 // window comfortably spans one inter-tool gap (so a mid-turn reading stays trusted) while refusing to
 // authorize a send from a reading tens of seconds old. (EXA: agtx#14, daintree#3938.)
 const SEND_READINESS_FRESHNESS_MS = 15_000;
+
+/** An earlier native write may have landed; neither a retry nor the pump may replay its id. */
+function nativeWriteMayHaveLanded(row: OutboxEntry | null | undefined): boolean {
+  return row?.deliveryPath === "native" && (
+    (row.deliveryState === "indeterminate" && row.ackEvidence === "native_unconfirmed")
+    || (row.deliveryState === "sending" && row.ackEvidence === "native_written")
+  );
+}
 
 // Mid-work detection patterns (cheap heuristics)
 const MID_WORK_PATTERNS = [
@@ -1734,7 +1742,7 @@ export class SessionTransport {
     if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) {
       for (const id of opts.committedOutboxIds) {
         const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
-        if (prior?.deliveryState === "indeterminate" && prior.deliveryPath === "native" && prior.ackEvidence === "native_unconfirmed") {
+        if (nativeWriteMayHaveLanded(prior)) {
           return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
         }
       }
@@ -1760,7 +1768,7 @@ export class SessionTransport {
       return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
     }
     const priorNative = ledger.recorded(accepted.id);
-    if (priorNative?.deliveryState === "indeterminate" && priorNative.deliveryPath === "native" && priorNative.ackEvidence === "native_unconfirmed") {
+    if (nativeWriteMayHaveLanded(priorNative)) {
       return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
     }
     ledger.beginAttempt(accepted.id);
@@ -1803,6 +1811,15 @@ export class SessionTransport {
    * which every consumer already reads correctly; `reason` says whose hands it is in.
    */
   private async handToPump(handOff: MessageHandOff, sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
+    const priorIds = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : (opts?.deliveryId ? [opts.deliveryId] : []);
+    for (const id of priorIds) {
+      let prior: OutboxEntry | null | undefined;
+      try { prior = this.outboxPorts.outbox.messageLedger().recorded(id); }
+      catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
+      if (nativeWriteMayHaveLanded(prior)) {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+      }
+    }
     // Read after the row is committed: the seat's posture is best effort and must never delay or fail the commit.
     const handed = async (ids: string[]): Promise<SendResult> => {
       const seatPosture = await this.seatPostureFor(sessionName);
@@ -1865,10 +1882,10 @@ export class SessionTransport {
 
   /** One attempt: the guards, the native inbox or the typing guard, then the write. */
   private async attempt(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
-    const priorIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
+    const priorIds = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : (opts?.deliveryId ? [opts.deliveryId] : []);
     for (const id of priorIds) {
       const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
-      if (prior?.deliveryState === "indeterminate" && prior.deliveryPath === "native" && prior.ackEvidence === "native_unconfirmed") {
+      if (nativeWriteMayHaveLanded(prior)) {
         return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
       }
     }

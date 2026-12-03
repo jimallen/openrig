@@ -1,0 +1,105 @@
+import { describe, expect, it, vi } from "vitest";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { sessionName } from "../src/domain/session-name.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionTransport } from "../src/domain/session-transport.js";
+import type { MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+
+describe("native write uncertainty across the sweep", () => {
+  it("does not resend a completed native write after close fails", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const records = new SqliteSessionRecords(db);
+      const sessions = new SessionRegistry(db, records);
+      const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "claude-code" });
+      const seat = sessionName("shared@qa");
+      const session = sessions.registerSession(node.id, seat);
+      forceSessionStatus(sessions, session.id, "running");
+      sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      const ports = testOutboxPorts(db);
+      expect(ports.seatDirectory.fate(seat, { generation: null, acceptedAt: null, admitted: targetNode.node(node.id) }).kind).toBe("live");
+      const writes: string[] = [];
+      const tmux = new TmuxAdapter(command => { writes.push(command); return Promise.resolve(""); }, {
+        writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert",
+      });
+      tmux.deliveryGuard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+      let nativeWrites = 0;
+      const now = Date.now();
+      const log = new SqliteRigEventLog(db);
+      vi.spyOn(log, "hasAgentBoundarySince").mockReturnValue(true);
+      const inbox = new ClaudeNativeInbox({ db, sessionNames: records.sessionNameLookup, seatDirectory: ports.seatDirectory,
+        eventLog: log, now: () => new Date(now), deadlineMs: 1, outbox: ports.outbox, enabled: () => true,
+        panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
+        write: () => { nativeWrites++; return Promise.resolve("all" as const); }, fileIncludes: () => false,
+        sleep: () => Promise.resolve(),
+        probeBinary: () => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }), liveGeneration: () => null });
+      vi.spyOn(inbox, "eligibility").mockResolvedValue({ ok: true, nodeId: node.id, endpoint: { node_id: node.id, session_name: seat, generation: null, socket_path: "/inert/socket",
+        transcript_path: null, claude_pid: null, exec_path: null, claude_version: null, probe_result: null, registered_at: "2026-01-01T00:00:00.000Z" } });
+      vi.spyOn(ports.outbox, "closeMessageState").mockImplementationOnce(() => { throw new Error("transient close failure"); });
+      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
+        seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
+        rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });
+      const result = await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa" });
+      expect(result).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      const row = ports.outbox.getById("direct-race");
+      expect(row).toMatchObject({ deliveryState: "sending", deliveryPath: "native", ackEvidence: "native_written", ackDetail: "write_complete" });
+      expect(nativeWrites).toBe(1);
+      expect(writes).toEqual([]);
+      const sendText = vi.spyOn(tmux, "sendMessage").mockResolvedValue({ ok: true });
+      const sendEnter = vi.spyOn(tmux, "sendKeystrokes").mockResolvedValue({ ok: true });
+      for (const opts of [
+        { deliveryId: "direct-race" },
+        { deliveryId: "direct-race", forceTmux: true },
+        { committedOutboxIds: ["direct-race"], forceTmux: true },
+        { deliveryId: "direct-race", pumpAttempt: true, forceTmux: true },
+        { deliveryId: "direct-race", committedOutboxIds: [], pumpAttempt: true, forceTmux: true },
+      ]) {
+        const retry = await transport.send(seat, "body", { ...opts, actorSession: "sender@qa" });
+        expect(retry).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+        expect(ports.outbox.getById("direct-race")?.attempts).toBe(row?.attempts);
+      }
+      expect(sendText).not.toHaveBeenCalled();
+      expect(sendEnter).not.toHaveBeenCalled();
+      expect(nativeWrites).toBe(1);
+      expect(ports.outbox.getById("direct-race")).toMatchObject({ deliveryState: "sending", deliveryPath: "native", ackEvidence: "native_written", ackDetail: "write_complete" });
+      // Older daemons wrote the same state without a completion detail; it is no safer to replay before its sweep.
+      db.prepare("UPDATE outbox_entries SET ack_detail=NULL WHERE outbox_id=?").run("direct-race");
+      expect(await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa", forceTmux: true })).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      db.prepare("UPDATE outbox_entries SET ack_detail='write_complete' WHERE outbox_id=?").run("direct-race");
+      const handOff: MessageHandOff = {
+        takes: () => true, targetAtAdmission: () => targetNode.node(node.id), accept: vi.fn(() => ({ kind: "accepted" as const, id: "direct-race" })), adoptClaimed: vi.fn(), awaitReceived: vi.fn(),
+        cancel: vi.fn(), drive: vi.fn(), stagedPaste: vi.fn(), holdContentLane: vi.fn(), handOverFromRetiringOccupant: vi.fn(), countHandOverSince: vi.fn(),
+      };
+      tmux.messageHandOff = handOff;
+      for (const opts of [{ deliveryId: "direct-race" }, { committedOutboxIds: ["direct-race"] }]) {
+        const retry = await transport.send(seat, "body", { ...opts, actorSession: "sender@qa" });
+        expect(retry).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      }
+      expect(handOff.accept).not.toHaveBeenCalled();
+      expect(handOff.adoptClaimed).not.toHaveBeenCalled();
+      vi.spyOn(ports.outbox, "getById").mockImplementationOnce(() => { throw new Error("transient read failure"); });
+      const unreadable = await transport.send(seat, "body", { deliveryId: "direct-race", actorSession: "sender@qa" });
+      expect(unreadable).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+      expect(handOff.accept).not.toHaveBeenCalled();
+    } finally { db.close(); }
+  });
+});

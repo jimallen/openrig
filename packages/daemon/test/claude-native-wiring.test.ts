@@ -585,10 +585,9 @@ describe("OS adapters", () => {
   });
 });
 
-// Review F2, driven through the real SessionTransport: a repeat of a fixed delivery id while the first native write
-// awaits its ack is coalesced: one socket write, nothing typed into the pane.
+// l9c4 F2: a repeat after a completed native write is refused as unconfirmed, with no second write or typing.
 describe("review F2 through SessionTransport: a repeated delivery id while pending", () => {
-  it("the second send returns the pending native row, writes nothing, types nothing", async () => {
+  it("the second send reports the unknown outcome, writes nothing, types nothing", async () => {
     const d = db();
     let writes = 0;
     const { inbox } = inboxFor(d, { onWrite: () => { writes++; } });
@@ -599,7 +598,7 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
     const first = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
     const second = await t.send(SEAT, "wake", { actorSession: "watchdog@system", deliveryId: "guard-watchdog-occ1" });
     expect(first).toMatchObject({ ok: true, path: "native", outboxIds: ["guard-watchdog-occ1"] });
-    expect(second).toMatchObject({ ok: true, path: "native", sent: false, outboxIds: ["guard-watchdog-occ1"] });
+    expect(second).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     expect(writes).toBe(1);
     expect(commands.filter((c) => /send-keys|paste-buffer|load-buffer|set-buffer/.test(c))).toEqual([]);
   });
