@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -59,7 +60,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
-    store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW), sessionNames: new SqliteSessionNameLookup(db) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -159,8 +160,8 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   });
 
   it("an attention reported by a prior occupant (generation mismatch) is not the seat's: no advisory", async () => {
-    const live = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
-      resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true, sessionNames: new SqliteSessionNameLookup(db) });
+    const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
+      resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
     sidecar(false);
     expect(live.recordHookEvent({ sessionName: SEAT, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);
     const { transport } = setup({ store: live });

@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "./adapters/sqlite-agent-activity-sessions.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
 import { SqliteResumeTokenFacts } from "./adapters/sqlite-resume-token-facts.js";
 import { SqliteArchivedRigFacts } from "./adapters/sqlite-archived-rig-facts.js";
@@ -1761,8 +1762,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // PostToolUse is an answer; the end of the turn abandons what waited).
   const { SeatQuestionService, activityBackedPorts, queueTeller, settleQuestionsOnActivity } = await import("./domain/seat-question-policy.js");
   const agentActivityStore = new AgentActivityStore({
-    db,
-    sessionNames: sessionRecords.sessionNameLookup,
+    sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
+
     eventBus,
     resolveOccupantGeneration: (nodeId) => sessionRecords.currentTenureOf(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>

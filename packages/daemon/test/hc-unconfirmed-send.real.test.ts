@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -100,7 +101,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, hcDelivery: delivery,
+       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery,
       sleep: async () => undefined,
       tmuxAdapter: tmuxStub({
         hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

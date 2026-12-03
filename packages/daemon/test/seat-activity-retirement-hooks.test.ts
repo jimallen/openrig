@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
@@ -42,9 +43,9 @@ function fixture(
   const session = sessions.registerSession(node.id, mintSessionName("dev-a@retirement-hooks"));
   forceSessionStatus(sessions, session.id, "running");
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const store = new AgentActivityStore({ db, eventBus,
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus,
     resolveOccupantGeneration: id => sessions.currentOccupantTenure(id)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation), sessionNames: new SqliteSessionNameLookup(db) });
+    isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation) });
   const oracle = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
   const app = new Hono();
   app.use("*", async (c, next) => {

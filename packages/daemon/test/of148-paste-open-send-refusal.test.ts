@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -304,7 +305,7 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, waitForIdlePollMs: 1,
+      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { transport, sendText, sendKeys, pi, omp, clock };

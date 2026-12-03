@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-o9o.37: PermissionRequest is relayed for EVERY tool (synchronous, it names the tool), so a plain permission prompt is tied to
 // its own tool and cleared by that tool's end with no time window. Before, the relay ran for AskUserQuestion only, and a plain prompt (a
@@ -120,7 +121,7 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW });
     const hook = (hookEvent: string, subtype?: string, at = "2026-11-17T10:00:00.000Z") =>
       store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent, ...(subtype ? { subtype } : {}), occurredAt: at });
     return { db, hook, store };

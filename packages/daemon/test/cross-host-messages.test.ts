@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -96,7 +97,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
     sendText: async () => { throw new Error("no write outside the pump"); }, sendKeys: async () => { throw new Error("no write outside the pump"); },
   });
   if (!opts.pumpOff) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), eventBus, tmuxAdapter, sleep: async () => undefined });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db) as never); await next(); });
   // typed variable, so the lane port adds no cast to this file

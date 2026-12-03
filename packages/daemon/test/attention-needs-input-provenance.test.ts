@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
@@ -45,7 +46,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
       .run("s-attn-provenance", nodeId, SESSION, "running", "ready");
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     svc = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date() });
     health = [];
     svc.onRungHealth((e) => health.push(e));

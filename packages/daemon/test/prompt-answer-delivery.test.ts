@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -42,7 +43,7 @@ describe("explicit prompt answer delivery", () => {
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name });
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const activity = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     if (mode !== "ordinary") activity.recordHookEvent({ runtime, sessionName: name,
       hookEvent: "PermissionRequest", subtype: "Bash" });
     const state = { selected: [] as number[], submitted: [] as string[], input: "", stored: "",

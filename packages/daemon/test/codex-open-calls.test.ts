@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -197,7 +198,7 @@ function codexSeat(runtime = "codex") {
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-  const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
   expect(store.recordHookEvent(body as never).ok).toBe(true);
   const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => (await attachAgentActivity(

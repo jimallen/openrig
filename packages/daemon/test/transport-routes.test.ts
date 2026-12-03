@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -746,7 +747,7 @@ describe("transport routes", () => {
   function runnerTransport(tmux: TmuxAdapter, source: RunnerSendReadinessSource): SessionTransport {
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, eventBus,
-      agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), runnerSendReadiness: source });
+      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), runnerSendReadiness: source });
   }
 
   it("OF-160: POST /send refused for a runner seat's needs-input override returns 409 runner_input_no_override, not 500", async () => {
@@ -1362,7 +1363,7 @@ describe("transport routes", () => {
   it("P21 I4 → S2: --dangerously-interact with NO identity delivers; a non-needs_input target writes NO override audit row", async () => {
     seedRig();
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }) }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }) }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
@@ -1406,7 +1407,7 @@ describe("transport routes", () => {
     function spyTransportApp(opts?: { paneContent?: string }) {
       const sentTexts: Array<{ target: string; text: string }> = [];
       const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+      const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const tmux = mockTmux({
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: async (target: string, text: string) => {

@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, vi } from "vitest";
 import {
@@ -393,8 +394,8 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     try {
       const { sessionName } = seedCodexSeat(db);
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
-        resolveOccupantGeneration: () => "current-generation", sessionNames: new SqliteSessionNameLookup(db),
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
+        resolveOccupantGeneration: () => "current-generation",
       });
       const recorded = store.recordHookEvent({
         runtime: "codex",
@@ -457,8 +458,8 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       try {
         const { sessionName } = seedCodexSeat(db);
         const store = new AgentActivityStore({
-          db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
-          resolveOccupantGeneration: () => "current-generation", sessionNames: new SqliteSessionNameLookup(db),
+          sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
+          resolveOccupantGeneration: () => "current-generation",
         });
         expect(store.recordHookEvent({
           runtime: "codex", sessionName, hookEvent: "at_limit",
@@ -513,8 +514,8 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock,
-        resolveOccupantGeneration: () => "current-generation", sessionNames: new SqliteSessionNameLookup(db),
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock,
+        resolveOccupantGeneration: () => "current-generation",
       });
       const capturePaneContent = vi.fn(async () => BANNER);
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
@@ -552,7 +553,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
       const deps = { db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => "current-generation" };
-      const store = new AgentActivityStore({ ...deps, sessionNames: new SqliteSessionNameLookup(deps.db) });
+      const store = new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) });
       const capturePaneContent = vi.fn(async () => BANNER);
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
@@ -564,7 +565,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       for (let poll = 1; poll <= 2; poll++) {
         clock = new Date(NOW.getTime() + poll * 1000);
         expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state).toBe("agent_active");
-        expect.soft(new AgentActivityStore({ ...deps, sessionNames: new SqliteSessionNameLookup(deps.db) }).getLatestForNode({ sessionName })).toMatchObject({ reason: limit ? "usage_limit" : "usage_limit_cleared" });
+        expect.soft(new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }).getLatestForNode({ sessionName })).toMatchObject({ reason: limit ? "usage_limit" : "usage_limit_cleared" });
         const motion = new SeatActivityService({ tmux: { readPaneLastActivity: async () => clock.getTime() / 1000 }, defaultWindowSeconds: 3, now: () => clock });
         await motion.pollSeat(sessionName);
         const out = await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
@@ -597,7 +598,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       let clock = NOW;
       let generation = "current-generation";
       const deps = { db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => generation };
-      const store = new AgentActivityStore({ ...deps, sessionNames: new SqliteSessionNameLookup(deps.db) });
+      const store = new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) });
       const capturePaneContent = vi.fn(async (): Promise<string | null> => BANNER);
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
@@ -605,7 +606,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       });
       const read = async (seatActivity?: SeatActivityService) => (await attachAgentActivity(entries(sessionName), { host: fixedHostEnvironment(),
         tmuxAdapter: { capturePaneContent } as never, structuralActivity, seatActivity,
-        activityStore: new AgentActivityStore({ ...deps, sessionNames: new SqliteSessionNameLookup(deps.db) }), now: clock,
+        activityStore: new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }), now: clock,
       }))[0]!.agentActivity;
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(await read(await recentMotion(sessionName))).toMatchObject({ reason: "usage_limit" });
@@ -620,7 +621,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       capturePaneContent.mockResolvedValue("output\n❯ ");
       await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect.soft(await read()).toMatchObject({ state: "idle", reason: "idle_prompt" });
-      expect.soft(new AgentActivityStore({ ...deps, sessionNames: new SqliteSessionNameLookup(deps.db) }).getLatestForNode({ sessionName })).toMatchObject({
+      expect.soft(new AgentActivityStore({ ...deps, sessions: new SqliteAgentActivitySessions(deps.db, new SqliteSessionNameLookup(deps.db)) }).getLatestForNode({ sessionName })).toMatchObject({
         state: "unknown", reason: "usage_limit_cleared", eventAt: clock.toISOString(), generation: "current-generation",
       });
       const eventCount = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get();
@@ -671,8 +672,8 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     try {
       const { sessionName } = seedCodexSeat(db);
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
-        resolveOccupantGeneration: () => "current-generation", sessionNames: new SqliteSessionNameLookup(db),
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
+        resolveOccupantGeneration: () => "current-generation",
       });
       const recorded = store.recordHookEvent({
         runtime: "codex",

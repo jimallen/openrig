@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -227,13 +228,12 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("activity store refuses a session-name lookup from another connection", () => {
     const other = createDb();
     try {
-      const deps = Object.assign({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }, { sessionNames: new SqliteSessionNameLookup(other) });
-      expect(() => new AgentActivityStore(deps)).toThrow("AgentActivityStore: session names must share the same database connection");
+      expect(() => new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(other))).toThrow("AgentActivityStore: session names must share the same database connection");
     } finally { other.close(); }
   });
 
   it("agent-activity-store.resolveSession names the live node and session", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ sessionName: NAME });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
@@ -241,7 +241,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("activity session lookup observes uncommitted changes and rollback", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     expect(store.resolveSession({ sessionName: NAME })?.sessionId).toBe(live.sessionId);
     expect(() => db.transaction(() => {
       db.prepare("UPDATE sessions SET session_name = ? WHERE id = ?").run("other@alpha", live.sessionId);

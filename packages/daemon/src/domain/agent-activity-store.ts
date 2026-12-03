@@ -1,6 +1,5 @@
 import { isCodeOutputPrompt } from "./code-mode-output.js";
-import type Database from "better-sqlite3";
-import type { SessionNameLookup } from "./session-name-lookup.js";
+import type { AgentActivitySessions } from "./agent-activity-sessions.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -45,8 +44,7 @@ export type RecordHookActivityResult =
   | { ok: false; code: "code_output_not_a_prompt"; error: string };
 
 interface AgentActivityStoreDeps {
-  db: Database.Database;
-  sessionNames: SessionNameLookup;
+  sessions: AgentActivitySessions;
   eventBus: EventBus;
   now?: () => Date;
   freshnessMs?: number;
@@ -54,7 +52,7 @@ interface AgentActivityStoreDeps {
    *  generation_uuid), or null when UNKNOWN. Injected (not self-constructed) so the store stays
    *  decoupled from SessionRegistry and unit-testable with a fake. When ABSENT the store applies no
    *  generation gate — legacy clock-only freshness — so the existing callers are unchanged until the
-   *  producer wiring injects the real resolver. Resolution is SYNCHRONOUS (a better-sqlite3 read),
+   *  producer wiring injects the real resolver. Resolution is SYNCHRONOUS,
    *  which is why the gate lives inline in the sync read path with no signature churn to 9 callers. */
   resolveOccupantGeneration?: (nodeId: NodeId) => string | null;
   /** Confirm that a carried generation is registered for this node. A side-effect-free reservation
@@ -68,19 +66,9 @@ interface AgentActivityStoreDeps {
   onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void;
 }
 
-interface SessionLookupRow {
-  /** The session row this lookup landed on, from the SAME node as `node_id`. */
-  session_id: string;
-  rig_id: RigId;
-  node_id: NodeId;
-  session_name: SessionName;
-  runtime: string | null;
-}
-
 export class AgentActivityStore {
-  readonly db: Database.Database;
   private readonly eventBus: EventBus;
-  private readonly sessionNames: SessionNameLookup;
+  private readonly sessions: AgentActivitySessions;
   private readonly now: () => Date;
   /** The window within which a stored hook counts as recent (read-only for diagnostics). */
   readonly freshnessMs: number;
@@ -91,9 +79,7 @@ export class AgentActivityStore {
   private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: SessionName }) => void;
 
   constructor(deps: AgentActivityStoreDeps) {
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("AgentActivityStore: session names must share the same database connection");
-    this.sessionNames = deps.sessionNames;
-    this.db = deps.db;
+    this.sessions = deps.sessions;
     this.eventBus = deps.eventBus;
     this.now = deps.now ?? (() => new Date());
     this.freshnessMs = deps.freshnessMs ?? AGENT_ACTIVITY_FRESHNESS_MS;
@@ -118,7 +104,7 @@ export class AgentActivityStore {
       };
     }
 
-    const session = this._resolveSession(input);
+    const session = this.sessions.resolve(input);
     if (!session) {
       return {
         ok: false,
@@ -160,7 +146,7 @@ export class AgentActivityStore {
     // verify-qa review). A tool other than the question started after the dialog opened means the model went on past it (its end is still
     // in flight), so a Notification then is that tool's own prompt.
     if (activity.rawEvent === "Notification" && activity.rawSubtype === "permission_prompt" && activity.state === "needs_input") {
-      const before = this._questionStillOpen(session.node_id);
+      const before = this._questionStillOpen(session.nodeId);
       if (before?.dialog === "question" && before.state === "needs_input" && (before.generation ?? null) === (activity.generation ?? null)) {
         activity.reason = QUESTION_DIALOG_REASON;
         activity.dialog = "question";
@@ -168,7 +154,7 @@ export class AgentActivityStore {
         // workspaces-o9o.37: a plain prompt's PermissionRequest (relayed for every tool, synchronously, before this Notification) named its
         // tool; the Notification names none. When the seat's latest word is that PermissionRequest, the Notification carries its tool, so the
         // prompt is cleared by that tool's end with no time window. A seat on the older relay sends no such PermissionRequest: no promptTool.
-        const latest = this._latestActivity(session.node_id);
+        const latest = this._latestActivity(session.nodeId);
         if (latest?.rawEvent === "PermissionRequest" && latest.state === "needs_input" && latest.dialog !== "question"
           && typeof latest.rawSubtype === "string" && latest.rawSubtype !== QUESTION_DIALOG_TOOL
           && (latest.generation ?? null) === (activity.generation ?? null)) {
@@ -179,13 +165,13 @@ export class AgentActivityStore {
 
     const event = this.eventBus.emit({
       type: "agent.activity",
-      rigId: session.rig_id,
-      nodeId: session.node_id,
-      sessionName: session.session_name,
+      rigId: session.rigId,
+      nodeId: session.nodeId,
+      sessionName: session.sessionName,
       runtime: activity.runtime ?? session.runtime,
       activity,
     });
-    try { this.onActivityRecorded?.(activity, { rigId: session.rig_id, nodeId: session.node_id, sessionName: session.session_name }); } catch { /* ingest never fails on a listener */ }
+    try { this.onActivityRecorded?.(activity, { rigId: session.rigId, nodeId: session.nodeId, sessionName: session.sessionName }); } catch { /* ingest never fails on a listener */ }
 
     return { ok: true, activity, event };
   }
@@ -272,7 +258,7 @@ export class AgentActivityStore {
   /** workspaces-o9o.4 F2: the seat's tool calls still open in its current turn, oldest first (openToolCallsIn). Never throws. */
   openToolCalls(input: { nodeId?: NodeId | null; sessionName?: string | null }): OpenToolCall[] {
     try {
-      const nodeId = input.nodeId ?? (input.sessionName ? this._resolveSession({ sessionName: input.sessionName })?.node_id : null);
+      const nodeId = input.nodeId ?? (input.sessionName ? this.sessions.resolve({ sessionName: input.sessionName })?.nodeId : null);
       if (!nodeId) return [];
       const payloads = this.activityPayloads(nodeId);
       const parsed = payloads.map(parseActivityPayload);
@@ -288,7 +274,7 @@ export class AgentActivityStore {
     sessionName?: string | null;
     now?: Date;
   }): AgentActivity | null {
-    const nodeId = input.nodeId ?? (input.sessionName ? this._resolveSession({ sessionName: input.sessionName })?.node_id : null);
+    const nodeId = input.nodeId ?? (input.sessionName ? this.sessions.resolve({ sessionName: input.sessionName })?.nodeId : null);
     if (!nodeId) return null;
 
     const payload = this._pickLatest(nodeId);
@@ -439,42 +425,17 @@ export class AgentActivityStore {
   }
 
   resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null {
-    const row = this._resolveSession(input);
+    const row = this.sessions.resolve(input);
     if (!row) return null;
     // OMP identity is node-scoped so a reused session name on another node can
     // never receive this seat's resume token. Other runtimes keep main's name lookup, but only
     // when the name is what was asked: an explicit nodeId (a hook event may name an archived
     // node) answers with that node's own session, so the pair never mixes two nodes.
-    const sessionRow = (row.runtime === "omp"
-      ? this.db.prepare("SELECT id FROM sessions WHERE session_name = ? AND node_id = ? ORDER BY id DESC LIMIT 1").get(row.session_name, row.node_id)
-      : { id: row.session_id }) as { id: string } | undefined | null;
-    if (!sessionRow) return null;
-    return { sessionId: sessionRow.id, rigId: row.rig_id, nodeId: row.node_id, sessionName: row.session_name, runtime: row.runtime };
-  }
-
-  private _resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null }): SessionLookupRow | null {
-    if (input.nodeId) {
-      const row = this.db.prepare(`
-        SELECT s.id AS session_id, n.rig_id, n.id AS node_id, s.session_name, n.runtime
-        FROM nodes n
-        LEFT JOIN sessions s ON s.node_id = n.id
-          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-        WHERE n.id = ?
-        LIMIT 1
-      `).get(input.nodeId) as SessionLookupRow | undefined;
-      if (row?.session_name) return row;
-    }
-
-    if (!input.sessionName) return null;
-    const latest = this.sessionNames.latest(input.sessionName);
-    if (!latest) return null;
-    const row = this.db.prepare(`
-      SELECT s.id AS session_id, n.rig_id, n.id AS node_id, s.session_name, n.runtime
-      FROM sessions s
-      JOIN nodes n ON n.id = s.node_id
-      WHERE s.id = ?
-    `).get(latest.id) as SessionLookupRow | undefined;
-    return row ?? null;
+    const sessionId = row.runtime === "omp"
+      ? this.sessions.newestIdOnNode(row.sessionName, row.nodeId)
+      : row.sessionId;
+    if (sessionId === null) return null;
+    return { sessionId, rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, runtime: row.runtime };
   }
 }
 

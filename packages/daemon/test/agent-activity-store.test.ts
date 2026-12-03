@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -45,7 +46,7 @@ describe("AgentActivityStore", () => {
 
   it("normalizes Claude prompt/tool hooks to running", () => {
     const { node, sessionName } = seedSession("claude-code");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     const result = store.recordHookEvent({
       runtime: "claude-code",
@@ -72,7 +73,7 @@ describe("AgentActivityStore", () => {
 
   it("does not let a hook claiming OMP escalate runtime_error on another runtime's seat", () => {
     const { node, sessionName } = seedSession("codex");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
     const result = store.recordHookEvent({ runtime: "omp", sessionName, hookEvent: "Notification", subtype: "runtime_error" });
     expect(result.ok).toBe(true);
     expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "unknown", runtime: "omp" });
@@ -84,7 +85,7 @@ describe("AgentActivityStore", () => {
     const sessionName = "qa-worker@omp-rig";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
     store.recordHookEvent({ sessionName, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error" });
     expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "needs_input", reason: "runtime_error" });
     store.recordHookEvent({ sessionName, runtime: "omp", hookEvent: "Stop" });
@@ -96,7 +97,7 @@ describe("AgentActivityStore", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     const sessionName = "verify-sec@pi-rig";
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(sessionName)).id, "running");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
     store.recordHookEvent({ sessionName, runtime: "pi", hookEvent: "Notification", subtype: "runtime_error" });
     expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "needs_input", reason: "runtime_error" });
     store.recordHookEvent({ sessionName, runtime: "pi", hookEvent: "active", subtype: "agent_start" });
@@ -105,7 +106,7 @@ describe("AgentActivityStore", () => {
 
   it("normalizes Claude permission notifications to needs_input and idle_prompt to idle", () => {
     const { node, sessionName } = seedSession("claude-code");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     store.recordHookEvent({
       runtime: "claude-code",
@@ -133,7 +134,7 @@ describe("AgentActivityStore", () => {
 
   it("normalizes Claude PreToolUse and elicitation_dialog hooks", () => {
     const { node, sessionName } = seedSession("claude-code");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     store.recordHookEvent({
       runtime: "claude-code",
@@ -164,7 +165,7 @@ describe("AgentActivityStore", () => {
 
   it("normalizes Codex prompt-submit to running and Stop to idle", () => {
     const { node, sessionName } = seedSession("codex");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     store.recordHookEvent({
       runtime: "codex",
@@ -190,7 +191,7 @@ describe("AgentActivityStore", () => {
 
   it("normalizes a Codex PermissionRequest hook to needs_input (OPR.0.4.1.10 hook-primary producer)", () => {
     const { node, sessionName } = seedSession("codex");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     // Official Codex approval hook (openai/codex PR #17563): hook_event_name=PermissionRequest, the
     // relay forwards tool_name (e.g. "Bash") as the subtype.
@@ -214,7 +215,7 @@ describe("AgentActivityStore", () => {
 
   it("records Codex SessionStart as observed but not active", () => {
     const { node, sessionName } = seedSession("codex");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     store.recordHookEvent({
       runtime: "codex",
@@ -234,7 +235,7 @@ describe("AgentActivityStore", () => {
 
   it("returns unknown stale instead of green state for old hook evidence", () => {
     const { node, sessionName } = seedSession("claude-code");
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, freshnessMs: 60_000, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW, freshnessMs: 60_000 });
     store.recordHookEvent({
       runtime: "claude-code",
       sessionName,
@@ -253,7 +254,7 @@ describe("AgentActivityStore", () => {
   });
 
   it("rejects hook events without managed session identity", () => {
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     const result = store.recordHookEvent({
       runtime: "claude-code",
@@ -316,10 +317,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("carried prior generation vs live (same-second) ⇒ unknown/generation_mismatch, never fresh", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: () => "gen-B", sessionNames: new SqliteSessionNameLookup(db), // the LIVE occupant at read time
+      resolveOccupantGeneration: () => "gen-B",  // the LIVE occupant at read time
     });
 
     // The hook CARRIES gen-A (its emitting occupant), recorded while gen-B is already live.
@@ -346,10 +347,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("carried generation equals live (incl. relaunch-continuation) ⇒ fresh, provenance resolved", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: () => "gen-A", sessionNames: new SqliteSessionNameLookup(db),
+      resolveOccupantGeneration: () => "gen-A",
     });
 
     store.recordHookEvent({
@@ -376,10 +377,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("unresolvable live generation (resolver ⇒ null) ⇒ unknown/generation_unresolvable + unresolved, stale", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: () => null, sessionNames: new SqliteSessionNameLookup(db), // the ledger cannot resolve the LIVE occupant generation
+      resolveOccupantGeneration: () => null,  // the ledger cannot resolve the LIVE occupant generation
     });
 
     store.recordHookEvent({
@@ -407,10 +408,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("unverifiable carried generation (hook carried none) ⇒ unknown/generation_unverifiable + unresolved, stale", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: () => "gen-B", sessionNames: new SqliteSessionNameLookup(db),
+      resolveOccupantGeneration: () => "gen-B",
     });
 
     // This emitting path did NOT carry a generation ⇒ recorded null (sound per-path absence).
@@ -435,7 +436,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   // resolver — see the single-construction-site guard), kept green so the injection stays opt-in-safe.
   it("no generation resolver ⇒ legacy behavior, no label", () => {
     const { node, sessionName } = seedGenSession();
-    const store = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
 
     store.recordHookEvent({
       runtime: "codex",
@@ -457,10 +458,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("same generation ⇒ stays fresh — PURE freshness, no label assertion (green at base + after)", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: () => "gen-A", sessionNames: new SqliteSessionNameLookup(db),
+      resolveOccupantGeneration: () => "gen-A",
     });
 
     store.recordHookEvent({
@@ -486,10 +487,10 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("REAL ledger: a hook carrying gen-A stays fresh across a relaunch (same native), mismatches a new occupant (different native)", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
-      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null, sessionNames: new SqliteSessionNameLookup(db),
+      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     });
 
     // The emitting occupant's generation, minted through the real ledger, is CARRIED on the hook.
@@ -531,12 +532,12 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
   it("resolver exception at read ⇒ unknown/generation_resolver_error (degrade), never crashes", () => {
     const { node, sessionName } = seedGenSession();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
       resolveOccupantGeneration: () => {
         throw new Error("occupant-tenure ledger unavailable");
-      }, sessionNames: new SqliteSessionNameLookup(db),
+      },
     });
 
     expect(() =>
@@ -563,12 +564,12 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
     const unregistered = reserveGeneration(sessionRegistry.sessionRecords);
     expect(unregistered).not.toBeNull();
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
       resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (nodeId, generation) =>
-        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
     });
 
     store.recordHookEvent({
@@ -590,13 +591,13 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
     const { node, sessionName } = seedGenSession();
     const liveGeneration = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => NOW,
       resolveOccupantGeneration: () => liveGeneration,
       isRegisteredOccupantGeneration: () => {
         throw new Error("membership lookup failed");
-      }, sessionNames: new SqliteSessionNameLookup(db),
+      },
     });
 
     store.recordHookEvent({

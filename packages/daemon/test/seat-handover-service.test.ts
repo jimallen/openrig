@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -972,11 +973,11 @@ describe("SeatHandoverService", () => {
     expect(sessionRegistry.isOccupantGenerationRegistered(node.id, reserved)).toBe(false);
 
     const store = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (nodeId, generation) =>
-        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+        sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
     });
     store.recordHookEvent({
       runtime: "codex",

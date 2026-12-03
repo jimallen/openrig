@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -532,10 +533,10 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     });
     const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
     const activityStore = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => new Date("2030-01-01T00:00:00.000Z"),
-      freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000, sessionNames: new SqliteSessionNameLookup(db),
+      freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000,
     });
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
     const activityApp = new Hono();

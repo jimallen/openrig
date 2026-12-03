@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./seat-history.js";
 import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
@@ -512,7 +513,7 @@ export function createTestApp(
   }));
   const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
-    db,
+    sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus,
     freshnessMs: opts?.activityFreshnessMs,
     // W2a-1 — mirror the production producer wiring so integration tests exercise generation-honesty.
@@ -520,7 +521,7 @@ export function createTestApp(
     // reads across a minted new generation (or with no tenure) sees the honest UNKNOWN.
     resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) =>
-      sessionRegistry.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+      sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
   });
   const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
     sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),

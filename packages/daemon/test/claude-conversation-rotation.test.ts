@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -70,7 +71,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     registry.recordResumeLaunch(session.id, original);
     // ... and observed the process it started (102 below) right after the launch.
     registry.recordResumeLaunchProcess(session.id, original, { pid: 102, startedAt: processStart("Sat Oct  3 01:00:00 2026") });
-    const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const app = new Hono();
     // The process table while a SessionStart hook runs: the pane's launched Claude (102) ran the
     // relay through a shell (110 -> 111); a `claude -p --resume` its Bash tool started (120, own

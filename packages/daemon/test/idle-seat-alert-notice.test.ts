@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-ja6y: the idle-seat alert end to end, with a REAL QueueRepository, topology, node inventory and AgentActivityStore (the notifier is the
@@ -55,9 +56,9 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.
   const store = new AgentActivityStore({
-    db, eventBus, now: () => new Date(T0),
+    sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => new Date(T0),
     resolveOccupantGeneration: (nodeId) => sessions.currentOccupantTenure(nodeId)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (nodeId, generation) => sessions.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+    isRegisteredOccupantGeneration: (nodeId, generation) => sessions.isOccupantGenerationRegistered(nodeId, generation),
   });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

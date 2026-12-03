@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
@@ -43,7 +44,7 @@ function fixture() {
   const events: RigEvent[] = [];
   const eventBus = { emit(event: RigEvent) { events.push(event); return event; } } as EventBus;
   const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const app = new Hono();
   app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   app.use("*", async (c, next) => {

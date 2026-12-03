@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 review F1: the production wiring of B, through the real createDaemon. The unit and route rows inject the hc terminal-status reader
 // themselves; nothing else fails if startup.ts stops building it, or stops handing it to the SessionTransport or to the server's deps.
@@ -65,7 +66,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-    const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle, new SqliteRigEventLog(handle)), sessionNames: new SqliteSessionNameLookup(handle) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation }).ok).toBe(true);
     handle.close();

@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -1295,7 +1296,7 @@ describe("StartupOrchestrator", () => {
 
   function seedVerifiedProof() {
     const seed = seedSession();
-    const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const challenge = issueStartupChallenge(eventBus, { ...seed, contractSource: "prior occupant" });
     const submit = () => verifyStartupProof({ store, eventBus }, {
       nodeId: mintNodeId(seed.nodeId), challengeId: challenge.challengeId, answer: challenge.expectedAnswer,

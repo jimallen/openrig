@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -282,11 +283,11 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       : prior;
     const now = new Date("2026-10-04T19:20:00Z");
     const store = new AgentActivityStore({
-      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
       resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?"
-      ).get(id, value)), sessionNames: new SqliteSessionNameLookup(db),
+      ).get(id, value)),
     });
     expect(store.recordHookEvent({ runtime: "claude-code", sessionName: name,
       hookEvent: event, subtype: event === "SessionStart" ? "resume" : undefined,

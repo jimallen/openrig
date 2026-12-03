@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-34 — route wiring pins. The unit rows in activity-background-job.test.ts prove the rule; these
 // prove the three route call sites actually hand the structural cache to it:
@@ -35,10 +36,10 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
   const writer = new AgentActivityStore({
-    db,
+    sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });
   const withHook = opts.withHook ?? true;
   const recorded = !withHook ? { ok: true } : writer.recordHookEvent({ runtime: "claude-code", sessionName: SESSION, hookEvent: "Stop", generation: reg.currentOccupantTenure(node.id)?.generationUuid ?? null });

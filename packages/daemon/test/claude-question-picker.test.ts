@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -147,11 +148,11 @@ describe("ordinary transport under current and historical questions", () => {
         registry.updateBinding(node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
-        const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
+        const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
           isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare(
             "SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?"
-          ).get(id, g)), sessionNames: new SqliteSessionNameLookup(db),
+          ).get(id, g)),
         });
         if (hook.event) expect(store.recordHookEvent({ runtime: "claude-code", sessionName: name,
           hookEvent: hook.event, generation, occurredAt: new Date(now.getTime() - hook.age).toISOString(),

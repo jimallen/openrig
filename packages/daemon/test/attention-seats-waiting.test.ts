@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-neg — a seat stopped on a permission prompt (or any other input request) is something that needs the human.
 // The Feed (GET /api/attention) must carry it as an action, from the same rule the rig attention count uses
@@ -45,7 +46,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     seatStates = new Map();
     seatActivity = { getSeatActivity: () => null, getSeatStateBySession: (s) => seatStates.get(s) ?? null };
     wire = { seatActivity: true, agentActivity: true };
@@ -434,7 +435,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   it("icgv: a running Pi seat looping on model errors (OF-286) is listed as model-error with its line, the row the count had but the Feed dropped", async () => {
     const s = seat("acme-team", "verify.qa", "running", "pi");
     const loop = { count: 3, total: 11, since: new Date(Date.now() - 52 * 60_000).toISOString(), lastAt: new Date(Date.now() - 3 * 60_000).toISOString(), lastError: "terminated" };
-    store = new AgentActivityStore({ db, eventBus, modelErrorLoop: (sess, rt) => (sess === s.session && rt === "pi" ? loop : null), sessionNames: new SqliteSessionNameLookup(db) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, modelErrorLoop: (sess, rt) => (sess === s.session && rt === "pi" ? loop : null) });
     const read = await app()();
     const items = seatItems(read);
     expect(items.map((i) => [i.id, i.urgency]), "listed as model-error").toEqual([[`seat:${s.nodeId}`, "model-error"]]);
@@ -450,7 +451,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     seat("acme-team", "verify.qa", "running", "claude-code"); // running, but claude: modelErrorLoopFor guards pi/omp
     seat("acme-team", "verify.ops", "exited", "pi"); // pi, but not running: the running guard skips it
     const loop = { count: 3, total: 3, since: new Date().toISOString(), lastAt: new Date().toISOString(), lastError: "429" };
-    store = new AgentActivityStore({ db, eventBus, modelErrorLoop: () => loop, sessionNames: new SqliteSessionNameLookup(db) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, modelErrorLoop: () => loop });
     expect(seatItems(await app()())).toEqual([]);
   });
 });

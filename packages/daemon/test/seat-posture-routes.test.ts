@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OF-267 — route wiring pins, like activity-background-job-routes.test.ts: the unit rows (seat-posture.test.ts) prove the rule, these
 // prove the two node route call sites hand the hc terminal-status reader to it, so `rig ps` sees a Pi seat's busy report. (The UI graph
@@ -30,10 +31,10 @@ function piSeat(reader: SeatTerminalStatusReader | undefined) {
   forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SESSION)).id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   const writer = new AgentActivityStore({
-    db,
+    sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
-    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation), sessionNames: new SqliteSessionNameLookup(db),
+    isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });
   const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
   expect(writer.recordHookEvent({ runtime: "pi", sessionName: SESSION, hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation: reg.currentOccupantTenure(node.id)?.generationUuid ?? null }).ok).toBe(true);

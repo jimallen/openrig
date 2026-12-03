@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -99,7 +100,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
     eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    agentActivityStore = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+    agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
@@ -742,11 +743,11 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const now = new Date("2026-10-03T06:00:00.000Z");
     function storeWith(opts: { generation: string | null; live: string | null; registered?: boolean; resolver?: boolean }) {
       return new AgentActivityStore({
-        db, eventBus, now: () => now,
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => now,
         ...(opts.resolver === false ? {} : {
           resolveOccupantGeneration: () => opts.live,
           isRegisteredOccupantGeneration: () => opts.registered ?? true,
-        }), sessionNames: new SqliteSessionNameLookup(db),
+        }),
       });
     }
     async function adviseWith(store: AgentActivityStore, ageMs: number, generation: string | null,
@@ -848,10 +849,10 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     // The seat HAS a tenure (registerSession minted one), so the live generation resolves; the hook
     // carries NO generation ⇒ generation_unverifiable (fresh, age ~0).
     const genStore = new AgentActivityStore({
-      db,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => now,
-      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null, sessionNames: new SqliteSessionNameLookup(db),
+      resolveOccupantGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     });
     genStore.recordHookEvent({
       runtime: "claude-code",

@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -45,9 +46,9 @@ function fixture(runtime = "claude-code") {
   const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
   const clock = { value: new Date() }, now = () => clock.value;
   let currentGeneration: string | null = generation;
-  const store = new AgentActivityStore({ db, eventBus: bus, now,
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus, now,
     resolveOccupantGeneration: () => currentGeneration,
-    isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?").get(id, g)), sessionNames: new SqliteSessionNameLookup(db),
+    isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?").get(id, g)),
   });
   const paste = vi.fn(async () => ({ ok: true as const })), enter = vi.fn(async () => ({ ok: true as const }));
   const tmux = { hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),

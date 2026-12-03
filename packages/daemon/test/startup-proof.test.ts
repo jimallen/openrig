@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.3.06 — startup proof (challenge-verified orientation) honesty matrix.
 //
@@ -35,7 +36,7 @@ const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.
 function setup() {
   const db = createFullTestDb();
   const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const store = new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");

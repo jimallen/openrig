@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -118,8 +119,8 @@ describe("post-compact drain readiness without a usage sample", () => {
     deliver = false;
     preparation = [];
     activity = new AgentActivityStore({
-      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
-      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true, sessionNames: new SqliteSessionNameLookup(db),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
+      resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
     tmux = {
       hasSession: async () => true,

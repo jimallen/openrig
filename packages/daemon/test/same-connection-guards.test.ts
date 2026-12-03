@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
@@ -234,8 +235,8 @@ const ROWS: Row[] = [
     act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(other, new SqliteSessionNameLookup(other)) })) },
   { site: "adapters/sqlite-resume-token-facts.ts", text: "resume-token discovery: session names must share the same database connection",
     act: (db, other) => discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)), "source@rig") },
-  { site: "domain/agent-activity-store.ts", text: "AgentActivityStore: session names must share the same database connection",
-    act: (db, other) => new AgentActivityStore(partial<ConstructorParameters<typeof AgentActivityStore>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
+  { site: "adapters/sqlite-agent-activity-sessions.ts", text: "AgentActivityStore: session names must share the same database connection",
+    act: (db, other) => new AgentActivityStore(partial<ConstructorParameters<typeof AgentActivityStore>[0]>({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(other)) })) },
   // ---- adapters ----
   { site: "adapters/sqlite-guard-node-targets.ts", text: "SqliteGuardNodeTargets: session records must share the same database connection",
     act: (db, other) => new SqliteGuardNodeTargets(db, new SqliteSessionRecords(other)) },

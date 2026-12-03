@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-ja6y: AgentActivityStore.recentRecorded, the history an idle spell is read from (idleSpellStart). The newest recorded activity of a
 // node, newest arrival first, as recorded: no five-minute freshness window (a Stop eight hours old must still read as the seat's latest word) and no
@@ -37,7 +38,7 @@ describe("AgentActivityStore.recentRecorded", () => {
   });
   afterEach(() => { db.close(); });
 
-  const storeWith = (live: () => string | null = () => GEN) => new AgentActivityStore({ db, eventBus, now: () => NOW, resolveOccupantGeneration: live, sessionNames: new SqliteSessionNameLookup(db) });
+  const storeWith = (live: () => string | null = () => GEN) => new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW, resolveOccupantGeneration: live });
 
   function seat(logicalId: string, runtime: "claude-code" | "pi") {
     const rig = rigs.findRigsByName("rig")[0] ?? rigs.createRig("rig");
@@ -110,7 +111,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     record(unresolved, a, "claude-code", "Stop", null, 3, GEN);
     record(unresolved, a, "claude-code", "Stop", null, 4, null); // an untagged row must not match an unknown occupant either (null === null)
     expect(unresolved.recentRecorded(a.nodeId)).toEqual([]);
-    const noResolver = new AgentActivityStore({ db, eventBus, now: () => NOW, sessionNames: new SqliteSessionNameLookup(db) });
+    const noResolver = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW });
     expect(noResolver.recentRecorded(a.nodeId)).toEqual([]);
   });
 });

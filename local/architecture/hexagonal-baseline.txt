@@ -3,7 +3,6 @@
 # One line per violation: <file under packages/daemon> <target> <value|type> <upstream|fork>, sorted. This file only shrinks,
 # except that the sync command adds violations in code ported from upstream (tagged upstream). Never add a line by hand.
 src/domain/active-lens-store.ts node:fs value upstream
-src/domain/agent-activity-store.ts better-sqlite3 type upstream
 src/domain/agent-images/snapshot-capturer.ts better-sqlite3 type upstream
 src/domain/agent-starter-resolver.ts node:fs value upstream
 src/domain/applied-launch-observation-store.ts better-sqlite3 type upstream

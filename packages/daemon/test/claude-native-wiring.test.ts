@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -154,7 +155,7 @@ describe("launch flag: the inbox setting merged into the ONE --settings (criteri
 
 describe("routes: /api/activity/native-endpoint and /native-ack", () => {
   function app(d: Database.Database, inbox: ClaudeNativeInbox) {
-    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)), sessionNames: new SqliteSessionNameLookup(d) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
     const a = new Hono();
     a.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);

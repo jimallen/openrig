@@ -1,3 +1,4 @@
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,7 +40,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
-  const activity = new AgentActivityStore({ db, eventBus: bus, sessionNames: new SqliteSessionNameLookup(db) }), store = new SeededSeatIdentityStore(db);
+  const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName(name));
