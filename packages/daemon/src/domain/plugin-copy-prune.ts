@@ -7,7 +7,7 @@
 import nodePath from "node:path";
 import { hashContent } from "./conflict-detector.js";
 
-/** What OpenRig recorded writing (projection_manifest, through ProjectionManifestStore). */
+/** What OpenRig recorded writing (projection_manifest, through ProjectionManifest). */
 export interface ProjectionLedger {
   lastHash(targetPath: string): string | null;
   forget(targetPath: string): void;
