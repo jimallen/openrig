@@ -213,6 +213,8 @@ export interface QueueItems {
   recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
+  /** Persist one fallback route in the caller's transaction. */
+  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void;
   /** Persist a validated state and closure update in the caller's transaction. */
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void;
   /** Persisted state of a wake's item, or undefined when absent. */

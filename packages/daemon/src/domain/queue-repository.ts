@@ -4094,21 +4094,12 @@ export class QueueRepository {
     if (!qitem) {
       throw new QueueRepositoryError("qitem_not_found", `qitem ${qitemId} not found`);
     }
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const originalDestination = qitem.destinationSession;
     const newChain = JSON.stringify([...(qitem.chainOfRecord ?? []), `fallback-from:${originalDestination}`]);
 
     const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE queue_items
-             SET destination_session = ?,
-                 ts_updated = ?,
-                 chain_of_record = ?,
-                 resolution = ?
-           WHERE qitem_id = ?`
-        )
-        .run(fallbackDestination, ts, newChain, `fallback: ${reason}`, qitemId);
+      this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`);
       // A park timer targets the owner that parked the row. Once the row belongs to someone else it must not keep
       // waking the old owner, so it ends here like any other exit from the park. A repeating wait is left running:
       // it resolves its recipient from the row's current owner at delivery (evaluateQueueWait).

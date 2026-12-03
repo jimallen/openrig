@@ -63,6 +63,23 @@ describe("QueueRepository", () => {
     expect(() => repo.whoami("bob@rig")).toThrow("recent destination failed");
   });
 
+  it("delegates fallback routing and rolls back a persisted writer failure", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const original = repo["items"].recordFallbackRoute.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "recordFallbackRoute");
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    try {
+      expect(() => repo.routeToFallback(mintQitemId("missing"), "next@rig", "why")).toThrow();
+      expect(writer).not.toHaveBeenCalled();
+      writer.mockImplementation((...args) => { original(...args); throw new Error("fallback writer failed"); });
+      expect(() => repo.routeToFallback(item.qitemId, "next@rig", "why")).toThrow("fallback writer failed");
+      expect(writer).toHaveBeenCalledWith(item.qitemId, "next@rig", "2026-01-01T00:00:00.000Z", '["fallback-from:bob@rig"]', "fallback: why");
+      expect(repo.getById(item.qitemId)?.destinationSession).toBe("bob@rig");
+      expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+    } finally { vi.useRealTimers(); }
+  });
+
   it.each(["handoff", "complete", "cross-host"] as const)("handoff closure %s delegates and rolls back a failing write", async (kind) => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
     const before = repo.transitionLog.listForQitem(item.qitemId).length;
