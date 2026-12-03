@@ -72,6 +72,7 @@ for (const [label, make] of [["SQLite", sqlite], ["fake", fake]] as const) {
     it("propagates a failed query", () => {
       const h = make();
       try { h.fail(); expect(() => h.port.resolve({ nodeId: nodeId("one") })).toThrow();
+        expect(() => h.port.resolve({ sessionName: "seat@rig" })).toThrow();
         expect(() => h.port.newestIdOnNode(sessionName("seat@rig"), nodeId("one"))).toThrow(); }
       finally { h.close(); }
     });
@@ -79,6 +80,7 @@ for (const [label, make] of [["SQLite", sqlite], ["fake", fake]] as const) {
       const h = make(); h.close();
       expect(h.port.resolve({})).toBeNull();
       expect(() => h.port.resolve({ nodeId: nodeId("one") })).toThrow();
+      expect(() => h.port.resolve({ sessionName: "seat@rig" })).toThrow();
       expect(() => h.port.newestIdOnNode(sessionName("seat@rig"), nodeId("one"))).toThrow();
     });
   });
