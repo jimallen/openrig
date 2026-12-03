@@ -1,4 +1,4 @@
-// Read-only subprocess used by the TUI. No daemon, cache, credentials or lifecycle effects.
+// Local-reading subprocess used by the TUI. Registry reads apply the same permission narrowing as other CLI commands.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
