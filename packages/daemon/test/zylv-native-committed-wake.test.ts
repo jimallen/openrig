@@ -27,7 +27,6 @@ import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT } from "../src/domain/c
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 it.each([[true, true], [false, false], [false, true]])("native wake selects the recorded node (recorded newest: %s, recorded endpoint: %s)", async (aNewest, aEndpoint) => {
-const reason = "actual";
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
  const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
@@ -43,14 +42,13 @@ try {
  const writes:string[]=[]; const tmux=new TmuxAdapter(command=>{writes.push(command);return Promise.resolve("");},{writeFile:()=>Promise.resolve(),unlink:()=>Promise.resolve(),tmpName:()=>"/inert/x",bufferName:()=>"inert"}); tmux.deliveryGuard=guard;
  db.prepare("INSERT INTO seat_native_endpoints(node_id,session_name,socket_path,claude_pid,probe_result,registered_at) VALUES (?,?,?,?,?,?)").run(aEndpoint ? a.id : b.id,seat,"/tmp/4242.sock",4242,"pass","2020-01-01");
  const nativeWrites:string[]=[];
- const inbox=new ClaudeNativeInbox({db,sessionNames:records.sessionNameLookup,seatDirectory:ports.seatDirectory,eventLog:new SqliteRigEventLog(db),outbox:ports.outbox,enabled:()=>true,panePid:async()=>100,listProcesses:async()=>[{pid:100,ppid:1,args:"shell"},{pid:4242,ppid:100,args:ACCEPT_SETTING_ARGV_FRAGMENT}],socketExists:()=>true,write:async()=>{nativeWrites.push("write");return "all"},fileIncludes:()=>false,probeBinary:async()=>({version:null,literal:false,replacedSinceStart:false}),liveGeneration:()=>null});
+ const inbox=new ClaudeNativeInbox({db,sessionNames:records.sessionNameLookup,seatDirectory:ports.seatDirectory,eventLog:new SqliteRigEventLog(db),outbox:ports.outbox,enabled:()=>true,panePid:()=>Promise.resolve(100),listProcesses:()=>Promise.resolve([{pid:100,ppid:1,args:"shell"},{pid:4242,ppid:100,args:ACCEPT_SETTING_ARGV_FRAGMENT}]),socketExists:()=>true,write:()=>{nativeWrites.push("write");return Promise.resolve("all" as const)},fileIncludes:()=>false,probeBinary:()=>Promise.resolve({version:null,literal:false,replacedSinceStart:false}),liveGeneration:()=>null});
  const eligible=await inbox.eligibility(seat); assert.equal(eligible.ok, aNewest === aEndpoint); if (eligible.ok) assert.equal(eligible.nodeId,aNewest ? a.id : b.id);
  const boundEligibility=await inbox.eligibility(seat,a.id); if (aNewest) { assert.equal(boundEligibility.ok,true); if (boundEligibility.ok) assert.equal(boundEligibility.nodeId,a.id); } else assert.deepEqual(boundEligibility,{ok:false,reason:"guard_target_changed"});
  const nodeLookup=vi.spyOn(records.sessionNameLookup,"runningSeatOnNode");
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
  const send = vi.spyOn(transport, "send");
- if (reason !== "actual") send.mockResolvedValue({ ok: false, sent: false, sessionName: seat, reason });
  const repo=new QueueRepository(db,new EventBus(db,new SqliteRigEventLog(db)),sqliteQueuePorts(db),{validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
  const wake="wake-intent-probe"; ports.outbox.record({outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
@@ -58,7 +56,6 @@ try {
  const outcome=await repo["deliverWakeIntent"](wake);
  assert.ok(nodeLookup.mock.calls.some(([name,id])=>name===seat && id===a.id));
  assert.ok(lifecycle.mock.calls.some(([name,,,id])=>name===seat && id===a.id));
- console.log(JSON.stringify({eligibleNode: eligible.ok ? eligible.nodeId : null, recorded: a.id, sendResult: send.mock.results[0] ? await send.mock.results[0].value : null, outcome, persisted: ports.outbox.getById(wake)?.deliveryState, nativeWrites: nativeWrites.length, terminalWrites: writes.length}));
  assert.equal(send.mock.calls[0]?.[2]?.expectedNodeId, a.id); assert.equal(writes.length, 0); assert.equal(nativeWrites.length, aNewest ? 1 : 0); assert.notEqual(outcome, "failed"); if (!aNewest) assert.equal(ports.outbox.getById(wake)?.deliveryState, "pending");
 } finally {db.close()}
 
