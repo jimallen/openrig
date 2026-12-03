@@ -8,7 +8,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { resolveActiveOccupantRow, resolveActiveSnapshotSession } from "../src/domain/active-occupant.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -78,7 +78,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   function livePlan(rigId: string) {
     const rig = rigRepo.getRig(mintRigId(rigId))!;
     // The call shape every production caller uses (rigs.ts, up.ts, startup.ts): the recorded fresh-occupant relation rides along.
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes[0]!;
+    return buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes[0]!;
   }
 
   it.each(["detached", "running"] as const)("live plan resumes the predecessor's token behind a %s failed launch", (status) => {
@@ -102,7 +102,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const resolved = resolveActiveSnapshotSession(snapshot.data, node.id);
     expect(resolved).toMatchObject({ kind: "resolved", session: { id: failed.id, resumeType: "codex_id", resumeToken: CODEX_ID } });
     const current = rigRepo.getRig(rig.id)!;
-    expect(buildRestorePlanPreview(current, snapshot, collectPreviewSessionRows(db, current, snapshot)).nodes[0]!.intendedAction).toBe("resume-original");
+    expect(buildRestorePlanPreview(current, snapshot, previewSessionRows(new SqliteSessionRecords(db), current, snapshot)).nodes[0]!.intendedAction).toBe("resume-original");
     expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
@@ -163,7 +163,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { role: "worker", runtime: "codex" });
     ranOccupant(other.id, CODEX_ID);
     failedLaunch(node.id);
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(rig.id)!, null, collectPreviewSessionRows(db, rigRepo.getRig(rig.id)!, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id))
+    const forecast = buildRestorePlanPreview(rigRepo.getRig(rig.id)!, null, previewSessionRows(new SqliteSessionRecords(db), rigRepo.getRig(rig.id)!, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id))
       .nodes.find((n) => n.logicalId === "impl")!;
     expect(forecast.intendedAction).toBe("awaiting-decision");
     // The snapshot/current comparison reads every row of the rig at once; it must not borrow across seats either.

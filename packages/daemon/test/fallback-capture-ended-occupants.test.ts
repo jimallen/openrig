@@ -8,7 +8,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -53,7 +53,7 @@ describe("seats whose occupant of record has ended: every reader of the current 
 
   const planOf = (rigId: string) => {
     const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
-    return buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
+    return buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
   };
 
   // Shapes whose occupant of record ended: no live occupant, history holds a token.

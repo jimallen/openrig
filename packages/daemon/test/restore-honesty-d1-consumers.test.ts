@@ -20,7 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";
 import type { Session } from "../src/domain/types.js";
 import type { Snapshot, SnapshotData } from "../src/domain/snapshot-repository.js";
@@ -125,7 +125,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   }
 
   function previewNode(rigW: ReturnType<RigRepository["getRig"]> & object, snapshot: Snapshot | null, freshLogicalIds?: string[]) {
-    const rows = collectPreviewSessionRows(db, rigW as never, snapshot);
+    const rows = previewSessionRows(new SqliteSessionRecords(db), rigW as never, snapshot);
     const plan = buildRestorePlanPreview(rigW as never, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
     const node = plan.nodes.find((n) => n.logicalId === "seat");
     expect(node).toBeDefined();

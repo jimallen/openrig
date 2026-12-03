@@ -23,7 +23,7 @@ import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -101,6 +101,16 @@ describe("SnapshotCapture", () => {
     expect(snap.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "absent" });
   });
 
+  it("previews captured sessions without reading live session records", () => {
+    const { rig, n1 } = seedRig();
+    const captured = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
+    const snap = capture.captureSnapshot(rig.id, "manual");
+    sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-later"));
+    const neverRead = { previewSessionsOfNodes: () => { throw new Error("snapshot preview read live records"); } };
+    const rows = previewSessionRows(neverRead, rigRepo.getRig(rig.id)!, snap);
+    expect(rows.map((row) => row.id)).toEqual([captured.id]);
+  });
+
   it("does not collapse a dangling current effect into a never-occupied seat", () => {
     expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
   });
@@ -119,7 +129,7 @@ describe("SnapshotCapture", () => {
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(snapshot.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "resolved", sessionId: successor.id });
     expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
-    const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
+    const preview = buildRestorePlanPreview(current, null, previewSessionRows(new SqliteSessionRecords(db), current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
     expect(preview.nodes.find((node) => node.logicalId === n1.logicalId)).toMatchObject({ occupantSessionId: successor.id, intendedAction: "resume-original" });
     // Conflicting effects under the same generation cannot select either history.
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({ ...event, sessionId: old.id }));

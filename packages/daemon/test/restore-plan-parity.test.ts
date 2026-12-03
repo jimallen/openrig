@@ -13,7 +13,7 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows, PLAN_NO_TOKEN_REASON, previewContinuity } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, PLAN_NO_TOKEN_REASON, previewContinuity } from "../src/domain/restore-plan-preview.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -86,7 +86,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   function planFor(snapshotId: string, rigId: string, listed: boolean) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
+    const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
     return plan.nodes.filter((n) => n.logicalId === SEAT);
   }
 
@@ -185,7 +185,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     row.prepare(seat);
     // The plan, from live rows (no snapshot), as `rig up --plan` computes it.
     const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
-    const node = buildRestorePlanPreview(rig, null, collectPreviewSessionRows(h.db, rig, null), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig)).nodes.find((n) => n.logicalId === SEAT)!;
+    const node = buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(h.db), rig, null), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig)).nodes.find((n) => n.logicalId === SEAT)!;
     // Apply: capture the current state, take the seat down in tmux (restore refuses a live rig), restore that capture.
     const captured = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate");
     await h.tmux.killSession(seat.sessionName);

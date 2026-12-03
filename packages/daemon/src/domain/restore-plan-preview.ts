@@ -10,7 +10,6 @@
 // snapshot capture (the auto-rehydrate capture is itself a mutation and is
 // only reported as would-happen), no projection writes.
 
-import type Database from "better-sqlite3";
 import { resolveActiveSnapshotSession, deriveRehydrateOccupantsByNode, type ActiveOccupantResolution, type ActiveSnapshotSessionResolution } from "./active-occupant.js";
 import type { RigWithRelations } from "./types.js";
 import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
@@ -193,39 +192,6 @@ function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {
       status: s.status ?? null,
     }));
  }
-
-/** Gather the session rows the preview forecasts from — the snapshot's
- *  captured sessions when one exists, otherwise the live rows an
- *  auto-rehydrate capture WOULD snapshot (read-only SELECT; the capture
- *  itself is a mutation and is never performed here). */
-export function collectPreviewSessionRows(
-  db: Database.Database,
-  rig: RigWithRelations,
-  snapshot: Snapshot | null,
-): PreviewSessionRow[] {
-  if (snapshot) return previewSnapshotRows(snapshot);
-  const nodeIds = rig.nodes.map((n) => n.id);
-  if (nodeIds.length === 0) return [];
-  const placeholders = nodeIds.map(() => "?").join(",");
-  const rows = db.prepare(
-    `SELECT id, node_id, restore_policy, resume_type, resume_token, resume_provenance, resume_last_verified, resume_last_probe_status, startup_status, startup_completed_at, fresh_start, status, intentionally_stopped FROM sessions WHERE node_id IN (${placeholders})`
-  ).all(...nodeIds) as Array<{ id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
-  return rows.map((r) => ({
-    nodeId: r.node_id,
-    restorePolicy: r.restore_policy,
-    resumeType: r.resume_type,
-    resumeToken: r.resume_token,
-    resumeProvenance: r.resume_provenance,
-    resumeLastVerified: r.resume_last_verified,
-    resumeLastProbeStatus: r.resume_last_probe_status,
-    startupStatus: r.startup_status,
-    startupCompletedAt: r.startup_completed_at,
-    freshStart: r.fresh_start === 1,
-    id: r.id,
-    status: r.status,
-    ...(r.status === "exited" && r.intentionally_stopped === 1 ? { intentionallyStopped: true } : {}),
-  }));
-}
 
 /**
  * The listed seats apply mode would refuse before launching them, by logical id, asked of the function restore calls

@@ -12,7 +12,7 @@ import type { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
 import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -310,7 +310,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       // match: current state (the stop wins over the older detached row) holds no occupant either, so the snapshot matches.
       expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
       // preview of the no-snapshot restore: the would-capture derivation, over the live rows.
-      const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
+      const preview = buildRestorePlanPreview(current, null, previewSessionRows(new SqliteSessionRecords(db), current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
       expect(preview.nodes[0]!.intendedAction).not.toBe("resume-original");
     });
 

@@ -17,7 +17,7 @@ import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { freshOccupantRelations, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
-import { collectPreviewSessionRows, previewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
@@ -117,10 +117,21 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const rig = new RigRepository(new SqliteRigRepositoryRecords(w.db)).getRig(w.rigA)!;
     const selected = [w.seat("s1"), w.seat("s3")];
     const selectedRig = { ...rig, nodes: rig.nodes.filter((node) => selected.includes(node.id)) };
-    const legacy = collectPreviewSessionRows(w.db, selectedRig, null);
-    expect(legacy.map((row) => row.id).sort()).toEqual(["a1", "a2", "c1", "c2"]);
+    const pending = (id: string, seatName: string, status: string) => ({
+      nodeId: w.seat(seatName), restorePolicy: "resume_if_possible", resumeType: null, resumeToken: null,
+      resumeProvenance: null, resumeLastVerified: null, resumeLastProbeStatus: null,
+      startupStatus: "pending", startupCompletedAt: null, freshStart: false, id, status,
+    });
+    const expected = [
+      { nodeId: w.seat("s1"), restorePolicy: "fresh", resumeType: "native", resumeToken: "token-a",
+        resumeProvenance: "hook", resumeLastVerified: "2024-01-02", resumeLastProbeStatus: "resumable",
+        startupStatus: "completed", startupCompletedAt: "damaged-time", freshStart: true, id: "a1", status: "running" },
+      { ...pending("a2", "s1", "exited"), intentionallyStopped: true },
+      pending("c1", "s3", "running"),
+      pending("c2", "s3", "unknown"),
+    ];
     expect(w.records.previewSessionsOfNodes(selected).find((row) => row.id === "a1")?.startupCompletedAt).toEqual({ at: null, text: "damaged-time" });
-    expect(previewSessionRows(w.records, selectedRig, null)).toEqual(legacy);
+    expect(previewSessionRows(w.records, selectedRig, null)).toEqual(expected);
     expect(w.records.previewSessionsOfNodes([])).toEqual([]);
   });
 

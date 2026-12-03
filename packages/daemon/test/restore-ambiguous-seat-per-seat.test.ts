@@ -9,7 +9,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { snapshotMatchesCurrentOccupants, assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -142,7 +142,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     it("the plan forecasts the same failure for the seat, in restore's own words", () => {
       const { rig } = seed("plan", ["superseded", "exited"], "dangling");
       const rigFull = setup.rigRepo.getRig(rig.id)!;
-      const plan = buildRestorePlanPreview(rigFull, null, collectPreviewSessionRows(db, rigFull, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
+      const plan = buildRestorePlanPreview(rigFull, null, previewSessionRows(new SqliteSessionRecords(db), rigFull, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
       const seat = plan.nodes.find((n) => n.logicalId === "seat")!;
       expect(seat.intendedAction).toBe("awaiting-decision");
       expect(seat.reason ?? "").toContain("Active-occupant ambiguity: 0 candidate session rows");

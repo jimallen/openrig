@@ -17,7 +17,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows, predictedPlanRefusals } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -222,8 +222,8 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
     const refusals = new Map([[SEAT, "boom"]]);
 
-    const unlisted = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
-    const listed = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
+    const unlisted = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), [], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
+    const listed = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
 
     expect(unlisted.nodes[0]!.wouldRefuse).toBeUndefined();
     expect(listed.nodes[0]!.wouldRefuse).toBe("boom");
@@ -242,7 +242,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
       rig, snapshot, [mintLogicalId(SEAT)], "spec",
     );
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
     const restore = await runRestore(snapshotId, { listed: true });
 
     expect(restore.outcome).toBe("seat-refused");
@@ -261,7 +261,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
       rig, snapshot, [mintLogicalId(SEAT)], "spec",
     );
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(h.db), new SqliteRigEventLog(h.db), rig.rig.id), refusals);
 
     expect((await runRestore(snapshotId, { listed: true })).outcome).toBe("ok");
     expect(plan.nodes.find((n) => n.logicalId === SEAT)!.wouldRefuse).toBeUndefined();

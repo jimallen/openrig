@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildRestorePlanPreview, collectPreviewSessionRows, type PreviewSessionRow } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, type PreviewSessionRow } from "../src/domain/restore-plan-preview.js";
 import type { RigWithRelations } from "../src/domain/types.js";
 import type { Snapshot } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -224,8 +224,8 @@ describe("FR-6 restore-plan token state", () => {
 });
 
 // End-to-end LIVE path (the primary FR-6 survival proof): DB stamping → the live
-// SELECT (collectPreviewSessionRows) → the plan surfaces stale-present, WHILE running.
-describe("FR-6 live path — DB → collectPreviewSessionRows → plan state", () => {
+// SELECT (previewSessionRows) → the plan surfaces stale-present, WHILE running.
+describe("FR-6 live path — DB → previewSessionRows → plan state", () => {
   it("a present token marked not_resumable surfaces as STALE in the live plan (not missing)", () => {
     const db = createFullTestDb();
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "t");
@@ -236,7 +236,7 @@ describe("FR-6 live path — DB → collectPreviewSessionRows → plan state", (
     updateResumeToken(reg, s.id, "claude_id", "tok-1", "adoption"); // stamps verified + resumable
     reg.markResumeProbeResult(s.id, "not_resumable");              // mark stale, keep the token
     const rig = { rig: { id: "rig-1", name: "t" }, nodes: [{ id: "n1", logicalId: "a", runtime: "claude-code" }], edges: [] } as unknown as RigWithRelations;
-    const rows = collectPreviewSessionRows(db, rig, null);
+    const rows = previewSessionRows(new SqliteSessionRecords(db), rig, null);
     const r = rows.find((x) => x.nodeId === "n1")!;
     // the live SELECT carries provenance + freshness columns from the DB
     expect(r.resumeToken).toBe("tok-1");

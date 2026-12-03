@@ -18,7 +18,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
-import { buildRestorePlanPreview, collectPreviewSessionRows, previewContinuity } from "../src/domain/restore-plan-preview.js";
+import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../src/domain/restore-plan-preview.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -47,7 +47,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   function planWhole(rigId: string, snapshotId: string | null) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
-    return buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
+    return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
   }
   function plan(rigId: string, snapshotId: string | null) {
     return planWhole(rigId, snapshotId).nodes.find((n) => n.logicalId === SEAT)!;
