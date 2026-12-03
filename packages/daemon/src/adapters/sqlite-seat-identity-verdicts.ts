@@ -4,7 +4,7 @@ import type { SeatIdentityVerdict } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import { storedInstantOf } from "../domain/time-values.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 interface VerdictRow {
   node_id: NodeId;
@@ -19,11 +19,7 @@ interface VerdictRow {
   observed_at: string;
 }
 
-/** The verdict a row holds, or null when its observed_at has no reading as a moment (workspaces-pocg.15): a verdict whose time is unknown
- *  cannot be gated to an occupant, so it is no verdict, the store's fail-open (never down-ranks). */
-function rowToVerdict(row: VerdictRow): SeatIdentityVerdict | null {
-  const observedAt = storedInstantOf(row.observed_at);
-  if (observedAt === null) return null;
+function rowToVerdict(row: VerdictRow): SeatIdentityVerdict {
   return {
     nodeId: row.node_id,
     verdict: row.verdict as SeatIdentityVerdict["verdict"],
@@ -36,7 +32,7 @@ function rowToVerdict(row: VerdictRow): SeatIdentityVerdict | null {
       matchedLayer: row.matched_layer,
     },
     sessionName: row.session_name,
-    observedAt,
+    observedAt: timeTextOf(row.observed_at),
   };
 }
 
@@ -66,10 +62,7 @@ export class SqliteSeatIdentityVerdicts implements SeatIdentityVerdicts {
         JOIN nodes n ON n.id = v.node_id
         WHERE n.rig_id = ?
       `).all(rigId) as VerdictRow[];
-      for (const row of rows) {
-        const verdict = rowToVerdict(row);
-        if (verdict) out.set(row.node_id, verdict);
-      }
+      for (const row of rows) out.set(row.node_id, rowToVerdict(row));
     } catch {
       // Table absent (partial fixture) — degrade to no verdicts.
     }
@@ -92,8 +85,7 @@ export class SqliteSeatIdentityVerdicts implements SeatIdentityVerdicts {
       for (const row of rows) {
         let m = out.get(row.owning_rig_id);
         if (!m) { m = new Map<string, SeatIdentityVerdict>(); out.set(row.owning_rig_id, m); }
-        const verdict = rowToVerdict(row);
-        if (verdict) m.set(row.node_id, verdict);
+        m.set(row.node_id, rowToVerdict(row));
       }
     } catch {
       // Table absent (partial fixture) — degrade to no verdicts.

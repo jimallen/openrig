@@ -4,15 +4,13 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
-import { parseInstant } from "../src/domain/time-values.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { logicalId } from "../src/domain/logical-id.js";
 
-// workspaces-pocg.15 (slice: SeatIdentityVerdict.observedAt). A verdict's observation time is an Instant in the domain: the producers mint it
-// off their clock (instantOf), and the two sqlite adapters that read verdicts back mint it from the stored text (storedInstantOf). A stored
-// text with no reading as a moment gives no verdict, the store's fail-open ("no verdict never down-ranks"); the served JSON of a verdict whose
-// text the producers wrote is byte-identical to before.
+// workspaces-pocg.15 (slice: SeatIdentityVerdict.observedAt). The producers mint a verdict's observation time off their clock (an Instant);
+// the two sqlite adapters that read verdicts back carry the stored text verbatim (TimeText). Whatever the row holds, a read keeps the verdict
+// and its spelling: the served JSON is byte-identical to the base, and every decision reads the time as it did before (verify-qa F1, F2).
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -29,68 +27,59 @@ function storeVerdict(db: Database.Database, observedAt: string, verdict = "mism
     ON CONFLICT(node_id) DO UPDATE SET verdict = excluded.verdict, observed_at = excluded.observed_at`).run(verdict, observedAt);
 }
 
-describe("SeatIdentityVerdict.observedAt is an Instant (workspaces-pocg.15)", () => {
-  it("the served verdict of a producer-written row is byte-identical: its observedAt is the stored text", () => {
-    const db = createFullTestDb();
-    try {
-      seedRunningSeat(db);
-      storeVerdict(db, "2026-07-02T12:00:00.000Z");
-      const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
-      expect(JSON.stringify(entry!.identityVerdict)).toBe(
-        '{"nodeId":"n1","verdict":"mismatch","evidenceSource":"pane_process","reason":"process_identity_mismatch",'
-        + '"evidence":{"registeredPane":"%1","observedPid":1,"observedCommand":"zsh","matchedLayer":null},'
-        + '"sessionName":"dev-impl@rig","observedAt":"2026-07-02T12:00:00.000Z"}');
-    } finally { db.close(); }
-  });
+const servedVerdict = (observedAt: string): string =>
+  '{"nodeId":"n1","verdict":"mismatch","evidenceSource":"pane_process","reason":"process_identity_mismatch",'
+  + '"evidence":{"registeredPane":"%1","observedPid":1,"observedCommand":"zsh","matchedLayer":null},'
+  + `"sessionName":"dev-impl@rig","observedAt":${JSON.stringify(observedAt)}}`;
 
+describe("SeatIdentityVerdict.observedAt keeps the stored text (workspaces-pocg.15)", () => {
   it.each([
-    ["canonical ISO", "2026-07-02T12:00:00.123Z", "2026-07-02T12:00:00.123Z"],
-    ["ISO without milliseconds", "2026-07-02T12:00:00Z", "2026-07-02T12:00:00.000Z"],
-    ["SQLite's UTC datetime text", "2026-07-02 12:00:00", "2026-07-02T12:00:00.000Z"],
-  ])("both verdict adapters read %s as the Instant it names", (_label, stored, instant) => {
+    ["canonical ISO", "2026-07-02T12:00:00.000Z"],
+    ["ISO without milliseconds", "2026-07-02T12:00:00Z"],
+    ["SQLite's UTC datetime text", "2026-07-02 12:00:00"],
+    ["an offset spelling", "2026-07-02T13:00:00+01:00"],
+  ])("a verdict stored as %s is served byte-identical and down-ranks the seat", (_label, stored) => {
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
       storeVerdict(db, stored);
-      const want = parseInstant(instant);
-      const verdicts = new SqliteSeatIdentityVerdicts(db);
-      expect(verdicts.getForNode(nodeId("n1"))?.observedAt).toBe(want);
-      expect(verdicts.getForRig(rigId("rig-1")).get("n1")?.observedAt).toBe(want);
-      expect(verdicts.getForAllRigs().get("rig-1")?.get("n1")?.observedAt).toBe(want);
-      const reader = new SqliteSeatReader(db);
-      expect(reader.identityOfRig(rigId("rig-1")).get(logicalId("dev.impl"))?.observedAt).toBe(want);
-      expect(reader.identityOfAllRigs().get(rigId("rig-1"))?.get(logicalId("dev.impl"))?.observedAt).toBe(want);
+      const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
+      expect(JSON.stringify(entry!.identityVerdict)).toBe(servedVerdict(stored));
+      expect(entry!.lifecycleState).toBe("attention_required");
     } finally { db.close(); }
   });
 
-  it("a stored text with no reading as a moment is no verdict (fail-open); the generation gate still reads the stored text", () => {
+  it.each([
+    ["canonical ISO", "2026-07-02T12:00:00.123Z"],
+    ["ISO without milliseconds", "2026-07-02T12:00:00Z"],
+    ["SQLite's UTC datetime text", "2026-07-02 12:00:00"],
+    ["an offset spelling", "2026-07-02T13:00:00+01:00"],
+    ["text with no reading as a moment", "not a time"],
+  ])("every verdict read path keeps a row stored as %s, with its text verbatim", (_label, stored) => {
+    const db = createFullTestDb();
+    try {
+      seedRunningSeat(db);
+      storeVerdict(db, stored);
+      const verdicts = new SqliteSeatIdentityVerdicts(db);
+      expect(verdicts.getForNode(nodeId("n1"))?.observedAt).toBe(stored);
+      expect(verdicts.getForRig(rigId("rig-1")).get("n1")?.observedAt).toBe(stored);
+      expect(verdicts.getForAllRigs().get("rig-1")?.get("n1")?.observedAt).toBe(stored);
+      const reader = new SqliteSeatReader(db);
+      expect(reader.identityOfRig(rigId("rig-1")).get(logicalId("dev.impl"))?.observedAt).toBe(stored);
+      expect(reader.identityOfAllRigs().get(rigId("rig-1"))?.get(logicalId("dev.impl"))?.observedAt).toBe(stored);
+      expect(reader.identityOfNode(nodeId("n1"))?.observedAt.text).toBe(stored);
+    } finally { db.close(); }
+  });
+
+  it("a verdict whose stored time has no reading is kept by the store and ignored by the inventory, as at the base", () => {
     const db = createFullTestDb();
     try {
       seedRunningSeat(db);
       storeVerdict(db, "not a time");
-      const verdicts = new SqliteSeatIdentityVerdicts(db);
-      expect(verdicts.getForNode(nodeId("n1"))).toBeNull();
-      expect(verdicts.getForRig(rigId("rig-1")).size).toBe(0);
-      expect(verdicts.getForAllRigs().get("rig-1")?.size ?? 0).toBe(0);
-      const reader = new SqliteSeatReader(db);
-      expect(reader.identityOfRig(rigId("rig-1")).size).toBe(0);
-      expect(reader.identityOfAllRigs().get(rigId("rig-1"))?.size ?? 0).toBe(0);
-      expect(reader.identityOfNode(nodeId("n1"))?.observedAt).toEqual({ at: null, text: "not a time" });
+      expect(new SqliteSeatIdentityVerdicts(db).getForNode(nodeId("n1"))?.verdict).toBe("mismatch");
       const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
       expect(entry!.identityVerdict).toBeNull();
       expect(entry!.lifecycleState).toBe("running");
-    } finally { db.close(); }
-  });
-
-  it("control: the same row with a readable time is a verdict that down-ranks the seat", () => {
-    const db = createFullTestDb();
-    try {
-      seedRunningSeat(db);
-      storeVerdict(db, "2026-07-02T12:00:00.000Z");
-      expect(new SqliteSeatIdentityVerdicts(db).getForNode(nodeId("n1"))?.verdict).toBe("mismatch");
-      const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
-      expect(entry!.identityVerdict?.verdict).toBe("mismatch");
-      expect(entry!.lifecycleState).toBe("attention_required");
     } finally { db.close(); }
   });
 });

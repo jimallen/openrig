@@ -501,8 +501,9 @@ export interface SeatIdentityVerdict {
     matchedLayer: number | null;
   };
   sessionName: string | null;
-  /** When the evidence was read: minted off the producer's clock (instantOf), or from the stored text by the adapter that reads it back (workspaces-pocg.15). */
-  observedAt: Instant;
+  /** When the evidence was read (workspaces-pocg.15): an Instant a producer minted off its own clock (instantOf), or, read back, the text the
+   *  store holds, verbatim (TimeText), so the served verdict keeps the stored spelling and a decision reads it as it always has (Date.parse). */
+  observedAt: Instant | TimeText;
 }
 
 /** Only a confirmed missing session proves the seat is no longer running.

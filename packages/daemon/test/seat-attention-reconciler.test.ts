@@ -242,6 +242,34 @@ describe("SeatAttentionReconciler", () => {
     expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("running");
   });
 
+  // workspaces-pocg.15 (verify-qa F2): a stored observed_at with no reading as a moment does not drop the verdict, so the
+  // pane-identity class stays active and the clear asks for the tmux verifier rather than reporting the seat not in attention.
+  it("keeps the pane-identity class active when the verdict's stored time has no reading", async () => {
+    const rig = rigRepo.createRig("r-pane-unreadable-time");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-unreadable-time"));
+    forceSessionStatus(sessionRegistry, session.id, "running");
+    forceStartupStatus(sessionRegistry, session.id, "ready");
+    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    new SeededSeatIdentityStore(db).upsert({
+      nodeId: node.id,
+      verdict: "mismatch",
+      evidenceSource: "pane_process",
+      reason: "process_identity_mismatch",
+      evidence: { registeredPane: "%old", observedPid: 1, observedCommand: "zsh", matchedLayer: null },
+      sessionName: session.sessionName,
+      observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
+    });
+    db.prepare("UPDATE seat_identity_verdicts SET observed_at = 'not a time' WHERE node_id = ?").run(node.id);
+    const noTmux = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activityStore, db });
+
+    const result = await noTmux.clearAttention(session.sessionName, { reason: "reattached" });
+
+    expect(result).toMatchObject({ ok: false, code: "not_demonstrably_responsive" });
+    expect(result.detail).toContain("Uncleared attention class pane_identity: tmux identity verifier is unavailable");
+  });
+
   it("names pane_identity when the replacement terminal cannot be resolved exactly", async () => {
     const rig = rigRepo.createRig("r-pane-ambiguous");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
