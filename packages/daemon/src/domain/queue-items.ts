@@ -211,7 +211,12 @@ export interface HandoffSuccessorWrite {
 /** Optional Queue item capabilities on older stores. */
 export type QueueOptionalField = "targetRepo" | "summary" | "humanIntent" | "replyTo" | "humanQuestions" | "evidenceRef" | "mintingGeneration" | "claimedGeneration";
 
+/** An ordered delivered-update receipt and the Queue item it belongs to. */
+export interface DeliveredHumanUpdateReceipt { qitemId: QitemId; deliveredAt: TimeText; receipt: string }
+
 export interface QueueItems {
+  /** Select delivered human-update receipts in display order. */
+  deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[];
   /** Whether this store supports one optional Queue item field. */
   supportsOptionalField(field: QueueOptionalField): boolean;
   /** Insert a validated new item inside the caller's transaction. */

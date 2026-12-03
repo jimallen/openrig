@@ -1,13 +1,26 @@
 import type Database from "better-sqlite3";
-import type { HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
+import type { DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, QueueOptionalField, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
-import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
   constructor(private readonly db: Database.Database) {}
+
+  deliveredHumanUpdateReceipts(limit: number, includeArchive: boolean): DeliveredHumanUpdateReceipt[] {
+    const receipts = `SELECT qitem_id, ts, transition_note FROM queue_transitions` +
+      (includeArchive ? ` UNION ALL SELECT qitem_id, ts, transition_note FROM queue_transitions_archive` : "");
+    const rows = this.db.prepare(`
+      SELECT q.*, r.ts AS delivered_at, r.transition_note AS delivery_receipt
+      FROM queue_items q JOIN (${receipts}) r ON r.qitem_id = q.qitem_id
+      WHERE q.human_intent = 'update' AND is_human_seat_session(q.destination_session) = 1
+        AND r.transition_note LIKE 'slack-owner-notification-posted %'
+      ORDER BY stored_instant_ms(r.ts) DESC NULLS LAST, q.qitem_id DESC LIMIT ?
+    `).all(limit) as Array<{ qitem_id: string; delivered_at: string; delivery_receipt: string }>;
+    return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), deliveredAt: timeTextOf(row.delivered_at), receipt: row.delivery_receipt }));
+  }
 
   supportsOptionalField(field: QueueOptionalField): boolean {
     const columns: Record<QueueOptionalField, string> = {

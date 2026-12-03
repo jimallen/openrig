@@ -3623,16 +3623,10 @@ export class QueueRepository {
   listDeliveredHumanUpdates(opts: { limit?: number } = {}): Array<QueueItem & { deliveredAt: string; deliveryReceipt: string }> {
     if (!this.hasHumanIntentColumn) return [];
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
-    const receipts = `SELECT qitem_id, ts, transition_note FROM queue_transitions` +
-      (this.transitionLog.archivePresent() ? ` UNION ALL SELECT qitem_id, ts, transition_note FROM queue_transitions_archive` : "");
-    const rows = this.db.prepare(`
-      SELECT q.*, r.ts AS delivered_at, r.transition_note AS delivery_receipt
-      FROM queue_items q JOIN (${receipts}) r ON r.qitem_id = q.qitem_id
-      WHERE q.human_intent = 'update' AND is_human_seat_session(q.destination_session) = 1
-        AND r.transition_note LIKE 'slack-owner-notification-posted %'
-      ORDER BY stored_instant_ms(r.ts) DESC NULLS LAST, q.qitem_id DESC LIMIT ?
-    `).all(limit) as Array<QueueItemRow & { delivered_at: string; delivery_receipt: string }>;
-    return rows.map((row) => ({ ...this.rowToItem(row, true, "mark"), deliveredAt: row.delivered_at, deliveryReceipt: row.delivery_receipt }));
+    const includeArchive = this.transitionLog.archivePresent();
+    return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).map((receipt) => ({
+      ...this.rowToItem(this.rowById(receipt.qitemId)!, true, "mark"), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
+    })));
   }
 
   listAttention(opts?: {
