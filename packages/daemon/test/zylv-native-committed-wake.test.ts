@@ -1,3 +1,5 @@
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { it, vi } from "vitest";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -46,7 +48,7 @@ try {
  const boundEligibility=await inbox.eligibility(seat,a.id); if (aNewest) { assert.equal(boundEligibility.ok,true); if (boundEligibility.ok) assert.equal(boundEligibility.nodeId,a.id); } else assert.deepEqual(boundEligibility,{ok:false,reason:"guard_target_changed"});
  const nodeLookup=vi.spyOn(records.sessionNameLookup,"runningSeatOnNode");
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
- const transport=new SessionTransport({seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
+ const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
  const send = vi.spyOn(transport, "send");
  if (reason !== "actual") send.mockResolvedValue({ ok: false, sent: false, sessionName: seat, reason });
  const repo=new QueueRepository(db,new EventBus(db,new SqliteRigEventLog(db)),sqliteQueuePorts(db),{validateRig:()=>true});
