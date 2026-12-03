@@ -174,7 +174,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   it.each(["guard_target_unknown", "unexpected_failure"])("keeps %s after delivery starts indeterminate instead of retrying it", async (code) => {
     const f = transportFixture();
     const error = Object.assign(new Error("guard lost"), { code });
-    vi.spyOn(f.transport as unknown as { sendUnguarded: () => Promise<never> }, "sendUnguarded").mockRejectedValue(error);
+    f.transport["sendUnguarded"] = async () => { throw error; };
     const result = await f.transport.send("a", "text", { ownsOutboxRow: true, forceTmux: true, expectedNodeId: mintNodeId("a") });
     expect(result).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     f.db.close();
