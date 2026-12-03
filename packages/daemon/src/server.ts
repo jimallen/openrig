@@ -202,7 +202,7 @@ export interface AppDeps {
   authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
-  bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; tailnet?: "off" | "waiting" | "bound"; ignoredRoutingHost?: string };
+  bindPlan?: import("./domain/bind-plan.js").BindPlan;
   /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
   bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */

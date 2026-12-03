@@ -32,8 +32,9 @@
 // OPENRIG_HOME, an in-process harness) has no exec, runs nothing, and starts no timer.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join as joinPath, resolve as resolvePath } from "node:path";
+import { join as joinPath } from "node:path";
 import type Database from "better-sqlite3";
+import { isDefaultOpenRigHome } from "./default-home.js";
 import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
@@ -126,8 +127,7 @@ export function nameIsForSeat(deviceName: string, logicalId: LogicalId): boolean
  */
 export function realSimctlAllowed(input: { env: Record<string, string | undefined>; userHome: string; openrigHome: string }): boolean {
   if (input.env["VITEST"] !== undefined || input.env["NODE_ENV"] === "test") return false;
-  if (!input.userHome || !input.openrigHome) return false;
-  return resolvePath(input.openrigHome) === resolvePath(joinPath(input.userHome, ".openrig"));
+  return isDefaultOpenRigHome(input);
 }
 
 /** The one place the real simctl is switched on: the production entrypoint asked for it AND this process may. Returns whether it did. `exec` is the real `xcrun simctl` (the node adapter). */

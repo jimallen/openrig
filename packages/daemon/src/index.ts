@@ -24,7 +24,8 @@ import { installProcessStartClock } from "./domain/process-start-clock.js";
 import { createProcessStartClock } from "./adapters/linux-proc-start-clock.js";
 import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant-file-store.js";
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
-import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, type BindPlan } from "./domain/bind-plan.js";
+import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/bind-plan.js";
+import { isDefaultOpenRigHome } from "./domain/default-home.js";
 import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
 import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
 import { RetentionSweepService } from "./domain/retention/retention-sweep-service.js";
@@ -43,7 +44,7 @@ import {
   WakeLadderScheduler,
 } from "./domain/queue-wake-ladder.js";
 import {
-  assertBindAuthInvariant,
+  detectTailnetAddresses,
   detectTailscaleInterface,
 } from "./middleware/auth-bearer-token.js";
 import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
@@ -327,45 +328,30 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     console.error(`[instance-privacy] could not remove group/other access from ${failure.path}: ${failure.error}`);
   }
 
-  // bug-fix slice auth-bearer-tailscale-trust: distinguish "explicit
-  // operator opt-in" from "default" by treating an undefined env as
-  // default. When explicit, the operator takes responsibility (and the
-  // bearer invariant applies to their chosen host). When default, the
-  // daemon always binds loopback and ALSO binds the active tailscale
-  // interface (if present) — both accepted paths in the invariant.
-  // OPR.0.5.5.20 — bind intent rides ONLY the dedicated OPENRIG_BIND_HOST surface.
-  // The overloaded routing env (OPENRIG_HOST/RIGGED_HOST) is observed for the
-  // provenance line below and NEVER selects the bind branch: a managed environment's
-  // injected endpoint is byte-indistinguishable from opt-in, and the parent daemon
-  // silently lost its Tailscale listener to exactly that (operator baton
-  // qitem-20260827070400). The auth-bearer-tailscale-trust ruling rides the new
-  // surface unchanged.
-  const bindPlan = resolveBindPlan({
+  // OPR.0.5.5.20 — bind intent rides ONLY the dedicated OPENRIG_BIND_HOST surface. The overloaded routing env (OPENRIG_HOST/RIGGED_HOST)
+  // is observed for the provenance line below and NEVER selects the bind branch: a managed environment's injected endpoint is
+  // byte-indistinguishable from opt-in (operator baton qitem-20260827070400).
+  // workspaces-06u5: the daemon listens only on this host's tailnet address (D1, D6), or on loopback for a test home (D2).
+  const bindPlanResult = resolveBindPlan({
     bindHostEnv: process.env.OPENRIG_BIND_HOST,
     routingHostEnv: readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST"),
     tailscaleIp: detectTailscaleInterface(),
+    hostTailnetAddresses: detectTailnetAddresses(),
+    testListenerEnv: process.env.OPENRIG_TEST_LISTENER,
+    defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME }),
   });
+  if (!bindPlanResult.ok) throw new Error(`[bind] ${bindPlanResult.reason}`);
+  const bindPlan = bindPlanResult.plan;
   if (bindPlan.ignoredRoutingHost) {
     console.error(
       `[bind-provenance] OPENRIG_HOST=${bindPlan.ignoredRoutingHost} is ROUTING env and was ignored for bind policy — ` +
-      `binding default ${bindPlan.hosts.join(" + ")}. Declare bind intent via --host, the daemon.host config key (file), or OPENRIG_BIND_HOST.`,
+      `binding default ${bindPlan.hosts.length > 0 ? bindPlan.hosts.join(" + ") : "(no tailnet address yet)"}. Declare bind intent via --host, the daemon.host config key (file), or OPENRIG_BIND_HOST.`,
     );
   }
-  const explicitHost = bindPlan.mode === "explicit" ? bindPlan.hosts[0] : undefined;
   // PL-005 Phase B: bearer token for Mission Control write verbs.
   // No legacy alias (this env var is new in Phase B).
   const bearerToken = process.env.OPENRIG_AUTH_BEARER_TOKEN ?? null;
-
-  let bindHosts: string[];
-  if (explicitHost) {
-    // Operator opt-in path — invariant enforces bearer requirement for
-    // genuinely public/LAN binds; loopback/tailscale binds short-circuit.
-    await assertBindAuthInvariant({ host: explicitHost, bearerToken });
-    bindHosts = [explicitHost];
-  } else {
-    // Default path — the plan already computed loopback + tailscale-when-active.
-    bindHosts = bindPlan.hosts;
-  }
+  const bindHosts = bindPlan.hosts;
   // Every daemon holds a terminal token for remote and proxy-marked requests. With no
   // OPENRIG_TERMINAL_BEARER_TOKEN it is <OPENRIG_HOME>/terminal-token, made when absent (workspaces-o9o.78, workspaces-annq).
   const terminalBearerToken = decideTerminalToken({
@@ -508,7 +494,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // workspaces-annq: a default bind with no tailnet address at start listens on loopback only. Say so, and open the tailnet listener
   // when the address appears (the host's own wait for Tailscale gives up after a bound, and nothing rebound before this).
   if (currentBindPlan.tailnet === "waiting") {
-    console.error(`[bind] no tailnet address at start: listening on loopback only, so other hosts cannot reach this daemon. Re-checking every ${TAILNET_RECHECK_INTERVAL_MS / 1000} s.`);
+    console.error(`[bind] ${WAITING_FOR_TAILNET_REASON} Re-checking every ${TAILNET_RECHECK_INTERVAL_MS / 1000} s.`);
   }
   const tailnetWatch = startTailnetListenerWatch({
     plan: () => currentBindPlan,
@@ -578,9 +564,9 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
-  // Backward-compatible single-server return (callers that just need a
-  // handle reference; multi-bind shutdown is wired via signal handlers).
-  return servers[0]!;
+  // Backward-compatible single-server return (callers that just need a handle reference; multi-bind shutdown is wired via signal
+  // handlers). workspaces-06u5: null while a default bind waits for its tailnet address (no listener yet).
+  return servers[0] ?? null;
 }
 
 // Only start the server when this file is executed directly (not imported).

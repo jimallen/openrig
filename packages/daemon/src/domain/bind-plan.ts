@@ -14,11 +14,24 @@
 // names that state (`tailnet: "waiting"`), and the daemon re-checks and opens the tailnet
 // listener when the address appears (tailnetListenerToOpen, withTailnetListener).
 
-import { isLoopbackAddress } from "./terminal-token-policy.js";
+// workspaces-06u5 (Jim, 2026-12-03, "Trust the tailnet"): the daemon listens only on this host's tailnet address. There is no loopback
+// listener: same-host clients reach the daemon through the tailnet like any other peer. The CoS's rulings, 2026-12-03:
+// - D1: an explicit bind (OPENRIG_BIND_HOST, which `--host` and a file-sourced daemon.host set) is accepted only when it is one of this
+//   host's tailnet addresses; any other value (loopback, a LAN address, 0.0.0.0, a hostname) refuses start with the reason. With no
+//   tokens, a LAN bind would serve the LAN with no auth.
+// - D2: a loopback listener exists only for tests: OPENRIG_TEST_LISTENER=loopback, honoured only when OPENRIG_HOME is not the account's
+//   default ~/.openrig. The default home can never select it.
+// - D6: a default bind with no tailnet address opens no listener; it is `waiting`, says why, and opens the tailnet listener when the
+//   address appears (the workspaces-annq watch).
 
-/** The tailnet listener: `off` for an explicit bind (the operator chose the host), `waiting` for a default bind that listens on
- *  loopback only (other hosts cannot reach it until the tailnet address appears), `bound` once a tailnet listener is planned. */
+import { isTailnetAddress } from "./tailnet-address.js";
+
+/** The tailnet listener: `off` for the test listener (loopback, no tailnet), `waiting` for a bind with no tailnet address yet (no
+ *  listener at all: nothing can reach the daemon until the address appears), `bound` once the tailnet listener is planned. */
 export type TailnetListenerState = "off" | "waiting" | "bound";
+
+/** The only value OPENRIG_TEST_LISTENER takes. */
+export const TEST_LISTENER_LOOPBACK = "loopback";
 
 export interface BindPlanInput {
   /** The DEDICATED bind-intent env (OPENRIG_BIND_HOST). Whitespace-only = absent. */
@@ -26,12 +39,18 @@ export interface BindPlanInput {
   /** The overloaded ROUTING env (OPENRIG_HOST/RIGGED_HOST) — observed for provenance
    *  honesty, never consulted for bind policy. */
   routingHostEnv: string | undefined;
-  /** The active tailscale interface IP, when present. */
+  /** This host's tailnet address the default bind listens on (the first one), when present. */
   tailscaleIp: string | null;
+  /** Every tailnet address this host has: an explicit bind must name one of them (D1). */
+  hostTailnetAddresses: readonly string[];
+  /** OPENRIG_TEST_LISTENER (D2). Whitespace-only = absent. */
+  testListenerEnv: string | undefined;
+  /** Whether OPENRIG_HOME is the account's default ~/.openrig, which can never select the test listener (D2). */
+  defaultHome: boolean;
 }
 
 export interface BindPlan {
-  mode: "explicit" | "default";
+  mode: "explicit" | "default" | "test";
   hosts: string[];
   tailscaleDetected: boolean;
   /** workspaces-annq: whether this daemon listens on the tailnet, or is waiting for its address. */
@@ -41,25 +60,58 @@ export interface BindPlan {
   ignoredRoutingHost?: string;
 }
 
-export function resolveBindPlan(input: BindPlanInput): BindPlan {
+/** A bind plan, or the reason the daemon refuses to start. */
+export type BindPlanResult = { ok: true; plan: BindPlan } | { ok: false; reason: string };
+
+/** Why a daemon with no tailnet address has no listener yet (D6). */
+export const WAITING_FOR_TAILNET_REASON =
+  "This host has no tailnet address, and the OpenRig daemon listens only on the tailnet: it has no listener until Tailscale gives this host an address. Check `tailscale ip -4`.";
+
+export function resolveBindPlan(input: BindPlanInput): BindPlanResult {
   const bindHost = input.bindHostEnv?.trim() || undefined;
   const routingHost = input.routingHostEnv?.trim() || undefined;
+  const testListener = input.testListenerEnv?.trim() || undefined;
   const tailscaleDetected = input.tailscaleIp !== null;
-  if (bindHost) {
-    return { mode: "explicit", hosts: [bindHost], tailscaleDetected, tailnet: "off" };
+  if (testListener !== undefined) {
+    if (testListener !== TEST_LISTENER_LOOPBACK) {
+      return { ok: false, reason: `OPENRIG_TEST_LISTENER=${testListener} is not a test listener; the only one is "${TEST_LISTENER_LOOPBACK}".` };
+    }
+    if (input.defaultHome) {
+      return { ok: false, reason: "OPENRIG_TEST_LISTENER is for a test home only: the default home ~/.openrig listens only on the tailnet. Unset it, or set OPENRIG_HOME to a test home." };
+    }
+    if (bindHost) {
+      return { ok: false, reason: `OPENRIG_TEST_LISTENER and OPENRIG_BIND_HOST=${bindHost} are both set; a test daemon listens on loopback only. Unset OPENRIG_BIND_HOST.` };
+    }
+    return { ok: true, plan: { mode: "test", hosts: ["127.0.0.1"], tailscaleDetected, tailnet: "off" } };
   }
-  const hosts = input.tailscaleIp ? ["127.0.0.1", input.tailscaleIp] : ["127.0.0.1"];
+  if (bindHost) {
+    if (!isHostTailnetAddress(bindHost, input.hostTailnetAddresses)) {
+      const own = input.hostTailnetAddresses.length > 0 ? `this host's tailnet addresses are ${input.hostTailnetAddresses.join(", ")}` : "this host has no tailnet address";
+      return { ok: false, reason: `The daemon listens only on this host's tailnet address, and ${bindHost} is not one (${own}). Remove the bind host (--host, daemon.host, OPENRIG_BIND_HOST) or set it to a tailnet address of this host.` };
+    }
+    return { ok: true, plan: { mode: "explicit", hosts: [bindHost], tailscaleDetected, tailnet: "bound" } };
+  }
+  const hosts = input.tailscaleIp ? [input.tailscaleIp] : [];
   return {
-    mode: "default",
-    hosts,
-    tailscaleDetected,
-    tailnet: tailnetStateOf(hosts),
-    ...(routingHost ? { ignoredRoutingHost: routingHost } : {}),
+    ok: true,
+    plan: {
+      mode: "default",
+      hosts,
+      tailscaleDetected,
+      tailnet: hosts.length > 0 ? "bound" : "waiting",
+      ...(routingHost ? { ignoredRoutingHost: routingHost } : {}),
+    },
   };
 }
 
-function tailnetStateOf(hosts: readonly string[]): TailnetListenerState {
-  return hosts.some((host) => !isLoopbackAddress(host)) ? "bound" : "waiting";
+function isHostTailnetAddress(host: string, hostTailnetAddresses: readonly string[]): boolean {
+  if (!isTailnetAddress(host)) return false;
+  const spelled = normalized(host);
+  return hostTailnetAddresses.some((own) => normalized(own) === spelled);
+}
+
+function normalized(address: string): string {
+  return address.trim().toLowerCase().replace(/^\[|\]$/g, "");
 }
 
 /** workspaces-annq: the tailnet address a default bind should open a listener on now: the observed address when the plan does not
@@ -72,5 +124,5 @@ export function tailnetListenerToOpen(plan: BindPlan, observedTailnetIp: string 
 /** The plan once a default bind's tailnet listener is up on `host`. */
 export function withTailnetListener(plan: BindPlan, host: string): BindPlan {
   const hosts = plan.hosts.includes(host) ? plan.hosts : [...plan.hosts, host];
-  return { ...plan, hosts, tailscaleDetected: true, tailnet: tailnetStateOf(hosts) };
+  return { ...plan, hosts, tailscaleDetected: true, tailnet: "bound" };
 }

@@ -2,14 +2,14 @@
 // as a child process.
 //
 // Two things a bare `spawn(... index.ts)` with only OPENRIG_PORT got wrong, both measured on Sparky (release 54):
-//  1. With no OPENRIG_BIND_HOST the daemon takes its DEFAULT bind plan: loopback AND the host's own Tailscale address. A test
-//     daemon was therefore reachable on the tailnet (unauthenticated: the tailnet is the daemon's only auth boundary), and it
-//     could collide on a port that something else held on that interface ("listen EADDRINUSE 100.76.25.39:45509").
+//  1. With no bind pin the daemon takes its DEFAULT bind plan, the host's own Tailscale address (workspaces-06u5: that address alone).
+//     A test daemon was therefore reachable on the tailnet, and it could collide on a port that something else held on that
+//     interface ("listen EADDRINUSE 100.76.25.39:45509").
 //  2. The port was reserved on 127.0.0.1 only and released before the child bound it, so the reservation said nothing about the
 //     other interface, and a lost race was fatal.
-// This helper pins the bind host to loopback through the daemon's dedicated bind-intent env (OPENRIG_BIND_HOST, which wins over
-// any inherited value because it is set after the inherited env is spread), and retries on a port that was lost between the
-// reservation and the bind.
+// This helper pins the daemon to the loopback test listener (workspaces-06u5 D2: OPENRIG_TEST_LISTENER=loopback, honoured only off the
+// default home; every test home is private), clears any inherited OPENRIG_BIND_HOST (both set refuses start), both after the inherited
+// env is spread so an inherited value has no say, and retries on a port that was lost between the reservation and the bind.
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { withoutSeatPath } from "../../../../scripts/seat-path.mjs";
@@ -20,6 +20,8 @@ import { claimTestPort } from "./test-ports.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
 
 export const TEST_DAEMON_BIND_HOST = "127.0.0.1";
+/** The daemon's loopback test listener (workspaces-06u5 D2): it listens on TEST_DAEMON_BIND_HOST only. */
+export const TEST_DAEMON_LISTENER = "loopback";
 
 export const DAEMON_ENTRYPOINT = path.resolve(import.meta.dirname, "../../src/index.ts");
 
@@ -159,7 +161,8 @@ export function testDaemonEnv(
     OPENRIG_DB: path.join(opts.home, "openrig.sqlite"),
     OPENRIG_PORT: String(port),
     OPENRIG_URL: "",
-    OPENRIG_BIND_HOST: TEST_DAEMON_BIND_HOST,
+    OPENRIG_BIND_HOST: "",
+    OPENRIG_TEST_LISTENER: TEST_DAEMON_LISTENER,
   };
 }
 

@@ -68,9 +68,9 @@ describe("S20 — the restored listener gate: adoption fails loudly on a dropped
   const probeUp = (up: Set<string>) => async (url: string) =>
     [...up].some((h) => url.includes(h)) ? ("healthy" as const) : ("unhealthy" as const);
 
-  it("0.5.3 REGRESSION SHAPE: default mode with tailscale detected but only loopback bound → LOUD failure naming the missing listener", async () => {
+  it("0.5.3 REGRESSION SHAPE: default mode with tailscale detected but no listener reported → LOUD failure naming the missing listener", async () => {
     const r = await verifyRequiredListeners({
-      bind: { mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: true },
+      bind: { mode: "default", hosts: [], tailscaleDetected: true },
       port: 7433,
       probe: probeUp(new Set(["127.0.0.1"])),
     });
@@ -80,13 +80,22 @@ describe("S20 — the restored listener gate: adoption fails loudly on a dropped
     expect(r.reason).toMatch(/tailscale/i);
   });
 
-  it("default mode, both listeners bound and probed → pass with each verified by its own healthz", async () => {
+  it("default mode, the tailnet listener bound and probed → pass, with no loopback listener required (workspaces-06u5)", async () => {
     const r = await verifyRequiredListeners({
-      bind: { mode: "default", hosts: ["127.0.0.1", "100.95.124.60"], tailscaleDetected: true },
+      bind: { mode: "default", hosts: ["100.95.124.60"], tailscaleDetected: true },
       port: 7433,
-      probe: probeUp(new Set(["127.0.0.1", "100.95.124.60"])),
+      probe: probeUp(new Set(["100.95.124.60"])),
     });
-    expect(r).toEqual({ ok: true, verified: ["127.0.0.1", "100.95.124.60"] });
+    expect(r).toEqual({ ok: true, verified: ["100.95.124.60"] });
+  });
+
+  it("test mode requires exactly its loopback test listener (workspaces-06u5 D2)", async () => {
+    const r = await verifyRequiredListeners({
+      bind: { mode: "test", hosts: ["127.0.0.1"], tailscaleDetected: true },
+      port: 7433,
+      probe: probeUp(new Set(["127.0.0.1"])),
+    });
+    expect(r).toEqual({ ok: true, verified: ["127.0.0.1"] });
   });
 
   it("a REPORTED host whose probe fails is a missing listener — binding evidence beats config echo", async () => {

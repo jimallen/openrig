@@ -25,7 +25,7 @@ it("refuses an instance home whose lexical and OS paths differ before writing ei
   const result = spawnSync(process.execPath, [daemon], {
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home, XDG_RUNTIME_DIR: root,
       XDG_CONFIG_HOME: join(home, ".config"), XDG_STATE_HOME: join(home, ".state"),
-      OPENRIG_HOME: spelled, OPENRIG_PORT: "0", OPENRIG_BIND_HOST: "127.0.0.1",
+      OPENRIG_HOME: spelled, OPENRIG_PORT: "0", OPENRIG_TEST_LISTENER: "loopback",
       OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1" },
     encoding: "utf8", timeout: 15000, killSignal: "SIGTERM",
   });
@@ -88,7 +88,7 @@ it.each(["database", "transcripts"] as const)("refuses an ambiguous %s before in
   const result = spawnSync(process.execPath, [resolve("dist/index.js")], {
     env: { PATH: "/usr/bin:/bin", HOME: userHome, XDG_RUNTIME_DIR: root,
       XDG_CONFIG_HOME: join(userHome, ".config"), XDG_STATE_HOME: join(userHome, ".state"),
-      OPENRIG_HOME: openrigHome, OPENRIG_PORT: "0", OPENRIG_BIND_HOST: "127.0.0.1",
+      OPENRIG_HOME: openrigHome, OPENRIG_PORT: "0", OPENRIG_TEST_LISTENER: "loopback",
       OPENRIG_NO_PLUGIN_FETCH: "1", OPENRIG_NO_KERNEL: "1", OPENRIG_HC_NO_START_CORE: "1", DISABLE_AUTOUPDATER: "1",
       ...(kind === "database" ? { OPENRIG_DB: `${spelling}/openrig.sqlite` } : { OPENRIG_TRANSCRIPTS_PATH: spelling }) },
     encoding: "utf8", timeout: 15000, killSignal: "SIGTERM",

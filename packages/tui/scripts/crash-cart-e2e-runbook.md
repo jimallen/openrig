@@ -15,9 +15,10 @@ npm run build -w packages/tui        # openrig-tui bin
 Stand a stub rig up, then STOP the daemon (down = daemon.json present, pid dead, DB on disk):
 ```bash
 export OPENRIG_HOME="$(mktemp -d)/.openrig"; mkdir -p "$OPENRIG_HOME"
-# Loopback only (workspaces-4bm): with no bind intent the daemon also listens on the host's Tailscale address, where it
-# serves its whole API without a token (the tailnet is its only auth boundary). A probe's daemon never does.
-export OPENRIG_BIND_HOST=127.0.0.1
+# Loopback only (workspaces-4bm): with no pin the daemon listens on the host's Tailscale address, where any tailnet peer reaches
+# its whole API. A probe's daemon never does. workspaces-06u5: the pin is the test listener, honoured for a private home only.
+unset OPENRIG_BIND_HOST
+export OPENRIG_TEST_LISTENER=loopback
 rig daemon start --db "$OPENRIG_HOME/openrig.sqlite" --no-kernel   # then bring a stub rig up (rig up in a stub workspace)
 rig daemon stop                                                     # daemon DOWN; daemon.json + DB remain
 rig crash-cart --json | tee cc-down.json
@@ -46,7 +47,7 @@ private (incident workspaces-ve1: a probe's tmux that loaded the account's ~/.tm
 owner's real sessions into it): no config (`-f /dev/null`), its own socket, a private HOME, `env -i`, and exact targets.
 ```bash
 PRIV="$(mktemp -d)"; T="env -i HOME=$PRIV PATH=$PATH TERM=xterm-256color tmux -f /dev/null -S $PRIV/tmux.sock"
-$T new-session -d -x 120 -y 32 -s cc "OPENRIG_HOME=$OPENRIG_HOME OPENRIG_BIND_HOST=127.0.0.1 rig"   # bare rig → TUI → probes crash-cart
+$T new-session -d -x 120 -y 32 -s cc "OPENRIG_HOME=$OPENRIG_HOME OPENRIG_TEST_LISTENER=loopback rig"   # bare rig → TUI → probes crash-cart
 sleep 2; $T capture-pane -t '=cc:' -e -p > cc-live-cockpit.ans; $T kill-server
 ```
 **PASS:** the pane shows the cockpit — header (incl. the honest-null uptime/reason slots) → FOUND ON THIS HOST →

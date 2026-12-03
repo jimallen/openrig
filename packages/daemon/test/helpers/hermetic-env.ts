@@ -429,11 +429,13 @@ process.exit(result.status ?? 1);
   // workspaces-xuy: a scenario daemon is a subprocess, outside the P37 fetch guard, so its plugin auto-fetch would be a real
   // request to GitHub. Set after the inherited env was copied, so an inherited value has no say.
   env.OPENRIG_NO_PLUGIN_FETCH = "1";
-  // OF-232: a scenario daemon binds loopback only. With no bind intent the daemon takes its DEFAULT plan, loopback plus the host's own
-  // Tailscale address, which made every scenario daemon reachable on the tailnet (unauthenticated) and gave it a second address to
-  // collide on. OPENRIG_BIND_HOST is the daemon's dedicated bind-intent env; set here, after the inherited env was copied, it also
-  // overrides an ambient value. The CLI passes it to the daemon it starts (daemon-lifecycle.ts buildDaemonEnv).
-  env.OPENRIG_BIND_HOST = "127.0.0.1";
+  // OF-232: a scenario daemon binds loopback only. With no pin the daemon takes its DEFAULT plan, the host's own Tailscale address,
+  // which made every scenario daemon reachable on the tailnet and gave it an address to collide on. workspaces-06u5 (D2): the pin is the
+  // loopback test listener, OPENRIG_TEST_LISTENER=loopback, which the daemon honours only off the default home (this scaffold's home is
+  // private). Set here, after the inherited env was copied, so an ambient value has no say; an inherited OPENRIG_BIND_HOST is removed
+  // (both set refuses start). The CLI passes the env through to the daemon it starts (daemon-lifecycle.ts buildDaemonEnv).
+  delete env.OPENRIG_BIND_HOST;
+  env.OPENRIG_TEST_LISTENER = "loopback";
   // A3-R3 injected clock: the ONLY sanctioned way OPENRIG_TEST_CLOCK_NOW is set —
   // the scaffold's own value, never an inherited one. Omitted => unset => the bridge
   // stamps real-time (production behavior).

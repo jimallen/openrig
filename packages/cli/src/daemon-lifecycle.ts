@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import type { ChildProcess } from "node:child_process";
 import { connectionErrorCode, DaemonClient, formatDaemonHostForUrl } from "./client.js";
+import type { DaemonBindMode } from "./daemon-listening.js";
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
@@ -596,12 +597,12 @@ export function resolveBindIntent(input: {
 }
 
 /** The restored adoption/upgrade gate: derive the REQUIRED listener set from the
- *  daemon's reported effective bind mode (default ⇒ loopback AND
- *  tailscale-when-detected; explicit ⇒ exactly the declared host) and prove each by
- *  probing its own /healthz — binding evidence, never config echo. A silently dropped
- *  listener (the 0.5.3-receipt regression shape) fails LOUDLY. */
+ *  daemon's reported effective bind mode and prove each by probing its own /healthz — binding evidence, never config echo. A silently
+ *  dropped listener (the 0.5.3-receipt regression shape) fails LOUDLY. workspaces-06u5: the daemon listens only on its tailnet address
+ *  (a test home: the loopback test listener), so every mode requires exactly the hosts it reports, and a default bind that detected a
+ *  tailnet address but reports no listener has dropped it. There is no loopback floor. */
 export async function verifyRequiredListeners(input: {
-  bind: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean };
+  bind: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean };
   port: number;
   /** TRI-STATE probe (r2 repair): "healthy" | "unhealthy" | "indeterminate".
    *  Refused/explicitly-unhealthy is POSITIVE bad-bind evidence; a transient probe
@@ -612,21 +613,14 @@ export async function verifyRequiredListeners(input: {
   | { ok: false; missing: string[]; reason: string }
   | { ok: "indeterminate"; reason: string }
 > {
-  const required = new Set(input.bind.hosts);
-  required.add("127.0.0.1"); // loopback is required in EVERY mode's floor... except explicit
-  if (input.bind.mode === "explicit") {
-    required.clear();
-    for (const h of input.bind.hosts) required.add(h);
-  } else if (input.bind.tailscaleDetected && input.bind.hosts.length < 2) {
-    // The 0.5.3-receipt regression shape: default mode, tailscale present, but the
-    // daemon reports only one listener — the tailscale listener was silently dropped.
+  if (input.bind.mode === "default" && input.bind.tailscaleDetected && input.bind.hosts.length === 0) {
     return {
       ok: false,
       missing: ["<tailscale interface>"],
-      reason:
-        `required listener missing: default bind mode with a tailscale interface detected must bind loopback AND tailscale, but the daemon reports only [${input.bind.hosts.join(", ")}] — a silently dropped listener (the 0.5.3 receipt regression shape).`,
+      reason: "required listener missing: default bind mode with a tailscale interface detected must listen on it, but the daemon reports no listener — a silently dropped listener (the 0.5.3 receipt regression shape).",
     };
   }
+  const required = new Set(input.bind.hosts);
   const missing: string[] = [];
   const verified: string[] = [];
   const indeterminate: string[] = [];
@@ -834,7 +828,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   const healthzUrl = `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`;
   const now = deps.startupNow ?? (() => performance.now());
   const deadline = now() + STARTUP_CEILING_MS;
-  type StartHealth = { pid?: unknown; bind?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean } };
+  type StartHealth = { pid?: unknown; bind?: { mode: DaemonBindMode; hosts: string[]; tailscaleDetected: boolean } };
   const readOwnedHealth = async (url: string): Promise<StartHealth | null> => {
     assertChild();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -874,7 +868,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
         if (now() >= deadline) break;
         if (body) {
           const bind = body.bind;
-          if (!bind || !["explicit", "default"].includes(bind.mode) || !Array.isArray(bind.hosts)
+          if (!bind || !["explicit", "default", "test"].includes(bind.mode) || !Array.isArray(bind.hosts)
             || bind.hosts.length === 0 || !bind.hosts.every((host) => typeof host === "string" && host.length > 0)
             || typeof bind.tailscaleDetected !== "boolean") {
             throw new StartupIdentityError(`Daemon startup listener identity unavailable for child PID ${pid}; state not published`);

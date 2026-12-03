@@ -18,7 +18,7 @@
 // are also protected by the global listener read gate (workspaces-uxth).
 
 import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
-import { isTailnetAddress, tailnetAddressAmong } from "../domain/tailnet-address.js";
+import { isTailnetAddress, tailnetAddressAmong, tailnetAddressesAmong } from "../domain/tailnet-address.js";
 import { writeVerdict, type PresentedBearer, type RequestAction, type RequestPeer } from "../domain/remote-write-policy.js";
 import { HOSTS_MOUNT, PAIR_REQUEST_ROUTE } from "../routes/hosts-paths.js";
 import { readOnlyPostRoute } from "../domain/read-only-post-routes.js";
@@ -300,6 +300,11 @@ export function findTailscaleIpInInterfaces(
  */
 export function detectTailscaleInterface(): string | null {
   return findTailscaleIpInInterfaces(networkInterfaces());
+}
+
+/** Every tailnet address this host's interfaces carry now (workspaces-06u5 D1: an explicit bind must name one of them). */
+export function detectTailnetAddresses(): string[] {
+  return tailnetAddressesAmong(Object.values(networkInterfaces()).flatMap((addrs) => addrs ?? []));
 }
 
 /**

@@ -26,3 +26,8 @@ export function tailnetAddressAmong(addresses: readonly { address: string; inter
   for (const addr of addresses) if (!addr.internal && isTailnetAddress(addr.address)) return addr.address;
   return null;
 }
+
+/** Every non-internal tailnet address among a host's interface addresses, in order (workspaces-06u5: an explicit bind must name one). */
+export function tailnetAddressesAmong(addresses: readonly { address: string; internal: boolean }[]): string[] {
+  return addresses.filter((addr) => !addr.internal && isTailnetAddress(addr.address)).map((addr) => addr.address);
+}

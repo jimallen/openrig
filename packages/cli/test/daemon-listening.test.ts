@@ -1,6 +1,8 @@
 // workspaces-annq: a daemon that listens on loopback only (it started before its tailnet address existed) is shown as such in
 // `rig status` and `rig host list`, not only in a journal warning. Rows: the healthz reader, the one-line description, the host-list
 // warning, and both commands end to end (status against a real HTTP fixture daemon, host list with an injected own-daemon read).
+// workspaces-06u5: the daemon listens on its tailnet address only, so a default bind with no tailnet address has no listener at all, and a
+// test home's daemon reports mode `test`.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -13,32 +15,37 @@ import { hostCommand, type DoctorDeps } from "../src/commands/host.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
-const WAITING: DaemonBindHealth = { mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: false, tailnet: "waiting" };
-const BOUND: DaemonBindHealth = { mode: "default", hosts: ["127.0.0.1", "100.64.7.8"], tailscaleDetected: true, tailnet: "bound" };
-const EXPLICIT: DaemonBindHealth = { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false, tailnet: "off" };
+const WAITING: DaemonBindHealth = { mode: "default", hosts: [], tailscaleDetected: false, tailnet: "waiting" };
+const BOUND: DaemonBindHealth = { mode: "default", hosts: ["100.64.7.8"], tailscaleDetected: true, tailnet: "bound" };
+const EXPLICIT: DaemonBindHealth = { mode: "explicit", hosts: ["100.64.7.8"], tailscaleDetected: true, tailnet: "bound" };
+const TEST: DaemonBindHealth = { mode: "test", hosts: ["127.0.0.1"], tailscaleDetected: false, tailnet: "off" };
 
 describe("workspaces-annq: the daemon's listening state", () => {
   it("reads the healthz bind block, keeps an older daemon's block without `tailnet`, and refuses a malformed one", () => {
     expect(bindHealthOf({ status: "ok", bind: WAITING })).toEqual(WAITING);
+    expect(bindHealthOf({ status: "ok", bind: TEST })).toEqual(TEST);
+    expect(bindHealthOf({ bind: { ...TEST, mode: "loopback" } })).toBeNull();
     expect(bindHealthOf({ bind: { mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: false } }))
       .toEqual({ mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: false });
     expect(bindHealthOf({ status: "ok" })).toBeNull();
     expect(bindHealthOf({ bind: { mode: "default", hosts: "127.0.0.1", tailscaleDetected: false } })).toBeNull();
-    expect(bindHealthOf({ bind: { ...WAITING, tailnet: "sideways" } })).toEqual({ mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: false });
+    expect(bindHealthOf({ bind: { ...WAITING, tailnet: "sideways" } })).toEqual({ mode: "default", hosts: [], tailscaleDetected: false });
   });
 
-  it("names a loopback-only default bind as unreachable from other hosts, and the other states plainly", () => {
+  it("names a default bind waiting for its tailnet address as unreachable, and the other states plainly", () => {
     expect(describeListening(WAITING)).toBe(
-      "Listening: 127.0.0.1 only (no tailnet address yet): other hosts cannot reach this daemon; it opens the tailnet listener when the address appears",
+      "Listening: nowhere yet (no tailnet address): nothing can reach this daemon; it opens the tailnet listener when the address appears",
     );
-    expect(describeListening(BOUND)).toBe("Listening: 127.0.0.1 + 100.64.7.8");
-    expect(describeListening(EXPLICIT)).toBe("Listening: 127.0.0.1 (explicit bind)");
+    expect(describeListening(BOUND)).toBe("Listening: 100.64.7.8");
+    expect(describeListening(EXPLICIT)).toBe("Listening: 100.64.7.8 (explicit bind)");
+    expect(describeListening(TEST)).toBe("Listening: 127.0.0.1 (test listener)");
   });
 
-  it("warns in host list only for a loopback-only default bind", () => {
-    expect(loopbackOnlyWarning(WAITING)).toContain("other hosts cannot reach it, and their messages to it fail");
+  it("warns in host list only for a default bind waiting for its tailnet address", () => {
+    expect(loopbackOnlyWarning(WAITING)).toContain("nothing can reach it, and messages to it fail");
     expect(loopbackOnlyWarning(BOUND)).toBeNull();
     expect(loopbackOnlyWarning(EXPLICIT)).toBeNull();
+    expect(loopbackOnlyWarning(TEST)).toBeNull();
     expect(loopbackOnlyWarning(null)).toBeNull();
   });
 });
@@ -86,20 +93,20 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
     return captureLogs(() => program.parseAsync(["node", "rig", "status"]));
   }
 
-  it("a loopback-only default bind is named, with what it means for other hosts", async () => {
+  it("a default bind waiting for its tailnet address is named, with what it means", async () => {
     healthBody = { status: "ok", bind: WAITING };
-    expect(await status()).toContain("Listening: 127.0.0.1 only (no tailnet address yet): other hosts cannot reach this daemon");
+    expect(await status()).toContain("Listening: nowhere yet (no tailnet address): nothing can reach this daemon");
   });
 
-  it("a daemon on the tailnet shows both listeners; an older daemon with no bind block shows no line", async () => {
+  it("a daemon on the tailnet shows its listener; an older daemon with no bind block shows no line", async () => {
     healthBody = { status: "ok", bind: BOUND };
-    expect(await status()).toContain("Listening: 127.0.0.1 + 100.64.7.8");
+    expect(await status()).toContain("Listening: 100.64.7.8");
     healthBody = { status: "ok" };
     expect(await status()).not.toContain("Listening:");
   });
 });
 
-describe("workspaces-annq: rig host list warns when this host's daemon listens on loopback only", () => {
+describe("workspaces-annq: rig host list warns when this host's daemon has no tailnet listener yet", () => {
   let dir: string;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "annq-hostlist-"));
@@ -127,9 +134,9 @@ describe("workspaces-annq: rig host list warns when this host's daemon listens o
     return captureLogs(() => run(json ? ["list", "--json"] : ["list"]));
   }
 
-  it("prints the warning above the table for a loopback-only default bind", async () => {
+  it("prints the warning above the table for a default bind waiting for its tailnet address", async () => {
     const out = await list(WAITING);
-    expect(out).toContain("! This host's daemon listens on 127.0.0.1 only (no tailnet address yet): other hosts cannot reach it");
+    expect(out).toContain("! This host's daemon has no listener yet (no tailnet address): nothing can reach it");
     expect(out.indexOf("! This host's daemon")).toBeLessThan(out.indexOf("TRANSPORT"));
   });
 
