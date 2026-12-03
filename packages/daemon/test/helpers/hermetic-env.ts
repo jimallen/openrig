@@ -316,6 +316,11 @@ export interface PrepareHermeticEnvOptions {
    * HOME, XDG_*, TMUX*, HC_*, OPENRIG_*, RIGGED_*) is refused; CODEX_HOME and CLAUDE_CONFIG_DIR are allowed.
    */
   childEnv?: Record<string, string | undefined>;
+  /**
+   * Test seam: override the per-command timeout / grace used by `cleanup()` when stopping the scaffold's own tmux server.
+   * Defaults to `{ commandTimeoutMs: 10_000, graceMs: 5_000 }`.
+   */
+  tmuxStopOptions?: { commandTimeoutMs?: number; graceMs?: number };
 }
 
 /** The routing names childEnv may still carry: a harness's configuration home, which a test or the real-Codex opt-in supplies on
@@ -480,7 +485,11 @@ process.exit(result.status ?? 1);
     // The server the scaffold's daemon started here (its empty `tmux -D` at boot, then the seats) is stopped and VERIFIED
     // gone before the socket's directory goes; a failed `list-sessions` once read as "no server" deleted the directory
     // under a live server. A server that cannot be verified stopped throws and keeps the root.
-    if (existsSync(tmuxSocketPath)) stopOwnedTmuxServerSync(tmuxSocketPath, tmuxEnv, { commandTimeoutMs: 10_000, graceMs: 5_000 });
+    const tmuxStop = {
+      commandTimeoutMs: opts.tmuxStopOptions?.commandTimeoutMs ?? 10_000,
+      graceMs: opts.tmuxStopOptions?.graceMs ?? 5_000,
+    };
+    if (existsSync(tmuxSocketPath)) stopOwnedTmuxServerSync(tmuxSocketPath, tmuxEnv, tmuxStop);
     rmSync(root, { recursive: true, force: true });
     reaper.disarm();
   };

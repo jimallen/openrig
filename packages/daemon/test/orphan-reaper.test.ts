@@ -314,7 +314,7 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
   }, 60_000 * MAX_LOAD_SCALE);
 
   it("cleanup throws and KEEPS the root when the server cannot be verified stopped (a starved server)", async () => {
-    const scaffold = prepareHermeticEnv();
+    const scaffold = prepareHermeticEnv({ tmuxStopOptions: { commandTimeoutMs: 750, graceMs: 1_000 } });
     cleanups.push(() => scaffold.cleanup());
     const server = await startScaffoldTmuxServer(scaffold);
     process.kill(server.pid, "SIGSTOP");
@@ -329,7 +329,7 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
   }, 90_000 * MAX_LOAD_SCALE);
 
   it("the trusted scaffold (under the real home) keeps its base too when the server cannot be verified stopped", async () => {
-    const scaffold = prepareTrustedHermeticEnv();
+    const scaffold = prepareTrustedHermeticEnv({ tmuxStopOptions: { commandTimeoutMs: 750, graceMs: 1_000 } });
     const base = path.dirname(scaffold.root);
     cleanups.push(() => scaffold.cleanup());
     const server = await startScaffoldTmuxServer(scaffold);
@@ -522,7 +522,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
       const { bin, pidFile } = fakeRig(dir, { ignoreTerm });
       const scaffold = prepareHermeticEnv();
       cleanups.push(() => scaffold.cleanup());
-      const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
+      const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500, tmuxStopCommandTimeoutMs: 750 });
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
       killGroup(pid);
       expect(processAlive(pid), "positive control: the fake daemon runs before stop").toBe(true);

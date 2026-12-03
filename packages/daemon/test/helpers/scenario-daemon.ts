@@ -77,6 +77,8 @@ export interface SpawnScenarioDaemonOptions {
   timeoutMs?: number;
   /** How long `stop()` waits for the daemon to exit after `rig daemon stop`, and again after each signal it then sends (ms). */
   stopGraceMs?: number;
+  /** Test seam: per-command timeout (ms) when verifying the scaffold's tmux server is stopped. Default: `Math.max(5_000, 2 * stopGraceMs)`. */
+  tmuxStopCommandTimeoutMs?: number;
 }
 
 /** A free port on 127.0.0.1 for a scenario daemon to bind, claimed for this test process (test-ports.ts, workspaces-o9o.81). */
@@ -197,8 +199,8 @@ export async function spawnScenarioDaemon(
   // process that binds the port during one of the helper's own calls is not told apart from the daemon (both reported, not
   // hidden).
   const homeEntry = `OPENRIG_HOME=${scaffold.openrigHome}`;
-  // Bounds for stopping the scaffold's tmux server: each tmux command gets at least 5 s, so a loaded host is not read as a starved one.
-  const tmuxStop = { commandTimeoutMs: Math.max(5_000, 2 * stopGraceMs), graceMs: stopGraceMs };
+  // Bounds for stopping the scaffold's tmux server: each tmux command gets at least 5 s by default, so a loaded host is not read as a starved one.
+  const tmuxStop = { commandTimeoutMs: opts.tmuxStopCommandTimeoutMs ?? Math.max(5_000, 2 * stopGraceMs), graceMs: stopGraceMs };
   // The start time comes from /proc where there is one, not from ps: ps's can be up to two seconds early on Linux (OF-219).
   const inWindow = (id: ProcessIdentity) => windows.some((w) => startedWithin(id, w.from, w.to));
   const discover = (envScan: boolean): ProcessIdentity[] => {

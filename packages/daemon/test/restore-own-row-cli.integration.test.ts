@@ -100,7 +100,7 @@ async function adviseAndDown(t: ReturnType<typeof useRig>, downExit: number, col
 }
 
 for (const damage of DAMAGE) {
-  describe.runIf(HC)(`OF-36 rig seat launch's advice, ${damage.kind}, no spec, with a snapshot taken before the break: the named rig down + rig up heals`, () => {
+  describe.runIf(HC).concurrent(`OF-36 rig seat launch's advice, ${damage.kind}, no spec, with a snapshot taken before the break: the named rig down + rig up heals`, () => {
     const t = useRig({ recordSpec: false });
     it("typed from the refusal", async () => {
       const before = await t.rig(["snapshot", (t.sql<{ id: string }>("SELECT id FROM rigs WHERE name = ?", rigName)[0]!).id]);
@@ -119,7 +119,7 @@ for (const damage of DAMAGE) {
     }, 400_000 * MAX_LOAD_SCALE);
   });
 
-  describe.runIf(HC)(`OF-36 rig seat launch's advice, ${damage.kind}, no spec, no snapshot before the break: the named rig up refuses only this seat`, () => {
+  describe.runIf(HC).concurrent(`OF-36 rig seat launch's advice, ${damage.kind}, no spec, no snapshot before the break: the named rig up refuses only this seat`, () => {
     const t = useRig({ recordSpec: false });
     it("typed from the refusal", async () => {
       expect(t.snapshotCount(), "control: no snapshot was taken before the break").toBe(0);
@@ -135,7 +135,7 @@ for (const damage of DAMAGE) {
 }
 
 for (const recordSpec of [false, true]) {
-  describe.runIf(HC)(`OF-36 a plain rig up --existing, ${recordSpec ? "spec recorded" : "no spec"}, no usable copy: refused before it starts anything; restore-check says the same; the named remedy`, () => {
+  describe.runIf(HC).concurrent(`OF-36 a plain rig up --existing, ${recordSpec ? "spec recorded" : "no spec"}, no usable copy: refused before it starts anything; restore-check says the same; the named remedy`, () => {
     const t = useRig({ recordSpec });
     it("typed from the check and the refusal", async () => {
       t.policyFresh("dev.impl");
@@ -179,7 +179,7 @@ for (const recordSpec of [false, true]) {
   });
 }
 
-describe.runIf(HC)("OF-36 a listed seat, spec recorded, --startup-from stored, no usable copy: the named rig seat launch --fresh heals", () => {
+describe.runIf(HC).concurrent("OF-36 a listed seat, spec recorded, --startup-from stored, no usable copy: the named rig seat launch --fresh heals", () => {
   const t = useRig({ recordSpec: true });
   it("typed from the seat's refusal", async () => {
     // The sibling must come back running: `rig seat launch` refuses on the transport probe when the seat host cannot
@@ -199,7 +199,7 @@ describe.runIf(HC)("OF-36 a listed seat, spec recorded, --startup-from stored, n
   }, 400_000 * MAX_LOAD_SCALE);
 });
 
-describe.runIf(HC)("N-C2 N6: the recorded spec is gone and the saved row cannot be used: the refusal does not offer --startup-from stored", () => {
+describe.runIf(HC).concurrent("N-C2 N6: the recorded spec is gone and the saved row cannot be used: the refusal does not offer --startup-from stored", () => {
   const t = useRig({ recordSpec: true });
   it("typed", async () => {
     t.corrupt("startup_actions_json", BAD_ACTION);
@@ -218,7 +218,7 @@ describe.runIf(HC)("N-C2 N6: the recorded spec is gone and the saved row cannot 
 });
 
 // OF-36 Q2 (Jim, 2026-10-20): `--startup-from snapshot:<id>`, typed from the advice that names it.
-describe.runIf(HC)("OF-36 Q2 the advice's snapshot route: rig seat launch --fresh --stop --startup-from snapshot:<id> heals only this seat", () => {
+describe.runIf(HC).concurrent("OF-36 Q2 the advice's snapshot route: rig seat launch --fresh --stop --startup-from snapshot:<id> heals only this seat", () => {
   const t = useRig({ recordSpec: false });
   it("typed from the refusal", async () => {
     const snap = await t.rig(["snapshot", (t.sql<{ id: string }>("SELECT id FROM rigs WHERE name = ?", rigName)[0]!).id]);
@@ -236,7 +236,7 @@ describe.runIf(HC)("OF-36 Q2 the advice's snapshot route: rig seat launch --fres
   }, 400_000 * MAX_LOAD_SCALE);
 });
 
-describe.runIf(HC)("OF-36 Q2 rig up --existing --fresh <seat> --startup-from snapshot:<id>, and the refusals", () => {
+describe.runIf(HC).concurrent("OF-36 Q2 rig up --existing --fresh <seat> --startup-from snapshot:<id>, and the refusals", () => {
   const t = useRig({ recordSpec: false });
   it("typed", async () => {
     const bad = await t.run(`rig seat launch '${impl}' --fresh --stop --startup-from snapshot: --reason x --json`);
@@ -262,7 +262,7 @@ describe.runIf(HC)("OF-36 Q2 rig up --existing --fresh <seat> --startup-from sna
 });
 
 // Review F1 (4728c079): every route restore-check's remediation names for a listed seat restore would refuse, typed.
-describe.runIf(HC)("OF-36 F1 no spec, no usable copy: the check does not offer leaving the seat out; the routes it names hold", () => {
+describe.runIf(HC).concurrent("OF-36 F1 no spec, no usable copy: the check does not offer leaving the seat out; the routes it names hold", () => {
   const t = useRig({ recordSpec: false });
   it("typed from the check", async () => {
     t.policyFresh("dev.impl");
@@ -289,7 +289,7 @@ describe.runIf(HC)("OF-36 F1 no spec, no usable copy: the check does not offer l
 });
 
 for (const route of ["snapshot", "leave-out"] as const) {
-  describe.runIf(HC)(`OF-36 F1 spec gone, a usable older copy: the check's ${route} route starts the seat`, () => {
+  describe.runIf(HC).concurrent(`OF-36 F1 spec gone, a usable older copy: the check's ${route} route starts the seat`, () => {
     const t = useRig({ recordSpec: true });
     it("typed from the check", async () => {
       t.policyFresh("dev.impl");
@@ -314,7 +314,7 @@ for (const route of ["snapshot", "leave-out"] as const) {
 // Re-check G1 (5ffd9b97): a restore run with --startup-from snapshot:<id> must not hand that id to another seat unless
 // the snapshot holds a copy that seat can use. dev.qa stops awaiting a decision (the stub has no resume token).
 for (const qaCopy of ["broken", "usable"] as const) {
-  describe.runIf(HC)(`OF-36 G1 --startup-from snapshot:<id>, dev.qa's copy in that snapshot is ${qaCopy}: the command printed for dev.qa holds`, () => {
+  describe.runIf(HC).concurrent(`OF-36 G1 --startup-from snapshot:<id>, dev.qa's copy in that snapshot is ${qaCopy}: the command printed for dev.qa holds`, () => {
     const t = useRig({ recordSpec: false });
     it("typed from dev.qa's restore error", async () => {
       t.policyFresh("dev.impl");
