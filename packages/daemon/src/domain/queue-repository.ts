@@ -58,7 +58,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { storedInstantMs, storedInstantOf } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -3080,7 +3080,7 @@ export class QueueRepository {
       parkWake = { kind: "blocker", ref: effectiveBlockedOn };
     }
 
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const fromState = qitem.state;
 
     // 0.5.1-53 Atom 1b(i) — clear-on-exit. blocked_on is set EXPLICITLY, not COALESCE'd:
@@ -3099,30 +3099,10 @@ export class QueueRepository {
       explicitKind: input.ownerNotificationKind,
     });
 
-    this.db
-      .prepare(
-        `UPDATE queue_items
-           SET state = ?,
-               ts_updated = ?,
-               closure_reason = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_reason) END,
-               closure_target = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_target) END,
-               handed_off_to = COALESCE(?, handed_off_to),
-               blocked_on = ?
-         WHERE qitem_id = ?`
-      )
-      .run(
-        input.state,
-        ts,
-        isReopen ? 1 : 0,
-        validation.closureReason,
-        validation.closureReason,
-        isReopen ? 1 : 0,
-        validation.closureTarget,
-        validation.closureTarget,
-        input.handedOffTo ?? null,
-        nextBlockedOn,
-        input.qitemId
-      );
+    this.items.updateStateAndClosure(input.qitemId, {
+      state: input.state, updatedAt: ts, reopen: isReopen, closureReason: validation.closureReason,
+      closureTarget: validation.closureTarget, handedOffTo: input.handedOffTo ?? null, blockedOn: nextBlockedOn,
+    });
 
     this.clearActiveClosure(input.qitemId, input.state);
 

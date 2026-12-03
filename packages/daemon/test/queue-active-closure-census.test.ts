@@ -27,9 +27,9 @@ function census(text: string): Record<string, number> {
 }
 
 it("classifies every queue state SQL writer and requires the active closure invariant", () => {
-  const expected = { claim: 2, unclaim: 1, updateInTransactionalContext: 1, releaseClaimsByGeneration: 1 };
+  const expected = { claim: 2, unclaim: 1, releaseClaimsByGeneration: 1 };
   expect(census(source)).toEqual(expected);
-  expect(census(adapter)).toEqual({ recordHandoff: 1, resumeBlockedItem: 1 });
+  expect(census(adapter)).toEqual({ recordHandoff: 1, updateStateAndClosure: 1, resumeBlockedItem: 1 });
   for (const name of ["handoff", "handoffAndComplete", "closeCrossHostHandoffSource"]) {
     const method = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true).statements.flatMap(node => ts.isClassDeclaration(node) ? [...node.members] : []).find(node => ts.isMethodDeclaration(node) && node.name.getText() === name);
     expect(method?.getText()).toContain("this.items.recordHandoff(");
@@ -46,6 +46,9 @@ it("classifies every queue state SQL writer and requires the active closure inva
       }
       collect(node);
       expect(calls, node.name.getText(file)).toHaveLength(1);
+      if (node.name.getText(file) === "updateInTransactionalContext") {
+        expect(node.getText(file)).toContain("this.items.updateStateAndClosure(");
+      }
       if (node.name.getText(file) === "propagateBlockerCompletion") {
         const writes: ts.CallExpression[] = [];
         function findWrite(child: ts.Node): void {

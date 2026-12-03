@@ -20,6 +20,17 @@ export interface WaitingItem {
  * The Queue aggregate's item port (workspaces-m0u9, DDD review F001): item facts and narrow wake-aggregate writes that the
  * transition and wake ports do not answer. Implemented over the repository's own connection (assertQueuePortsShare).
  */
+/** Values of one validated Queue state change; the adapter preserves stored-field semantics. */
+export interface QueueStateWrite {
+  state: QueueState;
+  updatedAt: Instant;
+  reopen: boolean;
+  closureReason: string | null;
+  closureTarget: string | null;
+  handedOffTo: string | null;
+  blockedOn: string | null;
+}
+
 /** Queue-owned facts for a destination's currently active work. */
 export interface CurrentQueueItem {
   qitemId: QitemId;
@@ -200,6 +211,8 @@ export interface QueueItems {
   clearActiveClosure(id: QitemId): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
+  /** Persist a validated state and closure update in the caller's transaction. */
+  updateStateAndClosure(id: QitemId, change: QueueStateWrite): void;
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */

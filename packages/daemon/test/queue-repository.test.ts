@@ -72,6 +72,25 @@ describe("QueueRepository", () => {
     expect(writer).toHaveBeenCalledOnce();
   });
 
+  it.each([false, true])("delegates the state writer and rolls back a persisted failure (reopen: %s)", async (reopen) => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    if (reopen) repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "canceled" });
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const original = repo["items"].updateStateAndClosure.bind(repo["items"]);
+    const write = vi.spyOn(repo["items"], "updateStateAndClosure").mockImplementation((...args) => { original(...args); throw new Error("state writer failed"); });
+    expect(() => repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "in-progress", ...(reopen ? { reopen: true, transitionNote: "resume" } : {}) })).toThrow("state writer failed");
+    expect(write).toHaveBeenCalledWith(item.qitemId, expect.objectContaining({ state: "in-progress", reopen, blockedOn: null }));
+    expect(repo.getById(item.qitemId)!.state).toBe(reopen ? "canceled" : "pending");
+    expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+  });
+
+  it("rejects an invalid closure before calling the state writer", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const write = vi.spyOn(repo["items"], "updateStateAndClosure");
+    expect(() => repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "pending", closureReason: "no-follow-on" })).toThrow();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it("delegates closure clearing only for active states", () => {
     const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
     const id = mintQitemId("fixture");

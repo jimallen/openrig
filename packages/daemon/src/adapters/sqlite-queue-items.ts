@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
@@ -49,6 +50,17 @@ export class SqliteQueueItems implements QueueItems {
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void {
     this.db.prepare(`UPDATE queue_items SET state = ?, ts_updated = ?, handed_off_to = ?, closure_reason = 'handed_off_to', closure_target = ? WHERE qitem_id = ?`)
       .run(state, updatedAt, destination, closureTarget, id);
+  }
+
+  updateStateAndClosure(id: QitemId, change: QueueStateWrite): void {
+    this.db.prepare(`UPDATE queue_items
+           SET state = ?, ts_updated = ?,
+               closure_reason = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_reason) END,
+               closure_target = CASE WHEN ? THEN ? ELSE COALESCE(?, closure_target) END,
+               handed_off_to = COALESCE(?, handed_off_to), blocked_on = ?
+         WHERE qitem_id = ?`)
+      .run(change.state, change.updatedAt, change.reopen ? 1 : 0, change.closureReason, change.closureReason,
+        change.reopen ? 1 : 0, change.closureTarget, change.closureTarget, change.handedOffTo, change.blockedOn, id);
   }
 
   clearActiveClosure(id: QitemId): void {
