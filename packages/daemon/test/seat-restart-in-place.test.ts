@@ -838,14 +838,16 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
   it("a relaunch whose app-server does not start is incomplete, and says the seat did not fall back to paste", async () => {
     const w = world({ shape: "socket_backed", hc: {}, launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ ok: true, outcome: "incomplete", paneShape: "socket_backed",
-      remainingStep: expect.stringContaining("did not fall back to paste") });
-    expect(result).toMatchObject({ remainingStep: expect.stringContaining("run/app-server.log") });
+    const step = (r: object): string => ("remainingStep" in r && typeof r.remainingStep === "string" ? r.remainingStep : "");
+    expect(result).toMatchObject({ ok: true, outcome: "incomplete", paneShape: "socket_backed" });
+    expect(step(result)).toContain("did not fall back to paste");
+    expect(step(result)).toContain("run/app-server.log");
     // Control: the paste-shaped script seat's incomplete step carries no socket wording.
     const paste = await world({ shape: "script_backed", hc: {}, launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } })
       .service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(paste).toMatchObject({ outcome: "incomplete" });
-    expect((paste as { remainingStep?: string }).remainingStep).not.toContain("paste");
+    expect(step(paste)).not.toBe("");
+    expect(step(paste)).not.toContain("paste");
   });
 
   // Measured on a real first launch (kox5/probe, Codex 0.166.0): the thread is logged by the seat's app-server, under the source
