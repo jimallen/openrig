@@ -27,7 +27,7 @@ import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-re
 import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../../daemon/src/adapters/sqlite-session-records.js";
 import { SqliteSeatStartupFacts } from "../../daemon/src/adapters/sqlite-seat-startup-facts.js";
-import { SeatIdentityStore } from "../../daemon/src/domain/seat-identity-store.js";
+import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../../daemon/src/adapters/sqlite-seat-identity-verdicts.js";
 import { AgentActivityStore } from "../../daemon/src/domain/agent-activity-store.js";
 
 import { sessionAdminRoutes } from "../../daemon/src/routes/sessions.js";
@@ -91,7 +91,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,
     });
-    const clear = new SeatAttentionReconciler({ startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), tmux, listProcesses,
+    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus, sessionNames: new SqliteSessionNameLookup(db) }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
