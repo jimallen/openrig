@@ -13,6 +13,10 @@ export class SqliteQueueItems implements QueueItems {
     return handle === this.db;
   }
 
+  withReadSnapshot<T>(read: () => T): T {
+    return this.db.transaction(read)();
+  }
+
   hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean {
     return this.db.prepare(`SELECT 1 FROM queue_items s
           WHERE (s.qitem_id = ? OR s.destination_session = ?) AND s.qitem_id != ?
@@ -130,6 +134,14 @@ export class SqliteQueueItems implements QueueItems {
 
   setMintingGeneration(qitemId: QitemId, generation: string): void {
     this.db.prepare("UPDATE queue_items SET minting_generation_uuid = ? WHERE qitem_id = ?").run(generation, qitemId);
+  }
+
+  recentActiveIdsForDestination(destination: string, limit: number): QitemId[] {
+    const rows = this.db.prepare(`SELECT qitem_id FROM queue_items
+      WHERE destination_session = ? AND state IN ('pending','in-progress','blocked')
+      ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`)
+      .all(destination, limit) as Array<{ qitem_id: string }>;
+    return rows.map((row) => mintQitemId(row.qitem_id));
   }
 
   countDestinationState(destination: string, state: string): number {

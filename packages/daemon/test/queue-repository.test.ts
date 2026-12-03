@@ -47,6 +47,22 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
+    const first = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "first", nudge: false });
+    const second = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "second", nudge: false });
+    const snapshot = vi.spyOn(repo["items"], "withReadSnapshot");
+    const reader = vi.spyOn(repo["items"], "recentActiveIdsForDestination").mockImplementation(() => {
+      expect(db.inTransaction).toBe(true);
+      return [second.qitemId, first.qitemId];
+    });
+    const view = repo.whoami("bob@rig", { recentLimit: 2 });
+    expect(reader).toHaveBeenCalledWith("bob@rig", 2);
+    expect(snapshot).toHaveBeenCalledOnce();
+    expect(view.asDestination.recent.map((item) => [item.qitemId, item.body])).toEqual([[second.qitemId, "second"], [first.qitemId, "first"]]);
+    reader.mockImplementation(() => { throw new Error("recent destination failed"); });
+    expect(() => repo.whoami("bob@rig")).toThrow("recent destination failed");
+  });
+
   it.each(["handoff", "complete", "cross-host"] as const)("handoff closure %s delegates and rolls back a failing write", async (kind) => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
     const before = repo.transitionLog.listForQitem(item.qitemId).length;
@@ -963,6 +979,16 @@ describe("QueueRepository", () => {
   });
 
   describe("R1 whoami", () => {
+    it("keeps recent projection and binary tie order with the clamped limit", async () => {
+      const a = await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: "alpha", nudge: false });
+      const b = await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: "beta", nudge: false });
+      db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id IN (?, ?)").run("2026-01-01T00:00:00.000Z", a.qitemId, b.qitemId);
+      const expected = [a, b].sort((x, y) => Buffer.compare(Buffer.from(y.qitemId), Buffer.from(x.qitemId)));
+      expect(repo.whoami("bob@r", { recentLimit: 0 }).asDestination.recent.map((item) => [item.qitemId, item.body]))
+        .toEqual([[expected[0]!.qitemId, expected[0]!.body]]);
+      expect(repo.whoami("bob@r", { recentLimit: 999 }).asDestination.recent.map((item) => item.qitemId))
+        .toEqual(expected.map((item) => item.qitemId));
+    });
     it("returns counts + recent active qitems for the destination session", async () => {
       const a = await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: "1" });
       await repo.create({ sourceSession: "x@r", destinationSession: "bob@r", body: "2" });

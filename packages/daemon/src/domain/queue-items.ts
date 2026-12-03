@@ -239,6 +239,10 @@ export interface QueueItems {
   setMintingGeneration(qitemId: QitemId, generation: string): void;
   /** Counts for exact Queue participants and persisted state values. */
   countDestinationState(destination: string, state: string): number;
+  /** Active work for one destination, newest update first, in stable store order. */
+  recentActiveIdsForDestination(destination: string, limit: number): QitemId[];
+  /** Read related Queue facts from one consistent store snapshot. */
+  withReadSnapshot<T>(read: () => T): T;
   countDestinationStates(destination: string, states: readonly string[]): number;
   countSource(source: string): number;
   /** Human-routed active candidates, optionally prefiltered by tag, in store order. */

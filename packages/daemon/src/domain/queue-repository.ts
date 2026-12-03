@@ -2468,15 +2468,8 @@ export class QueueRepository {
   } {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
     const countByState = (state: string): number => this.items.countDestinationState(session, state);
-    const recent = this.db
-      .prepare(
-        `SELECT * FROM queue_items
-          WHERE destination_session = ?
-            AND state IN ('pending','in-progress','blocked')
-          ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC
-          LIMIT ?`
-      )
-      .all(session, limit) as QueueItemRow[];
+    // Keep the selected rows on one read snapshot, as the former single SELECT did.
+    const recent = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.rowById(id)!));
     const sourceTotal = this.items.countSource(session);
     return {
       session,
@@ -3534,10 +3527,14 @@ export class QueueRepository {
     })();
   }
 
-  getById(qitemId: QitemId): QueueItem | null {
-    const row = this.db
+  private rowById(qitemId: QitemId): QueueItemRow | undefined {
+    return this.db
       .prepare("SELECT * FROM queue_items WHERE qitem_id = ?")
       .get(qitemId) as QueueItemRow | undefined;
+  }
+
+  getById(qitemId: QitemId): QueueItem | null {
+    const row = this.rowById(qitemId);
     if (!row) return null;
     const item = this.rowToItem(row);
     // OPR.0.5.6.14 — the row FACE answers "did it reach them" in one read for
