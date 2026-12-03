@@ -545,6 +545,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codex: (name, node) => {
       const current = sessionNameLookup.latest(name);
       if (!current || current.nodeId !== node) return null;
+      const session = sessionRecords.latestSessionOf(node);
+      // A claimed process may use a different Codex home, which this row does not record.
+      if (!session || session.id !== current.id || session.origin !== "launched") return null;
       const token = sessionRecords.resumeTokenOf(current.id);
       return token ? contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, name)) : null;
     },

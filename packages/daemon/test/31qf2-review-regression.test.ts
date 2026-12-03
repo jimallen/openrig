@@ -50,6 +50,10 @@ it("uses the current Codex seat home even when the shared home has a conflicting
     fs.writeFileSync(otherRecord, "different shared data");
     populate(sharedHome, otherRecord);
     expect(await read()).toEqual({ state: "known", bytes: 7 });
+    forceSessionStatus(daemon.deps.sessionRegistry, current.id, "exited");
+    const claimed = daemon.deps.sessionRegistry.registerClaimedSession(node.id, name);
+    daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("qa-thread", claimed.id);
+    expect(await read()).toEqual({ state: "unknown", reason: "no record path" });
   } finally {
     daemon?.db.close();
     if (prior === undefined) delete process.env.CODEX_HOME;
