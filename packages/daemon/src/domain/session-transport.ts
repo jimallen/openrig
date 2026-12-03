@@ -1732,6 +1732,12 @@ export class SessionTransport {
     // A person's answer to a prompt writes no row: it can be a credential, and it is audited, not delivered.
     if (opts?.submitOnly || opts?.dangerouslyInteract || opts?.ownsOutboxRow || opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) return this.attempt(sessionName, text, opts);
     if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) {
+      for (const id of opts.committedOutboxIds) {
+        const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
+        if (prior?.deliveryState === "indeterminate" && prior.deliveryPath === "native" && prior.ackEvidence === "native_unconfirmed") {
+          return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+        }
+      }
       for (const id of opts.committedOutboxIds) this.outboxPorts.outbox.countAttempt(id);
       return this.attempt(sessionName, text, opts);
     }
@@ -1753,6 +1759,10 @@ export class SessionTransport {
     if (accepted.kind === "conflict") {
       return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
     }
+    const priorNative = ledger.recorded(accepted.id);
+    if (priorNative?.deliveryState === "indeterminate" && priorNative.deliveryPath === "native" && priorNative.ackEvidence === "native_unconfirmed") {
+      return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+    }
     ledger.beginAttempt(accepted.id);
     // Direct on a seat the pump serves: this send is the row's one driver, so a crash must not leave it open to the pump.
     if (handOff) this.outboxPorts.outbox.closeMessageState(accepted.id);
@@ -1768,7 +1778,12 @@ export class SessionTransport {
       return { ok: true, sessionName, sent: false, verified: false, outcome: "retained", outboxIds: [accepted.id],
         reason: "target_ambiguous", warning: "Accepted for the recorded node; target ambiguity prevented delivery, so the message remains pending." };
     }
-    ledger.settle(accepted.id, result, { keepOpenOnRefusal: opts?.keepRowOpenOnRefusal });
+    try {
+      ledger.settle(accepted.id, result, { keepOpenOnRefusal: opts?.keepRowOpenOnRefusal });
+    } catch (error) {
+      if (result.path === "native") return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+      throw error;
+    }
     return result;
   }
 
@@ -1850,6 +1865,13 @@ export class SessionTransport {
 
   /** One attempt: the guards, the native inbox or the typing guard, then the write. */
   private async attempt(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
+    const priorIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
+    for (const id of priorIds) {
+      const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
+      if (prior?.deliveryState === "indeterminate" && prior.deliveryPath === "native" && prior.ackEvidence === "native_unconfirmed") {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+      }
+    }
     let nativeWritePossible = false;
         // Native comms step 3: a message to an eligible Claude seat, from anyone, goes to its inbox socket. It types nothing
     // into the pane, so the typing guard and the prompt refusal do not apply (a queued message cannot approve a prompt and

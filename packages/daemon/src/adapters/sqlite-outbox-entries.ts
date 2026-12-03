@@ -350,24 +350,32 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return this.getByIdOrThrow(outboxId);
   }
 
-  // ── Native comms step 3 (migration 118): a native row is claimed (`sending`, native / native_written, with its nonce
-  // and claim time) BEFORE the socket write, settled by the receiver's ack or by the deadline sweeper, and never moved
-  // by the drain's finalize or by startup reconciliation (both act on non-native rows only).
+  // A native claim begins indeterminate before the socket write. A completed write may enter the native sweep;
+  // an interrupted claim remains visible and ackable without a fallback that could duplicate delivery.
 
   /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
    *  is in any other state, already native, or the database lacks migration 118. */
   claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath: string | null = null): boolean {
     if (!this.hasNativeColumns()) return false;
-    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending', delivery_path = 'native', ack_evidence = 'native_written',
-        ack_detail = NULL, native_nonce = ?, native_written_at = ?, native_transcript_path = ?
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'indeterminate', delivery_path = 'native', ack_evidence = 'native_unconfirmed',
+        ack_detail = 'write_in_flight', native_nonce = ?, native_written_at = ?, native_transcript_path = ?
       WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND delivery_path IS NOT 'native'`).run(nonce, writtenAt, transcriptPath, outboxId).changes === 1;
   }
 
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
   isNativePending(outboxId: string): boolean {
     if (!this.hasNativeColumns()) return false;
-    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_state = 'sending' AND delivery_path = 'native'
-      AND ack_evidence = 'native_written'`).get(outboxId) !== undefined;
+    return this.db.prepare(`SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND delivery_path = 'native' AND
+      ((delivery_state = 'sending' AND ack_evidence = 'native_written') OR
+       (delivery_state = 'indeterminate' AND ack_evidence = 'native_unconfirmed'))`).get(outboxId) !== undefined;
+  }
+
+  /** A full socket write is the only evidence that permits the normal native sweep. */
+  completeNativeWrite(outboxId: string): boolean {
+    if (!this.hasNativeColumns()) return false;
+    return this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending', ack_evidence = 'native_written', ack_detail = 'write_complete'
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'native'
+        AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'`).run(outboxId).changes === 1;
   }
 
   /** Review F2: the next free per-attempt id for a repeat of a settled id: `<id>.r<n>`. */
@@ -381,11 +389,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
    *  to `sending`, unlabelled, for the caller's tmux path. */
   releaseNativeClaim(outboxId: string, created: boolean): void {
     if (created) {
-      this.db.prepare(`DELETE FROM outbox_entries WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`).run(outboxId);
+      this.db.prepare(`DELETE FROM outbox_entries WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'`).run(outboxId);
       return;
     }
-    this.db.prepare(`UPDATE outbox_entries SET delivery_path = NULL, ack_evidence = NULL, ack_detail = NULL, native_nonce = NULL, native_written_at = NULL
-      WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`).run(outboxId);
+    this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'sending', delivery_path = NULL, ack_evidence = NULL, ack_detail = NULL, native_nonce = NULL, native_written_at = NULL
+      WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'`).run(outboxId);
   }
 
   /** The receiver's UserPromptSubmit echoed the row's marker (id, nonce, at the row's destination seat). Outcomes:
@@ -424,8 +432,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
     return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
-      WHERE outbox_id = ? AND delivery_state = 'sending' AND ack_evidence = 'native_written'`)
-      .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
+      WHERE outbox_id = ? AND ((delivery_state = 'sending' AND ack_evidence = 'native_written') OR
+        (? = 'indeterminate' AND delivery_state = 'indeterminate' AND delivery_path = 'native' AND ack_evidence = 'native_unconfirmed' AND ack_detail = 'write_in_flight'))`)
+      .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId, state).changes === 1;
   }
 
   /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */

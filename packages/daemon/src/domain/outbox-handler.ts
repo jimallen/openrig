@@ -304,6 +304,8 @@ export interface OutboxCustody {
   /** Claims a pending row, or a wake row the drain already moved to `sending`, for a native write. False when the row
    *  is in any other state, already native, or the database lacks migration 118. */
   claimNative(outboxId: string, nonce: string, writtenAt: string, transcriptPath?: string | null): boolean;
+  /** Marks an in-flight native claim as completely written, without overwriting an acknowledgement. */
+  completeNativeWrite(outboxId: string): boolean;
   /** Review F2: whether a row is a native write still awaiting its ack (a repeat of its id coalesces onto it). */
   isNativePending(outboxId: string): boolean;
   /** Review F2: the next free per-attempt id for a repeat of a settled id: `<id>.r<n>`. */

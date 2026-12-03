@@ -474,26 +474,30 @@ export class ClaudeNativeInbox {
     // ncomms-3d: the sender's seat name, so Claude Code labels the message with it instead of "unknown".
     const content = (input.endpoint.name_envelope === 1 ? nameEnvelope(input.senderSession, plain) : null) ?? plain;
     const acks = claimed.map((c) => new Promise<void>((resolve) => this.waiters.set(c.id, resolve)));
-    input.beforeWrite?.();
-    const written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
-    if (written === "none") {
-      for (const c of claimed) this.waiters.delete(c.id);
-      this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.releaseNativeClaim(c.id, c.created); })();
-      return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
-    }
-    if (written === "partial") {
-      for (const c of claimed) {
-        this.waiters.delete(c.id);
-        if (this.deps.outbox.settleNative(c.id, "indeterminate", { path: "native", evidence: "native_unconfirmed", detail: "write_partial" })) {
-          this.notify(c.id, { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "write_partial" });
-        }
+    try {
+      input.beforeWrite?.();
+      const written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
+      if (written === "none") {
+        this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.releaseNativeClaim(c.id, c.created); })();
+        return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
       }
-      return { kind: "written", write: "partial", outboxIds: claimed.map((c) => c.id), acked: false };
+      if (written === "partial") {
+        for (const c of claimed) {
+          if (this.deps.outbox.settleNative(c.id, "indeterminate", { path: "native", evidence: "native_unconfirmed", detail: "write_partial" })) {
+            this.notify(c.id, { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "write_partial" });
+          }
+        }
+        return { kind: "written", write: "partial", outboxIds: claimed.map((c) => c.id), acked: false };
+      }
+      const all = Promise.all(acks).then(() => true);
+      const acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
+      // Publish completion only after all fallible work, atomically for a group.
+      // Until then even a fully written socket remains unsafe to retry after a crash.
+      this.deps.db.transaction(() => { for (const c of claimed) this.deps.outbox.completeNativeWrite(c.id); })();
+      return { kind: "written", write: "all", outboxIds: claimed.map((c) => c.id), acked };
+    } finally {
+      for (const c of claimed) this.waiters.delete(c.id);
     }
-    const all = Promise.all(acks).then(() => true);
-    const acked = await Promise.race([all, this.sleep(this.ackWindowMs).then(() => false)]);
-    for (const c of claimed) this.waiters.delete(c.id);
-    return { kind: "written", write: "all", outboxIds: claimed.map((c) => c.id), acked };
   }
 
   /** The pump's write: one line, its marker already in the text. No row moves here: only the gate says it arrived, and a completed write
@@ -544,6 +548,15 @@ export class ClaudeNativeInbox {
     for (const row of pending) {
       const writtenAt = Date.parse(row.nativeWrittenAt ?? "");
       if (!Number.isFinite(writtenAt) || now - writtenAt < this.deadlineMs) continue;
+      // Older versions marked the claim as native_written before the socket call.
+      // Without a completion marker that write may have been partial or interrupted.
+      if (row.ackDetail !== "write_complete") {
+        if (this.deps.outbox.settleNative(row.outboxId, "indeterminate", { path: "native", evidence: "native_unconfirmed", detail: "legacy_write_unknown" })) {
+          this.notify(row.outboxId, { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "legacy_write_unknown" });
+          settled.push({ outboxId: row.outboxId, state: "indeterminate", evidence: "native_unconfirmed" });
+        }
+        continue;
+      }
       const fate = this.deps.seatDirectory.fate(row.destinationSession, {
         generation: row.occupantGeneration ?? null, acceptedAt: storedInstantOf(row.tsDispatched), admitted: row.targetNode,
         previousOccupant: row.previousOccupant, guardNodeId: row.guardBinding?.nodeId ?? null,
@@ -583,10 +596,11 @@ export class ClaudeNativeInbox {
           settled.push({ outboxId: row.outboxId, state: "delivered", evidence: "native_transcript" });
           continue;
         }
-        this.deps.outbox.settleNative(row.outboxId, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" });
-        this.notify(row.outboxId, { kind: "failing_over", evidence: "native_unconfirmed", detail: "boundary_without_ack" });
-        settled.push({ outboxId: row.outboxId, state: "failed", evidence: "native_unconfirmed" });
-        failedOver.push(row);
+        if (this.deps.outbox.settleNative(row.outboxId, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })) {
+          this.notify(row.outboxId, { kind: "failing_over", evidence: "native_unconfirmed", detail: "boundary_without_ack" });
+          settled.push({ outboxId: row.outboxId, state: "failed", evidence: "native_unconfirmed" });
+          failedOver.push(row);
+        }
         continue;
       }
       if (now - writtenAt >= this.hardDeadlineMs) {

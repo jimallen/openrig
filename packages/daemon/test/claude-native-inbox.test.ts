@@ -9,7 +9,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
+import { publicOutboxEntry, WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
   ClaudeNativeInbox, nativeMarker, parseNativeMarkers, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeInboxDeps, type NativeSeatGate, type ProcessRow,
@@ -688,7 +688,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     const beforeWrite = vi.fn();
     f.onWrite = () => {
       expect(beforeWrite).toHaveBeenCalledOnce();
-      idAtWrite = f.outbox.listNativePending()[0]?.outboxId; // the row exists and is claimed when the bytes leave
+      idAtWrite = f.outbox.listForSender(SENDER)[0]?.outboxId; // the in-flight row exists before bytes leave
       const r = row(f.db, idAtWrite!)!;
       setTimeout(() => f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: idAtWrite!, nonce: r.nonce! }] }), 0);
     };
@@ -707,6 +707,66 @@ describe("deliver: the row first, then the write (R1)", () => {
     const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(res).toMatchObject({ kind: "written", acked: false });
     expect(row(f.db, res.outboxIds[0]!)).toMatchObject({ state: "sending", path: "native", evidence: "native_written" });
+  });
+
+  it("legacy native-written claims settle unknown without fallback and remain visible and ackable", async () => {
+    const f = make();
+    const endpoint = await eligible(f);
+    const delivered = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const id = delivered.outboxIds[0]!;
+    f.db.prepare("UPDATE outbox_entries SET ack_detail = NULL WHERE outbox_id = ?").run(id);
+    f.clock.t += 130_000;
+    recordActivity(f.db, "Stop", new Date(f.clock.t).toISOString());
+    const result = f.inbox.sweep();
+    expect(result.fallbacks).toEqual([]);
+    expect(result.settled).toContainEqual({ outboxId: id, state: "indeterminate", evidence: "native_unconfirmed" });
+    expect(row(f.db, id)).toMatchObject({ state: "indeterminate", evidence: "native_unconfirmed", detail: "legacy_write_unknown" });
+    const visible = f.outbox.listForSender(SENDER).find((entry) => entry.outboxId === id);
+    expect(visible).toBeDefined();
+    expect(publicOutboxEntry(visible!)).toMatchObject({ outboxId: id, deliveryState: "indeterminate", ackEvidence: "native_unconfirmed" });
+    const nonce = row(f.db, id)!.nonce!;
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] }).acked).toEqual([id]);
+    expect(row(f.db, id)?.state).toBe("delivered");
+  });
+
+  it("an acknowledgement during the write wins over completion", async () => {
+    const f = make();
+    const endpoint = await eligible(f);
+    f.onWrite = () => {
+      const entry = f.outbox.listForSender(SENDER)[0]!;
+      expect(entry.deliveryState).toBe("indeterminate");
+      expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: entry.outboxId, nonce: entry.nativeNonce! }] }).acked).toEqual([entry.outboxId]);
+    };
+    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    expect(result).toMatchObject({ kind: "written", acked: true });
+    expect(row(f.db, result.outboxIds[0]!)?.state).toBe("delivered");
+  });
+
+  it("a full write followed by an acknowledgement-window error stays indeterminate without fallback", async () => {
+    const f = make({ sleep: () => Promise.reject(new Error("ack wait failed")) });
+    const endpoint = await eligible(f);
+    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, deliveryId: "ack-wait-error" })).rejects.toThrow("ack wait failed");
+    expect(row(f.db, "ack-wait-error")).toMatchObject({ state: "indeterminate", evidence: "native_unconfirmed", detail: "write_in_flight" });
+    f.clock.t += 130_000;
+    recordActivity(f.db, "Stop", new Date(f.clock.t).toISOString());
+    expect(f.inbox.sweep().fallbacks).toEqual([]);
+    const nonce = row(f.db, "ack-wait-error")!.nonce!;
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: "ack-wait-error", nonce }] }).acked).toEqual(["ack-wait-error"]);
+  });
+
+  it("a lost settlement race cannot schedule a fallback", async () => {
+    const f = make();
+    const endpoint = await eligible(f);
+    const result = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const id = result.outboxIds[0]!;
+    recordActivity(f.db, "Stop", new Date(f.clock.t + 1_000).toISOString());
+    f.clock.t += 130_000;
+    const settle = vi.spyOn(f.outbox, "settleNative").mockReturnValueOnce(false);
+    const sweep = f.inbox.sweep();
+    expect(settle).toHaveBeenCalledOnce();
+    expect(sweep.fallbacks).toEqual([]);
+    expect(sweep.settled).toEqual([]);
+    expect(row(f.db, id)?.state).toBe("sending");
   });
 
   it("nothing written → no row is left behind and the caller uses tmux", async () => {

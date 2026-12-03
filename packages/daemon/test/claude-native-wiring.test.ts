@@ -102,18 +102,19 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.claimForDelivery(id);
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString())).toBe(true);
+    expect(outbox.completeNativeWrite(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "render_unconfirmed" });
     expect(outbox.getById(id)).toMatchObject({ deliveryState: "sending", deliveryPath: "native", ackEvidence: "native_written" });
   });
 
-  it("startup reconciliation leaves a native wake row to the sweeper, and still reconciles a tmux one", () => {
+  it("startup reconciliation preserves an uncertain native wake and still reconciles a tmux one", () => {
     const d = db(); const outbox = new OutboxHandler(d);
     const native = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const tmux = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.claimForDelivery(native); outbox.claimForDelivery(tmux);
     outbox.claimNative(native, "b".repeat(24), new Date().toISOString());
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
-    expect(outbox.getById(native)?.deliveryState).toBe("sending");
+    expect(outbox.getById(native)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "native_unconfirmed", ackDetail: "write_in_flight" });
     expect(outbox.getById(tmux)?.deliveryState).toBe("indeterminate");
   });
 
@@ -439,7 +440,10 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const intent = outbox.listForSender("driver@rig1").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
     const native: QueueNudgeTransport = {
       async send(_s, _t, opts) {
-        for (const id of opts?.committedOutboxIds ?? []) outbox.claimNative(id, "f".repeat(24), new Date().toISOString());
+        for (const id of opts?.committedOutboxIds ?? []) {
+          outbox.claimNative(id, "f".repeat(24), new Date().toISOString());
+          outbox.completeNativeWrite(id);
+        }
         return { ok: true, verified: false, path: "native", outcome: "rendered-unconfirmed" };
       },
     };

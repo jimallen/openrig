@@ -225,7 +225,7 @@ describe("a seat message's row", () => {
       const t = transport();
       Object.assign(t, { nativeInbox: {
         eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
-        deliver: async (input: { deliveryId: string }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString()); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
+        deliver: async (input: { deliveryId: string }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString()); outbox.completeNativeWrite(input.deliveryId); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
       } });
       await t.send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", message_state: null, delivery_path: "native" });
