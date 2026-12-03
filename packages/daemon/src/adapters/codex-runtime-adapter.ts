@@ -13,7 +13,7 @@ import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { codexPostureArg, codexPostureDecision } from "./yolo-mode.js";
 import {
-  CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
+  CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSeatProfileHolds, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
   type CodexSeatSocketFiles, type CodexSocketRefusal,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
 import { splitShellWords } from "./hc-runtime-requirements.js";
@@ -755,7 +755,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     });
     if (!profile.ok) return paste(profile.reason);
     if (purpose === "restart") {
-      if (socket.files.readSeatProfile(home) !== profile.toml) return { ok: false, reason: "seat_profile_changed" };
+      if (!codexSeatProfileHolds(profile.toml, socket.files.readSeatProfile(home))) return { ok: false, reason: "seat_profile_changed" };
     } else {
       try { socket.files.writeSeatProfile(home, profile.toml); } catch { return paste("seat_profile_unwritable"); }
     }

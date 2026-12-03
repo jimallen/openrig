@@ -26,7 +26,7 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
-import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, type CodexSocketRelaunch } from "./provider/codex/codex-seat-socket-launch.js";
+import { CODEX_APP_SERVER_THREAD_SOURCES, CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, type CodexSocketRelaunch } from "./provider/codex/codex-seat-socket-launch.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
@@ -83,7 +83,9 @@ export interface ProcessFacts {
 
 export interface InPlaceRestartIo {
   readProcess(pid: number): Promise<ProcessFacts | null>;
-  readThreadId(pid: number, startedAt: string, codexHome: string): Promise<string | undefined>;
+  /** The conversation a Codex process's own native logs name. `of`: a TUI (its own `cli` threads), or a socket seat's app-server, which
+   *  logs its remote TUI's thread (workspaces-kox5, measured: the remote TUI logs none). */
+  readThreadId(pid: number, startedAt: string, codexHome: string, of?: "tui" | "app_server"): Promise<string | undefined>;
   /** `cli_auth_credentials_store` from the home's config.toml: the value, null when unset, undefined when unreadable. */
   readCredentialStore(codexHome: string): string | null | undefined;
   /** stat (never read) of the home's auth.json. */
@@ -499,7 +501,7 @@ export class CodexInPlaceRestart {
     const argvToken = codexCommandResumeToken(process.command);
     let conversationProof: "argv" | "native_logs";
     if (argvToken === token) conversationProof = "argv";
-    else if (argvToken === undefined && startedAt && (await this.io.readThreadId(process.pid, startedAt, codexHome)) === token) conversationProof = "native_logs";
+    else if (argvToken === undefined && (await this.nativeThreadId(process, socket?.server ?? null, codexHome)) === token) conversationProof = "native_logs";
     else return { ok: false, code: "resume_binding_unverified", message: "The running Codex could not be proven to be on the seat's stored conversation (checked: its argv, then its native logs). Nothing was stopped." };
 
     // Pane shape: the pane's root is Codex itself, or a shell whose child chain is Codex.
@@ -656,6 +658,14 @@ export class CodexInPlaceRestart {
   }
 
   /** The seat's Codex in `pane`, null when none can be tied to it, "unavailable" when the process table could not be read. */
+  /** The conversation the running Codex's own native logs name: a TUI's, or for a socket seat its app-server's (the remote TUI logs no
+   *  thread; workspaces-kox5, measured). Gated on the logging process's start time, so a reused pid's rows never count. */
+  private async nativeThreadId(tui: NativeProcessRow, server: NativeProcessRow | null, codexHome: string): Promise<string | undefined> {
+    const logger = server ?? tui;
+    if (!logger.startedAt) return undefined;
+    return this.io.readThreadId(logger.pid, logger.startedAt, codexHome, server ? "app_server" : "tui");
+  }
+
   private async observeCodex(pane: string, token: string | null) {
     let rows: NativeProcessRow[];
     try { rows = await this.listProcessesStrict(); } catch (err) {
@@ -1143,8 +1153,9 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
         return null;
       }
     },
-    async readThreadId(pid, startedAt, codexHome) {
-      return new CodexThreadIdResolver({ host, codexHome, resolveHomeDirByPid }).resolve(pid, startedAt);
+    async readThreadId(pid, startedAt, codexHome, of = "tui") {
+      return new CodexThreadIdResolver({ host, codexHome, resolveHomeDirByPid, ...(of === "app_server" ? { threadSources: CODEX_APP_SERVER_THREAD_SOURCES } : {}) })
+        .resolve(pid, startedAt);
     },
     readCredentialStore(codexHome) {
       // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config

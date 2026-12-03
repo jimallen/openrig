@@ -84,6 +84,9 @@ export class CodexThreadIdResolver {
       defaultHome?: string;
       /** Explicit provider root; never search another home's logs on a miss. */
       codexHome?: string;
+      /** The native `threads.source` values that count as the process's conversation. Default `cli`, a Codex TUI's own threads.
+       *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
+      threadSources?: readonly string[];
       resolveHomeDirByPid?: ResolveHomeDirByPid;
       readFromLogs?: (pid: number, homeDir: string) => string | undefined;
       /** Bounded cache size; oldest-inserted evicts first. Default 256. */
@@ -130,9 +133,10 @@ export class CodexThreadIdResolver {
     // r2 round-4: the identity's start time gates EVERY log read — a retired
     // occupant's rows predate the current occupant's start and never match.
     const minTs = lstartToMinTs(identity);
-    if (this.opts.codexHome) return readCodexThreadIdFromLogs(pid, "", undefined, minTs, this.opts.codexHome);
+    const sources = this.opts.threadSources ?? CLI_THREAD_SOURCES;
+    if (this.opts.codexHome) return readCodexThreadIdFromLogs(pid, "", undefined, minTs, this.opts.codexHome, sources);
     const readFromLogs = this.opts.readFromLogs
-      ?? ((p: number, home: string) => readCodexThreadIdFromLogs(p, home, undefined, minTs));
+      ?? ((p: number, home: string) => readCodexThreadIdFromLogs(p, home, undefined, minTs, undefined, sources));
     const defaultHome = this.opts.defaultHome ?? safeUserHomeDir(this.opts.host) ?? this.opts.host.homeDir();
     const now = this.opts.now ?? Date.now;
     const ttl = this.opts.homeTtlMs ?? 60_000;
@@ -228,12 +232,15 @@ function safeUserHomeDir(host: Pick<HostEnvironment, "accountHomeDir">): string 
   }
 }
 
+const CLI_THREAD_SOURCES: readonly string[] = ["cli"];
+
 function readCodexThreadIdFromLogs(
   pid: number,
   homeDir: string,
   exists?: (path: string) => boolean,
   minTs?: number,
   codexHome?: string,
+  sources: readonly string[] = CLI_THREAD_SOURCES,
 ): string | undefined {
   const loggedIds = new Set<string>();
   for (const dbPath of resolveCodexDbPaths(homeDir, "logs", exists, codexHome)) {
@@ -258,8 +265,8 @@ function readCodexThreadIdFromLogs(
     try {
       const db = new Database(dbPath, { readonly: true });
       try {
-        const select = db.prepare("SELECT id FROM threads WHERE id = ? AND source = 'cli' AND rollout_path IS NOT NULL AND rollout_path != ''");
-        for (const id of loggedIds) if (select.get(id)) conversations.add(id);
+        const select = db.prepare(`SELECT id FROM threads WHERE id = ? AND source IN (${sources.map(() => "?").join(", ")}) AND rollout_path IS NOT NULL AND rollout_path != ''`);
+        for (const id of loggedIds) if (select.get(id, ...sources)) conversations.add(id);
       } finally {
         db.close();
       }

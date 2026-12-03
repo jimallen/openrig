@@ -6,7 +6,7 @@ import { parse as parseToml } from "smol-toml";
 import { codexPostureArg, codexPostureDecision } from "../src/domain/yolo-mode.js";
 import { codexCommandResumeToken } from "../src/domain/native-process-lineage.js";
 import {
-  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSocketPathFits, codexSocketWrapperScript,
+  CODEX_SEAT_PROFILE_NAME, codexSeatProfile, codexSeatProfileHolds, codexServerWritableRoots, codexSocketPathFits, codexSocketWrapperScript,
 } from "../src/domain/provider/codex/codex-seat-socket-launch.js";
 
 const FULL = { sandbox_mode: "danger-full-access", approval_policy: "never" };
@@ -167,5 +167,38 @@ describe("process lineage reads a socket seat's processes", () => {
   it("a fresh remote TUI is fresh, and the seat's app-server is not a resume", () => {
     expect(codexCommandResumeToken("/usr/local/bin/codex -p openrig-seat --remote unix:///h/run/app.sock")).toBeUndefined();
     expect(codexCommandResumeToken("/usr/local/bin/codex -c sandbox_mode=workspace-write app-server --listen unix:///h/run/app.sock")).toBeUndefined();
+  });
+});
+
+describe("workspaces-kox5: codexSeatProfileHolds, the seat profile a running TUI loaded against what OpenRig writes now", () => {
+  const written = `sandbox_mode = "workspace-write"\nmodel = "m"\n\n[sandbox_workspace_write]\nwritable_roots = [ "/a", "/b" ]\nnetwork_access = true\n`;
+  const CODEX_STATE = `\n[tui]\nscreen_reader_detection_done = true\n\n[tui.model_availability_nux]\n"gpt-6.1-sol" = 1\n`;
+  it.each<[string, string | null, boolean]>([
+    ["the same text", written, true],
+    ["Codex's own [tui] state added (measured on a first launch)", written + CODEX_STATE, true],
+    ["keys reordered", `[sandbox_workspace_write]\nnetwork_access = true\nwritable_roots = ["/a", "/b"]\n`.replace(/^/, `model = "m"\nsandbox_mode = "workspace-write"\n`), true],
+    ["an approval_policy added", `approval_policy = "never"\n${written}`, false],
+    ["a writable root added", written.replace(`"/b" ]`, `"/b", "/c" ]`), false],
+    ["a writable root dropped", written.replace(`, "/b"`, ""), false],
+    ["network_access dropped", written.replace("network_access = true\n", ""), false],
+    ["sandbox_mode changed", written.replace("workspace-write", "danger-full-access"), false],
+    ["a key OpenRig wrote changed (named profile model)", written.replace(`"m"`, `"n"`), false],
+    ["a key OpenRig wrote removed", written.replace(`model = "m"\n`, ""), false],
+    ["not TOML", "sandbox_mode = ", false],
+    ["absent", null, false],
+  ])("%s -> %s", (_name, actual, holds) => {
+    expect(codexSeatProfileHolds(written, actual)).toBe(holds);
+  });
+});
+
+describe("workspaces-kox5: codexServerWritableRoots reads the server's table back", () => {
+  it.each<[string, string[], string[] | null]>([
+    ["the -c word", ["-c", 'sandbox_workspace_write.writable_roots=["/q","/repo/.git"]', "app-server"], ["/q", "/repo/.git"]],
+    ["the --config word", ["--config", 'sandbox_workspace_write.writable_roots=["/q"]'], ["/q"]],
+    ["absent", ["-c", 'sandbox_mode="workspace-write"'], []],
+    ["not a TOML array of strings", ["-c", "sandbox_workspace_write.writable_roots=[1]"], null],
+    ["not TOML", ["-c", "sandbox_workspace_write.writable_roots=[\"/q\""], null],
+  ])("%s", (_name, args, roots) => {
+    expect(codexServerWritableRoots(args)).toEqual(roots);
   });
 });

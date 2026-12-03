@@ -63,6 +63,8 @@ interface WorldOptions {
   /** The pane's own remain-on-exit value; "unreadable" makes the read fail. */
   remainOnExit?: string | null | "unreadable";
   threadId?: string;
+  /** workspaces-kox5: the conversation a socket seat's app-server (pid 151) logs; its remote TUI logs none (measured, kox5/probe). */
+  serverThreadId?: string;
   facts?: Partial<Record<number, ProcessFacts | null>>;
   identityFails?: boolean;
   rollout?: string | null;
@@ -114,7 +116,9 @@ const SEAT_HOME = "/seat";
 const WRAPPER = `/bin/sh -c CODEX_HOME='/seat'; export CODEX_HOME cd -- '/work' || exec "$@" --no-daemon -s workspace-write -C '/work' resume --add-dir '/q' '${TOKEN}' umask 077 sock='${SOCK}' "$@" -p openrig-seat --remote 'unix://${SOCK}' resume '${TOKEN}' openrig-codex-seat /usr/local/bin/codex`;
 const SERVER_ARGS = `-c sandbox_mode="workspace-write" -c approval_policy="on-request" -c sandbox_workspace_write.writable_roots=["/q","/repo/.git"] -c sandbox_workspace_write.network_access=true app-server --listen unix://${SOCK}`;
 const SOCKET_TUI_ARGS = `-p openrig-seat -c tui.terminal_title=[] -m gpt-5.5 --remote unix://${SOCK} resume ${TOKEN}`;
-function socketRows(root: number, wrapper: number, server: number, tui: number, startedAt = LSTART, staged = true): NativeProcessRow[] {
+/** A seat's first launch: its remote TUI carries no resume word (measured, kox5/up.out). */
+const FRESH_SOCKET_TUI_ARGS = `-p openrig-seat -c tui.terminal_title=[] -m gpt-5.5 --remote unix://${SOCK}`;
+function socketRows(root: number, wrapper: number, server: number, tui: number, startedAt = LSTART, staged = true, tuiArgs = SOCKET_TUI_ARGS): NativeProcessRow[] {
   const pgid = staged ? root : wrapper;
   const sh = (pid: number, ppid: number, command: string): NativeProcessRow => ({ pid, ppid, pgid, tpgid: pgid, executableName: "sh", command, startedAt });
   return [
@@ -122,7 +126,7 @@ function socketRows(root: number, wrapper: number, server: number, tui: number, 
     sh(wrapper, staged ? root : 1, WRAPPER),
     codexRow(server, wrapper, SERVER_ARGS, startedAt, pgid),
     sh(wrapper + 2, wrapper, WRAPPER),
-    codexRow(tui, wrapper, SOCKET_TUI_ARGS, startedAt, pgid),
+    codexRow(tui, wrapper, tuiArgs, startedAt, pgid),
   ];
 }
 function codexRow(pid: number, ppid: number, args: string, startedAt = LSTART, pgid = pid): NativeProcessRow {
@@ -301,7 +305,7 @@ function world(options: WorldOptions = {}) {
       // A socket seat's TUI runs with the seat's own home, which its wrapper exports.
       return shape === "socket_backed" && [200, 300, 400].includes(pid) ? facts({ env: { CODEX_HOME: SEAT_HOME } }) : facts();
     },
-    readThreadId: async (pid) => (pid === 200 ? options.threadId : undefined),
+    readThreadId: async (pid, _startedAt, _home, of) => (of === "app_server" ? (pid === 151 ? options.serverThreadId : undefined) : pid === 200 ? options.threadId : undefined),
     readCredentialStore: () => "file",
     statAuthFile: () => null,
     findRollout: () => (options.rollout === undefined ? null : "/rollout.jsonl"),
@@ -821,6 +825,23 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     expect(w.calls).toEqual(["signalPid 200 TERM", "respawn exec /bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex", "verifyResumeInPane"]);
     expect(w.respawnCwds).toEqual(["/work"]);
     expect(w.launches).toEqual([]);
+  });
+
+  // Measured on a real first launch (kox5/probe, Codex 0.166.0): the thread is logged by the seat's app-server, under the source
+  // `vscode`; the remote TUI logs no thread at all. So a fresh socket seat is proven by its server's logs, and never by its TUI's.
+  it("a freshly launched socket seat is proven on its conversation by its app-server's logs", async () => {
+    const w = world({ shape: "socket_backed", hc: {}, serverThreadId: TOKEN });
+    w.setRows(socketRows(100, 150, 151, 200, LSTART, true, FRESH_SOCKET_TUI_ARGS));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, planOnly: true, paneShape: "socket_backed",
+      conversationId: TOKEN, oldProcess: { pid: 200 } });
+    expect(w.calls).toEqual([]);
+  });
+
+  it("a fresh socket seat is not proven by its TUI's logs: they hold no thread in a real seat", async () => {
+    const w = world({ shape: "socket_backed", hc: {}, threadId: TOKEN });
+    w.setRows(socketRows(100, 150, 151, 200, LSTART, true, FRESH_SOCKET_TUI_ARGS));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "resume_binding_unverified" });
+    expect(w.calls).toEqual([]);
   });
 
   it("restarts the wrapper-root seat a respawn leaves behind, too", async () => {

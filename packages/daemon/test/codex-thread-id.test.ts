@@ -21,7 +21,15 @@ function fixture() {
     home,
     log: (id: string, ts = start + 1, pid = 60422) => logs.prepare("INSERT INTO logs (ts,ts_nanos,process_uuid,thread_id) VALUES (?,0,?,?)").run(ts, `pid:${pid}:native-process`, id),
     thread: (id: string, source = "cli") => state.prepare("INSERT INTO threads VALUES (?,?,?)").run(id, source, `${home}/${id}.jsonl`),
-    finish: () => { logs.close(); state.close(); return new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => home }); },
+    finish: (threadSources?: readonly string[]) => {
+      logs.close(); state.close();
+      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => home, ...(threadSources ? { threadSources } : {}) });
+    },
+    /** workspaces-kox5: a resolver over an explicit Codex home (the in-place restart's form), optionally with other thread sources. */
+    finishHome: (threadSources?: readonly string[]) => {
+      logs.close(); state.close();
+      return new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: path.join(home, ".codex"), ...(threadSources ? { threadSources } : {}) });
+    },
   };
 }
 
@@ -39,5 +47,27 @@ describe("native conversation identity excludes same-process auxiliary threads",
     if (kind === "two conversations") { f.thread("second"); f.log("second", start + 2); }
     f.log("title", start + 3);
     expect(await f.finish().resolve(60422, identity)).toBeUndefined();
+  });
+});
+
+describe("workspaces-kox5: a socket seat's app-server records its remote TUI's thread under `vscode`", () => {
+  it("threadSources ['vscode'] resolves the app-server's conversation over an explicit Codex home", async () => {
+    const f = fixture(); f.thread("conversation", "vscode"); f.log("conversation"); f.log("title", start + 2);
+    expect(await f.finishHome(["vscode"]).resolve(60422, identity)).toBe("conversation");
+  });
+
+  it("the default stays the TUI's own cli threads: a vscode thread is not one", async () => {
+    const f = fixture(); f.thread("conversation", "vscode"); f.log("conversation");
+    expect(await f.finishHome().resolve(60422, identity)).toBeUndefined();
+  });
+
+  it("threadSources ['vscode'] does not take a cli thread", async () => {
+    const f = fixture(); f.thread("conversation", "cli"); f.log("conversation");
+    expect(await f.finishHome(["vscode"]).resolve(60422, identity)).toBeUndefined();
+  });
+
+  it("threadSources reaches the default-home search too", async () => {
+    const f = fixture(); f.thread("conversation", "vscode"); f.log("conversation");
+    expect(await f.finish(["vscode"]).resolve(60422, identity)).toBe("conversation");
   });
 });

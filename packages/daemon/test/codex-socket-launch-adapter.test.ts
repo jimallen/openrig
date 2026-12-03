@@ -170,6 +170,23 @@ describe("workspaces-kox5: an in-place restart's relaunch of a running socket se
     for (const row of rows) expect(row).toMatchObject({ home: f.seatHome, cwd: f.cwd });
   });
 
+  it("relaunches when the running Codex added its own keys to the seat profile (measured: [tui] state on a first launch)", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    const touched = `${fs.readFileSync(f.profileFile, "utf8")}\n[tui]\nscreen_reader_detection_done = true\n\n[tui.model_availability_nux]\n"gpt-6.1-sol" = 1\n`;
+    fs.writeFileSync(f.profileFile, touched);
+    const built = await f.relaunch({ on: true }, running(f));
+    expect(built.ok).toBe(true);
+    expect(fs.readFileSync(f.profileFile, "utf8")).toBe(touched);
+  });
+
+  it("refuses when a permission key was added to the seat profile", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    fs.writeFileSync(f.profileFile, `approval_policy = "never"\n${fs.readFileSync(f.profileFile, "utf8")}`);
+    expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false, error: "the seat's socket relaunch is unavailable (seat_profile_changed)" });
+  });
+
   it("refuses when the seat profile is not what the seat's posture gives now, and leaves it as it is", async () => {
     const f = fixture();
     await f.launch("resume", { on: true });

@@ -103,6 +103,48 @@ export function codexSeatProfile(input: {
   return { ok: true, toml: stringifyToml(table), serverArgs: serverPermissionArgs(table) };
 }
 
+/**
+ * workspaces-kox5: does the seat profile a running seat's TUI loaded still hold what OpenRig would write for it now? Every key OpenRig
+ * writes is there with the same value, and the permission keys (sandbox_mode, approval_policy, sandbox_workspace_write's roots and
+ * network) are exactly OpenRig's: one more of them changes the posture. Other keys are Codex's own: a running TUI writes its state into
+ * its active profile (measured on a first launch, Codex 0.166.0: `[tui] screen_reader_detection_done`, `[tui.model_availability_nux]`).
+ * False when the text is absent or not TOML.
+ */
+export function codexSeatProfileHolds(expectedToml: string, actualText: string | null): boolean {
+  if (actualText === null) return false;
+  let expected: TomlTable, actual: TomlTable;
+  try {
+    expected = parseToml(expectedToml);
+    actual = parseToml(actualText);
+  } catch {
+    return false;
+  }
+  return holdsAll(expected, actual) && sameValue(permissionKeys(expected), permissionKeys(actual));
+}
+
+function permissionKeys(table: TomlTable): unknown {
+  const ww = isTable(table.sandbox_workspace_write) ? table.sandbox_workspace_write : {};
+  return [table.sandbox_mode, table.approval_policy, ww.writable_roots, ww.network_access];
+}
+
+function holdsAll(expected: TomlTable, actual: TomlTable): boolean {
+  return Object.entries(expected).every(([key, value]) => {
+    const other = actual[key];
+    return isTable(value) ? isTable(other) && holdsAll(value, other) : sameValue(value, other);
+  });
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
+  if (isTable(a) || isTable(b)) {
+    if (!isTable(a) || !isTable(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameValue(a[k], b[k]));
+  }
+  return Object.is(a, b);
+}
+
 /** The permission keys of the merged profile, as the server's -c words. A key the profile lacks is left to Codex's default. */
 function serverPermissionArgs(table: TomlTable): string[] {
   const args: string[] = [];
@@ -205,6 +247,10 @@ export function codexSocketSeatCommand(entry: string, script: string): string {
 /** workspaces-kox5: what a socket seat's relaunch starts, as Codex words (the entry written `codex`), and the seat home the wrapper
  *  exports: what an in-place restart compares with the running TUI and server before it stops anything. */
 export interface CodexSocketRelaunch { tui: string; server: string; home: string }
+
+/** workspaces-kox5: the native `threads.source` under which a seat's app-server records its remote TUI's conversation (measured on a
+ *  real first launch, Codex 0.166.0: `vscode`, the app-server's client default; the remote TUI itself logs no thread). */
+export const CODEX_APP_SERVER_THREAD_SOURCES: readonly string[] = ["vscode"];
 
 /** The wrapper's `$0`: how a process table names a socket seat's wrapper (workspaces-kox5 reads it back). */
 export const CODEX_SEAT_WRAPPER_NAME = "openrig-codex-seat";
