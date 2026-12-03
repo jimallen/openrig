@@ -65,6 +65,18 @@ export class MessageLedger {
     this.hasTable = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name?: string }>).some((col) => col.name === "outbox_id");
   }
 
+  /** Read an admitted row when this ledger has durable storage. */
+  recorded(id: string) { return this.hasTable ? this.outbox.getById(id) : undefined; }
+
+  /** A known no-write ambiguity leaves an admitted node's message open, never a possibly landed write. */
+  retainAmbiguous(id: string, result: AttemptResult, ambiguous: boolean): boolean {
+    if (!ambiguous || result.reason !== "guard_target_unknown" || result.sent !== false) return false;
+    const row = this.recorded(id);
+    if (row?.targetNode.kind !== "node" || row.deliveryState !== "pending" || row.ackEvidence) return false;
+    this.settle(id, result, { keepOpenOnRefusal: true });
+    return true;
+  }
+
   /** Commits the row, or counts one more attempt on it. Throws when the row cannot be written: the caller must not send. */
   accept(input: AcceptInput, target: TargetNode): AcceptOutcome {
     if (!this.hasTable) return { kind: "no_table", id: input.id, body: input.body };

@@ -685,12 +685,14 @@ describe("deliver: the row first, then the write (R1)", () => {
     const f = make();
     const endpoint = await eligible(f);
     let idAtWrite: string | undefined;
+    const beforeWrite = vi.fn();
     f.onWrite = () => {
+      expect(beforeWrite).toHaveBeenCalledOnce();
       idAtWrite = f.outbox.listNativePending()[0]?.outboxId; // the row exists and is claimed when the bytes leave
       const r = row(f.db, idAtWrite!)!;
       setTimeout(() => f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id: idAtWrite!, nonce: r.nonce! }] }), 0);
     };
-    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
+    const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint, beforeWrite });
     expect(res).toMatchObject({ kind: "written", write: "all", acked: true });
     expect(res.outboxIds).toEqual([idAtWrite]);
     const content = contentOf(f.writes[0]!);
@@ -749,10 +751,12 @@ describe("deliver: the row first, then the write (R1)", () => {
     const endpoint = await eligible(f);
     const binding = { nodeId: mintNodeId("node-a"), session: SEAT, occupant: null, pane: null };
     const id = f.outbox.retain({ outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
-    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
+    const beforeWrite = vi.fn();
+    await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id, beforeWrite })).rejects.toThrow(/not claimable/);
     f.outbox.retire(id, "operator@rig1", "done");
     await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
     expect(f.writes).toHaveLength(0);
+    expect(beforeWrite).not.toHaveBeenCalled();
   });
 });
 

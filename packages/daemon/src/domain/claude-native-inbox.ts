@@ -430,6 +430,7 @@ export class ClaudeNativeInbox {
   async deliver(input: {
     sessionName: string; senderSession: string; text: string; endpoint: NativeEndpointRow;
     committedOutboxIds?: string[]; deliveryId?: string; auditPointer?: string | null; identityProvenance?: string | null;
+    beforeWrite?: () => void;
   }): Promise<NativeDeliverResult> {
     const writtenAt = this.now().toISOString();
     const transcript = input.endpoint.transcript_path ?? null;
@@ -473,6 +474,7 @@ export class ClaudeNativeInbox {
     // ncomms-3d: the sender's seat name, so Claude Code labels the message with it instead of "unknown".
     const content = (input.endpoint.name_envelope === 1 ? nameEnvelope(input.senderSession, plain) : null) ?? plain;
     const acks = claimed.map((c) => new Promise<void>((resolve) => this.waiters.set(c.id, resolve)));
+    input.beforeWrite?.();
     const written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
     if (written === "none") {
       for (const c of claimed) this.waiters.delete(c.id);

@@ -618,6 +618,15 @@ describe("SessionTransport", () => {
     expect(callOrder).toEqual(["sendText", "sendKeys:Enter"]);
   });
 
+  it("sends with a fixed delivery ID when the fixture has no outbox table", async () => {
+    seedCanonicalRig();
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = createTransport(mockTmux({ sendText }));
+    const result = await transport.send("dev-impl@my-rig", "hello", { deliveryId: "fixed-id" });
+    expect(result.ok).toBe(true);
+    expect(sendText).toHaveBeenCalledOnce();
+  });
+
   // Test 2: send to canonical session name resolves correctly
   it("send to canonical session name resolves correctly", async () => {
     seedCanonicalRig();

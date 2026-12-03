@@ -1739,11 +1739,13 @@ export class SessionTransport {
     const sender = opts?.actorSession ?? "unknown";
     let accepted;
     try {
+      // A retry is still for the node recorded at its first admission, even if the name is now ambiguous.
+      const prior = opts?.deliveryId ? ledger.recorded(opts.deliveryId) : undefined;
       accepted = ledger.accept({
         id: opts?.deliveryId ?? mintMessageId(), seat: sessionName, body: text, sender,
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
-      }, targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName));
+      }, prior?.targetNode ?? targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName));
     } catch (error) {
       if (error instanceof TargetNodeAdmissionError) return { ok: false, sessionName, sent: false, reason: error.code, error: error.message };
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
@@ -1760,6 +1762,11 @@ export class SessionTransport {
     } catch (error) {
       ledger.settleThrown(accepted.id, this.hcDelivery ? "hc" : "tmux");
       throw error;
+    }
+    if (ledger.retainAmbiguous(accepted.id, result, result.reason === "guard_target_unknown"
+      && this.outboxPorts.seatDirectory.fate(sessionName).kind === "unknown")) {
+      return { ok: true, sessionName, sent: false, verified: false, outcome: "retained", outboxIds: [accepted.id],
+        reason: "target_ambiguous", warning: "Accepted for the recorded node; target ambiguity prevented delivery, so the message remains pending." };
     }
     ledger.settle(accepted.id, result, { keepOpenOnRefusal: opts?.keepRowOpenOnRefusal });
     return result;
@@ -1843,6 +1850,7 @@ export class SessionTransport {
 
   /** One attempt: the guards, the native inbox or the typing guard, then the write. */
   private async attempt(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
+    let nativeWritePossible = false;
         // Native comms step 3: a message to an eligible Claude seat, from anyone, goes to its inbox socket. It types nothing
     // into the pane, so the typing guard and the prompt refusal do not apply (a queued message cannot approve a prompt and
     // waits for it, measured). Any doubt, or nothing written, falls through to the tmux path below.
@@ -1854,9 +1862,10 @@ export class SessionTransport {
       if (!lifecycleGuard && opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
       try {
         const native = lifecycleGuard
-          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, opts, clear), async () => null, opts?.expectedNodeId)
-          : await this.sendNative(sessionName, text, opts, () => true);
+          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, opts, clear, (possible) => { nativeWritePossible = possible; }), async () => null, opts?.expectedNodeId)
+          : await this.sendNative(sessionName, text, opts, () => true, (possible) => { nativeWritePossible = possible; });
         if (native) return native;
+        if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
       } catch (error) {
         if (opts?.expectedNodeId && (error as { code?: string }).code === "guard_target_unknown") return { ok: false, sessionName, sent: false, reason: "guard_target_unknown", error: "Cannot verify the replay's destination node; nothing was sent." };
         throw error;
@@ -1944,6 +1953,9 @@ export class SessionTransport {
           return fate.kind === "removed" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
         });
       };
+      const targetRefusal = (retained: boolean): SendResult => ({ ok: false, sessionName, sent: false,
+        reason: targetUnknown ? "guard_target_unknown" : "guard_target_changed",
+        error: `The replay's destination node could not be verified; nothing was ${retained ? "retained" : "sent"}.` });
       if (opts?.expectedNodeId !== undefined) {
         const byName = guard.maybeTarget(sessionName);
         if (byName && byName.nodeId !== opts.expectedNodeId) {
@@ -1951,11 +1963,11 @@ export class SessionTransport {
         }
       }
       return await guard.operation(sessionName, () => {
-        if (targetChanged()) return Promise.resolve({ ok: false, sessionName, sent: false, reason: targetUnknown ? "guard_target_unknown" : "guard_target_changed", error: "The replay's destination node could not be verified; nothing was sent." });
+        if (targetChanged()) return Promise.resolve(targetRefusal(false));
         deliveryStarted = true;
         return this.sendUnguarded(sessionName, text, sendOpts);
       }, async target => {
-        if (targetChanged()) return { ok: false, sessionName, sent: false, reason: targetUnknown ? "guard_target_unknown" : "guard_target_changed", error: "The replay's destination node could not be verified; nothing was retained." };
+        if (targetChanged()) return targetRefusal(true);
         if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
         outbox.atomically(() => {
           for (const id of ids) {
@@ -1984,7 +1996,7 @@ export class SessionTransport {
         return retainedResult();
       }, opts?.expectedNodeId);
     } catch (error) {
-      if (opts?.expectedNodeId && deliveryStarted) {
+      if (deliveryStarted || nativeWritePossible) {
         return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery target became unavailable after the attempt began; input may have landed." };
       }
       return { ok: false, sessionName, sent: false, reason: (error as { code?: string }).code ?? "guard_unavailable", error: (error as Error).message };
@@ -2125,7 +2137,7 @@ export class SessionTransport {
 
   /** Native comms step 3: the native attempt, or null to use tmux. */
   /** `clear` is read with no await before the write: false means a lifecycle lease arrived while this was deciding, so nothing is written. */
-  private async sendNative(sessionName: string, text: string, opts: SendOpts | undefined, clear: () => boolean): Promise<SendResult | null> {
+  private async sendNative(sessionName: string, text: string, opts: SendOpts | undefined, clear: () => boolean, writePossible: (possible: boolean) => void): Promise<SendResult | null> {
     const inbox = this.nativeInbox!;
     const eligible = await inbox.eligibility(sessionName, opts?.expectedNodeId).catch(() => ({ ok: false as const, reason: "eligibility_error" }));
     if (!eligible.ok || !clear()) return null;
@@ -2148,11 +2160,12 @@ export class SessionTransport {
     try {
       delivered = await inbox.deliver({ sessionName, senderSession: opts?.actorSession ?? "unknown", text, endpoint: eligible.endpoint,
         committedOutboxIds: opts?.committedOutboxIds, deliveryId: opts?.deliveryId, auditPointer: opts?.auditPointer ?? null,
-        identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1" });
+        identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", beforeWrite: () => { writePossible(true); } });
     } catch {
       return null; // a row that cannot be claimed (held, retired, already settled) keeps today's path
     }
     if (delivered.kind === "fallback") {
+      writePossible(false);
       if (!opts?.committedOutboxIds && opts?.deliveryId) this.outboxPorts.outbox.returnToPending(opts.deliveryId);
       return null;
     }
