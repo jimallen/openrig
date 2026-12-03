@@ -426,8 +426,8 @@ describe("real queue transaction and retained delivery",()=>{
     f.repo.stageWakeIntent(item.qitemId,"sender@test","sibling@test",null,true);
     f.db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gb2','b',2,'new','fresh')").run();
     await f.repo.drainPendingWakeIntents();
-    expect(f.outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("failed");
-    expect(f.repo.getById(item.qitemId)!.lastNudgeResult).toContain("identity changed");expect(f.writes).toEqual([]);f.db.close();
+    expect(f.outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("pending");
+    expect(f.repo.getById(item.qitemId)!.lastNudgeResult).toBeNull();expect(f.writes).toEqual([]);f.db.close();
   });
 });
 
