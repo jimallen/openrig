@@ -61,7 +61,10 @@ const CATALOG_HEADER = "schema: openrig.workspace/v0alpha1\n";
 function writeCatalog(fileIo: FileIo, target: string, text: string, expected: FileSnapshot | undefined): void {
   if (expected === undefined) {
     const created = fileIo.writer.createExclusively(target, text, { mode: 0o644 });
-    if (created.kind === "exists") throw new Error(`catalog changed while registering: ${target}`);
+    if (created.kind === "exists") {
+      const hint = fileIo.reader.exists(target) ? "" : " (the catalog path may be a dangling symlink)";
+      throw new Error(`catalog changed while registering: ${target}${hint}`);
+    }
     if (created.kind === "failed") throw new Error(created.message);
     return;
   }
@@ -288,8 +291,8 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
         detail: `could not add rig '${input.rigName}' to project '${targetId}' in ${input.catalogPath} without rewriting the file; nothing was changed. Add ${scalar(input.rigName)} to that entry's rigs list by hand`,
       };
     }
-    const placed = placeFolder();
     writeCatalog(input.fileIo, catalogTarget, edited, catalogSnapshot);
+    const placed = placeFolder();
     return { ...base, ...placed, projectId: targetId!, status: "associated" };
   }
 
@@ -302,14 +305,14 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
         detail: `could not append project '${input.projectId}' to ${input.catalogPath} without rewriting the file; nothing was changed. Add this entry under projects by hand: { id: ${scalar(input.projectId)}, root: ${scalar(relativeRoot)}, rigs: [${scalar(input.rigName)}] }`,
       };
     }
-    const placed = placeFolder();
     writeCatalog(input.fileIo, catalogTarget, appended, catalogSnapshot);
+    const placed = placeFolder();
     return { ...base, ...placed, status: "registered" };
   }
   (projects as YAMLSeq).add(doc.createNode(entry));
-  const placed = placeFolder();
   const catalogDirMade = input.fileIo.writer.makeDirectory(catalogDir);
   if (catalogDirMade.kind === "failed") throw new Error(catalogDirMade.message);
   writeCatalog(input.fileIo, catalogTarget, doc.toString(), catalogSnapshot);
+  const placed = placeFolder();
   return { ...base, ...placed, status: "registered" };
 }

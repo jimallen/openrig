@@ -79,18 +79,55 @@ describe("registerBundleProject", () => {
     expect(fs.readFileSync(catalogPath, "utf-8")).toBe(USER_CATALOG);
   });
 
+  it("leaves no project folder when another writer creates the catalog", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    const io = createNodeFileIo();
+    const create = io.writer.createExclusively.bind(io.writer);
+    io.writer.createExclusively = (target, text, options) => {
+      fs.writeFileSync(target, USER_CATALOG);
+      return create(target, text, options);
+    };
+    expect(() => registerBundleProject({ fileIo: io, bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath, workspaceRoot: workspace })).toThrow(/catalog.*changed/i);
+    expect(fs.readFileSync(catalogPath, "utf-8")).toBe(USER_CATALOG);
+    expect(fs.existsSync(path.join(projectsRoot, "openrig"))).toBe(false);
+  });
+
+  it("identifies a dangling catalog symlink when refusing registration", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    fs.symlinkSync(path.join(work, "missing.yaml"), catalogPath);
+    expect(() => register()).toThrow(/dangling.*(?:link|symlink)/i);
+    expect(fs.lstatSync(catalogPath).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(projectsRoot, "openrig"))).toBe(false);
+  });
+
   it("does not overwrite a catalog changed after registration read it", () => {
     fs.mkdirSync(workspace, { recursive: true });
     fs.writeFileSync(catalogPath, USER_CATALOG);
     const concurrent = `${USER_CATALOG}# concurrent edit\n`;
     const io = createNodeFileIo();
-    const copy = io.writer.copyTree.bind(io.writer);
-    io.writer.copyTree = (source, target) => {
+    const replace = io.writer.replaceAtomically.bind(io.writer);
+    io.writer.replaceAtomically = (target, text, options) => {
       fs.writeFileSync(catalogPath, concurrent);
-      return copy(source, target);
+      return replace(target, text, options);
     };
     expect(() => registerBundleProject({ fileIo: io, bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath, workspaceRoot: workspace })).toThrow(/catalog.*changed/i);
     expect(fs.readFileSync(catalogPath, "utf-8")).toBe(concurrent);
+    expect(fs.existsSync(path.join(projectsRoot, "openrig"))).toBe(false);
+  });
+
+  it("does not place a project when its existing catalog entry changes during association", () => {
+    fs.mkdirSync(workspace, { recursive: true });
+    const catalog = `${USER_CATALOG}  - id: openrig\n    root: projects/openrig\n    rigs: []\n`;
+    fs.writeFileSync(catalogPath, catalog);
+    const io = createNodeFileIo();
+    const replace = io.writer.replaceAtomically.bind(io.writer);
+    io.writer.replaceAtomically = (target, text, options) => {
+      fs.writeFileSync(catalogPath, `${catalog}# concurrent edit\n`);
+      return replace(target, text, options);
+    };
+    expect(() => registerBundleProject({ fileIo: io, bundleProjectDir: bundleProject, projectId: "openrig", rigName: "openrig-dev", projectsRoot, catalogPath, workspaceRoot: workspace })).toThrow(/catalog.*changed/i);
+    expect(fs.readFileSync(catalogPath, "utf-8")).toBe(`${catalog}# concurrent edit\n`);
+    expect(fs.existsSync(path.join(projectsRoot, "openrig"))).toBe(false);
   });
 
   it("replaces the catalog in one step, leaving no temporary file beside it", () => {
