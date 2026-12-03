@@ -30,7 +30,7 @@ describe("pocg.9.24 review fixes", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     try {
-      const summary = computeContextHealthSummary({ samples: { allCurrent: () => [
+      const summary = computeContextHealthSummary({ now: Date.now, samples: { allCurrent: () => [
         { usedPercentage: 50, sampledAt: storedTimeOf("2025-12-31T21:58:00-02:00") },
       ] } });
       expect(summary.byFreshness).toEqual({ fresh: 0, stale: 0, none: 1 });

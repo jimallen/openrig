@@ -19,6 +19,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 
 describe("Operator Surface Reconciliation v0 — health summary", () => {
   let db: Database.Database;
@@ -51,6 +52,29 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     expect(unavailable.status).toBe(503);
   });
 
+  it("the context route supplies the current clock for freshness", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2000-01-01T00:00:00.000Z"));
+    try {
+      const app = new Hono<{ Variables: {
+        rigRepo: RigRepository;
+        seatInventory: ReturnType<typeof inventoryOver>;
+        contextUsageStore: { healthSamples: { allCurrent: () => Array<{ usedPercentage: number; sampledAt: ReturnType<typeof storedTimeOf> }> } };
+      } }>();
+      app.use("*", async (c, next) => {
+        c.set("rigRepo", rigRepo);
+        c.set("seatInventory", inventoryOver(db));
+        c.set("contextUsageStore", { healthSamples: { allCurrent: () => [
+          { usedPercentage: 50, sampledAt: storedTimeOf("1999-12-31T23:55:00.000Z") },
+        ] } });
+        await next();
+      });
+      app.route("/", healthSummaryRoutes());
+      const response = await app.request("/context");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ byFreshness: { fresh: 1, stale: 0, none: 0 } });
+    } finally { clock.mockRestore(); }
+  });
+
   describe("computeNodeHealthSummary", () => {
     it("returns zeros when no rigs exist", () => {
       const out = computeNodeHealthSummary({ inventory: inventoryOver(db), rigRepo });
@@ -71,6 +95,13 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
   });
 
   describe("computeContextHealthSummary", () => {
+    it("uses the supplied clock for the freshness boundary", () => {
+      const deps = { now: () => Date.parse("2000-01-01T00:00:00.000Z"), samples: { allCurrent: () => [
+        { usedPercentage: 50, sampledAt: storedTimeOf("1999-12-31T23:55:00.000Z") },
+        { usedPercentage: 50, sampledAt: storedTimeOf("1999-12-31T23:54:59.000Z") },
+      ] } };
+      expect(computeContextHealthSummary(deps).byFreshness).toEqual({ fresh: 1, stale: 1, none: 0 });
+    });
     function insertContextUsage(nodeId: string, usedPercentage: number | null, sampledAt: string | null): void {
       // Insert a node row so the FK on context_usage(node_id) is satisfied.
       const rig = rigRepo.createRig(`rig-${nodeId}`);
@@ -82,7 +113,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     }
 
     it("summarizes the samples supplied by the context usage port", () => {
-      const deps = { samples: { allCurrent: () => [{ usedPercentage: 91, sampledAt: null }] } };
+      const deps = { now: Date.now, samples: { allCurrent: () => [{ usedPercentage: 91, sampledAt: null }] } };
       const out = computeContextHealthSummary(deps);
       expect(out.total).toBe(1);
       expect(out.critical).toBe(1);
@@ -90,7 +121,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     });
 
     it("returns zeros when no context usage rows exist", () => {
-      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
+      const out = computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) });
       expect(out.total).toBe(0);
       expect(out.critical).toBe(0);
       expect(out.warning).toBe(0);
@@ -103,7 +134,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       insertContextUsage("ok-1", 25, new Date().toISOString());
       insertContextUsage("ok-2", 0, new Date().toISOString());
       insertContextUsage("unknown", null, new Date().toISOString());
-      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
+      const out = computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) });
       expect(out.total).toBe(5);
       expect(out.critical).toBe(1);
       expect(out.warning).toBe(1);
@@ -122,7 +153,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
         vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
         try {
           insertContextUsage("unreadable", 30, sampledAt);
-          expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+          expect(computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) }).byFreshness)
             .toEqual({ fresh: 0, stale: 0, none: 1 });
         } finally { vi.useRealTimers(); }
       },
@@ -135,7 +166,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       try {
         insertContextUsage("sqlite-utc", 30, "2025-12-31 23:54:00");
-        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+        expect(computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) }).byFreshness)
           .toEqual({ fresh: 0, stale: 1, none: 0 });
       } finally {
         vi.useRealTimers();
@@ -147,7 +178,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     it("classifies invalid sample text and offsets as having no readable time", () => {
       insertContextUsage("invalid", 30, "not-a-date");
       insertContextUsage("offset", 30, "2000-01-01T00:00:00+03:00");
-      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
+      const out = computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) });
       expect(out.byFreshness).toEqual({ fresh: 0, stale: 0, none: 2 });
     });
 
@@ -155,7 +186,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       insertContextUsage("fresh", 50, new Date().toISOString());
       insertContextUsage("stale", 50, new Date(Date.now() - 600_000).toISOString()); // 10 minutes ago
       insertContextUsage("none", 50, null);
-      const out = computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) });
+      const out = computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) });
       expect(out.byFreshness["fresh"]).toBe(1);
       expect(out.byFreshness["stale"]).toBe(1);
       expect(out.byFreshness["none"]).toBe(1);
@@ -167,7 +198,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       try {
         insertContextUsage("boundary", 50, "2025-12-31T23:55:00.000Z");
-        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+        expect(computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) }).byFreshness)
           .toEqual({ fresh: 1, stale: 0, none: 0 });
       } finally { vi.useRealTimers(); }
     });
@@ -178,7 +209,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       try {
         insertContextUsage("past-boundary", 50, "2025-12-31T23:54:59.000Z");
-        expect(computeContextHealthSummary({ samples: new SqliteContextUsageSamples(db) }).byFreshness)
+        expect(computeContextHealthSummary({ now: Date.now, samples: new SqliteContextUsageSamples(db) }).byFreshness)
           .toEqual({ fresh: 0, stale: 1, none: 0 });
       } finally { vi.useRealTimers(); }
     });

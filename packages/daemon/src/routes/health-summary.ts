@@ -50,7 +50,7 @@ export function healthSummaryRoutes(): Hono {
     if (!deps) return c.json({ error: "health_summary_unavailable" }, 503);
     const samples = contextSamplesOf(c);
     if (!samples) return c.json({ error: "health_summary_unavailable" }, 503);
-    return c.json(computeContextHealthSummary({ samples }));
+    return c.json(computeContextHealthSummary({ samples, now: Date.now }));
   });
 
   // No deps: the running version is a read of the daemon's own package.json.
