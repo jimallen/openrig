@@ -63,6 +63,7 @@ export interface RiggedConfig {
     };
   };
   health: {
+    conversationSize: { largeBytes: number };
     contextPressure: {
       warningPercent: number;
       criticalPercent: number;
@@ -493,6 +494,7 @@ export class ConfigStore {
         },
       },
       health: {
+        conversationSize: { largeBytes: v("health.conversation_size.large_bytes") as number },
         contextPressure: {
           warningPercent: v("health.context_pressure.warning_percent") as number,
           criticalPercent: v("health.context_pressure.critical_percent") as number,

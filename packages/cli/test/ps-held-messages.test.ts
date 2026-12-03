@@ -48,7 +48,7 @@ function node(logicalId: string, extra: Record<string, unknown> = {}) {
     ...extra,
   };
 }
-const NODES = [node("lab.asked", { heldMessages: HELD }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain", { personaRelease: { state: "unknown", reason: "no launch record" } })];
+const NODES = [node("lab.asked", { heldMessages: HELD, conversationSize: { state: "known", bytes: 42 } }), node("lab.busyheld", { heldMessages: HELD, seatPosture: BUSY, agentActivity: { state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T17:10:00.000Z", evidence: "bash" } }), node("lab.plain", { personaRelease: { state: "unknown", reason: "no launch record" }, conversationSize: { state: "unknown", reason: "not measured" } })];
 
 describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   let server: http.Server; let port: number; let savedSessionName: string | undefined;
@@ -78,6 +78,19 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
   it("shows a persona verdict and its unknown reason in the human node view", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
     expect(lines).toContain("Persona (lab-plain@q-rig): unknown: no launch record");
+  });
+
+  it("shows conversation bytes and unknown reasons in the human node view", async () => {
+    const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
+    expect(lines).toContain("Conversation (lab-asked@q-rig): 42 bytes");
+    expect(lines).toContain("Conversation (lab-plain@q-rig): unknown: not measured");
+  });
+
+  it("includes conversation size in compact JSON", async () => {
+    const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
+    const nodes = JSON.parse(lines.join("")) as Array<{ canonicalSessionName: string; conversationSize?: unknown }>;
+    expect(nodes.find(n => n.canonicalSessionName === "lab-asked@q-rig")?.conversationSize).toEqual({ state: "known", bytes: 42 });
+    expect(nodes.find(n => n.canonicalSessionName === "lab-plain@q-rig")?.conversationSize).toEqual({ state: "unknown", reason: "not measured" });
   });
 
   it("compact text: a seat with waiting messages carries the held line, even when it is not busy; a seat with none does not", async () => {

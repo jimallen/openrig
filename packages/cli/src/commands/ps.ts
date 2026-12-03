@@ -46,6 +46,7 @@ interface PsEntry {
 }
 
 interface NodeEntry {
+  conversationSize?: { state: "known"; bytes: number } | { state: "unknown"; reason: string };
   /** The nodes-table row id the daemon serves beside `logicalId` (the pod.member
    *  address, e.g. "exec.em"). Optional: a daemon older than this field omits it. */
   nodeId?: string;
@@ -699,6 +700,7 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
       nodeId: n.nodeId ?? null,
       seatCredentialReady: n.seatCredentialReady ?? null,
       ...(n.personaRelease ? { personaRelease: n.personaRelease } : {}),
+      ...(n.conversationSize ? { conversationSize: n.conversationSize } : {}),
       canonicalSessionName: n.canonicalSessionName,
       // Slice 13 fix 2 — host attribution rides the compact projection too; a
       // projected roster must stay attributable or partial reads as authoritative.
@@ -1341,6 +1343,10 @@ async function handleNodes(
   // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the
   // daemon names when the seat's terminal has ended.
   for (const n of humanList as NodeEntry[]) {
+    if (n.conversationSize) {
+      const size = n.conversationSize;
+      console.log(`Conversation (${n.canonicalSessionName ?? n.logicalId}): ${size.state === "known" ? `${size.bytes} bytes` : `unknown: ${size.reason}`}`);
+    }
     if (n.personaRelease && typeof n.personaRelease === "object" && "state" in n.personaRelease) {
       const persona = n.personaRelease as { state: string; reason?: string };
       console.log(`Persona (${n.canonicalSessionName ?? n.logicalId}): ${persona.state}${persona.reason ? `: ${persona.reason}` : ""}`);

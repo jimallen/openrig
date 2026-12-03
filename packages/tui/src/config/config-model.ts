@@ -77,6 +77,7 @@ const LABELS: Record<string, string> = {
   "ui.enabled": "Web UI",
   "health.context_pressure.warning_percent": "Context warning threshold",
   "health.context_pressure.critical_percent": "Context critical threshold",
+  "health.conversation_size.large_bytes": "Large conversation threshold (bytes)",
   "recovery.auto_drive_provider_prompts": "Drive provider prompts",
   "recovery.provider_auth_env_allowlist": "Auth environment names",
   "identity.seat_credential.enforce": "Seat credential: enforcing routes",

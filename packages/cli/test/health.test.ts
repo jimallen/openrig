@@ -125,6 +125,7 @@ describe("rig health — daemon-backed read-only projection", () => {
   let partial = false;
   let unavailable = false;
   let waiting = false;
+  let conversation = false;
   let waitingEnd = "";
 
   beforeAll(async () => {
@@ -143,6 +144,8 @@ describe("rig health — daemon-backed read-only projection", () => {
         response.end(JSON.stringify({ error: "health_projection_unavailable" }));
       } else if (healthStatus === 404) {
         response.end(JSON.stringify({ error: "not_found", path: "/api/health" }));
+      } else if (conversation) {
+        response.end(JSON.stringify({ ...LIST, coverage: [{ source: "seat-conversation-size", evaluatedAt: LIST.evaluatedAt, status: "notice", partial: false, reason: "Conversation size: dev@rig: 42 bytes" }] }));
       } else {
         response.end(JSON.stringify(waiting ? { ...LIST, coverage: [{ source: "human-inbox-waiting", evaluatedAt: LIST.evaluatedAt, status: "notice", partial: false, reason: `2 item(s) addressed to human@kernel have waited over 24 h (oldest q-old, 50 h); open the inbox panel or run rig queue show q-old${waitingEnd}` }] } : unavailable ? { ...LIST, coverage: [{ source: "passive-ceremony", status: "unavailable", partial: true, reason: "health_passive_queue_window_truncated" }] } : empty ? { ...LIST, total: 0, records: [] } : partial ? { ...LIST, total: 0, records: [], coverage: [{
           source: "passive-ceremony", evaluatedAt: LIST.evaluatedAt, unit: "handoff families", limit: 200, total: 634,
@@ -236,6 +239,15 @@ describe("rig health — daemon-backed read-only projection", () => {
     expect(text).toContain("WAITING: 2 item(s) addressed to human@kernel have waited over 24 h (oldest q-old, 50 h); open the inbox panel or run rig queue show q-old.");
     expect(text).not.toMatch(/UNAVAILABLE|not assessed|PARTIAL/);
     expect(text).toContain(RECORD.id);
+  });
+
+  it("shows ordinary conversation sizes without calling them waiting", async () => {
+    conversation = true;
+    try {
+      const { logs } = await run(["--instance"], runningDeps(port));
+      expect(logs.join("\n")).toContain("Conversation size: dev@rig: 42 bytes.");
+      expect(logs.join("\n")).not.toContain("WAITING: Conversation size");
+    } finally { conversation = false; }
   });
 
   it("says a partial evaluation is partial and that omitted families are not healthy", async () => {

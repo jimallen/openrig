@@ -321,6 +321,74 @@ describe("createDaemon startup composition", () => {
     } finally { daemon.db.close(); }
   });
 
+  it("composes the Pi conversation size into inventory and health", async () => {
+    const fixtureHome = process.env["OPENRIG_HOME"];
+    if (!fixtureHome || !fixtureHome.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture"))) throw new Error("private fixture home required");
+    const priorThreshold = process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
+    process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = "4";
+    const dir = fs.mkdtempSync(path.join(fixtureHome, "conversation-size-"));
+    const priorCodexHome = process.env["CODEX_HOME"];
+    process.env["CODEX_HOME"] = dir;
+    const name = "dev-size@conversation-fixture";
+    const sidecar = path.join(fixtureHome, "state", "pi", name, "runner-state.json");
+    const record = path.join(dir, "record.jsonl");
+    fs.writeFileSync(record, "12345");
+    const codexDb = createDb(path.join(dir, "state_5.sqlite"));
+    codexDb.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
+    codexDb.prepare("INSERT INTO threads (id, rollout_path) VALUES (?, ?)").run("private-thread", record);
+    codexDb.close();
+    fs.mkdirSync(path.dirname(sidecar), { recursive: true });
+    fs.writeFileSync(sidecar, JSON.stringify({ ready: true, updatedAt: "2031-02-03T00:00:00.000Z", sessionFile: record }));
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
+    try {
+      daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+      const rig = daemon.deps.rigRepo.createRig("conversation-fixture");
+      const node = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.size"), { runtime: "pi" });
+      daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName(name));
+      const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
+      const nodes = await response.json() as Array<{ conversationSize: unknown }>;
+      expect(nodes[0]?.conversationSize).toEqual({ state: "known", bytes: 5 });
+      const health = await daemon.app.request("/api/health");
+      const body = await health.json() as { coverage: Array<{ source: string; reason?: string }> };
+      expect(body.coverage.find(row => row.source === "seat-conversation-size")?.reason).toContain("dev.size@conversation-fixture: 5 bytes (large)");
+      const oldRig = daemon.deps.rigRepo.createRig("old-conversation-fixture");
+      const oldNode = daemon.deps.rigRepo.addNode(oldRig.id, mintLogicalId("dev.old"), { runtime: "pi" });
+      daemon.deps.sessionRegistry.registerSession(oldNode.id, mintSessionName(name));
+      expect(daemon.deps.rigRepo.archiveRig(oldRig.id)).toBe(true);
+      const oldResponse = await daemon.app.request(`/api/rigs/${oldRig.id}/nodes`);
+      const oldSeats = await oldResponse.json() as Array<{ conversationSize: unknown }>;
+      expect(oldSeats[0]?.conversationSize).toEqual({ state: "unknown", reason: "no record path" });
+      const claude = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code" });
+      const claudeName = mintSessionName("dev-claude@conversation-fixture");
+      const claudeSession = daemon.deps.sessionRegistry.registerSession(claude.id, claudeName);
+      forceSessionStatus(daemon.deps.sessionRegistry, claudeSession.id, "running");
+      const generation = daemon.deps.sessionRegistry.sessionRecords.currentTenureOf(claude.id)?.generationUuid;
+      expect(generation).toBeTruthy();
+      daemon.db.prepare("INSERT INTO seat_native_endpoints (node_id, session_name, generation, transcript_path, registered_at) VALUES (?, ?, ?, ?, ?)").run(claude.id, claudeName, generation, record, "2031-02-03T00:00:00.000Z");
+      const readClaude = async () => {
+        const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
+        return (await res.json() as Array<{ logicalId: string; conversationSize: unknown }>).find(entry => entry.logicalId === "dev.claude")?.conversationSize;
+      };
+      expect(await readClaude()).toEqual({ state: "known", bytes: 5 });
+      daemon.db.prepare("UPDATE seat_native_endpoints SET generation = 'old-generation' WHERE node_id = ?").run(claude.id);
+      expect(await readClaude()).toEqual({ state: "unknown", reason: "no record path" });
+      const codex = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex" });
+      const codexSession = daemon.deps.sessionRegistry.registerSession(codex.id, mintSessionName("dev-codex@conversation-fixture"));
+      daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("private-thread", codexSession.id);
+      const codexResponse = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
+      const codexSeats = await codexResponse.json() as Array<{ logicalId: string; conversationSize: unknown }>;
+      expect(codexSeats.find(entry => entry.logicalId === "dev.codex")?.conversationSize).toEqual({ state: "known", bytes: 5 });
+    } finally {
+      daemon?.db.close();
+      fs.rmSync(path.dirname(sidecar), { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (priorThreshold === undefined) delete process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
+      else process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = priorThreshold;
+      if (priorCodexHome === undefined) delete process.env["CODEX_HOME"];
+      else process.env["CODEX_HOME"] = priorCodexHome;
+    }
+  });
+
   it("the composed node route and health use the current release for a recorded persona", async () => {
     const fixtureHome = process.env["OPENRIG_HOME"];
     if (!fixtureHome || !fixtureHome.startsWith(path.join(os.tmpdir(), ".openrig-test-fixture-home-")) || !fs.existsSync(path.join(fixtureHome, ".openrig-fixture")) || os.homedir() !== `${fixtureHome}-user-home`) throw new Error("private fixture home required");

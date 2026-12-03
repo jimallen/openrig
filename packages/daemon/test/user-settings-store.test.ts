@@ -30,6 +30,7 @@ function clearEnv(): () => void {
     "OPENRIG_HEALTH_CONTEXT_PRESSURE_WARNING_PERCENT",
     "OPENRIG_HEALTH_CONTEXT_PRESSURE_CRITICAL_PERCENT",
     "OPENRIG_SKILLS_ROOT",
+    "OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES",
     "OPENRIG_FILES_ALLOWLIST", "OPENRIG_PROGRESS_SCAN_ROOTS",
     "OPENRIG_UI_PREVIEW_REFRESH_INTERVAL_SECONDS",
     "OPENRIG_UI_PREVIEW_MAX_PINS", "OPENRIG_UI_PREVIEW_DEFAULT_LINES",
@@ -106,6 +107,7 @@ describe("SettingsStore (User Settings v0)", () => {
       "launch.non_interruptive",
       "health.context_pressure.warning_percent",
       "health.context_pressure.critical_percent",
+      "health.conversation_size.large_bytes",
       "files.allowlist", "progress.scan_roots",
       "ui.preview.refresh_interval_seconds", "ui.preview.max_pins", "ui.preview.default_lines", "ui.timezone",
       "ui.enabled",
@@ -224,6 +226,14 @@ describe("SettingsStore (User Settings v0)", () => {
     for (const raw of ["0", "-3", "2.5", "8junk", "many"]) {
       expect(() => store.set("output.whoami_peers", raw)).toThrow(/output\.whoami_peers/);
     }
+  });
+
+  it("sets the positive large-conversation threshold in bytes", () => {
+    const store = openSettingsStore(configPath);
+    expect(store.resolveOne("health.conversation_size.large_bytes")).toMatchObject({ value: 32 * 1024 * 1024, source: "default" });
+    store.set("health.conversation_size.large_bytes", "100");
+    expect(store.resolveOne("health.conversation_size.large_bytes")).toMatchObject({ value: 100, source: "file" });
+    for (const raw of ["0", "-1", "1.5", "bad"]) expect(() => store.set("health.conversation_size.large_bytes", raw)).toThrow();
   });
 
   it("resolves mutable 95/99 context-pressure thresholds and rejects invalid order", () => {

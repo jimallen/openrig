@@ -57,6 +57,17 @@ describe("PsProjectionService", () => {
       .run(id, rigId, "manual", "complete", "{}", createdAt ?? new Date().toISOString().replace("T", " ").slice(0, 19));
   }
 
+  it("projects an explicit unknown conversation size for every seat without a reader", () => {
+    const rig = seedRig("conversation-size");
+    seedNode(rig, "dev");
+    seedNode(rig, "qa");
+    const seats = inventoryOver(db).ofRig(mintRigId(rig));
+    expect(seats).toHaveLength(2);
+    for (const seat of seats) {
+      expect(seat).toMatchObject({ conversationSize: { state: "unknown", reason: "not measured" } });
+    }
+  });
+
   // T1: All nodes running -> status: running
   it("all nodes running -> status: running", () => {
     const rigId = seedRig("full-run");

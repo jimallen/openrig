@@ -7,6 +7,8 @@ import { NodeDeployedAgentsRelease } from "./adapters/node-deployed-agents-relea
 import { NodePersonaDeliveryEvidence } from "./adapters/node-persona-delivery-evidence.js";
 import { evaluatePersonaReleaseDrift } from "./domain/persona-release-drift.js";
 import { SeatPersonaHealthSource } from "./domain/seat-persona-health.js";
+import { SeatConversationHealthSource } from "./domain/seat-conversation-health.js";
+import { NodeSeatConversationRecord } from "./adapters/node-seat-conversation-record.js";
 import { nodeConnectionAuditLog } from "./adapters/node-connection-audit-log.js";
 import { nodeHumanRegistryFiles } from "./adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "./adapters/node-dispatch-buffer-files.js";
@@ -68,7 +70,7 @@ import { ALL_MIGRATIONS } from "./db/all-migrations.js";
 import { RigRepository } from "./domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "./adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "./domain/session-registry.js";
-import { isHumanSeatSessionRef, parseSessionName, type SessionName } from "./domain/session-name.js";
+import { isHumanSeatSessionRef, parseSessionName, sessionName, type SessionName } from "./domain/session-name.js";
 import { resolveExternal } from "./domain/gateway/external-admission.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
@@ -539,8 +541,19 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // U12d-3a: the seat inventory read model, built once over the daemon's connection and handed to every reader of it.
   const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
   const seatInventoryFacts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+  const conversationRecord = new NodeSeatConversationRecord({
+    codex: (name, node) => sessionNameLookup.latest(name)?.nodeId === node ? currentSessionCodexRollout(name) : null,
+    claude: (name, node) => {
+      const current = sessionNameLookup.latest(name);
+      if (!current || current.nodeId !== node) return null;
+      const endpoint = claudeNativeInbox.endpointFor(current.nodeId);
+      const generation = sessionRecords.currentTenureOf(current.nodeId)?.generationUuid;
+      return generation && endpoint?.generation === generation && endpoint.session_name === name ? endpoint.transcript_path : null;
+    },
+    pi: (name, node) => { if (sessionNameLookup.latest(name)?.nodeId !== node) return null; const result = piAdapter.readSessionFile(sessionName(name)); return result.ok ? result.sessionFile : null; },
+  });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
-    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts) });
+    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(db, sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
@@ -1642,7 +1655,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db, seatInventory),
     read: (runtime, session) => (runtime === "omp" ? ompAdapter : piAdapter).readModelErrorLoop(session),
   });
-  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(db, seatInventory)), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
+  const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(db, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(db, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
   const healthDiagnosis = new HealthDiagnosisService({ queue: queueRepoInstance, projection: healthProjection, policy: healthPolicy,
     authority: (record) => healthAuthority(nodeHealthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, healthCheckpoints, record),
     resolveEvidence: (path, finding) => readHealthArtifact(nodeHealthEvidenceFiles, finding.operatingPosture?.context?.paths?.project ?? healthSettingsStore.resolveOne("workspace.root").value as string, path),

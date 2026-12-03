@@ -75,6 +75,7 @@ export const SETTINGS_VALID_KEYS = [
   "launch.non_interruptive",
   "health.context_pressure.warning_percent",
   "health.context_pressure.critical_percent",
+  "health.conversation_size.large_bytes",
   "files.allowlist",
   "progress.scan_roots",
   "ui.preview.refresh_interval_seconds",
@@ -236,6 +237,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "launch.non_interruptive": { primary: "OPENRIG_LAUNCH_NON_INTERRUPTIVE" },
   "health.context_pressure.warning_percent": { primary: "OPENRIG_HEALTH_CONTEXT_PRESSURE_WARNING_PERCENT" },
   "health.context_pressure.critical_percent": { primary: "OPENRIG_HEALTH_CONTEXT_PRESSURE_CRITICAL_PERCENT" },
+  "health.conversation_size.large_bytes": { primary: "OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES" },
   "files.allowlist": { primary: "OPENRIG_FILES_ALLOWLIST" },
   "progress.scan_roots": { primary: "OPENRIG_PROGRESS_SCAN_ROOTS" },
   "ui.preview.refresh_interval_seconds": { primary: "OPENRIG_UI_PREVIEW_REFRESH_INTERVAL_SECONDS" },
@@ -337,6 +339,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "launch.non_interruptive": ["launch", "nonInterruptive"],
   "health.context_pressure.warning_percent": ["health", "contextPressure", "warningPercent"],
   "health.context_pressure.critical_percent": ["health", "contextPressure", "criticalPercent"],
+  "health.conversation_size.large_bytes": ["health", "conversationSize", "largeBytes"],
   "files.allowlist": ["files", "allowlist"],
   "progress.scan_roots": ["progress", "scanRoots"],
   "ui.preview.refresh_interval_seconds": ["ui", "preview", "refreshIntervalSeconds"],
@@ -612,6 +615,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "launch.non_interruptive": return false;
     case "health.context_pressure.warning_percent": return 95;
     case "health.context_pressure.critical_percent": return 99;
+    case "health.conversation_size.large_bytes": return 32 * 1024 * 1024;
     // Preview Terminal v0 (PL-018) defaults — match cli/src/config-store.ts.
     case "ui.preview.refresh_interval_seconds": return 3;
     case "ui.preview.max_pins": return 4;
@@ -813,6 +817,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   },
   "health.context_pressure.warning_percent": percentageConstraint("health.context_pressure.warning_percent"),
   "health.context_pressure.critical_percent": percentageConstraint("health.context_pressure.critical_percent"),
+  "health.conversation_size.large_bytes": positiveIntegerConstraint("health.conversation_size.large_bytes"),
   "policies.idle_gate_qitem.scan_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.scan_interval_seconds"),
   "policies.idle_gate_qitem.active_wake_interval_seconds": positiveIntegerConstraint("policies.idle_gate_qitem.active_wake_interval_seconds"),
   "policies.idle_gate_qitem.auto_register": (raw) => {

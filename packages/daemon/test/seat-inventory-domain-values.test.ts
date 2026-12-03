@@ -66,8 +66,10 @@ it("the public inventory list and detail remain byte-identical to the base fixtu
     const detail = inventory.detail(rigId("rig-1"), logicalId("dev.one"));
     expect(list.map((seat) => seat.personaRelease)).toEqual(list.map(() => ({ state: "unknown", reason: "persona release assessment unavailable" })));
     expect(detail?.personaRelease).toEqual({ state: "unknown", reason: "persona release assessment unavailable" });
-    // The added persona field has its own assertions; all pre-existing bytes remain pinned.
-    const stripPersona = (seat: object) => Object.fromEntries(Object.entries(seat).filter(([key]) => key !== "personaRelease"));
+    expect(list.map((seat) => seat.conversationSize)).toEqual(list.map(() => ({ state: "unknown", reason: "not measured" })));
+    expect(detail?.conversationSize).toEqual({ state: "unknown", reason: "not measured" });
+    // The added fields have their own assertions; all pre-existing bytes remain pinned.
+    const stripPersona = (seat: object) => Object.fromEntries(Object.entries(seat).filter(([key]) => key !== "personaRelease" && key !== "conversationSize"));
     const actual = JSON.stringify({ list: list.map(stripPersona), detail: detail ? stripPersona(detail) : detail });
     expect(actual).toBe(readFileSync("test/fixtures/seat-inventory-0kpl-base.json", "utf8").trimEnd());
   } finally { db.close(); }

@@ -20,3 +20,23 @@ describe("persona release health", () => {
     expect(reason).not.toContain("dev.current"); expect(reason).not.toContain("dev.same");
   });
 });
+
+describe("conversation size health", () => {
+  it("reports the configured boundary and keeps unknown distinct from zero", async () => {
+    const { SeatConversationHealthSource } = await import("../src/domain/seat-conversation-health.js");
+    const seats = [
+      { rigName: "rig", logicalId: logicalId("dev.small"), conversationSize: { state: "known" as const, bytes: 99 } },
+      { rigName: "rig", logicalId: logicalId("dev.large"), conversationSize: { state: "known" as const, bytes: 100 } },
+      { rigName: "rig", logicalId: logicalId("dev.unknown"), conversationSize: { state: "unknown" as const, reason: "not measured" } },
+    ];
+    const reason = new SeatConversationHealthSource(() => seats, () => 100).coverage().map(row => "reason" in row ? row.reason : "").join(" ");
+    expect(reason).toContain("dev.large");
+    expect(reason).toContain("100");
+    expect(reason).toContain("dev.unknown");
+    expect(reason).toContain("not measured");
+    expect(reason).toContain("dev.small");
+    expect(reason).toContain("99");
+    expect(reason).toMatch(/dev\.large[^;]*large/i);
+    expect(reason).not.toMatch(/dev\.small[^;]*large/i);
+  });
+});

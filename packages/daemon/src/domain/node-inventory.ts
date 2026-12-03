@@ -433,6 +433,7 @@ export function applicableVerdict<V extends Omit<SeatIdentityVerdict, "nodeId">>
 /** What the inventory is built from: the facts port, which also answers the seats' identity observations inside its one snapshot. */
 export interface SeatInventoryDeps {
   facts: SeatInventoryFacts;
+  conversationRecord?: import("./seat-conversation-size.js").SeatConversationRecord;
   personaRelease?: (nodeId: NodeId) => import("./persona-release-drift.js").PersonaReleaseDrift;
 }
 
@@ -465,7 +466,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, personaRelease: d.personaRelease }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord }),
     );
   });
 }
@@ -476,6 +477,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
  *  byte-identical by construction — the collapse changes only HOW the context +
  *  rows are fetched (per-rig vs batched), never how an entry is derived. */
 interface InventoryBuildContext {
+  conversationRecord?: SeatInventoryDeps["conversationRecord"];
   personaRelease?: SeatInventoryDeps["personaRelease"];
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
@@ -530,6 +532,7 @@ function buildInventoryEntry(
   });
   return {
     nodeId: row.nodeId,
+    conversationSize: ctx.conversationRecord?.sizeOf({ nodeId: row.nodeId, runtime: row.runtime, sessionName: row.sessionName }) ?? { state: "unknown", reason: "not measured" },
     personaRelease: ctx.personaRelease?.(row.nodeId) ?? { state: "unknown", reason: "persona release assessment unavailable" },
     rigId: row.rigId,
     rigName: row.rigName,
@@ -628,6 +631,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       restoreOutcomes,
       orienteds,
       personaRelease: d.personaRelease,
+      conversationRecord: d.conversationRecord,
     });
     let list = out.get(row.rigId);
     if (!list) { list = []; out.set(row.rigId, list); }

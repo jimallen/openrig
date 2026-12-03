@@ -515,6 +515,8 @@ export function identityVerdictConfirmsSessionMissing(verdict: Pick<SeatIdentity
 export type RigLifecycleState = "running" | "recoverable" | "stopped" | "degraded" | "attention_required";
 
 export interface NodeInventoryEntry {
+  /** Size of this seat's current conversation record, or an explicit unknown. */
+  conversationSize?: import("./seat-conversation-size.js").ConversationSize;
   /** Current occupant's persona compared with the deployed release. */
   personaRelease?: import("./persona-release-drift.js").PersonaReleaseDrift;
   /** Stable daemon node identity. Health scopes and other canonical records
