@@ -1,4 +1,4 @@
-import { it } from "vitest";
+import { it, vi } from "vitest";
 import { strict as assert } from "node:assert";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -33,6 +33,7 @@ try {
  const writtenAt=new Date(Date.now()-180_000).toISOString(); const boundaryAt=new Date(Date.now()-60_000).toISOString(); ports.outbox.record({outboxId:"qa-native",senderSession:"sender@qa",destinationSession:seat,body:"body"},admitted); db.prepare("UPDATE outbox_entries SET ts_dispatched=? WHERE outbox_id=?").run(writtenAt,"qa-native"); assert.equal(ports.outbox.claimNative("qa-native","a".repeat(32),writtenAt),true);
  const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); sessions.updateBinding(b.id,{tmuxSession:seat,tmuxPane:"%2"});
  const nodeTargets=new SqliteGuardNodeTargets(db,records); const guard=new SeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name),(id)=>nodeTargets.targetOfNode(id),(id,address)=>nodeTargets.terminalAddressIsUnique(id,address));
+ const operation = vi.spyOn(guard, "operation");
  assert.equal(resolveGuardTarget(db,seat),null); assert.equal(guard.targetOfNode(a.id).nodeId,a.id);
  const fate=ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}); assert.equal(fate.kind,"live"); if(fate.kind!=="live") throw Error("unexpected fate"); assert.equal(fate.nodeId,a.id);
  db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2020-01-01T00:00:00.000Z",a.id); db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run(otherNewest ? "2030-01-01T00:00:00.000Z" : "2010-01-01T00:00:00.000Z",b.id); assert.equal(records.sessionNameLookup.newestRunningSeat(seat)?.nodeId,otherNewest ? b.id : a.id);
@@ -44,7 +45,7 @@ try {
  const settled:string[]=[]; const outcomes:string[]=[];
  await failOverToTmux({recordNudgeAttempt:()=>{},recordNativeTargetReplaced:()=>{},sendNotice:async()=>undefined,isAgentSeat:()=>false},{seatDirectory:ports.seatDirectory,send:async f=>{const result=await transport.send(f.sessionName,f.body,{forceTmux:true,ownsOutboxRow:true,verify:true,actorSession:f.senderSession,expectedNodeId:f.expectedNodeId});outcomes.push(String(result.reason));return result;},labelFor:labelForTmuxSend,settleFallback:(id,state,label)=>{settled.push(state);return ports.outbox.settleFallback(id,state,label);},getById:(id)=>ports.outbox.getById(id)},fallbacks);
  console.log(JSON.stringify({sweepFallbacks:fallbacks.length,fate:fate.kind,nodeMatched:fate.nodeId===a.id,guardByName:"ambiguous",outcomes,settled,writeCount:writes.length, persisted:ports.outbox.getById(row.outboxId)?.deliveryState, ackEvidence:ports.outbox.getById(row.outboxId)?.ackEvidence}));
- assert.deepEqual(outcomes,["guard_target_unknown"]); assert.equal(writes.length,0); assert.equal(ports.outbox.getById(row.outboxId)?.deliveryState,"sending", "a recorded target with ambiguous name must remain pending"); assert.equal(ports.outbox.getById(row.outboxId)?.ackEvidence,"native_written"); assert.equal(ports.outbox.ackNative(row.outboxId, "a".repeat(32), seat), "acked");
+ assert.deepEqual(outcomes,["guard_target_unknown"]); assert.equal(operation.mock.calls[0]?.[3], a.id); assert.equal(writes.length,0); assert.equal(ports.outbox.getById(row.outboxId)?.deliveryState,"sending", "a recorded target with ambiguous name must remain pending"); assert.equal(ports.outbox.getById(row.outboxId)?.ackEvidence,"native_written"); assert.equal(ports.outbox.ackNative(row.outboxId, "a".repeat(32), seat), "acked");
 } finally {db.close()}
 
 });
