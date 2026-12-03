@@ -23,6 +23,7 @@ import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
 import { accountLineNames, CodexInPlaceRestart, defaultInPlaceRestartIo, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
+import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { execFileSync } from "node:child_process";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -1374,9 +1375,19 @@ describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched b
   });
 });
 
-// kox5 F1 re-review: the cause file is read and cleared by the default io without following a link or blocking on a non-file.
-describe("kox5 F1 re-review: the default io reads and clears the wrapper's cause record", () => {
-  const io = () => defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
+// kox5 F1 re-review: the cause file is read and cleared by the socket-files adapter without following a link or blocking on a
+// non-file; the domain default does no I/O for it.
+describe("kox5 F1 re-review: the socket-files adapter reads and clears the wrapper's cause record", () => {
+  const io = () => codexSocketRestartCauseIo;
+
+  it("the domain default io has no record: it reads none and clears nothing", () => {
+    const h = home();
+    fs.writeFileSync(record(h), "cwd_failed\n");
+    const domain = defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
+    expect(domain.readRestartCause(h)).toBeNull();
+    domain.clearRestartCause(h);
+    expect(fs.readFileSync(record(h), "utf8")).toBe("cwd_failed\n");
+  });
   const homes: string[] = [];
   afterEach(() => { for (const h of homes.splice(0)) fs.rmSync(h, { recursive: true, force: true }); });
   const home = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), "kox5-cause-")); homes.push(h); fs.mkdirSync(path.join(h, "run")); return h; };

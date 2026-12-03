@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PendingRenewalStore } from "../domain/seat-pending-renewal.js";
 import { parseHandoverSource } from "../domain/seat-handover-planner.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
+import { codexSocketRestartCauseIo } from "../adapters/codex-seat-socket-files.js";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -446,6 +447,8 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     // the port already defaulted to this lister, so their behaviour is unchanged.
     listProcesses: listProcessesOf(c),
     resolveHomeDirByPid: c.get("resolveHomeDirByPid" as never) as ResolveHomeDirByPid,
+    // kox5 F1 re-review: an in-place restart reads why a socket seat's restart failed from the wrapper's record.
+    inPlaceRestartIo: codexSocketRestartCauseIo,
   });
 }
 

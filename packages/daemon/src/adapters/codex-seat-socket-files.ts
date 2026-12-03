@@ -3,7 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { codexSeatHomePath, codexSeatSocketPath } from "../domain/provider/codex/codex-seat-home.js";
-import { CODEX_SEAT_PROFILE_NAME, type CodexSeatSocketFiles } from "../domain/provider/codex/codex-seat-socket-launch.js";
+import { CODEX_SEAT_PROFILE_NAME, codexSocketRestartCauseFile, parseCodexSocketRestartCause, type CodexSeatSocketFiles }
+  from "../domain/provider/codex/codex-seat-socket-launch.js";
+import type { InPlaceRestartIo } from "../domain/seat-restart-in-place.js";
 import { writeFileNoFollow } from "./no-follow-write.js";
 
 /** A profile name that is a plain file name: what `-p` takes and what the seat home copies (no separator, no leading dot). */
@@ -82,6 +84,19 @@ function closeFolder(dir: string, checked: fs.Stats, uid: number): void {
     fs.closeSync(fd);
   }
 }
+
+/** kox5 F1 re-review: the cause record a socket seat's wrapper leaves when a restart ends without paste (codexSocketRestartCauseFile).
+ *  Cleared before a respawn (unlink removes a link itself, never its target; absent is the usual case) and read after an unproven
+ *  resume, never through a link and never from anything but a regular file. */
+export const codexSocketRestartCauseIo: Pick<InPlaceRestartIo, "clearRestartCause" | "readRestartCause"> = {
+  clearRestartCause(seatHome) {
+    try { fs.unlinkSync(codexSocketRestartCauseFile(seatHome)); } catch { /* absent, or not removable: the read then finds it */ }
+  },
+  readRestartCause(seatHome) {
+    const text = readRegularFile(codexSocketRestartCauseFile(seatHome), null);
+    return text === null ? null : parseCodexSocketRestartCause(text);
+  },
+};
 
 /** A regular file's text, never through a link: `absent` when there is no file, null when it is a link, not a regular file or unreadable. */
 function readRegularFile(file: string, absent: string | null): string | null {

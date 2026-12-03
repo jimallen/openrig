@@ -27,7 +27,7 @@ import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.j
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
 import { CODEX_APP_SERVER_THREAD_SOURCES, CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
-  parseCodexSocketRestartCause, type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
+  type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
 import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/seat-restart-result.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
@@ -1222,21 +1222,10 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
       return null;
     },
     seatCwdFault: (cwd) => getSeatCwdFault(cwd),
-    clearRestartCause(seatHome) {
-      // unlink removes a link itself, never what it points at; absent is the usual case.
-      try { fs.unlinkSync(codexSocketRestartCauseFile(seatHome)); } catch { /* absent, or not removable: the read below then finds it */ }
-    },
-    readRestartCause(seatHome) {
-      let fd: number;
-      try {
-        fd = fs.openSync(codexSocketRestartCauseFile(seatHome), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-      } catch { return null; }
-      try {
-        if (!fs.fstatSync(fd).isFile()) return null;
-        const buffer = Buffer.alloc(64);
-        return parseCodexSocketRestartCause(buffer.toString("utf8", 0, fs.readSync(fd, buffer, 0, buffer.length, 0)));
-      } catch { return null; } finally { fs.closeSync(fd); }
-    },
+    // kox5 F1 re-review: the cause record is a socket seat's file, read and cleared by the socket-files adapter
+    // (codexSocketRestartCauseIo), which the seat route wires in. Here, without it, there is no record.
+    clearRestartCause: () => undefined,
+    readRestartCause: () => null,
     readRolloutTail(path) {
       const maxBytes = 4 * 1024 * 1024;
       try {

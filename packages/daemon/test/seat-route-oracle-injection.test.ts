@@ -30,6 +30,7 @@ vi.mock("../src/domain/seat-handover-service.js", () => ({
 
 import { seatLifecycleService, seatRoutes } from "../src/routes/seat.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
+import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -145,6 +146,19 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
     };
     const service = seatLifecycleService({ get: (key: never) => context[key] });
     expect(Reflect.get(service, "seatWriter")).toBe(writer);
+    db.close();
+  });
+
+  it("kox5 F1 re-review: seatLifecycleService(c) hands an in-place restart the socket-files adapter's cause record io", () => {
+    const db = createFullTestDb();
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: new InMemorySeats(), sessionRecords: UNAVAILABLE_SESSION_RECORDS });
+    const context: Record<string, unknown> = {
+      startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {},
+    };
+    const service = seatLifecycleService({ get: (key: never) => context[key] });
+    expect(Reflect.get(service, "inPlaceRestartIo")).toBe(codexSocketRestartCauseIo);
     db.close();
   });
 });
