@@ -11,6 +11,7 @@ import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcAttach } from "../src/adapters/hc-attach.js";
 import { resolveHcSocket, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcInput } from "../src/adapters/hc-input.js";
+import { hcHopInput } from "../src/adapters/seat-hops.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -46,7 +47,7 @@ describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core 
     core.start();
     home = mkdtempSync(join(tmpdir(), "codex-cursor-"));
     input = new HcInput(core.client, new HcAttach(resolveHcSocket(core.env, core.env.HOME)));
-    hop = new CodexPasteHop(core.client, input);
+    hop = new CodexPasteHop(core.client, hcHopInput(input));
   });
   afterAll(() => {
     core.stop();
