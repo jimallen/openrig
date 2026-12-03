@@ -265,23 +265,28 @@ describe("a seat message's row", () => {
       expect((await post(app(transport()), "/send", { session: SEAT, text: "hi", deliveryId: "has space" })).status).toBe(400);
     });
 
-    it("a repeat under a caller's id is one row and answers with the id; a different text is 409", async () => {
+    it("a repeat of a delivered id is unconfirmed without a second write; a different text is 409", async () => {
       const hono = app(transport());
       const first = await post(hono, "/send", { session: SEAT, text: "hi", deliveryId: "job-1" });
       expect(await first.json()).toMatchObject({ messageId: "job-1", ok: true });
-      await post(hono, "/send", { session: SEAT, text: "hi", deliveryId: "job-1" });
+      const retry = await post(hono, "/send", { session: SEAT, text: "hi", deliveryId: "job-1" });
+      expect(retry.status).toBe(202);
+      expect(await retry.json()).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       expect(rows()).toHaveLength(1);
-      expect(rows()[0]!.attempts).toBe(2);
+      expect(rows()[0]!.attempts).toBe(1);
+      expect(atWrite).toHaveLength(1);
       expect((await post(hono, "/send", { session: SEAT, text: "changed", deliveryId: "job-1" })).status).toBe(409);
     });
 
     // workspaces-d7l: the seat is put into the alphabet a gate marker carries (`markableIdPart`): `dev@rig` is `dev_40rig`.
-    it("a fan-out under a caller's id is `<id>:<seat>` (the seat encoded) with no Sent stamp, so its repeat is the same bytes", async () => {
+    it("a fan-out uses `<id>:<seat>` and does not resend a delivered id", async () => {
       const hono = app(transport());
       const body = { sessions: [SEAT], text: "hi", deliveryId: "fan-1", envelopeSender: "x" };
       await post(hono, "/broadcast", body);
-      await post(hono, "/broadcast", body);
-      expect(rows().map((r) => [r.outbox_id, r.attempts])).toEqual([["fan-1:dev_40rig", 2]]);
+      const retry = await post(hono, "/broadcast", body);
+      expect(await retry.json()).toMatchObject({ results: [expect.objectContaining({ ok: false, reason: "delivery_outcome_unknown" })] });
+      expect(rows().map((r) => [r.outbox_id, r.attempts])).toEqual([["fan-1:dev_40rig", 1]]);
+      expect(atWrite).toHaveLength(1);
       expect(rows()[0]!.body).not.toContain("Sent:");
     });
   });

@@ -45,6 +45,8 @@ import Database from "better-sqlite3";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
+import { nativeInboxSchema } from "../src/db/migrations/118_native_inbox.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -62,7 +64,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 function fixture() {
   const db = createDb();
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a'),('b');");
-  db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
+  db.exec(outboxEntriesSchema.sql); db.exec(outboxOutcomeLabelSchema.sql); db.exec(nativeInboxSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const targets: Record<string, GuardTarget> = {
     a: { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" },
     b: { nodeId: mintNodeId("b"), session: "b", occupant: "g2", pane: "%2" },
@@ -271,7 +273,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"]})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
     await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
-    expect(await f.transport.send("a","body",opts)).toMatchObject({outcome:"retained",sent:false});
+    expect(await f.transport.send("a","body",opts)).toMatchObject({ok:false,reason:"delivery_outcome_unknown"});
     expect(f.commands).toEqual([]);expect(f.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({n:3});f.db.close();
   });
   it("automatic low-level keys/text/shell and lifecycle creation refuse, human broker path and sibling write", async () => {

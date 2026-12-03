@@ -294,11 +294,11 @@ describe("SessionTransport and the pump", () => {
       expect(writes).toEqual([]);
     });
 
-    it("a repeat of an id that already ended changes nothing, and writes nothing", async () => {
+    it("a repeat of an id that already ended is unconfirmed and writes nothing", async () => {
       const { store } = built;
       await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" });
       store.recordReceived(gateRecordAt(messageId("m1"), "1970-01-01T00:00:00.000Z"), 1);
-      expect(await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" })).toMatchObject({ ok: true, sent: false, reason: "message_already_ended" });
+      expect(await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" })).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       expect(writes).toEqual([]);
     });
 

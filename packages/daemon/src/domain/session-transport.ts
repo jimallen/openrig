@@ -74,12 +74,18 @@ import { sessionName as mintSessionName, type SessionName } from "./session-name
 // authorize a send from a reading tens of seconds old. (EXA: agtx#14, daintree#3938.)
 const SEND_READINESS_FRESHNESS_MS = 15_000;
 
-/** An earlier native write may have landed; neither a retry nor the pump may replay its id. */
-function nativeWriteMayHaveLanded(row: OutboxEntry | null | undefined): boolean {
-  return row?.deliveryPath === "native" && (
-    (row.deliveryState === "indeterminate" && row.ackEvidence === "native_unconfirmed")
-    || (row.deliveryState === "sending" && row.ackEvidence === "native_written")
-  );
+/** Only explicitly never-started states can be driven again. A native claim records its write time before the socket
+ * write; only the proven-nothing-written release clears it. The nonce alone is also used by the message pump. */
+export function sameIdRetryIsUnsafe(row: OutboxEntry | null | undefined): boolean {
+  if (!row) return false; // No existing row: this is a new message.
+  const neverStartedState = row.deliveryState === "pending" || row.deliveryState === "sending"
+    || row.deliveryState === "failed" || row.deliveryState === "retained";
+  // An unlabelled row or a known tmux/hc refusal carries no native outcome. Unknown or contradictory labels do not prove that.
+  const neverStartedOutcome = (row.deliveryPath === null && row.ackEvidence === null && row.ackDetail === null)
+    || ((row.deliveryPath === "tmux" || row.deliveryPath === "hc") && row.ackEvidence === "send_failed")
+    || (row.deliveryPath === "tmux" && row.ackEvidence === "retained");
+  return !(neverStartedState && neverStartedOutcome && (row.nativeNonce === null || typeof row.nativeNonce === "string")
+    && row.nativeWrittenAt === null && row.nativeWrittenAtText === null);
 }
 
 // Mid-work detection patterns (cheap heuristics)
@@ -1741,9 +1747,11 @@ export class SessionTransport {
     if (opts?.submitOnly || opts?.dangerouslyInteract || opts?.ownsOutboxRow || opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX)) return this.attempt(sessionName, text, opts);
     if (opts?.committedOutboxIds && opts.committedOutboxIds.length > 0) {
       for (const id of opts.committedOutboxIds) {
-        const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
-        if (nativeWriteMayHaveLanded(prior)) {
-          return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+        let prior: OutboxEntry | null | undefined;
+        try { prior = this.outboxPorts.outbox.messageLedger().recorded(id); }
+        catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
+        if (sameIdRetryIsUnsafe(prior)) {
+          return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "A prior delivery may have landed; no retry is assumed safe." };
         }
       }
       for (const id of opts.committedOutboxIds) this.outboxPorts.outbox.countAttempt(id);
@@ -1751,10 +1759,12 @@ export class SessionTransport {
     }
     const ledger = this.outboxPorts.outbox.messageLedger();
     const sender = opts?.actorSession ?? "unknown";
+    let prior: OutboxEntry | null | undefined;
+    try { prior = opts?.deliveryId ? ledger.recorded(opts.deliveryId) : undefined; }
+    catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
     let accepted;
     try {
       // A retry is still for the node recorded at its first admission, even if the name is now ambiguous.
-      const prior = opts?.deliveryId ? ledger.recorded(opts.deliveryId) : undefined;
       accepted = ledger.accept({
         id: opts?.deliveryId ?? mintMessageId(), seat: sessionName, body: text, sender,
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
@@ -1762,14 +1772,17 @@ export class SessionTransport {
       }, prior?.targetNode ?? targetNodeAtAdmission(this.outboxPorts.seatDirectory, sessionName));
     } catch (error) {
       if (error instanceof TargetNodeAdmissionError) return { ok: false, sessionName, sent: false, reason: error.code, error: error.message };
+      if (prior || opts?.deliveryId) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." };
       return { ok: false, sessionName, sent: false, reason: "message_not_recorded", error: `The message's row could not be written, so nothing was sent: ${(error as Error).message}` };
     }
     if (accepted.kind === "conflict") {
       return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
     }
-    const priorNative = ledger.recorded(accepted.id);
-    if (nativeWriteMayHaveLanded(priorNative)) {
-      return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+    let priorNative: OutboxEntry | null | undefined;
+    try { priorNative = ledger.recorded(accepted.id); }
+    catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
+    if (sameIdRetryIsUnsafe(priorNative)) {
+      return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "A prior delivery may have landed; no retry is assumed safe." };
     }
     ledger.beginAttempt(accepted.id);
     // Direct on a seat the pump serves: this send is the row's one driver, so a crash must not leave it open to the pump.
@@ -1816,8 +1829,8 @@ export class SessionTransport {
       let prior: OutboxEntry | null | undefined;
       try { prior = this.outboxPorts.outbox.messageLedger().recorded(id); }
       catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
-      if (nativeWriteMayHaveLanded(prior)) {
-        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+      if (sameIdRetryIsUnsafe(prior)) {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "A prior delivery may have landed; no retry is assumed safe." };
       }
     }
     // Read after the row is committed: the seat's posture is best effort and must never delay or fail the commit.
@@ -1884,9 +1897,11 @@ export class SessionTransport {
   private async attempt(sessionName: string, text: string, opts?: SendOpts): Promise<SendResult> {
     const priorIds = opts?.committedOutboxIds?.length ? opts.committedOutboxIds : (opts?.deliveryId ? [opts.deliveryId] : []);
     for (const id of priorIds) {
-      const prior = this.outboxPorts.outbox.messageLedger().recorded(id);
-      if (nativeWriteMayHaveLanded(prior)) {
-        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
+      let prior: OutboxEntry | null | undefined;
+      try { prior = this.outboxPorts.outbox.messageLedger().recorded(id); }
+      catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
+      if (sameIdRetryIsUnsafe(prior)) {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "A prior delivery may have landed; no retry is assumed safe." };
       }
     }
     let nativeWritePossible = false;

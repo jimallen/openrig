@@ -22,6 +22,8 @@ import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspe
 import { SeatDeliveryGuard, resolveGuardTarget, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
+import { nativeInboxSchema } from "../src/db/migrations/118_native_inbox.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -2674,6 +2676,9 @@ describe("SessionTransport", () => {
   // ── #1084: --wait-for-idle must not hold the seat's serial lease ──
   function attachGuard(tmux: TmuxAdapter): SeatDeliveryGuard {
     db.exec(outboxEntriesSchema.sql);
+    // The transport can only prove a row never entered native delivery when the current marker columns exist.
+    db.exec(outboxOutcomeLabelSchema.sql);
+    db.exec(nativeInboxSchema.sql);
     db.exec(seatDeliveryGuardSchema.sql);
     db.exec(outboxTargetNodeSchema.sql);
     const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
