@@ -88,6 +88,19 @@ describe("restore-check current-state eligibility correction", () => {
     expect(result.warnings).toEqual(old.warnings);
   });
 
+  it("single-seat capture names the logical seat when its saved startup context is unreadable", () => {
+    const rig = seed("capture-damaged");
+    const current = setup.rigRepo.getRig(rig.id)!;
+    const node = current.nodes[0]!;
+    setup.db.prepare("UPDATE node_startup_context SET projection_entries_json = ? WHERE node_id = ?").run("not-json", node.id);
+    const result = setup.snapshotCapture.captureCurrentStateForSeat(setup.eventBus.eventLog, setup.sessionRecords, current, node, setup.sessionRegistry.sessionRecords);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected capture with a warning");
+    expect(result.snapshot.data.nodeStartupContext?.[node.id]).toBeNull();
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]).toContain("holds no copy of seat0's saved startup context");
+  });
+
   // Retains the stale-occupant specimen: stopped Claude, current token,
   // persisted context, and an older session id in the selected snapshot.
   it.each([false, true])("keeps the stale-occupant manual up hint without capture (compact=%s)", async (compact) => {
