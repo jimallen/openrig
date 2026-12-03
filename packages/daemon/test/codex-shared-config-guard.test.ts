@@ -481,8 +481,12 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     // credential-file.ts (workspaces-o9o.182: the credential rule's write half, which writes whatever judged file a caller names;
     // config.toml appears in its comments), domain/provider/codex/codex-hook-trust.ts (workspaces-pocg.3: the hook-trust text edits moved there from the
     // adapter; they take and return strings and open no file, and a comment names a rename).
+    // adapters/codex-seat-socket-files.ts writes a seat's own profile file (<profile>.config.toml inside the seat home, through
+    // writeFileNoFollow after the owned-folder check), never the shared ~/.codex/config.toml; its writeFileSync is the restart-cause
+    // record (workspaces-lb6v). The profile write predates lb6v; the scan saw the file only once lb6v added that writeFileSync.
     expect(hits).toEqual([
       "adapters/codex-runtime-adapter.ts",
+      "adapters/codex-seat-socket-files.ts",
       "domain/credential-file.ts",
       "domain/provider/codex/codex-hook-trust.ts",
       "domain/provider/codex/codex-mcp-servers.ts",
