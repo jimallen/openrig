@@ -52,6 +52,8 @@ export interface SpawnDaemonEntrypointOptions {
   portSource?: () => Promise<number>;
   /** Attempts when the port was lost between reservation and bind (EADDRINUSE). Default 4. */
   attempts?: number;
+  /** Observe each private child before readiness, for tests of a blocked startup phase. */
+  onSpawn?: (daemon: EntrypointDaemon) => void;
 }
 
 /** workspaces-o9o.61: the names a test daemon takes from whoever started it. Nothing here names a place where live state lives:
@@ -202,6 +204,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
     child.stdout!.on("data", (c: string) => { stdout += c; });
     let outcome: "ready" | "exited";
     try {
+      opts.onSpawn?.({ child, port, stderr: () => stderr, stdout: () => stdout });
       outcome = await waitHealthy(port, child, () => stderr, opts.readyTimeoutMs);
     } catch (error) {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
