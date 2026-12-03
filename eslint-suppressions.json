@@ -766,11 +766,6 @@
       "count": 1
     }
   },
-  "packages/cli/src/worktree-sweep.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    }
-  },
   "packages/cli/test/add.test.ts": {
     "@typescript-eslint/no-misused-promises": {
       "count": 1

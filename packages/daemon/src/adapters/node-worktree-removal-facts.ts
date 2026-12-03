@@ -1,0 +1,269 @@
+// Node adapter for the worktree removal facts port. CLI sweep and gc share these probes.
+import { execFile } from "node:child_process";
+import { promises as fs } from "node:fs";
+import * as path from "node:path";
+import { OPERATION_MARKERS, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree-removal.js";
+import { hostProcessCwds } from "./host-process-cwds.js";
+import type { WorktreeProcess } from "../domain/worktree-sweep.js";
+
+export interface CwdProbeResult {
+  cwds: string[];
+  unreadable: number;
+  processes?: readonly WorktreeProcess[];
+  processDetailsError?: string;
+}
+
+export interface GitResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export function git(args: string[], cwd: string): Promise<GitResult> {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" };
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete env[k];
+  return new Promise((resolve) => {
+    execFile("git", args, { cwd, env, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const code = err ? (typeof err.code === "number" ? err.code : 127) : 0;
+      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+    });
+  });
+}
+
+export interface ListedWorktree {
+  path: string;
+  head: string | null;
+  branch: string | null;
+  bare: boolean;
+  locked: string | null;
+  prunable: string | null;
+}
+
+/** What running `lsof -d cwd -Fn` produced: its stdout and, if the run errored, the error (exec's `code` is a number for an exit status). */
+export interface LsofRun {
+  stdout: string;
+  error: { code?: unknown; message: string } | null;
+}
+
+/** Injectable for tests: the platform and the lsof command runner. The defaults are the real ones. */
+export interface CwdProbeDeps {
+  platform?: NodeJS.Platform;
+  lsof?: () => Promise<LsofRun>;
+  /** Injectable for tests: the real runner's stdout buffer limit, so a cut-off listing can be produced cheaply. */
+  lsofMaxBuffer?: number;
+}
+
+const LSOF_MAX_BUFFER = 64 * 1024 * 1024;
+
+function runLsof(maxBuffer: number): Promise<LsofRun> {
+  return new Promise((resolve) => {
+    execFile("lsof", ["-d", "cwd", "-Fn"], { maxBuffer }, (err, stdout) => {
+      resolve({ stdout: String(stdout), error: err ? { code: err.code, message: err.message } : null });
+    });
+  });
+}
+
+/**
+ * macOS and other non-Linux hosts. lsof exits 1 when it could not inspect some processes yet still
+ * prints the rest, and that exit status alone is tolerated. Anything else (lsof missing, killed,
+ * output cut off at the buffer limit, any other status) or an empty list is a probe failure
+ * (thrown), never a partial or empty "nothing in use": a cut-off listing could omit the very
+ * process standing in a worktree.
+ */
+export async function lsofCwdProbe(run: () => Promise<LsofRun>): Promise<CwdProbeResult> {
+  const res = await run();
+  if (res.error) {
+    if (res.error.code === "ENOENT") throw new Error(`lsof unavailable: ${res.error.message}`);
+    if (res.error.code !== 1) {
+      const label: unknown = Reflect.apply(String, undefined, [res.error.code ?? "no exit status"]);
+      if (typeof label !== "string") throw new Error("could not format lsof exit status");
+      throw new Error(`lsof failed (${label}): ${res.error.message}`);
+    }
+  }
+  const cwds = res.stdout.split("\n").filter((l) => l.startsWith("n/")).map((l) => l.slice(1));
+  if (cwds.length === 0) throw new Error("lsof returned no process working directories");
+  // unreadable stays 0: lsof prints no record for a process it may not inspect (measured: exit 0, empty stderr, a third of
+  // the process table absent), so there is no signal to count. Documented in docs/reference/worktree-sweep.md.
+  return { cwds, unreadable: 0 };
+}
+
+export async function defaultCwdProbe(deps: CwdProbeDeps = {}): Promise<CwdProbeResult> {
+  if ((deps.platform ?? process.platform) === "linux") {
+    const cwds: string[] = [];
+    let unreadable = 0;
+    for (const entry of await fs.readdir("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      try {
+        cwds.push(await fs.readlink(`/proc/${entry}/cwd`));
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ESRCH") continue; // process exited between readdir and readlink
+        unreadable += 1;
+      }
+    }
+    const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
+    return details.ok ? { cwds, unreadable, processes: details.processes } : { cwds, unreadable, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
+  }
+  const result = await lsofCwdProbe(deps.lsof ?? (() => runLsof(deps.lsofMaxBuffer ?? LSOF_MAX_BUFFER)));
+  if (deps.platform || deps.lsof) return result;
+  const details = await hostProcessCwds()().catch((err: unknown) => ({ ok: false as const, reason: String(err) }));
+  return details.ok ? { ...result, processes: details.processes } : { ...result, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
+}
+
+// The dependency-tree exemption is the domain's (dependencyTreeRootParent, isDependencyTreeRoot, dependencyTreeParents, isUnderDependencyTree):
+// this adapter only stats the package.json files it names, and asks it. A stat error other than ENOENT throws (caller keeps the worktree).
+async function hasPackageJson(worktree: string, relDir: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path.join(worktree, relDir, "package.json"))).isFile();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+}
+
+/** The first of `rel`'s dependencyTreeParents that holds a package.json, in the order the rule reads them, or null. */
+async function firstPackageJsonParent(worktree: string, rel: string): Promise<string | null> {
+  for (const parent of dependencyTreeParents(rel)) if (await hasPackageJson(worktree, parent)) return parent;
+  return null;
+}
+
+export const WALK_ENTRY_CAP = 500_000;
+
+/** Finds `.git` entries under an ignored directory; git's own listing does not descend into nested repos. */
+async function findNestedRepos(worktree: string, relDir: string, found: string[], budget: { left: number; cap: number }): Promise<void> {
+  const entries = await fs.readdir(path.join(worktree, relDir), { withFileTypes: true });
+  for (const e of entries) {
+    if (--budget.left < 0) throw new Error(`more than ${budget.cap} entries under ignored paths`);
+    const rel = `${relDir}/${e.name}`;
+    if (e.name === ".git") found.push(rel);
+    else if (e.isDirectory()) {
+      const parent = dependencyTreeRootParent(rel); // stats only a node_modules' parent, as z3 did
+      const has = parent !== null && (await hasPackageJson(worktree, parent));
+      if (isDependencyTreeRoot(rel, (dir) => has && dir === parent)) continue;
+      await findNestedRepos(worktree, rel, found, budget);
+    }
+  }
+}
+
+// The facts adapter reads package.json only for secret-looking files (the rule's predicate): a non-secret ignored file can never keep a
+// tree, and reading for every one would turn a stat error on any of them into a refusal z3 never made.
+interface IgnoredScan {
+  secrets: string[];
+  packageJsonDirs: string[];
+  nestedRepos: string[];
+  error: string | null;
+}
+
+async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
+  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], nestedRepos: [], error: null };
+  const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
+  if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${files.code}` };
+  const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
+  if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${dirs.code}` };
+  try {
+    for (const f of files.stdout.split("\0")) {
+      if (!f || !looksSecret(f)) continue;
+      const parent = await firstPackageJsonParent(worktree, f); // before the push: a stat that throws lists neither, as z3 did
+      out.secrets.push(f);
+      if (parent !== null && !out.packageJsonDirs.includes(parent)) out.packageJsonDirs.push(parent);
+    }
+    const budget = { left: cap, cap };
+    for (const d of dirs.stdout.split("\0")) {
+      if (!d.endsWith("/")) continue;
+      const rel = d.slice(0, -1);
+      const parent = await firstPackageJsonParent(worktree, rel + "/x");
+      if (isUnderDependencyTree(rel + "/x", (dir) => dir === parent)) continue;
+      await findNestedRepos(worktree, rel, out.nestedRepos, budget);
+    }
+  } catch (err) {
+    out.error = err instanceof Error ? err.message : String(err);
+  }
+  return out;
+}
+
+export async function newestActivityMs(gitDir: string): Promise<{ ms: number | null; error: string | null }> {
+  let newest: number | null = null;
+  for (const rel of ["HEAD", "index", path.join("logs", "HEAD")]) {
+    try {
+      const st = await fs.stat(path.join(gitDir, rel));
+      newest = newest === null ? st.mtimeMs : Math.max(newest, st.mtimeMs);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") return { ms: null, error: `${rel}: ${(err as Error).message}` };
+    }
+  }
+  return newest === null ? { ms: null, error: "no HEAD/index/reflog timestamps found" } : { ms: newest, error: null };
+}
+
+export interface WorktreeRemovalFactsOptions {
+  walkEntryCap?: number;
+  activity?: (gitDir: string) => Promise<{ ms: number | null; error: string | null }>;
+}
+
+/** Bind the inventory and probe snapshot to the removal rule's facts port. */
+export function worktreeRemovalFactsReader(
+  linked: readonly ListedWorktree[], linkedReal: readonly string[], mainReal: string | null,
+  probe: { result: CwdProbeResult | null; error: string | null }, opts: WorktreeRemovalFactsOptions, targetSha: string,
+): WorktreeRemovalFactsReader {
+  return { read: (worktreePath) => {
+    const i = linked.findIndex((w) => w.path === worktreePath);
+    return readTreeFacts(linked[i]!, linkedReal[i]!, linkedReal.filter((_, j) => j !== i), mainReal, probe, opts, targetSha);
+  } };
+}
+
+export async function readTreeFacts(
+  wt: ListedWorktree,
+  real: string,
+  otherReal: readonly string[],
+  mainReal: string | null,
+  probe: { result: CwdProbeResult | null; error: string | null },
+  opts: WorktreeRemovalFactsOptions,
+  targetSha: string,
+): Promise<WorktreeRemovalFacts> {
+  const base = { realPath: real, locked: wt.locked, mainRealPath: mainReal, otherWorktreeRealPaths: otherReal };
+  if (wt.prunable !== null) return { ...base, directory: { missing: wt.prunable } };
+
+  const processCwds: PresentTreeFacts["processCwds"] = probe.result === null
+    ? { ok: false, error: String(probe.error) }
+    : { ok: true, value: [...probe.result.cwds, process.cwd()] };
+
+  const st = await git(["status", "--porcelain=v1", "--untracked-files=all", "-z"], wt.path);
+  // Any stderr (e.g. "could not open directory") means git did not see everything, even at exit 0.
+  const status = {
+    changedPaths: st.stdout.length > 0 ? st.stdout.split("\0").filter(Boolean).length : 0,
+    error: st.code !== 0 || st.stderr.trim() !== "" ? st.stderr.trim() || `git status exited ${st.code}` : null,
+  };
+
+  const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
+  const ignored: PresentTreeFacts["ignored"] = { files: scan.secrets, packageJsonDirs: scan.packageJsonDirs, nestedRepos: scan.nestedRepos, error: scan.error };
+
+  const flags = await git(["ls-files", "-v", "-z"], wt.path);
+  const indexEntries: PresentTreeFacts["indexEntries"] = flags.code !== 0
+    ? { ok: false, error: flags.stderr.trim() || `git ls-files -v exited ${flags.code}` }
+    : { ok: true, value: flags.stdout.split("\0").filter((e) => e.length > 2).map((e) => ({ tag: e[0]!, path: e.slice(2) })) };
+
+  let gitDir: PresentTreeFacts["gitDir"];
+  const gd = await git(["rev-parse", "--path-format=absolute", "--git-dir"], wt.path);
+  if (gd.code !== 0) gitDir = { ok: false, error: gd.stderr.trim() };
+  else {
+    const dir = gd.stdout.trim();
+    const operations = [];
+    for (const marker of OPERATION_MARKERS) {
+      const present = await fs.stat(path.join(dir, marker)).then(() => true, (e: NodeJS.ErrnoException) => (e.code === "ENOENT" ? false : null));
+      operations.push({ marker, present });
+    }
+    gitDir = { ok: true, value: { operations, activity: await (opts.activity ?? newestActivityMs)(dir) } };
+  }
+
+  let merge: PresentTreeFacts["merge"];
+  const head = await git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], wt.path);
+  if (head.code !== 0) merge = "head-unreadable";
+  else {
+    const anc = await git(["merge-base", "--is-ancestor", head.stdout.trim(), targetSha], wt.path);
+    // Exit 1 is "not an ancestor" only when git was silent: git 2.43 exits 1 while printing
+    // "error: Could not read <object>" for a damaged history, which proves nothing either way.
+    if (anc.code === 0) merge = "merged";
+    else if (anc.code === 1 && anc.stderr.trim() === "") merge = "not-merged";
+    else merge = { failed: anc.stderr.trim() || `git merge-base exited ${anc.code}` };
+  }
+  return { ...base, directory: { present: { processCwds, status, ignored, indexEntries, gitDir, merge } } };
+}
