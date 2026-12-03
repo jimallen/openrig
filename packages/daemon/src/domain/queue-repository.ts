@@ -4160,17 +4160,10 @@ export class QueueRepository {
     if (!this.hasClaimedGenColumn || !retiringGeneration) return 0;
     const rows = this.items.claimsOfGeneration(retiringGeneration);
     if (rows.length === 0) return 0;
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const txn = this.db.transaction(() => {
       for (const qitem_id of rows) {
-        this.db
-          .prepare(
-            `UPDATE queue_items
-               SET state = 'pending', ts_updated = ?, claimed_at = NULL, closure_required_at = NULL,
-                   claimed_by_generation_uuid = NULL
-             WHERE qitem_id = ?`
-          )
-          .run(ts, qitem_id);
+        this.items.releaseGenerationClaim(qitem_id, ts);
         this.clearActiveClosure(qitem_id, "pending");
         this.transitionLog.append({
           qitemId: qitem_id,

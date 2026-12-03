@@ -27,9 +27,9 @@ function census(text: string): Record<string, number> {
 }
 
 it("classifies every queue state SQL writer and requires the active closure invariant", () => {
-  const expected = { releaseClaimsByGeneration: 1 };
+  const expected = {};
   expect(census(source)).toEqual(expected);
-  expect(census(adapter)).toEqual({ recordHandoff: 1, recordClaim: 2, recordUnclaim: 1, updateStateAndClosure: 1, resumeBlockedItem: 1 });
+  expect(census(adapter)).toEqual({ recordHandoff: 1, recordClaim: 2, recordUnclaim: 1, releaseGenerationClaim: 1, updateStateAndClosure: 1, resumeBlockedItem: 1 });
   for (const name of ["handoff", "handoffAndComplete", "closeCrossHostHandoffSource"]) {
     const method = ts.createSourceFile("queue-repository.ts", source, ts.ScriptTarget.Latest, true).statements.flatMap(node => ts.isClassDeclaration(node) ? [...node.members] : []).find(node => ts.isMethodDeclaration(node) && node.name.getText() === name);
     expect(method?.getText()).toContain("this.items.recordHandoff(");
@@ -51,6 +51,7 @@ it("classifies every queue state SQL writer and requires the active closure inva
       }
       if (node.name.getText(file) === "claim") expect(node.getText(file)).toContain("this.items.recordClaim(");
       if (node.name.getText(file) === "unclaim") expect(node.getText(file)).toContain("this.items.recordUnclaim(");
+      if (node.name.getText(file) === "releaseClaimsByGeneration") expect(node.getText(file)).toContain("this.items.releaseGenerationClaim(");
       if (node.name.getText(file) === "propagateBlockerCompletion") {
         const writes: ts.CallExpression[] = [];
         function findWrite(child: ts.Node): void {
@@ -90,5 +91,5 @@ it("finds direct queue state writers across all daemon source files", () => {
   }
   walk(root);
   expect(scanned).toBeGreaterThan(100);
-  expect(writers).toEqual(["adapters/sqlite-queue-items.ts", "domain/queue-repository.ts"]);
+  expect(writers).toEqual(["adapters/sqlite-queue-items.ts"]);
 });

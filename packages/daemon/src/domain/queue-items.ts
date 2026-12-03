@@ -218,6 +218,8 @@ export interface QueueItems {
   /** Persist a validated claim or release inside the caller's transaction. */
   recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, hasGeneration: boolean, generation: string | null): void;
   recordUnclaim(id: QitemId, at: Instant, hasGeneration: boolean): void;
+  /** Release one retired generation's claim inside the caller's transaction. */
+  releaseGenerationClaim(id: QitemId, at: Instant): void;
   /** Persist a validated state and closure update in the caller's transaction. */
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void;
   /** Persisted state of a wake's item, or undefined when absent. */

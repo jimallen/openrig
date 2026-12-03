@@ -77,6 +77,11 @@ export class SqliteQueueItems implements QueueItems {
       closure_required_at = NULL${clearGeneration} WHERE qitem_id = ?`).run(at, id);
   }
 
+  releaseGenerationClaim(id: QitemId, at: Instant): void {
+    this.db.prepare(`UPDATE queue_items SET state = 'pending', ts_updated = ?, claimed_at = NULL, closure_required_at = NULL,
+      claimed_by_generation_uuid = NULL WHERE qitem_id = ?`).run(at, id);
+  }
+
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void {
     this.db.prepare(`UPDATE queue_items
            SET state = ?, ts_updated = ?,

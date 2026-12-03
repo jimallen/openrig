@@ -1371,6 +1371,29 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
   const col = (qitemId: string, name: string): string | null =>
     (db.prepare(`SELECT ${name} AS v FROM queue_items WHERE qitem_id = ?`).get(qitemId) as { v: string | null }).v;
 
+  it("delegates generation releases in selected order and rolls back all rows on writer failure", async () => {
+    const first = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "first", nudge: false });
+    const second = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "second", nudge: false });
+    genBySession.set("bob@rig", "gen-retired");
+    repo.claim({ qitemId: first.qitemId, destinationSession: "bob@rig" });
+    repo.claim({ qitemId: second.qitemId, destinationSession: "bob@rig" });
+    const firstTransitions = repo.transitionLog.listForQitem(first.qitemId).length;
+    const secondTransitions = repo.transitionLog.listForQitem(second.qitemId).length;
+    const selection = vi.spyOn(repo["items"], "claimsOfGeneration").mockReturnValue([second.qitemId, first.qitemId]);
+    const original = repo["items"].releaseGenerationClaim.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "releaseGenerationClaim");
+    vi.useFakeTimers(); vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    try {
+      expect(repo.releaseClaimsByGeneration("")).toBe(0); expect(selection).not.toHaveBeenCalled(); expect(writer).not.toHaveBeenCalled();
+      writer.mockImplementation((...args) => { original(...args); if (args[0] === first.qitemId) throw new Error("release writer failed"); });
+      expect(() => repo.releaseClaimsByGeneration("gen-retired")).toThrow("release writer failed");
+      expect(writer.mock.calls).toEqual([[second.qitemId, "2026-01-01T00:00:00.000Z"], [first.qitemId, "2026-01-01T00:00:00.000Z"]]);
+      expect(repo.getById(first.qitemId)?.state).toBe("in-progress"); expect(repo.getById(second.qitemId)?.state).toBe("in-progress");
+      expect(repo.transitionLog.listForQitem(first.qitemId)).toHaveLength(firstTransitions);
+      expect(repo.transitionLog.listForQitem(second.qitemId)).toHaveLength(secondTransitions);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("uses injected retiring-generation claims and propagates lookup errors", async () => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "x" });
     genBySession.set("bob@rig", "gen-retired"); repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
