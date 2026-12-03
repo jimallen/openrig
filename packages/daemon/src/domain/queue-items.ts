@@ -1,7 +1,7 @@
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue-states.js";
-import type { Instant, StoredTime } from "./time-values.js";
+import type { Instant, StoredTime, TimeText } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and
  *  when it was created. The times are as the store holds them (StoredTime: the Instant, read from canonical ISO or SQLite's UTC text,
@@ -40,7 +40,7 @@ export interface QueueItemCreation {
   priority: string;
   tier: string | null;
   tags: string | null;
-  expiresAt: string | null;
+  expiresAt: TimeText | null;
   chain: string | null;
   handedOffFrom: string | null;
   body: string;

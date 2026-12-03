@@ -58,7 +58,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { instantOf, storedInstantMs, storedInstantOf } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf, timeTextOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -1893,7 +1893,7 @@ export class QueueRepository {
     const tier = input.tier ?? null;
     const tags = input.tags ? JSON.stringify(input.tags) : null;
     const chain = input.chainOfRecord ? JSON.stringify(input.chainOfRecord) : null;
-    const expiresAt = input.expiresAt ?? null;
+    const expiresAt = input.expiresAt == null ? null : timeTextOf(input.expiresAt);
     const targetRepo = input.targetRepo ?? null;
     // 0.5.1-53 Atom 2b — supersession back-link (successor -> the row it replaced). Absent for a normal create.
     const handedOffFrom = input.handedOffFrom ?? null;
