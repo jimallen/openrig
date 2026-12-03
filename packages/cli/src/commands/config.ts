@@ -79,6 +79,7 @@ Keys:
   skills.root            versioned skill catalog (default $OPENRIG_HOME/skills)
   onboarding.default_pack.enabled  deliver the two-part fresh-seat mental-model pack (default on)
   health.context_pressure.*        context-pressure warning/critical percentages (defaults 95/99)
+  health.conversation_size.large_bytes  conversation-size notice threshold in bytes (default 33554432)
   files.allowlist        name:/abs/path,name:/abs/path
   progress.scan_roots    name:/abs/path,name:/abs/path
   ui.timezone            TUI IANA timezone (default this machine's timezone; reopen TUI after changing)

@@ -372,17 +372,33 @@ describe("createDaemon startup composition", () => {
       expect(await readClaude()).toEqual({ state: "known", bytes: 5 });
       daemon.db.prepare("UPDATE seat_native_endpoints SET generation = 'old-generation' WHERE node_id = ?").run(claude.id);
       expect(await readClaude()).toEqual({ state: "unknown", reason: "no record path" });
+      daemon.db.prepare("UPDATE seat_native_endpoints SET generation = ? WHERE node_id = ?").run(generation, claude.id);
+      expect(await readClaude()).toEqual({ state: "known", bytes: 5 });
       const codex = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex" });
       const codexSession = daemon.deps.sessionRegistry.registerSession(codex.id, mintSessionName("dev-codex@conversation-fixture"));
       daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("private-thread", codexSession.id);
       const codexResponse = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
       const codexSeats = await codexResponse.json() as Array<{ logicalId: string; conversationSize: unknown }>;
       expect(codexSeats.find(entry => entry.logicalId === "dev.codex")?.conversationSize).toEqual({ state: "known", bytes: 5 });
+      const oldRuntimeRig = daemon.deps.rigRepo.createRig("old-runtime-conversation");
+      const oldClaude = daemon.deps.rigRepo.addNode(oldRuntimeRig.id, mintLogicalId("dev.oldclaude"), { runtime: "claude-code" });
+      const oldCodex = daemon.deps.rigRepo.addNode(oldRuntimeRig.id, mintLogicalId("dev.oldcodex"), { runtime: "codex" });
+      daemon.deps.sessionRegistry.registerSession(oldClaude.id, claudeName);
+      daemon.deps.sessionRegistry.registerSession(oldCodex.id, mintSessionName("dev-codex@conversation-fixture"));
+      expect(daemon.deps.rigRepo.archiveRig(oldRuntimeRig.id)).toBe(true);
+      const oldRuntimeResponse = await daemon.app.request(`/api/rigs/${oldRuntimeRig.id}/nodes`);
+      const oldRuntimeSeats = await oldRuntimeResponse.json() as Array<{ logicalId: string; conversationSize: unknown }>;
+      for (const logicalId of ["dev.oldclaude", "dev.oldcodex"]) {
+        expect(oldRuntimeSeats.find(entry => entry.logicalId === logicalId)?.conversationSize).toEqual({ state: "unknown", reason: "no record path" });
+      }
     } finally {
       daemon?.db.close();
       // The suite's private fixture-home cleanup owns the sidecar directory.
       fs.writeFileSync(sidecar, "{}");
-      fs.rmSync(dir, { recursive: true, force: true });
+      for (const file of [record, path.join(dir, "state_5.sqlite"), path.join(dir, "state_5.sqlite-wal"), path.join(dir, "state_5.sqlite-shm")]) {
+        if (fs.existsSync(file)) fs.unlinkSync(file);
+      }
+      fs.rmdirSync(dir);
       if (priorThreshold === undefined) delete process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
       else process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = priorThreshold;
       if (priorCodexHome === undefined) delete process.env["CODEX_HOME"];

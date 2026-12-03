@@ -7,8 +7,8 @@ import { NodeSeatConversationRecord } from "../src/adapters/node-seat-conversati
 describe("conversation record size adapter", () => {
   it.each(["codex", "claude-code", "pi"])("stats the %s record without reading its contents", runtime => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-conversation-size-"));
+    const record = path.join(dir, "record");
     try {
-      const record = path.join(dir, "record");
       fs.writeFileSync(record, "conversation fixture");
       const reader = new NodeSeatConversationRecord({ codex: () => record, claude: () => record, pi: () => record });
       const read = vi.spyOn(fs, "readFileSync");
@@ -16,7 +16,7 @@ describe("conversation record size adapter", () => {
         expect(reader.sizeOf({ nodeId: "node", runtime, sessionName: "seat@rig" })).toEqual({ state: "known", bytes: fs.statSync(record).size });
         expect(read).not.toHaveBeenCalled();
       } finally { read.mockRestore(); }
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { if (fs.existsSync(record)) fs.unlinkSync(record); fs.rmdirSync(dir); }
   });
 
   it("reports a missing path and an unreadable record as unknown", () => {
@@ -28,6 +28,6 @@ describe("conversation record size adapter", () => {
       const stat = vi.spyOn(fs, "statSync").mockImplementation(() => { throw Object.assign(new Error("unreadable"), { code: "EACCES" }); });
       try { expect(reader.sizeOf({ nodeId: "node", runtime: "pi", sessionName: "seat@rig" })).toMatchObject({ state: "unknown" }); }
       finally { stat.mockRestore(); }
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmdirSync(dir); }
   });
 });
