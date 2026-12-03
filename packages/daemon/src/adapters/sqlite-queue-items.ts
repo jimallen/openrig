@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { QueueStateWrite } from "../domain/queue-items.js";
+import type { QueueItemCreation, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
@@ -8,6 +8,22 @@ import { instantOf, storedInstantMs, storedTimeOf, type Instant, type StoredTime
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
 export class SqliteQueueItems implements QueueItems {
   constructor(private readonly db: Database.Database) {}
+
+  insertCreatedItem(item: QueueItemCreation): void {
+    if (item.hasTargetRepo) {
+      this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
+          item.expiresAt, item.chain, item.handedOffFrom, item.body, item.targetRepo);
+    } else {
+      this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body)
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
+          item.expiresAt, item.chain, item.handedOffFrom, item.body);
+    }
+  }
 
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;

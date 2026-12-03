@@ -1888,7 +1888,7 @@ export class QueueRepository {
       humanQuestions = parsed.questions;
     }
     const id = input.qitemId ?? newQitemId();
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const priority = input.priority ?? "routine";
     const tier = input.tier ?? null;
     const tags = input.tags ? JSON.stringify(input.tags) : null;
@@ -1898,25 +1898,8 @@ export class QueueRepository {
     // 0.5.1-53 Atom 2b — supersession back-link (successor -> the row it replaced). Absent for a normal create.
     const handedOffFrom = input.handedOffFrom ?? null;
 
-    if (this.hasTargetRepoColumn) {
-      this.db
-        .prepare(
-          `INSERT INTO queue_items (
-            qitem_id, ts_created, ts_updated, source_session, destination_session,
-            state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo
-          ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, ts, ts, input.sourceSession, input.destinationSession, priority, tier, tags, expiresAt, chain, handedOffFrom, input.body, targetRepo);
-    } else {
-      this.db
-        .prepare(
-          `INSERT INTO queue_items (
-            qitem_id, ts_created, ts_updated, source_session, destination_session,
-            state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body
-          ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(id, ts, ts, input.sourceSession, input.destinationSession, priority, tier, tags, expiresAt, chain, handedOffFrom, input.body);
-    }
+    this.items.insertCreatedItem({ id, at: ts, source: input.sourceSession, destination: input.destinationSession,
+      priority, tier, tags, expiresAt, chain, handedOffFrom, body: input.body, targetRepo, hasTargetRepo: this.hasTargetRepoColumn });
     this.persistSummary(id, input.summary ?? null);
     this.persistEvidenceRef(id, input.evidenceRef ?? null);
     if (this.hasHumanIntentColumn) {

@@ -47,6 +47,32 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it.each(["create", "caller transaction"] as const)("delegates %s insertion and rolls back a persisted writer failure", async (path) => {
+    const id = mintQitemId(`create-writer-${path}`);
+    const original = repo["items"].insertCreatedItem.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "insertCreatedItem");
+    writer.mockImplementation((...args) => { original(...args); throw new Error("create writer failed"); });
+    const input = { qitemId: id, sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false };
+    if (path === "create") await expect(repo.create(input)).rejects.toThrow("create writer failed");
+    else expect(() => db.transaction(() => repo.createWithinTransaction(input))()).toThrow("create writer failed");
+    expect(writer).toHaveBeenCalledOnce();
+    expect(writer.mock.calls[0]![0]).toMatchObject({ id, source: "alice@rig", destination: "bob@rig", body: "work", hasTargetRepo: false });
+    expect(db.prepare("SELECT count(*) AS n FROM queue_items WHERE qitem_id = ?").get(id)).toEqual({ n: 0 });
+    expect(repo.transitionLog.listForQitem(id)).toHaveLength(0);
+    expect(captured.filter((event) => "qitemId" in event && event.qitemId === id)).toHaveLength(0);
+  });
+
+  it("refuses an invalid destination before the writer and retains idempotent and conflicting retries", async () => {
+    const strict = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
+    const writer = vi.spyOn(strict["items"], "insertCreatedItem");
+    await expect(strict.create({ sourceSession: "alice@rig", destinationSession: "bad@rig", body: "x", nudge: false })).rejects.toThrow();
+    expect(writer).not.toHaveBeenCalled();
+    const input = { qitemId: mintQitemId("duplicate-create"), sourceSession: "alice@rig", destinationSession: "bob@rig", body: "x", nudge: false };
+    const created = await repo.create(input);
+    expect((await repo.create(input)).qitemId).toBe(created.qitemId);
+    await expect(repo.create({ ...input, destinationSession: "other@rig" })).rejects.toMatchObject({ code: "qitem_id_reuse" });
+  });
+
   it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
     const first = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "first", nudge: false });
     const second = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "second", nudge: false });

@@ -31,6 +31,23 @@ export interface QueueStateWrite {
   blockedOn: string | null;
 }
 
+/** Values of one validated Queue item creation. */
+export interface QueueItemCreation {
+  id: QitemId;
+  at: Instant;
+  source: string;
+  destination: string;
+  priority: string;
+  tier: string | null;
+  tags: string | null;
+  expiresAt: string | null;
+  chain: string | null;
+  handedOffFrom: string | null;
+  body: string;
+  targetRepo: string | null;
+  hasTargetRepo: boolean;
+}
+
 /** Queue-owned facts for a destination's currently active work. */
 export interface CurrentQueueItem {
   qitemId: QitemId;
@@ -187,6 +204,8 @@ export interface HistoricalStuckException { qitemId: QitemId; destinationSession
 export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: string }
 
 export interface QueueItems {
+  /** Insert a validated new item inside the caller's transaction. */
+  insertCreatedItem(item: QueueItemCreation): void;
   /** Whether a local target has recorded lineage from this handoff source. */
   hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean;
   /** Whether the review Queue store currently exists. */
