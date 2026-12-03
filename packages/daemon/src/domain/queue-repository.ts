@@ -2008,17 +2008,7 @@ export class QueueRepository {
     const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
 
     const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE queue_items
-             SET state = 'handed-off',
-                 ts_updated = ?,
-                 handed_off_to = ?,
-                 closure_reason = 'handed_off_to',
-                 closure_target = ?
-           WHERE qitem_id = ?`
-        )
-        .run(ts, input.toSession, input.toSession, source.qitemId);
+      this.items.recordHandoff(source.qitemId, "handed-off", ts, input.toSession, input.toSession);
 
       this.transitionLog.append({
         qitemId: source.qitemId,
@@ -2182,17 +2172,7 @@ export class QueueRepository {
     const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
 
     const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE queue_items
-             SET state = 'done',
-                 ts_updated = ?,
-                 handed_off_to = ?,
-                 closure_reason = 'handed_off_to',
-                 closure_target = ?
-           WHERE qitem_id = ?`
-        )
-        .run(ts, input.toSession, input.toSession, source.qitemId);
+      this.items.recordHandoff(source.qitemId, "done", ts, input.toSession, input.toSession);
 
       this.transitionLog.append({
         qitemId: source.qitemId,
@@ -2422,17 +2402,7 @@ export class QueueRepository {
     const events: Array<import("./types.js").RigEvent> = [];
 
     const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE queue_items
-             SET state = ?,
-                 ts_updated = ?,
-                 handed_off_to = ?,
-                 closure_reason = 'handed_off_to',
-                 closure_target = ?
-           WHERE qitem_id = ?`
-        )
-        .run(input.terminalState, ts, input.toSession, input.closureTarget, input.qitemId);
+      this.items.recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
 
       this.transitionLog.append({
         qitemId: input.qitemId,

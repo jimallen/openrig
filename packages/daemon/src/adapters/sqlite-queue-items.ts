@@ -46,6 +46,11 @@ export class SqliteQueueItems implements QueueItems {
     this.db.prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?").run(updatedAt, id);
   }
 
+  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void {
+    this.db.prepare(`UPDATE queue_items SET state = ?, ts_updated = ?, handed_off_to = ?, closure_reason = 'handed_off_to', closure_target = ? WHERE qitem_id = ?`)
+      .run(state, updatedAt, destination, closureTarget, id);
+  }
+
   clearActiveClosure(id: QitemId): void {
     this.db.prepare("UPDATE queue_items SET closure_reason = NULL, closure_target = NULL WHERE qitem_id = ?").run(id);
   }

@@ -198,6 +198,8 @@ export interface QueueItems {
   resumeBlockedItem(id: QitemId, updatedAt: string): void;
   /** Clear closure metadata when an item enters an active state. */
   clearActiveClosure(id: QitemId): void;
+  /** Persist the source closure of a handoff inside the caller's transaction. */
+  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */

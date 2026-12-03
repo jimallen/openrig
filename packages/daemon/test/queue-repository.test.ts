@@ -47,6 +47,22 @@ describe("QueueRepository", () => {
 
   afterEach(() => db.close());
 
+  it.each(["handoff", "complete", "cross-host"] as const)("handoff closure %s delegates and rolls back a failing write", async (kind) => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const before = repo.transitionLog.listForQitem(item.qitemId).length;
+    const original = repo["items"].recordHandoff.bind(repo["items"]);
+    const writer = vi.spyOn(repo["items"], "recordHandoff").mockImplementation((...args) => { original(...args); throw new Error("handoff writer failed"); });
+    const perform = async () => {
+      if (kind === "handoff") return repo.handoff({ qitemId: item.qitemId, fromSession: "bob@rig", toSession: "carol@rig", nudge: false });
+      if (kind === "complete") return repo.handoffAndComplete({ qitemId: item.qitemId, fromSession: "bob@rig", toSession: "carol@rig", nudge: false });
+      return repo.closeCrossHostHandoffSource({ qitemId: item.qitemId, fromSession: "bob@rig", toSession: "carol@rig", terminalState: "done", closureTarget: "qitem@remote" });
+    };
+    await expect(perform()).rejects.toThrow("handoff writer failed");
+    expect(writer).toHaveBeenCalledWith(item.qitemId, kind === "handoff" ? "handed-off" : "done", expect.any(String), "carol@rig", kind === "cross-host" ? "qitem@remote" : "carol@rig");
+    expect(repo.getById(item.qitemId)).toMatchObject({ state: "pending", closureReason: null, closureTarget: null });
+    expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
+  });
+
   it("delegates closure clearing only for active states", () => {
     const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
     const id = mintQitemId("fixture");
