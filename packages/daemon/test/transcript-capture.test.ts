@@ -26,6 +26,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { resumeRunningTranscriptCaptures } from "../src/domain/transcript-capture.js";
+import { tmuxStub } from "./helpers/tmux-stub.js";
 
 describe("transcript capture boot recovery", () => {
   let db: Database.Database;
@@ -54,6 +56,25 @@ describe("transcript capture boot recovery", () => {
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("asks the injected target port and captures each returned target", async () => {
+    const targets = { runningTranscriptCaptures: vi.fn(() => [{ rigName: "chosen", sessionName: mintSessionName("seat@chosen") }]) };
+    const capture = vi.fn(() => Promise.resolve("captured\n"));
+    const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true }));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(targets.runningTranscriptCaptures).toHaveBeenCalledOnce();
+    expect(count).toBe(1);
+    expect(capture).toHaveBeenCalledWith("seat@chosen", 1000, { joinWrappedLines: true });
+  });
+
+  it("does not ask for targets without a terminal or with capture disabled", async () => {
+    const targets = { runningTranscriptCaptures: vi.fn(() => []) };
+    const enabled = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const disabled = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
+    expect(await resumeRunningTranscriptCaptures(targets, null, enabled)).toBe(0);
+    expect(await resumeRunningTranscriptCaptures(targets, tmuxStub({}), disabled)).toBe(0);
+    expect(targets.runningTranscriptCaptures).not.toHaveBeenCalled();
+  });
+
   it("reattaches capture for running tmux sessions after a daemon restart", async () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
@@ -67,13 +88,13 @@ describe("transcript capture boot recovery", () => {
     const module = await import("../src/domain/transcript-capture.js") as Record<string, unknown>;
     expect(typeof module["resumeRunningTranscriptCaptures"]).toBe("function");
     const resume = module["resumeRunningTranscriptCaptures"] as (
-      db: Database.Database,
+      records: SqliteSessionRecords,
       tmux: TmuxAdapter,
       store: TranscriptStore,
     ) => Promise<number>;
 
     const resumed = await resume(
-      db,
+      new SqliteSessionRecords(db),
       { capturePaneContent } as unknown as TmuxAdapter,
       new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
     );

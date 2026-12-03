@@ -125,7 +125,15 @@ export interface PreviewStoredSession {
   status: string | null;
 }
 
+/** A running, currently attached session whose transcript capture can be resumed. */
+export interface RunningTranscriptCapture {
+  rigName: string;
+  sessionName: SessionName;
+}
+
 export interface SessionRecords {
+  /** Running newest sessions attached to a tmux or hc binding, for transcript resumption. */
+  runningTranscriptCaptures(): RunningTranscriptCapture[];
   /** Status of exactly this session row, or undefined when it no longer exists. */
   statusOfSession(id: string): string | undefined;
   /** Resolve an adopted session by exact id before considering its name. */
@@ -291,6 +299,7 @@ export class SessionRecordsUnavailableError extends Error {
 export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   claimedSessions: () => { throw new SessionRecordsUnavailableError("claimedSessions"); },
   rigsWithLatestRunningSessions: () => { throw new SessionRecordsUnavailableError("rigsWithLatestRunningSessions"); },
+  runningTranscriptCaptures: () => { throw new SessionRecordsUnavailableError("runningTranscriptCaptures"); },
   latestSessionIdByCreation: () => { throw new SessionRecordsUnavailableError("latestSessionIdByCreation"); },
   hasOtherLiveSessionNamed: () => { throw new SessionRecordsUnavailableError("hasOtherLiveSessionNamed"); },
   claimedLiveNamesExcept: () => { throw new SessionRecordsUnavailableError("claimedLiveNamesExcept"); },

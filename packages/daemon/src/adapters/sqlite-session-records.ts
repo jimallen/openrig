@@ -548,6 +548,26 @@ export class SqliteSessionRecords implements SessionRecords {
     return rows.map((row) => row.id);
   }
 
+  runningTranscriptCaptures(): Array<{ rigName: string; sessionName: SessionName }> {
+    const rows = this.db.prepare(`
+    SELECT r.name AS rig_name, s.session_name
+    FROM sessions s
+    JOIN nodes n ON n.id = s.node_id
+    JOIN rigs r ON r.id = n.rig_id
+    JOIN bindings b ON b.node_id = n.id
+    WHERE s.status = 'running'
+      AND s.id = (
+        SELECT s2.id FROM sessions s2
+        WHERE s2.node_id = n.id
+        ORDER BY s2.id DESC
+        LIMIT 1
+      )
+      AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
+      AND b.tmux_session = s.session_name
+  `).all() as Array<{ rig_name: string; session_name: SessionName }>;
+    return rows.map((row) => ({ rigName: row.rig_name, sessionName: row.session_name }));
+  }
+
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[] {
     const rows = this.db.prepare(`
       SELECT n.id as node_id, s.id as session_id, s.session_name, s.status, n.runtime, n.cwd, s.resume_type, s.resume_token, s.origin

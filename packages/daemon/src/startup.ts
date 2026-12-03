@@ -1143,7 +1143,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reconciliation so surviving tmux sessions keep ingesting across daemon
   // restarts while genuinely detached sessions stay excluded.
   try {
-    await resumeRunningTranscriptCaptures(db, tmuxAdapter, transcriptStore);
+    await resumeRunningTranscriptCaptures(sessionRecords, tmuxAdapter, transcriptStore);
   } catch (err) {
     try {
       console.warn(`startup transcript capture warning: ${err instanceof Error ? err.message : String(err)}`);

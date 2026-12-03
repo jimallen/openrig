@@ -129,7 +129,6 @@ src/domain/system-world.ts node:fs value upstream
 src/domain/terminal/terminal-views-store.ts node:fs value upstream
 src/domain/topology-defaults-installer.ts node:fs value upstream
 src/domain/topology/topology-manifest.ts node:fs value upstream
-src/domain/transcript-capture.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
 src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork

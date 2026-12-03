@@ -253,7 +253,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     dirs.push(root);
     const capture = vi.fn(async () => "recent work\n");
 
-    const resumed = await resumeRunningTranscriptCaptures(db, tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
+    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(resumed).toBe(1);
