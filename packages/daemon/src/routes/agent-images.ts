@@ -304,6 +304,10 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       if (converged.kind !== "add_member" || !converged.supported) {
         return { status: 500, body: { error: "fork_failed", message: "Unexpected converge result for fork add_member" } };
       }
+      if (converged.outcome.ok && converged.outcome.result.node.status === "failed") {
+        const node = converged.outcome.result.node;
+        return { status: 500, body: { ok: false, code: "fork_launch_failed", message: `Fork created seat ${node.logicalId}, but launch failed: ${node.error ?? "unknown error"}. The seat remains for inspection.`, result: converged.outcome.result }, outcome: converged.outcome };
+      }
       return { status: addMemberStatus(converged.outcome), body: { ...converged.outcome }, outcome: converged.outcome };
     };
 
@@ -352,6 +356,13 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const imageName = (body.imageName && body.imageName.trim()) || `fork-${member}`;
     const version = (body.imageVersion && body.imageVersion.trim()) || "1";
 
+    try {
+      lib.assertCaptureUnambiguous(imageName, version, capturer.targetRoot);
+    } catch (err) {
+      if (isAmbiguous(err)) return c.json({ ok: false, error: err.code, message: err.message, details: err.details ?? null }, 409);
+      return c.json({ ok: false, error: "fork_snapshot_failed", message: errorMessage(err) }, 500);
+    }
+
     // workspaces-0zo6 (verify-qa, gy8r fix reviews): once the capture has returned, every exit passes the one `finally` below. Convergence
     // admits again and can refuse (a task closed meanwhile, a member_conflict), anything after the capture can throw (the pin, convergence,
     // the seat lookup), and whatever ends the attempt, the image stays only when this fork created its seat. Otherwise the exact image this
@@ -385,7 +396,12 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     } finally {
       if (installed && !keep) cleanup = discardKeptImage(lib, installed);
     }
-    if (!installed || keep) return c.json(installed ? { ...result.body, image: installed.image } : result.body, result.status);
+    if (!installed || keep) {
+      const body = installed && result.body.code === "fork_launch_failed"
+        ? { ...result.body, message: `${errorMessage(result.body.message)} Kept image ${installed.image.name} v${installed.image.version} pinned for retry.` }
+        : result.body;
+      return c.json(installed ? { ...body, image: installed.image } : body, result.status);
+    }
     // The image could not be removed: name it and every failure, rather than answer as if nothing were left.
     if (cleanup) return c.json({ ...result.body, image: { ...installed.image, ...cleanup } }, result.status);
     return c.json(result.body, result.status);

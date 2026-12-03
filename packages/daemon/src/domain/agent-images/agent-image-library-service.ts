@@ -91,6 +91,18 @@ export class AgentImageLibraryService {
     return this.roots;
   }
 
+  /** Refuse a capture that would make its name/version ambiguous across library roots. */
+  assertCaptureUnambiguous(name: string, version: string, targetRoot: string): void {
+    if (!this.roots.some((root) => root.path === targetRoot)) throw new Error("snapshot target is not a configured image library root");
+    this.scan();
+    const id = agentImageId(name, version);
+    const otherRoots = this.images.filter((image) => image.id === id && image.libraryRoot !== targetRoot).map((image) => image.libraryRoot);
+    if (otherRoots.length > 0) {
+      const roots = [...new Set([targetRoot, ...otherRoots])];
+      throw new AgentImageError("image_ambiguous", `agent image '${id}' would be held by ${roots.length} library roots (${roots.join(", ")}); nothing was created. Choose another image name or version.`, { id, roots });
+    }
+  }
+
   scan(): { count: number; errors: Array<{ source: string; error: string }> } {
     const next: AgentImageEntry[] = [];
     const errors: Array<{ source: string; error: string }> = [];

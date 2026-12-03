@@ -71,6 +71,12 @@ describe("rig fork", () => {
           } else if (parsed.member === "dupe") {
             res.writeHead(409, { "Content-Type": "application/json" });
             res.end(JSON.stringify(CONFLICT));
+          } else if (parsed.member === "ambiguous") {
+            res.writeHead(409, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, error: "image_ambiguous", message: "image_ambiguous: /fixture/user and /fixture/workspace" }));
+          } else if (parsed.member === "launchfail") {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ ok: false, code: "fork_launch_failed", message: "Fork created seat dev.launchfail, but launch failed: fixture failure. The seat remains for inspection.", result: { node: { logicalId: "dev.launchfail", status: "failed", error: "fixture failure" } } }));
           } else if (parsed.keepImage) {
             res.writeHead(201, { "Content-Type": "application/json" });
             res.end(JSON.stringify(OK_KEEP));
@@ -163,6 +169,16 @@ describe("rig fork", () => {
     });
     expect(exitCode).toBe(1);
     expect(logs.join("\n")).toContain("already exists");
+  });
+
+  it.each(["ambiguous", "launchfail"])("reports %s failures in text and JSON", async (member) => {
+    const args = ["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", member];
+    const text = await captureLogs(async () => { await makeCmd().parseAsync(args); });
+    const json = await captureLogs(async () => { await makeCmd().parseAsync([...args, "--json"]); });
+    expect(text.exitCode).toBe(1);
+    expect(json.exitCode).toBe(1);
+    expect(text.logs.join("\n")).toContain(member === "ambiguous" ? "image_ambiguous" : "seat remains for inspection");
+    expect(JSON.parse(json.logs.join("\n"))).toMatchObject({ ok: false });
   });
 
   it("requires --rig, --pod, --member", async () => {

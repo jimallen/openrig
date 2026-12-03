@@ -127,6 +127,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
+    expect(capturer.targetRoot).toBe(userRoot);
 
     const result = capturer.capture({
       sourceSession: "dev-impl@test-rig",

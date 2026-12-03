@@ -108,7 +108,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     app.use("*", async (c, next) => {
       c.set("podInstantiator" as never, podInstantiator);
       if (opts.lib) c.set("agentImageLibrary" as never, opts.lib);
-      if (opts.capturer) c.set("snapshotCapturer" as never, opts.capturer);
+      if (opts.capturer) c.set("snapshotCapturer" as never, { ...opts.capturer, targetRoot: libRoot });
       if (opts.seatAdmission) c.set("seatAdmission" as never, opts.seatAdmission);
       await next();
     });
@@ -403,13 +403,43 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         lib.scan();
         expect(existsSync(join(workspace, "collision", ".pinned"))).toBe(false);
         const addMember = addMemberThen(() => Promise.resolve({ ok: false, code: "member_conflict", message: "taken" }));
-        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const capture = capturerInto(lib);
+        const app = buildApp({ addMember, lib, capturer: { capture }, seatAdmission: tracker(OPEN).admission });
         const res = await forkKeepingImage(app, "collision");
         expect(res.status).toBe(409);
-        expect((await res.json() as { image?: unknown }).image).toBeUndefined();
+        const body = await res.json() as { ok: boolean; error: string; message: string; image?: unknown };
+        expect(body).toMatchObject({ ok: false, error: "image_ambiguous" });
+        expect(body.message).toContain(libRoot);
+        expect(body.message).toContain(workspace);
+        expect(body.image).toBeUndefined();
+        expect(capture).not.toHaveBeenCalled();
+        expect(addMember).not.toHaveBeenCalled();
         expect(existsSync(join(libRoot, "collision"))).toBe(false);
         expect(existsSync(join(workspace, "collision"))).toBe(true);
         expect(existsSync(join(workspace, "collision", ".pinned"))).toBe(false);
+      });
+
+      it("reports a duplicate introduced after preflight and names the retained seat and image", async () => {
+        seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+        const workspace = join(tmp, "workspace-race");
+        mkdirSync(workspace, { recursive: true });
+        const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }, { path: workspace, sourceType: "workspace" }] });
+        const addMember = addMemberThen(() => {
+          writeImage(workspace, "racing", '\nname: racing\nversion: "1"\nruntime: claude-code\nsource_seat: old@rig\nsource_session_id: old\nsource_resume_token: old\nfiles: []\n');
+          dstSeats.add("dev.forked");
+          let error = "";
+          try { lib.currentImage("racing", "1"); } catch (e) { error = `image_ambiguous: ${e instanceof Error ? e.message : String(e)}`; }
+          return Promise.resolve({ ok: true, result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: "n2", status: "failed", error }, edges: [] } } satisfies AddMemberOutcome);
+        });
+        const app = buildApp({ addMember, lib, capturer: { capture: capturerInto(lib) }, seatAdmission: tracker(OPEN).admission });
+        const res = await forkKeepingImage(app, "racing");
+        const body = await res.json() as { ok: boolean; message: string; image: { pinned: boolean } };
+        expect(res.status).toBe(500);
+        expect(body.ok).toBe(false);
+        for (const text of ["image_ambiguous", libRoot, workspace, "dev.forked", "racing", "pinned for retry"]) expect(body.message).toContain(text);
+        expect(body.image.pinned).toBe(true);
+        expect(existsSync(join(libRoot, "racing", ".pinned"))).toBe(true);
+        expect(existsSync(join(workspace, "racing", ".pinned"))).toBe(false);
       });
 
       it("the delete fails (QA_R2_UNPIN): the image is unpinned first, and the response names it and the failure", async () => {
@@ -590,6 +620,15 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     expect(member.session_source).toEqual({
       mode: "agent_image", ref: { kind: "image_name", value: "kept", version: "1" },
     });
+  });
+
+  it("reports a failed launch as a failure while retaining its created seat", async () => {
+    seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+    const addMember = vi.fn(() => Promise.resolve({ ok: true, result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: "n2", status: "failed", error: "fixture launch failure", sessionName: mintSessionName("dev-forked@dst") }, edges: [] } } satisfies AddMemberOutcome));
+    const app = buildApp({ addMember });
+    const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toMatchObject({ ok: false, code: "fork_launch_failed", message: expect.stringContaining("fixture launch failure"), result: { node: { status: "failed" } } });
   });
 
   it("missing required fields → 400", async () => {

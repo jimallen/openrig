@@ -60,6 +60,9 @@ export class SnapshotCapturer {
     this.now = deps.now ?? (() => new Date());
   }
 
+  /** The library root where this capturer installs snapshots. */
+  get targetRoot(): string { return this.deps.targetRoot; }
+
   capture(opts: CaptureSnapshotOpts): CaptureSnapshotResult {
     const { sourceSession, name } = opts;
     const version = opts.version ?? "1";
