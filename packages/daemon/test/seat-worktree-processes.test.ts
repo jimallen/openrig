@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEAT_LEFT_TREES_MAX, seatWorktreeWarnings } from "../src/domain/seat-worktree-processes.js";
+import { seatWorktreeWarnings } from "../src/domain/seat-worktree-processes.js";
 import type { WorktreeInventory } from "../src/domain/worktree-sweep-service.js";
 import type { WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
@@ -7,7 +7,7 @@ describe("removed seat worktree process reporting", () => {
   it("reports only processes in this node's trees, with a per-PID identity check and stop command", async () => {
     const facts = (path: string, ownerMarker: string): WorktreeFacts => ({ path, ownerMarker, prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null });
     const inventory: WorktreeInventory = {
-      repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r" }),
+      repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" }),
       list: () => Promise.resolve({ trees: [facts("/r/.rig-worktrees/a", "node=one\nsession=s@r"), facts("/r/.rig-worktrees/b", "node=other\nsession=s@r")], rigWorktreeEntries: [] }),
     };
     const processes = [
@@ -30,7 +30,7 @@ describe("removed seat worktree process reporting", () => {
   it("reports a readable held process as well as an incomplete survey", async () => {
     const tree: WorktreeFacts = { path: "/r/.rig-worktrees/a", ownerMarker: "node=one", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, factError: null };
     const p = { pid: 12, ppid: 1, startedAt: "time", cwd: tree.path, command: "sleep" };
-    const inventory: WorktreeInventory = { repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r" }), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) };
+    const inventory: WorktreeInventory = { repoOf: () => Promise.resolve({ commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" }), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) };
     const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory, processCwds: () => Promise.resolve({ ok: false, reason: "EACCES", cwds: [p.cwd], processes: [p] }) });
     expect(warnings.join("\n")).toContain("EACCES");
     expect(warnings.join("\n")).toContain("pid 12 parent");
@@ -42,7 +42,7 @@ describe("removed seat worktree process reporting", () => {
 describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => {
   const tree = (path: string, ownerMarker: string | null, extra: Partial<WorktreeFacts> = {}): WorktreeFacts =>
     ({ path, ownerMarker, prunable: false, locked: false, branch: "b", head: "h", dirtyEntries: 0, factError: null, ...extra });
-  const repo = { commonDir: "/r/.git", mainWorktree: "/r" };
+  const repo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
   const inventoryOf = (trees: WorktreeFacts[]): WorktreeInventory => ({ repoOf: () => Promise.resolve(repo), list: () => Promise.resolve({ trees, rigWorktreeEntries: [] }) });
   const noProcesses = () => Promise.resolve({ ok: true as const, cwds: [], processes: [] });
   const left = (warnings: string[]) => warnings.filter((w) => w.startsWith("Worktree "));
@@ -57,9 +57,9 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
     ];
     const warnings = await seatWorktreeWarnings({ cwds: ["/r"], seatCwd: "/r/.rig-worktrees/seat/inside/pkg", nodeId: "one", sessionNames: ["s@r"], inventory: inventoryOf(trees), processCwds: noProcesses });
     expect(left(warnings)).toEqual([
-      "Worktree /r/.rig-worktrees/by-node (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree sweep --repo /r",
-      "Worktree /r/.rig-worktrees/by-session (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree sweep --repo /r",
-      "Worktree /r/.rig-worktrees/seat/inside (detached HEAD) is left behind: UNKNOWN_OWNER, no owner marker (made before markers, or outside the shim); next: rig worktree sweep --repo /r",
+      "Worktree /r/.rig-worktrees/by-node (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run",
+      "Worktree /r/.rig-worktrees/by-session (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run",
+      "Worktree /r/.rig-worktrees/seat/inside (detached HEAD) is left behind: UNKNOWN_OWNER, no owner marker (made before markers, or outside the shim); next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run",
     ]);
   });
 
@@ -90,10 +90,11 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
     expect(warnings).toEqual(["Could not inspect worktrees for /r: git worktree list failed"]);
   });
 
-  it("caps the list, and counts the rest with where to find them", async () => {
-    const trees = Array.from({ length: SEAT_LEFT_TREES_MAX + 3 }, (_, i) => tree(`/r/.rig-worktrees/t${i}`, "node=one"));
+  // verify-qa F2: no cap. Every owned tree is named with its path, branch, class and next command, however long the reply.
+  it("names every tree the seat owns, with no cap and no count line", async () => {
+    const trees = Array.from({ length: 23 }, (_, i) => tree(`/r/.rig-worktrees/t${i}`, "node=one"));
     const warnings = await seatWorktreeWarnings({ cwds: ["/r"], nodeId: "one", sessionNames: [], inventory: inventoryOf(trees), processCwds: noProcesses });
-    expect(left(warnings)).toHaveLength(SEAT_LEFT_TREES_MAX);
-    expect(warnings).toContain(`3 more worktree(s) this seat made are left behind; the worktree sweep notice to the rig's Chief of Staff lists them all.`);
+    expect(warnings).toEqual(trees.map((t) =>
+      `Worktree ${t.path} (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run`));
   });
 });

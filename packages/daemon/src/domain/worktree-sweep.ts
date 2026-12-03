@@ -8,8 +8,12 @@
 //
 // NO REMOVAL JUDGEMENT. Whether a tree may be removed is one rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
 // merged into the remote default branch, clean, unlocked, not in use, not freshly touched (CoS, 2026-11-25 20:39Z, option A). This core reports
-// only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement; every worktree row's next command is
-// z3's dry run. Classes, in precedence order (the first that holds):
+// only what the daemon knows and z3 does not, the owner and whether its seat is live, and the placement. Every worktree row's next command is
+// `rig worktree gc`'s dry run, which applies that rule and marks each tree REMOVE or KEEP with its reason (workspaces-2kk9 U1, verify-qa F3; it
+// was `rig worktree sweep --repo`, which fails in a repo with no origin/HEAD). It names its target explicitly, --into the repo's origin/HEAD;
+// where the repo has none, the row says no target can be named and how to name one, rather than print a command that fails. OpenRig records
+// no integration branch for a rig, so a rig that integrates elsewhere names it by hand (CoS 2026-12-03 09:08Z). Classes, in precedence order
+// (the first that holds):
 //
 //   PRUNABLE       registered, but its directory is gone (git would prune the admin dir)
 //   OUTSIDE        registered outside <repo>/.rig-worktrees (e.g. the daemon's own rsi builds): its own class, never removed
@@ -31,6 +35,8 @@ import { surelyWithin, within } from "./worktree-removal.js";
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
 /** The longest one field of a row may be before it is cut. */
 export const SWEEP_FIELD_MAX = 240;
+/** `rig worktree gc`'s age floor in the next command: the example its own opt-in error gives. A suggestion only: the command is a dry run. */
+export const SWEEP_GC_OLDER_THAN = "24h";
 /** The most rows one notice lists; the rest are counted. */
 export const SWEEP_ROWS_MAX = 200;
 
@@ -42,10 +48,12 @@ export const SWEEP_CLASS_ORDER: readonly SweepClass[] = [
   "PRUNABLE", "OUTSIDE", "STRAY", "LOCKED", "UNREADABLE", "DIRTY", "UNKNOWN_OWNER", "OWNER_STOPPED", "LIVE",
 ];
 
-/** A repo the rig's seats work in: git's common dir (its identity) and its main work tree. */
+/** A repo the rig's seats work in: git's common dir (its identity), its main work tree, and the ref its origin/HEAD names (`origin/main`),
+ *  or null when it has none: the merge target a gc dry run is told with --into (workspaces-2kk9 U1). */
 export interface SweepRepo {
   commonDir: string;
   mainWorktree: string;
+  mergeTarget: string | null;
 }
 
 /** What the inventory port read about one registered worktree (never the main work tree). A null fact could not be read; `factError` says why. */
@@ -168,10 +176,17 @@ export function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./@:+=-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/** z3's dry run for a worktree row (it reports, never removes, without --apply); `ls -la` for a stray, which z3 does not list.
+/** gc's dry run for a worktree row (it reports, never removes, with --dry-run), --into the repo's origin/HEAD, or a line saying none can be
+ *  named when the repo has none; `ls -la` for a stray, which gc does not list.
  *  Exported for a seat's removal (workspaces-2kk9 U1), which names the same next command for each tree it leaves behind. */
 export function nextCommand(cls: SweepClass, repo: SweepRepo, treePath: string): string {
-  return cls === "STRAY" ? `ls -la ${shellQuote(treePath)}` : `rig worktree sweep --repo ${shellQuote(repo.mainWorktree)}`;
+  if (cls === "STRAY") return `ls -la ${shellQuote(treePath)}`;
+  const gc = `rig worktree gc --repo ${shellQuote(repo.mainWorktree)} --merged --older-than ${SWEEP_GC_OLDER_THAN}`;
+  if (repo.mergeTarget === null) {
+    return `none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; `
+      + `add --into <branch> to "${gc} --dry-run"`;
+  }
+  return `${gc} --into ${shellQuote(repo.mergeTarget)} --dry-run`;
 }
 
 function ownerText(marker: string | null): string {

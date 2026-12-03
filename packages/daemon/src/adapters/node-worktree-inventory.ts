@@ -102,6 +102,17 @@ async function canonical(p: string): Promise<string> {
   return realpath(p).catch(() => path.resolve(p));
 }
 
+/** The ref the repo's origin/HEAD names (`origin/main`), as `rig worktree gc` resolves its default target; null when it is not set
+ *  (`git symbolic-ref --quiet` exits 1 and prints nothing). Any other failure rejects: never a silent "no target". */
+async function originHead(cwd: string): Promise<string | null> {
+  try {
+    return (await git(cwd, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])).trim() || null;
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 1) return null;
+    throw err;
+  }
+}
+
 /** The node adapter. */
 export function nodeWorktreeInventory(): WorktreeInventory {
   return {
@@ -117,7 +128,7 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       }
       const main = parseWorktreePorcelain(porcelain)[0];
       if (!main || main.bare) return null;
-      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path) };
+      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path), mergeTarget: await originHead(cwd) };
     },
     async list(repo) {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);

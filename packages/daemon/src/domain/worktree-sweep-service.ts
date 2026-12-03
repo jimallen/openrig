@@ -57,6 +57,8 @@ export interface SweepNotice {
 export interface SweepTriggerEvent {
   type: string;
   rigId?: RigId;
+  /** workspaces-2kk9 U1: a removed seat's working directory (node.removed), swept with the rig although the seat is gone. */
+  cwd?: string;
 }
 
 export interface WorktreeSweepPorts {
@@ -87,7 +89,7 @@ const RECIPIENT_RULE = "the rig's Chief of Staff: one node with role chief-of-st
 
 export type SweepOutcome = { filed: boolean; reason: string; rendered: RenderedSweep | null };
 
-interface RigState { timer: { cancel(): void } | null; triggers: string[]; running: boolean; again: string[] | null }
+interface RigState { timer: { cancel(): void } | null; triggers: string[]; cwds: string[]; running: boolean; again: { triggers: string[]; cwds: string[] } | null }
 
 export class WorktreeSweepService {
   private readonly state = new Map<RigId, RigState>();
@@ -101,7 +103,7 @@ export class WorktreeSweepService {
     if (this.unsubscribe || this.stopped) return;
     this.unsubscribe = this.ports.subscribe((event) => {
       const words = SWEEP_TRIGGERS[event.type];
-      if (words && event.rigId) this.request(event.rigId, words);
+      if (words && event.rigId) this.request(event.rigId, words, event.cwd ? [event.cwd] : []);
     });
     let rigs: readonly SweepRig[] = [];
     try { rigs = this.ports.rigs(); } catch (err) { this.ports.log(`worktree sweep: the rigs could not be listed at daemon start: ${message(err)}`); }
@@ -116,16 +118,20 @@ export class WorktreeSweepService {
     this.state.clear();
   }
 
-  /** Ask for a sweep of one rig, coalesced with the others inside the settle window. */
-  request(rigId: RigId, trigger: string): void {
+  /** Ask for a sweep of one rig, coalesced with the others inside the settle window. `cwds` are swept beside the rig's seats'
+   *  (a removed seat's, which the rig no longer lists: workspaces-2kk9 U1). */
+  request(rigId: RigId, trigger: string, cwds: readonly string[] = []): void {
     if (this.stopped) return;
-    const s = this.state.get(rigId) ?? { timer: null, triggers: [], running: false, again: null };
+    const s = this.state.get(rigId) ?? { timer: null, triggers: [], cwds: [], running: false, again: null };
     this.state.set(rigId, s);
     if (s.running) {
-      (s.again ??= []).push(trigger);
+      s.again ??= { triggers: [], cwds: [] };
+      s.again.triggers.push(trigger);
+      s.again.cwds.push(...cwds);
       return;
     }
     s.triggers.push(trigger);
+    s.cwds.push(...cwds);
     s.timer?.cancel();
     s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);
   }
@@ -135,10 +141,12 @@ export class WorktreeSweepService {
     if (!s || this.stopped) return;
     s.timer = null;
     const triggers = s.triggers;
+    const cwds = s.cwds;
     s.triggers = [];
+    s.cwds = [];
     s.running = true;
     try {
-      await this.sweepAndFile(rigId, describeTriggers(triggers));
+      await this.sweepAndFile(rigId, describeTriggers(triggers), cwds);
     } catch (err) {
       this.ports.log(`worktree sweep of rig ${rigId}: failed: ${message(err)}`);
     } finally {
@@ -146,7 +154,8 @@ export class WorktreeSweepService {
       const again = s.again;
       s.again = null;
       if (again && !this.stopped) {
-        s.triggers.push(...again);
+        s.triggers.push(...again.triggers);
+        s.cwds.push(...again.cwds);
         s.timer = this.ports.defer(() => { void this.fire(rigId); }, SWEEP_SETTLE_MS);
       }
     }
@@ -182,11 +191,12 @@ export class WorktreeSweepService {
     return { rigName: rig.rigName, repos: swept, errors };
   }
 
-  /** One sweep of one rig: judge, then file the notice when its fingerprint differs from the one last filed. */
-  async sweepAndFile(rigId: RigId, trigger: string): Promise<SweepOutcome> {
+  /** One sweep of one rig: judge, then file the notice when its fingerprint differs from the one last filed. `extraCwds` are read
+   *  beside the rig's seat cwds: a removed seat's, whose repo may hold no other seat (workspaces-2kk9 U1). */
+  async sweepAndFile(rigId: RigId, trigger: string, extraCwds: readonly string[] = []): Promise<SweepOutcome> {
     const rig = this.ports.rig(rigId);
     if (!rig) return { filed: false, reason: "no such rig", rendered: null };
-    const report = await this.report(rig);
+    const report = await this.report({ ...rig, seatCwds: [...rig.seatCwds, ...extraCwds] });
     const recipient = this.ports.recipient(rigId);
     const destination = recipient.ok ? recipient.session : WORKTREE_SWEEP_HUMAN;
     const note = recipient.ok

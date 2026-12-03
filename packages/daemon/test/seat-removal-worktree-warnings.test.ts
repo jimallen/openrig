@@ -24,7 +24,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const LINE = "Worktree /r/.rig-worktrees/x (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree sweep --repo /r";
+const LINE = "Worktree /r/.rig-worktrees/x (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run";
 
 describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   let db: Database.Database;

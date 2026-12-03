@@ -7,7 +7,7 @@ import {
 } from "../src/domain/worktree-sweep.js";
 import { within } from "../src/domain/worktree-removal.js";
 
-const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r" };
+const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
 const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
 const noProcs: ProcessCwds = { ok: true, cwds: [] };
 const marker = "session=build-impl@openrig\nnode=n-1\ncreated=2026-11-25T10:00:00Z\n";
@@ -154,23 +154,31 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     expect(r.listed).toBe(0);
   });
 
-  it("every worktree row's next command is z3's dry run for its repo; a stray's is ls; no row names a removal", () => {
+  it("every worktree row's next command is gc's dry run for its repo, --into its origin/HEAD; a stray's is ls; no row names a removal", () => {
     const rows = sweepRepo(repo, {
       trees: [tree({ prunable: true }), tree({ path: "/o/x" }), tree({ locked: true }), tree({ dirtyEntries: 1 }), tree({ ownerMarker: null }), tree()],
       rigWorktreeEntries: ["/r/.rig-worktrees/s"],
     }, none, noProcs).rows;
     expect(rows.map((r) => [r.cls, r.command])).toEqual([
-      ["PRUNABLE", "rig worktree sweep --repo /r"],
-      ["OUTSIDE", "rig worktree sweep --repo /r"],
-      ["LOCKED", "rig worktree sweep --repo /r"],
-      ["DIRTY", "rig worktree sweep --repo /r"],
-      ["UNKNOWN_OWNER", "rig worktree sweep --repo /r"],
-      ["OWNER_STOPPED", "rig worktree sweep --repo /r"],
+      ["PRUNABLE", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
+      ["OUTSIDE", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
+      ["LOCKED", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
+      ["DIRTY", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
+      ["UNKNOWN_OWNER", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
+      ["OWNER_STOPPED", "rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run"],
       ["STRAY", "ls -la /r/.rig-worktrees/s"],
     ]);
     expect(rows.some((r) => /\b(remove|prune|--apply|rm)\b/.test(r.command))).toBe(false);
-    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]!.command)
-      .toBe("rig worktree sweep --repo '/a b'");
+    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b", mergeTarget: "up stream/x" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]!.command)
+      .toBe("rig worktree gc --repo '/a b' --merged --older-than 24h --into 'up stream/x' --dry-run");
     expect(rows[5]!.owner).toBe("build-impl@openrig, node n-1, since 2026-11-25T10:00:00Z");
+  });
+
+  // verify-qa F3: gc with no --into in a repo with no origin/HEAD exits 1 ("cannot determine the merge target"), so no command is printed there.
+  it("a repo with no origin/HEAD: the row names no runnable command, says why, and how to name a target", () => {
+    const rows = sweepRepo({ ...repo, mergeTarget: null }, { trees: [tree(), tree({ dirtyEntries: 1 })], rigWorktreeEntries: ["/r/.rig-worktrees/s"] }, none, noProcs).rows;
+    const NONE = 'none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; '
+      + 'add --into <branch> to "rig worktree gc --repo /r --merged --older-than 24h --dry-run"';
+    expect(rows.map((r) => [r.cls, r.command])).toEqual([["OWNER_STOPPED", NONE], ["DIRTY", NONE], ["STRAY", "ls -la /r/.rig-worktrees/s"]]);
   });
 });

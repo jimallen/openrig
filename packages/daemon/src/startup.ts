@@ -1874,7 +1874,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
     ledger: fileWorktreeSweepLedger(OPENRIG_HOME),
     file: async (notice) => { await queueRepoInstance.create(notice); },
-    subscribe: (listener) => eventBus.subscribe((event) => listener({ type: event.type, rigId: "rigId" in event ? event.rigId : undefined })),
+    subscribe: (listener) => eventBus.subscribe((event) => listener({
+      type: event.type, rigId: "rigId" in event ? event.rigId : undefined, ...(event.type === "node.removed" && event.cwd ? { cwd: event.cwd } : {}),
+    })),
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();

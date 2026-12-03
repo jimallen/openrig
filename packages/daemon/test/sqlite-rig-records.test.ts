@@ -207,6 +207,21 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     expect(rigRepo.getRig(rig.id)!.nodes).toEqual([]);
   });
 
+  // workspaces-2kk9 U1 (verify-qa F1): the node row is deleted before node.removed is published, so the event carries the seat's cwd for the
+  // worktree sweep; the stored payload has it too. A seat with no cwd gets no cwd key.
+  it("node.removed carries the removed seat's cwd, stored and published; none when the seat had none", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("n4-rig");
+    const withCwd = rigRepo.addNode(rig.id, mintLogicalId("dev.cwd"), { cwd: "/q/.workspaces/dev-cwd" });
+    const without = rigRepo.addNode(rig.id, mintLogicalId("dev.none"), {});
+    const removed = records.removeNode(rig.id, withCwd.id, []).find((event) => event.type === "node.removed");
+    expect(removed).toMatchObject({ type: "node.removed", nodeId: withCwd.id, cwd: "/q/.workspaces/dev-cwd" });
+    const bare = records.removeNode(rig.id, without.id, []).find((event) => event.type === "node.removed");
+    expect(bare && "cwd" in bare).toBe(false);
+    const stored = db.prepare("SELECT payload FROM events WHERE type = 'node.removed' ORDER BY seq").all() as Array<{ payload: string }>;
+    expect(stored.map((row) => (JSON.parse(row.payload) as { cwd?: string }).cwd)).toEqual(["/q/.workspaces/dev-cwd", undefined]);
+  });
+
   it("an event that cannot be written leaves the node in place", () => {
     const { db, rigRepo, records } = fresh();
     const rig = rigRepo.createRig("n3-rig");

@@ -17,6 +17,9 @@ function git(cwd: string, ...args: string[]): string {
   });
 }
 
+const noTarget = (repo: string): string => "none runnable: the repo has no origin/HEAD and OpenRig records no integration branch, so no merge target can be named; "
+  + `add --into <branch> to "rig worktree gc --repo ${repo} --merged --older-than 24h --dry-run"`;
+
 beforeEach(() => {
   for (const [k, v] of Object.entries(GIT_ENV)) vi.stubEnv(k, v);
 });
@@ -91,7 +94,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       if (items[0]!.body.includes("the process table could not be read")) {
         expect(items[0]!.body).toContain(`${tree} | unknown | UNREADABLE |`);
       } else {
-        expect(items[0]!.body).toContain(`${tree} | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree sweep --repo ${repoDir}`);
+        expect(items[0]!.body).toContain(`${tree} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
       }
       expect(items[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
       // The same leftovers again: nothing new is filed.
@@ -101,10 +104,51 @@ describe("worktree sweep wiring (startup.ts)", () => {
       sweep.start();
       try {
         deps.eventBus.emit({ type: "node.launched", rigId: rig.id, nodeId: node.id, logicalId: node.logicalId, sessionName: "build-impl@o2ic-wire" });
-        expect(request).toHaveBeenCalledWith(rig.id, "seat launch");
+        expect(request).toHaveBeenCalledWith(rig.id, "seat launch", []);
       } finally {
         sweep.stop();
       }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-2kk9 U1 (verify-qa F1): the rig's other seat works in another repo, so after the removal the rig lists no cwd in this one; the
+  // removal's event carries the removed seat's cwd to the sweep, and the notice still names its tree. The control is the defect: a sweep of the
+  // rig alone, without that cwd, does not reach the repo.
+  it("removing the only seat in its repo: the removal requests a sweep carrying its cwd, and that sweep names the tree it left", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "2kk9-only-")));
+    try {
+      const only = path.join(root, "only");
+      const other = path.join(root, "other");
+      for (const dir of [only, other]) {
+        mkdirSync(path.join(dir, ".workspaces", "seat"), { recursive: true });
+        git(dir, "init", "-q", "-b", "main");
+        git(dir, "commit", "-q", "--allow-empty", "-m", "one");
+      }
+      const tree = path.join(only, ".rig-worktrees", "left");
+      git(only, "worktree", "add", "-q", "--detach", tree);
+      writeFileSync(path.join(tree, "scratch.txt"), "x");
+      const seatCwd = path.join(only, ".workspaces", "seat");
+
+      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      const sweep = deps.worktreeSweep!;
+      const rig = deps.rigRepo.createRig("2kk9-only");
+      const node = deps.rigRepo.addNode(rig.id, logicalId("dev.only"), { cwd: seatCwd });
+      deps.rigRepo.addNode(rig.id, logicalId("dev.other"), { cwd: path.join(other, ".workspaces", "seat") });
+      const request = vi.spyOn(sweep, "request").mockImplementation(() => undefined);
+      sweep.start();
+      try {
+        const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
+        expect(result.ok).toBe(true);
+        expect(request.mock.calls.filter((c) => c[1] === "seat removed")).toEqual([[rig.id, "seat removed", [seatCwd]]]);
+      } finally {
+        sweep.stop();
+      }
+      const carried = await sweep.sweepAndFile(rig.id, "seat removed", [seatCwd]);
+      expect(carried.rendered?.body).toContain(`${tree} | unknown |`);
+      const without = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "2kk9-only", seatCwds: [path.join(other, ".workspaces", "seat")] });
+      expect(without.repos.map((r) => r.repo.mainWorktree)).toEqual([other]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -135,7 +179,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const out = await deps.worktreeSweep!.sweepAndFile(rig.id, "a test");
       expect(out.filed).toBe(true);
       const rows = out.rendered!.body.split("\n").filter((l) => l.startsWith(home));
-      expect(rows).toEqual([`${build} | unknown | OUTSIDE | registered outside .rig-worktrees; the sweep never removes it | rig worktree sweep --repo ${repoDir}`]);
+      expect(rows).toEqual([`${build} | unknown | OUTSIDE | registered outside .rig-worktrees; the sweep never removes it | ${noTarget(repoDir)}`]);
       expect(git(repoDir, "worktree", "list", "--porcelain")).toBe(before);
       expect(git(build, "status", "--porcelain", "--ignored").split("\n").filter(Boolean).sort()).toEqual(["!! dist/", "!! node_modules/"]);
     } finally {

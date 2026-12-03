@@ -174,7 +174,8 @@ export type RigEvent =
     }
   | { type: "rig.deleted"; rigId: RigId }
   | { type: "node.added"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId }
-  | { type: "node.removed"; rigId: RigId; nodeId: NodeId }
+  /** workspaces-2kk9 U1: `cwd` is the removed seat's working directory, read before its row is deleted, so the worktree sweep still reaches its repo. */
+  | { type: "node.removed"; rigId: RigId; nodeId: NodeId; cwd?: string }
   | { type: "seat.credential_revoked"; rigId: RigId; nodeId: NodeId; actor: string; count: number }
   /** OF-208: a seat's iOS simulator was erased (`simctl erase`; the udid stays). `reason` is why; `capBytes` is set for over_size_cap. */
   | { type: "simulator.erased"; rigId: RigId; nodeId: NodeId; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }

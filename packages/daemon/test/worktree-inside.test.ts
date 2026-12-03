@@ -15,7 +15,7 @@ import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.j
 import { pathPlacement, removalKeepReasons, surelyWithin, within, type WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
 import { classifyWorktree, sweepRepo, type ProcessCwds, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
-const REPO: SweepRepo = { commonDir: "/repo/.git", mainWorktree: "/repo" };
+const REPO: SweepRepo = { commonDir: "/repo/.git", mainWorktree: "/repo", mergeTarget: "origin/main" };
 const TREE = "/repo/.rig-worktrees/unit-a";
 const NOBODY_LIVE = { sessions: new Set<string>(), nodeIds: new Set<string>() };
 const POLICY = { mergeTarget: "origin/main", olderThanMs: 1, nowMs: 100 };

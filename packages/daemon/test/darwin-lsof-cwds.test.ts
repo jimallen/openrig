@@ -171,7 +171,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
       expect(result.reason).toContain("inspection-timeout");
       const row = classifyWorktree(
         { path: "/repo/.rig-worktrees/seat", prunable: false, locked: false, branch: null, head: null, dirtyEntries: 0, ownerMarker: "session=seat@rig", factError: null },
-        { commonDir: "/repo/.git", mainWorktree: "/repo" },
+        { commonDir: "/repo/.git", mainWorktree: "/repo", mergeTarget: "origin/main" },
         { sessions: new Set(), nodeIds: new Set() }, result,
       );
       expect(row.cls).toBe("UNREADABLE");

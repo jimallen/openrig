@@ -70,7 +70,7 @@ describe("node worktree inventory: a real repo", () => {
 
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(path.join(wt("safe")));
-      expect(repo).toEqual({ commonDir: path.join(main, ".git"), mainWorktree: main });
+      expect(repo).toEqual({ commonDir: path.join(main, ".git"), mainWorktree: main, mergeTarget: null });
       expect(await inv.repoOf(path.join(main, "sub-does-not-exist"))).toBeNull();
       expect(await inv.repoOf(root)).toBeNull();
 
@@ -103,6 +103,23 @@ describe("node worktree inventory: a real repo", () => {
       expect(readFileSync(wt("stray.log"), "utf8")).toBe("log");
       expect(readFileSync(wt(".ui-run.lock"), "utf8")).toBe("lock");
       expect(existsSync(wt("stray-link"))).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-2kk9 U1 (verify-qa F3): the merge target a gc dry run names with --into is the ref origin/HEAD points at, as gc itself resolves it.
+  it("a repo whose origin/HEAD is set names that ref as its merge target, from the main tree and from a linked one", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "2kk9-inv-")));
+    try {
+      git(root, "init", "-q", "-b", "main");
+      git(root, "commit", "-q", "--allow-empty", "-m", "one");
+      git(root, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+      git(root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+      git(root, "worktree", "add", "-q", "--detach", path.join(root, ".rig-worktrees", "t"));
+      const inv = nodeWorktreeInventory();
+      expect(await inv.repoOf(root)).toMatchObject({ mainWorktree: root, mergeTarget: "origin/trunk" });
+      expect(await inv.repoOf(path.join(root, ".rig-worktrees", "t"))).toMatchObject({ mainWorktree: root, mergeTarget: "origin/trunk" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

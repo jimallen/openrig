@@ -65,7 +65,9 @@ export class SqliteRigRecords implements RigRecords {
     return this.db.transaction((): PersistedEvent[] => {
       const events: PersistedEvent[] = [];
       for (const sessionName of detachedSessionNames) events.push(appendEventInTransaction(this.db, { type: "session.detached", rigId, nodeId, sessionName }));
-      events.push(appendEventInTransaction(this.db, { type: "node.removed", rigId, nodeId }));
+      // workspaces-2kk9 U1: the seat's cwd rides on the event; the row is gone once the event is published.
+      const cwd = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.id === nodeId)?.cwd;
+      events.push(appendEventInTransaction(this.db, { type: "node.removed", rigId, nodeId, ...(cwd ? { cwd } : {}) }));
       this.rigRepo.deleteNode(nodeId);
       events.push(appendEventInTransaction(this.db, {
         type: "topology.roster_recorded", rigId, intendedNodeIds: this.rigRepo.getRig(rigId)?.nodes.map((node) => node.id) ?? [], source: "materialized_topology",

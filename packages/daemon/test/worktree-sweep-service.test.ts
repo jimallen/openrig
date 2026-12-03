@@ -10,7 +10,7 @@ import {
 } from "../src/domain/worktree-sweep-service.js";
 
 const RIG = rigId("rig-1");
-const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r" };
+const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
 const dirtyTree: WorktreeFacts = {
   path: "/r/.rig-worktrees/t1", prunable: false, locked: false, branch: null, head: "abc", dirtyEntries: 1,
   ownerMarker: null, factError: null,
@@ -111,6 +111,47 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(h.filed[1]!.summary).toContain("after seat removed");
   });
 
+  // verify-qa F1: the removed seat is no longer in the rig, so its cwd rides on the event; a repo only that seat worked in is still swept.
+  it("2kk9 U1: a removed seat's cwd (node.removed) is swept with the rig, though the rig no longer lists it; the next sweep is the rig's own", async () => {
+    const q: SweepRepo = { commonDir: "/q/.git", mainWorktree: "/q", mergeTarget: "origin/main" };
+    const h = harness({ inventory: {
+      repoOf: (cwd) => Promise.resolve(cwd.startsWith("/r/") ? repo : cwd.startsWith("/q/") ? q : null),
+      list: (r) => Promise.resolve({ trees: [{ ...dirtyTree, path: `${r.mainWorktree}/.rig-worktrees/t1` }], rigWorktreeEntries: [] }),
+    } });
+    h.service.start();
+    h.emit({ type: "node.removed", rigId: RIG, cwd: "/q/.workspaces/gone" });
+    await h.flush();
+    expect(h.filed).toHaveLength(1);
+    expect(h.filed[0]!.body).toContain("/q/.rig-worktrees/t1 | unknown | DIRTY");
+    expect(h.filed[0]!.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY");
+    h.ledger.clear();
+    h.service.request(RIG, "seat launch");
+    await h.flush();
+    expect(h.filed).toHaveLength(2);
+    expect(h.filed[1]!.body).not.toContain("/q/");
+  });
+
+  it("2kk9 U1: a removed seat's cwd that arrives while the rig's sweep runs is swept by the sweep queued after it", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const swept: string[][] = [];
+    const h = harness({
+      inventory: { repoOf: (cwd) => Promise.resolve(cwd.startsWith("/r/") ? repo : null), list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }) },
+    });
+    const report = h.service.report.bind(h.service);
+    h.service.report = async (rig) => { swept.push([...rig.seatCwds]); if (swept.length === 1) await gate; return report(rig); };
+    h.service.start();
+    h.timers[0]!.cancelled = true;
+    h.timers[0]!.run();
+    await new Promise((r) => setImmediate(r));
+    h.emit({ type: "node.removed", rigId: RIG, cwd: "/r/.workspaces/gone" });
+    release();
+    await h.flush();
+    expect(swept).toHaveLength(2);
+    expect(swept[0]).not.toContain("/r/.workspaces/gone");
+    expect(swept[1]).toContain("/r/.workspaces/gone");
+  });
+
   it("a request while the rig's sweep runs queues one more sweep after it, not a parallel one", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -164,7 +205,7 @@ describe("worktree sweep service: what it files", () => {
     const n = h.filed[0]!;
     expect(n).toMatchObject({ sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: "exec-cos@openrig", nudge: false, tags: ["worktree-sweep"] });
     expect(n.evidenceRef).toBe("worktree sweep of rig openrig after daemon start at 2026-11-25T20:00:00.000Z");
-    expect(n.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree sweep --repo /r");
+    expect(n.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run");
     expect(n.body).toContain("Sent to exec-cos@openrig as the rig's Chief of Staff");
     expect(n.body).toContain("(found by agent_ref)");
   });
