@@ -2944,6 +2944,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const { fallbacks } = claudeNativeInbox.sweep();
         // OF-180 N7: a wake group goes out once, as the one text it was written as; every row of it settles on the result.
         await failOverToTmux(nativeSettlementDeps, {
+          reportHandlerError: (id, error) => console.warn(`[native-inbox] settlement handler failed for ${id}`, error),
           seatDirectory,
           send: (f) => sessionTransport.send(f.sessionName, f.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: f.senderSession, auditPointer: f.auditPointer ?? undefined, expectedNodeId: f.expectedNodeId }),
           labelFor: labelForTmuxSend,

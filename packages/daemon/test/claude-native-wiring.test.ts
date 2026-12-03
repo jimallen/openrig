@@ -384,6 +384,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
     await failOverToTmux(deps, {
+      reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "live", nodeId: mintNodeId("node-a"), occupantGeneration: null }) },
       send: () => { attempts += 1; return Promise.resolve({ ok: false, reason }); },
       labelFor: () => ({ path: "none", evidence: "target_replaced" }),
@@ -413,6 +414,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
     await failOverToTmux(deps, {
+      reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "removed", reason: "target replaced" }) },
       send: () => { fallbackSends += 1; return Promise.resolve({ ok: true }); },
       labelFor: () => ({ path: "tmux", evidence: "render_verified" }),
@@ -795,7 +797,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);
     return { sent, settled, recorded,
       deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: async () => undefined, isAgentSeat: () => false },
-      io: { seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: async (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return sendResult; },
+      io: { reportHandlerError: (id: string, error: unknown) => console.warn(`[native-inbox] settlement handler failed for ${id}`, error), seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: async (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return sendResult; },
         labelFor: () => ({ path: "tmux" as const, evidence: "render_verified" as const }),
         settleFallback: (id: string, state: string) => { settled.push([id, state]); return true; },
         getById: (id: string) => rows.get(id) } };
@@ -822,6 +824,36 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
       expect(repo.listTransitions(item.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
       expect(repo.getById(item.qitemId)?.lastNudgeWireResult).toBe("indeterminate:native_target_replaced");
     }
+  });
+  it.each(["removed", "guard_target_changed"])("logs a handler failure before the note and continues on %s", async (reason) => {
+    const x = io({ ok: false, reason });
+    const d = db();
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
+    const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
+    const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => {
+      if (id === first.qitemId) throw new Error("recording unavailable");
+      repo.recordNativeTargetReplaced(second.qitemId);
+    } };
+    const seatDirectory = reason === "removed" ? { fate: () => ({ kind: "removed" as const, reason }) } : x.io.seatDirectory;
+    const getById = (id: string) => {
+      const row = x.io.getById(id);
+      return row ? { ...row, auditPointer: id === "wake-intent-a" ? first.qitemId : second.qitemId } : undefined;
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const labels: Array<{ id: string; state: string; path: string; evidence: string }> = [];
+    const settleFallback: Parameters<typeof failOverToTmux>[1]["settleFallback"] = (id, state, label) => {
+      labels.push({ id, state, path: label.path, evidence: label.evidence });
+      return true;
+    };
+    try {
+      await expect(failOverToTmux(deps, { ...x.io, seatDirectory, getById, settleFallback }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: first.qitemId, wake: true }])).resolves.toBeUndefined();
+      expect(labels).toEqual(["wake-intent-a", "wake-intent-b"].map((id) => ({ id, state: "indeterminate", path: "native", evidence: "target_replaced" })));
+      expect(repo.listTransitions(first.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(0);
+      expect(repo.listTransitions(second.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]?.join(" ")).toContain("wake-intent-a");
+    } finally { warn.mockRestore(); }
   });
   it("one send for the group, every row settled on its result and reported to its own qitem", async () => {
     const x = io({ ok: true, verified: true });

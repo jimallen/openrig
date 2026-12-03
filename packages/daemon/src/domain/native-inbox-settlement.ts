@@ -82,6 +82,7 @@ export async function recordNativeFallback(deps: NativeSettlementDeps, row: Outb
 /** What the deadline sweeper's tmux resend needs from the daemon. */
 export interface NativeFailoverIo {
   seatDirectory: SeatDirectory;
+  reportHandlerError: (outboxId: string, error: unknown) => void;
   send: (fallback: NativeFallback) => Promise<{ ok: boolean; verified?: boolean; outcome?: string; reason?: string; error?: string; outboxIds?: string[] }>;
   labelFor: (res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string }) => OutboxOutcomeLabel;
   settleFallback: (outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => boolean;
@@ -110,7 +111,7 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
       if (fate.kind === "removed") {
         if (io.settleFallback(id, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
           try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason }); }
-          catch { /* a failed notification must not abort other settlements */ }
+          catch (error) { io.reportHandlerError(id, error); }
         }
       } else if (fate.kind === "unknown" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
         if (entry.targetNode.kind === "node") retry(id);
@@ -138,7 +139,7 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
       for (const entry of safe) {
         if (io.settleFallback(entry.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: res.reason })) {
           try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: res.reason }); }
-          catch { /* a failed notification must not abort other settlements */ }
+          catch (error) { io.reportHandlerError(entry.outboxId, error); }
         }
       }
       continue;
