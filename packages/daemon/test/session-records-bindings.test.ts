@@ -177,6 +177,18 @@ describe("a database that stops before migration 121 (no terminal_address column
 });
 
 describe("parity with SessionRegistry (the two copies of the binding SQL, until U12c-6 deletes the registry's)", () => {
+  it("preserves a non-canonical stored binding timestamp through the registry reader", () => {
+    const f = full();
+    const seat = f.seat();
+    f.registry.updateBinding(seat, first());
+    const timestamp = "2031-02-03T04:05:06.789+02:30";
+    f.db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(timestamp, seat);
+    const row = rows(f.db, seat)[0]!;
+    expect(f.registry.getBindingForNode(seat)).toEqual({
+      id: row.id, nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
+      terminalAddress: "t1", externalSessionName: "ext-a", updatedAt: timestamp,
+    });
+  });
   /** What must agree: every column but the ids (a fresh ULID per row and per seat) and the timestamp (the wall clock; its shape is pinned separately). */
   const omit = (o: object, keys: string[]): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
   const shape = (b: Binding | null): Omit<Binding, "id" | "nodeId" | "updatedAt"> | null => (b ? (omit(b, ["id", "nodeId", "updatedAt"]) as Omit<Binding, "id" | "nodeId" | "updatedAt">) : null);

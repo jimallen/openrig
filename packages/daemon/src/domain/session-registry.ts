@@ -1,4 +1,3 @@
-import { timeTextOf } from "./time-values.js";
 import type Database from "better-sqlite3";
 import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
 import type { Session, Binding, BindingFields } from "./types.js";
@@ -459,19 +458,6 @@ export class SessionRegistry {
     };
   }
 
-  private rowToBinding(row: BindingRow): Binding {
-    return {
-      id: row.id,
-      nodeId: row.node_id,
-      attachmentType: (row.attachment_type as Binding["attachmentType"]) ?? "tmux",
-      tmuxSession: row.tmux_session,
-      tmuxWindow: row.tmux_window,
-      tmuxPane: row.tmux_pane,
-      terminalAddress: row.terminal_address ?? null,
-      externalSessionName: row.external_session_name ?? null,
-      updatedAt: timeTextOf(row.updated_at),
-    };
-  }
 }
 
 // -- Raw DB row types (snake_case) --
@@ -494,17 +480,4 @@ interface SessionRow {
   resume_provenance?: string | null;
   resume_last_verified?: string | null;
   resume_last_probe_status?: string | null;
-}
-
-interface BindingRow {
-  id: string;
-  node_id: NodeId;
-  attachment_type: string | null;
-  tmux_session: SessionName | null;
-  tmux_window: string | null;
-  tmux_pane: string | null;
-  /** Absent on a database that stops before migration 121. */
-  terminal_address?: string | null;
-  external_session_name: SessionName | null;
-  updated_at: string;
 }
