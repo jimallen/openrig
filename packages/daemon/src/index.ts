@@ -291,6 +291,7 @@ export function startTailnetListenerWatch(input: {
 }
 
 export async function startServer(port?: number, opts?: { realSimctl?: boolean }) {
+  logStartupPhase("start begin");
   const p = port ?? parseInt(readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT") ?? "7433", 10);
   // D15 — anchor the default db under OPENRIG_HOME, never a bare CWD-relative
   // filename (which could open the shared fleet db). Explicit OPENRIG_DB wins.
@@ -378,7 +379,9 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // workspaces-annq: the plan as it is now; a late tailnet listener updates it, and healthz reads it per request.
   let currentBindPlan: BindPlan = bindPlan;
   // workspaces-s4jl: own the database before createDaemon opens it, so nothing moves or removes it while this daemon runs.
+  logStartupPhase("database ownership claim begin");
   claimDaemonDatabase(dbPath);
+  logStartupPhase("database ownership claim complete");
   logStartupPhase("daemon assembly begin");
   const { app, contextMonitor, db, deps, eventLoopMonitor, hcCoreWatch, listenerOptions } = await createDaemon({
     dbPath,
