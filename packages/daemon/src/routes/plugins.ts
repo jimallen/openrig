@@ -12,7 +12,7 @@
 // "Slice 28 (Library Explorer finishing — founder-walk follow-up) requires:
 // (a) two additive read-only HTTP routes — GET /api/plugins/:id/files/list
 // and GET /api/plugins/:id/files/read — that wrap the existing path-safety
-// machinery (resolveAllowedDirectory/File) with the discovered plugin's
+// machinery (PathSafety) with the discovered plugin's
 // absolute path acting as a synthetic single-root allowlist. Enables
 // docs-browser file navigation of a plugin's on-disk folder without
 // requiring the operator to allowlist ~/.openrig/plugins/ in
@@ -36,7 +36,7 @@
 // All endpoints return 503 when the service is not provisioned in context
 // (consistent with the existing daemon route pattern for optional services).
 // /files/list + /files/read use the discovered plugin path as a synthetic
-// AllowlistRoot + reuse resolveAllowedDirectory/File for path-safety.
+// AllowlistRoot + use PathSafety for path-safety.
 
 import { Hono } from "hono";
 import * as fs from "node:fs";

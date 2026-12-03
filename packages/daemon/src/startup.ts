@@ -1576,7 +1576,19 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     resolveContextPressurePolicy: () => healthSettingsStore.resolveContextPressurePolicy(),
   });
   const healthPolicy = new HealthPolicyStore(() => healthSettingsStore.resolveContextPressurePolicy(), nodeHealthPolicyFiles(OPENRIG_HOME));
-  const healthEvidenceFiles = nodeHealthEvidenceFiles(instancePaths);
+  // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
+  // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
+  // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
+  const protectedPaths = { current: () => {
+      return mergeProtectedPaths(instancePaths, userLoginPaths({
+        userHome: daemonHome,
+        codexHomes: [codexHome, defaultCodexHome],
+        claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
+        piOperatorLoginDir: piOperatorLoginDirOrThrow(),
+        piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
+      }));
+    } };
+  const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);
   const healthCheckpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles, OPENRIG_HOME, queueRepoInstance, healthPolicy, undefined, healthSettingsStore.resolveOne("workspace.root").value as string);
   const rigModeStore = new RigModeStore(new SqliteRigModeBindingStore(db));
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
@@ -2024,18 +2036,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatHandoverPersistence: sqliteSeatHandoverPersistence(db),
     seatLifecycleStore: sqliteSeatLifecycleStore(db, { rigRepo, sessionRecords, eventBus, seatWriter }),
     fileIo,
-    // The instance's own credential files (instancePaths, above); workspaces-oqgv: and the user's runtime logins, at the locations the adapters resolve, built at every check, so a seat added or a
-    // setting changed after startup is covered. Any read that fails, or a location it cannot place, refuses the path (PathSafety).
-    // Each location with its default beside it: a login left at the default after the setting moved is still the user's login.
-    protectedPaths: { current: () => {
-      return mergeProtectedPaths(instancePaths, userLoginPaths({
-        userHome: daemonHome,
-        codexHomes: [codexHome, defaultCodexHome],
-        claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
-        piOperatorLoginDir: piOperatorLoginDirOrThrow(),
-        piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
-      }));
-    } },
+    protectedPaths,
     authStatusCommand,
     sessionRecords,
     launchGenerations,

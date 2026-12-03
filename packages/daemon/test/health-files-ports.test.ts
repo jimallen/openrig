@@ -3,22 +3,38 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles } from "../src/adapters/node-health-files.js";
-import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { mergeProtectedPaths, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { userLoginPaths } from "../src/domain/user-login-paths.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { DEFAULT_HEALTH_POLICY, HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { healthSelectedContext, readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { HealthEvidenceFiles, HealthPolicyFiles } from "../src/domain/health/health-files.js";
 
 describe("health file ports", () => {
-  it("wires the instance protected paths into every production health evidence consumer", () => {
+  it("wires the routes' protected paths into every production health evidence consumer", () => {
     const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(startup).toContain("const healthEvidenceFiles = nodeHealthEvidenceFiles(instancePaths)");
+    expect(startup).toContain("const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths)");
+    expect(startup).toContain("    protectedPaths,\n");
+    expect(startup).toContain("return mergeProtectedPaths(instancePaths, userLoginPaths({");
     expect(startup).toContain("nodeHealthCheckpointFiles(OPENRIG_HOME), healthEvidenceFiles");
     expect(startup).toContain("new PassiveCeremonySource(healthEvidenceFiles,");
     expect(startup).toContain("healthAuthority(healthEvidenceFiles,");
     expect(startup).toContain("readHealthArtifact(healthEvidenceFiles,");
     const safety = readFileSync(new URL("../src/domain/files/path-safety.ts", import.meta.url), "utf8");
     expect(safety).not.toMatch(/export function resolveAllowed(?:Path|File|Directory)\s*\(/);
+  });
+  it("refuses user login files for embedded and hash-only evidence", () => {
+    const workspace = mkdtempSync(join(tmpdir(), "health-login-"));
+    try {
+      const codexHome = join(workspace, ".codex");
+      mkdirSync(codexHome);
+      writeFileSync(join(codexHome, "auth.json"), "fake login");
+      const instancePaths = instanceCredentialPaths(join(workspace, "instance"), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(workspace, "legacy") });
+      const protectedPaths = { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({ userHome: workspace, codexHomes: [codexHome], claudeHomes: [], piOperatorLoginDir: null })) };
+      const files = nodeHealthEvidenceFiles(protectedPaths);
+      expect(readHealthArtifact(files, workspace, ".codex/auth.json")).toEqual({ path: ".codex/auth.json", state: "unavailable" });
+      expect(readHealthArtifact(files, workspace, ".codex/auth.json", 100, true)).toEqual({ path: ".codex/auth.json", state: "unavailable" });
+    } finally { rmSync(workspace, { recursive: true, force: true }); }
   });
   it("refuses instance credentials for embedded and hash-only evidence", () => {
     const workspace = mkdtempSync(join(tmpdir(), "health-protected-"));
