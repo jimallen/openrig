@@ -30,6 +30,8 @@ import { PARKED_OWNER_POLICY_NAME } from "../src/domain/policies/parked-owner-co
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -92,6 +94,23 @@ describe("P16 — AppDeps members with safety semantics are composed (definednes
 });
 
 describe("P16 — domain-internal safety injections (the recurred class, pinned at the wire)", () => {
+  it("routes a replaced native target through the real startup settlement wiring", async () => {
+    db.prepare("INSERT INTO rigs (id, name) VALUES ('lzzv-rig', 'lzzv')").run();
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('lzzv-new', 'lzzv-rig', 'dev.impl', 'claude-code')").run();
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('lzzv-session', 'lzzv-new', 'dev-impl@lzzv', 'running')").run();
+    db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('lzzv-binding', 'lzzv-new', 'tmux', 'dev-impl@lzzv')").run();
+    const queue = deps.queueRepo!;
+    const outbox = deps.outboxHandler!;
+    const inbox = deps.claudeNativeInbox!;
+    const item = await queue.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake" });
+    const row = outbox.record({ outboxId: "wake-intent-lzzv", senderSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("lzzv-old")));
+    expect(outbox.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z")).toBe(true);
+    const result = inbox.sweep();
+    expect(result.settled).toContainEqual(expect.objectContaining({ outboxId: row.outboxId, evidence: "target_replaced" }));
+    expect(outbox.getById(row.outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "native", ackEvidence: "target_replaced" });
+    expect(queue.getById(item.qitemId)?.lastNudgeWireResult).toBe("indeterminate:native_target_replaced");
+    expect(queue.listTransitions(item.qitemId).filter((t) => t.transitionNote === "delivery unconfirmed: target replaced after a native write")).toHaveLength(1);
+  });
   it("composes one SQLite watchdog history for both application and policy engine", () => {
     expect(deps.watchdogHistoryLog?.constructor.name).toBe("SqliteWatchdogHistory");
     expect(priv(deps.watchdogPolicyEngine, "historyLog")).toBe(deps.watchdogHistoryLog);

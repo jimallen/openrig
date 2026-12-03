@@ -109,7 +109,8 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
       }
       if (fate.kind === "removed") {
         if (io.settleFallback(id, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
-          createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
+          try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason }); }
+          catch { /* a failed notification must not abort other settlements */ }
         }
       } else if (fate.kind === "unknown" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
         if (entry.targetNode.kind === "node") retry(id);
@@ -136,7 +137,8 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
     if (!res.ok && (res.reason === "guard_target_changed" || res.reason === "target_replaced")) {
       for (const entry of safe) {
         if (io.settleFallback(entry.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: res.reason })) {
-          createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: res.reason });
+          try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: res.reason }); }
+          catch { /* a failed notification must not abort other settlements */ }
         }
       }
       continue;
