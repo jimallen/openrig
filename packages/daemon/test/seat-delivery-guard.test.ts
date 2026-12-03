@@ -174,7 +174,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const before = f.outbox.getById("settled-guard")!;
     await f.guard.set(mintNodeId("a"), true, "person", "draft");
     const result = await f.transport.send("a", "body", { deliveryId: "settled-guard", actorSession: "sender" });
-    expect(result).toMatchObject({ ok: false, sent: false, reason: "delivery_already_attempted" });
+    expect(result).toMatchObject({ ok: false, sent: false, reason: "delivery_outcome_unknown" });
     const after = f.outbox.getById("settled-guard")!;
     expect(after).toMatchObject({ deliveryState: state, deliveredAtText: before.deliveredAtText });
     expect([after.deliveryPath, after.ackEvidence]).toEqual([before.deliveryPath, before.ackEvidence]);
