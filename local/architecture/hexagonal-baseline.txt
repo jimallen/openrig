@@ -65,7 +65,6 @@ src/domain/queue-repository.ts better-sqlite3 type upstream
 src/domain/queue-stuck-sweep.ts better-sqlite3 type upstream
 src/domain/queue-wake-ladder.ts better-sqlite3 type upstream
 src/domain/reconciler.ts better-sqlite3 type upstream
-src/domain/rehydrate-eligibility.ts better-sqlite3 type upstream
 src/domain/restore-check-service.ts node:fs value upstream
 src/domain/restore-orchestrator.ts better-sqlite3 type upstream
 src/domain/restore-orchestrator.ts node:fs value upstream
@@ -114,7 +113,6 @@ src/domain/slices/slice-detail-projector.ts better-sqlite3 type upstream
 src/domain/slices/slice-detail-projector.ts node:fs value upstream
 src/domain/slices/slice-indexer.ts better-sqlite3 type upstream
 src/domain/slices/slice-indexer.ts node:fs value upstream
-src/domain/snapshot-capture.ts better-sqlite3 type upstream
 src/domain/spec-library-service.ts node:fs type upstream
 src/domain/spec-library-service.ts node:fs value upstream
 src/domain/spec-library-workflow-scanner.ts node:fs value upstream
