@@ -115,6 +115,45 @@ describe("SeatInventoryFacts over SQLite: scopes and orders", () => {
     expect(facts.restoreEvents(a.id).map((e) => [e.rigId, e.type])).toEqual([[a.id, "restore.started"], [a.id, "restore.completed"]]);
   });
 
+  // kox5 F1 re-review (CoS 04:13Z): rig ps --nodes shows a seat's last in-place restart, failed with its cause.
+  it("restartResults are the in-place restart results, oldest first; a rig scope narrows them", () => {
+    const { db, rigRepo, facts } = fresh();
+    const a = rigRepo.createRig("rr-a");
+    const b = rigRepo.createRig("rr-b");
+    const na = seat(rigRepo, a.id, "dev.one"), nb = seat(rigRepo, b.id, "dev.two");
+    const put = (rig: string, node: string, type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, datetime('now'))").run(rig, node, type, payload);
+    put(a.id, na.id, "seat.restart_in_place_finished", '{"n":1}'); put(a.id, na.id, "seat.restart_in_place_started", '{"n":2}');
+    put(b.id, nb.id, "seat.restart_in_place_finished", '{"n":3}'); put(a.id, na.id, "seat.restart_in_place_finished", '{"n":4}');
+    put(a.id, na.id, "node.held", '{"n":5}');
+    expect(facts.restartResults().map((e) => [e.nodeId, e.payload])).toEqual([[na.id, '{"n":1}'], [nb.id, '{"n":3}'], [na.id, '{"n":4}']]);
+    expect(facts.restartResults(a.id).map((e) => e.payload)).toEqual(['{"n":1}', '{"n":4}']);
+  });
+
+  it("an inventory entry carries the seat's newest restart result with its cause, on the rig and the fleet paths", () => {
+    const { db, rigRepo, inventory } = fresh();
+    const rig = rigRepo.createRig("rr-inv");
+    const failed = seat(rigRepo, rig.id, "dev.failed"), ok = seat(rigRepo, rig.id, "dev.ok"), damaged = seat(rigRepo, rig.id, "dev.damaged");
+    seat(rigRepo, rig.id, "dev.never");
+    const put = (node: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'seat.restart_in_place_finished', ?, datetime('now'))").run(rig.id, node, payload);
+    put(failed.id, JSON.stringify({ outcome: "restarted_account_unverified", finishedAt: "2026-12-03T05:00:00Z", cause: null, causeDetail: null }));
+    put(failed.id, JSON.stringify({ outcome: "incomplete", finishedAt: "2026-12-03T06:00:00Z", cause: "app_server_failed",
+      causeDetail: "the seat's Codex app-server did not start (its log: /s/run/app-server.log)" }));
+    put(ok.id, JSON.stringify({ outcome: "restarted_account_unverified", finishedAt: "2026-12-03T06:01:00Z" }));
+    // a damaged newest result leaves the seat with none, never the older one shown as its last
+    put(damaged.id, JSON.stringify({ outcome: "incomplete", finishedAt: "2026-12-03T04:00:00Z", cause: "cwd_failed", causeDetail: "older" }));
+    put(damaged.id, "{not json");
+    const expected = {
+      "dev.failed": { outcome: "incomplete", finishedAt: "2026-12-03T06:00:00Z", cause: "app_server_failed",
+        causeDetail: "the seat's Codex app-server did not start (its log: /s/run/app-server.log)" },
+      "dev.ok": { outcome: "restarted_account_unverified", finishedAt: "2026-12-03T06:01:00Z", cause: null, causeDetail: null },
+      "dev.damaged": null,
+      "dev.never": null,
+    };
+    const byId = (entries: Array<{ logicalId: string; lastRestart?: unknown }>) => Object.fromEntries(entries.map((e) => [e.logicalId, e.lastRestart ?? null]));
+    expect(byId(inventory.ofRig(rig.id))).toEqual(expected);
+    expect(byId(inventory.ofAllRigs().get(rig.id) ?? [])).toEqual(expected);
+  });
+
   it("the held event, the later receipts and the startup failure are the newest of their kind for the seat", () => {
     const { db, rigRepo, facts } = fresh();
     const rig = rigRepo.createRig("he-rig");

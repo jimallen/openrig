@@ -21,7 +21,9 @@ import type { HarnessLaunchResult, NodeBinding } from "../src/domain/runtime-ada
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
-import { accountLineNames, CodexInPlaceRestart, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
+import { accountLineNames, CodexInPlaceRestart, defaultInPlaceRestartIo, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
+import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
+import { execFileSync } from "node:child_process";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
@@ -97,6 +99,8 @@ interface WorldOptions {
   /** workspaces-iygn N3: what the launcher declares through the port (presentationConfigKeys) in place of the production adapter's own
    *  list, while the production adapter still builds the relaunch. Absent: the adapter's own list. */
   presentationKeys?: readonly string[];
+  /** kox5 F1 re-review: what the socket seat's wrapper recorded as the cause of a failed restart (none by default). */
+  restartCause?: "cwd_failed" | "app_server_failed";
 }
 
 const dbs: Database.Database[] = [];
@@ -317,6 +321,8 @@ function world(options: WorldOptions = {}) {
     findRollout: () => (options.rollout === undefined ? null : "/rollout.jsonl"),
     readRolloutTail: () => options.rollout ?? null,
     seatCwdFault: (cwd) => options.cwdFault?.(cwd) ?? null, // "/work" is a fake path: the folder check is a fake, never the disk
+    clearRestartCause: (home) => { calls.push(`clearRestartCause ${home}`); },
+    readRestartCause: (home) => { calls.push(`readRestartCause ${home}`); return options.restartCause ?? null; },
   };
 
   // The no-probe row below shows a build from the running choices asks none of the adapter's optional probes.
@@ -828,7 +834,9 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
     expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified", paneShape: "socket_backed", pane: "t2",
       conversationId: TOKEN, newProcess: { pid: 300 } });
-    expect(w.calls).toEqual(["signalPid 200 TERM", "respawn exec /bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex", "verifyResumeInPane"]);
+    // kox5 F1 re-review: a cause left by an earlier failed restart is cleared before the respawn, and a proven resume reads none.
+    expect(w.calls).toEqual(["signalPid 200 TERM", "clearRestartCause /seat", "respawn exec /bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex",
+      "verifyResumeInPane"]);
     expect(w.respawnCwds).toEqual(["/work"]);
     expect(w.launches).toEqual([]);
   });
@@ -836,7 +844,8 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
   // kox5 review F1: the relaunched wrapper has no paste fallback, so a server that does not start ends the terminal and the resume is
   // not proven. The restart says so, and that the seat is not on paste.
   it("a relaunch whose app-server does not start is incomplete, and says the seat did not fall back to paste", async () => {
-    const w = world({ shape: "socket_backed", hc: {}, launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } });
+    const w = world({ shape: "socket_backed", hc: {}, restartCause: "app_server_failed",
+      launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     const step = (r: object): string => ("remainingStep" in r && typeof r.remainingStep === "string" ? r.remainingStep : "");
     expect(result).toMatchObject({ ok: true, outcome: "incomplete", paneShape: "socket_backed" });
@@ -848,6 +857,78 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     expect(paste).toMatchObject({ outcome: "incomplete" });
     expect(step(paste)).not.toBe("");
     expect(step(paste)).not.toContain("paste");
+  });
+
+  // kox5 F1 re-review (verify-qa2; CoS 04:13Z): the restart names the cause its wrapper recorded, the finished event stores it, and
+  // --plan's lastRestart carries it.
+  describe("kox5 F1 re-review: a failed socket restart names its cause", () => {
+    const FAILED = { ok: false as const, error: "the pane ended before Codex was ready", recovery: "attention_required" as const };
+    const step = (r: object): string => ("remainingStep" in r && typeof r.remainingStep === "string" ? r.remainingStep : "");
+    const message = (r: object): string => ("message" in r && typeof r.message === "string" ? r.message : "");
+    const finished = (w: ReturnType<typeof world>): Record<string, unknown> | undefined =>
+      (w.events() as Array<Record<string, unknown>>).find((e) => e.type === "seat.restart_in_place_finished");
+
+    it("a working directory that could not be entered is named as that, never as the app-server", async () => {
+      const w = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).toMatchObject({ ok: true, outcome: "incomplete",
+        restartCause: { cause: "cwd_failed", detail: "the seat's working directory /work could not be entered" } });
+      expect(step(result)).toContain("working directory /work could not be entered");
+      expect(step(result)).not.toContain("app-server");
+      expect(message(result)).toContain("working directory /work could not be entered");
+      expect(finished(w)).toMatchObject({ outcome: "incomplete", cause: "cwd_failed", causeDetail: "the seat's working directory /work could not be entered" });
+      expect(w.calls.indexOf("readRestartCause /seat")).toBeGreaterThan(w.calls.indexOf("verifyResumeInPane"));
+    });
+
+    it("an app-server that did not start is named, with its log", async () => {
+      const w = world({ shape: "socket_backed", hc: {}, restartCause: "app_server_failed", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      const detail = "the seat's Codex app-server did not start (its log: /seat/run/app-server.log)";
+      expect(result).toMatchObject({ ok: true, outcome: "incomplete", restartCause: { cause: "app_server_failed", detail } });
+      expect(step(result)).toContain(detail);
+      expect(message(result)).toContain(detail);
+      expect(finished(w)).toMatchObject({ cause: "app_server_failed", causeDetail: detail });
+    });
+
+    it("no recorded cause: said so, and the event stores none", async () => {
+      const w = world({ shape: "socket_backed", hc: {}, launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).not.toHaveProperty("restartCause");
+      expect(step(result)).toContain("recorded no cause");
+      expect(step(result)).not.toContain("app-server did not start");
+      expect(finished(w)).toMatchObject({ cause: null, causeDetail: null });
+    });
+
+    it("--plan's lastRestart carries the cause the failed restart stored", async () => {
+      // The failed restart above leaves no Codex in the fake pane, so --plan there refuses; its stored event is replayed on a live seat.
+      const failed = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
+      await failed.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      const stored = failed.db.prepare("SELECT payload FROM events WHERE type = 'seat.restart_in_place_finished'").get() as { payload: string };
+      const w = world({ shape: "socket_backed", hc: {} });
+      const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+      expect(plan).toMatchObject({ ok: true }); // control: before the record, no lastRestart
+      expect(plan).not.toHaveProperty("lastRestart");
+      w.db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'seat.restart_in_place_finished', ?, '2026-12-03 05:00:00')")
+        .run("r", w.node.id, stored.payload);
+      expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true,
+        lastRestart: { outcome: "incomplete", cause: { cause: "cwd_failed", detail: "the seat's working directory /work could not be entered" } } });
+    });
+
+    it("a successful restart's event and lastRestart carry no cause", async () => {
+      const w = world({ shape: "socket_backed", hc: {}, restartCause: "cwd_failed" });
+      await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(finished(w)).toMatchObject({ outcome: "restarted_account_unverified", cause: null });
+      const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+      expect(plan).toMatchObject({ lastRestart: { outcome: "restarted_account_unverified" } });
+      expect(plan).not.toHaveProperty("lastRestart.cause");
+    });
+
+    it("a paste-shaped (script) seat never clears or reads a socket cause", async () => {
+      const w = world({ shape: "script_backed", hc: {}, restartCause: "cwd_failed", launch: FAILED });
+      const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+      expect(result).not.toHaveProperty("restartCause");
+      expect(w.calls.filter((c) => c.includes("RestartCause"))).toEqual([]);
+    });
   });
 
   // Measured on a real first launch (kox5/probe, Codex 0.166.0): the thread is logged by the seat's app-server, under the source
@@ -1290,5 +1371,50 @@ describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched b
     const w = world({ runningArgs: quoted(args.withTitle), realCodex: "tmux" });
     const plan = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(plan, JSON.stringify(plan.ok ? { ok: true } : { code: plan.code, detail: (plan as { detail?: unknown }).detail, message: plan.message })).toMatchObject({ ok: true, planOnly: true });
+  });
+});
+
+// kox5 F1 re-review: the cause file is read and cleared by the default io without following a link or blocking on a non-file.
+describe("kox5 F1 re-review: the default io reads and clears the wrapper's cause record", () => {
+  const io = () => defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER);
+  const homes: string[] = [];
+  afterEach(() => { for (const h of homes.splice(0)) fs.rmSync(h, { recursive: true, force: true }); });
+  const home = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), "kox5-cause-")); homes.push(h); fs.mkdirSync(path.join(h, "run")); return h; };
+  const record = (h: string) => path.join(h, "run", "restart-cause");
+
+  it("reads each known cause, and nothing for an absent record or an unknown word", () => {
+    const h = home();
+    expect(io().readRestartCause(h)).toBeNull();
+    fs.writeFileSync(record(h), "cwd_failed\n");
+    expect(io().readRestartCause(h)).toBe("cwd_failed");
+    fs.writeFileSync(record(h), "app_server_failed\n");
+    expect(io().readRestartCause(h)).toBe("app_server_failed");
+    fs.writeFileSync(record(h), "something_else\n");
+    expect(io().readRestartCause(h)).toBeNull();
+  });
+
+  it("does not follow a linked record, and does not block on a FIFO", () => {
+    const h = home();
+    const target = path.join(h, "elsewhere");
+    fs.writeFileSync(target, "cwd_failed\n");
+    fs.symlinkSync(target, record(h));
+    expect(io().readRestartCause(h)).toBeNull();
+    fs.unlinkSync(record(h));
+    execFileSync("mkfifo", [record(h)]);
+    expect(io().readRestartCause(h)).toBeNull();
+  });
+
+  it("clears the record, removes a link without touching its target, and is quiet when there is none", () => {
+    const h = home();
+    expect(() => io().clearRestartCause(h)).not.toThrow();
+    fs.writeFileSync(record(h), "cwd_failed\n");
+    io().clearRestartCause(h);
+    expect(fs.existsSync(record(h))).toBe(false);
+    const target = path.join(h, "elsewhere");
+    fs.writeFileSync(target, "keep\n");
+    fs.symlinkSync(target, record(h));
+    io().clearRestartCause(h);
+    expect(fs.lstatSync(record(h), { throwIfNoEntry: false })).toBeUndefined();
+    expect(fs.readFileSync(target, "utf8")).toBe("keep\n");
   });
 });

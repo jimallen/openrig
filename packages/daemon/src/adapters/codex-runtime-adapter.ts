@@ -14,7 +14,7 @@ import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js
 import { codexPostureArg, codexPostureDecision } from "./yolo-mode.js";
 import {
   CODEX_SEAT_PROFILE_NAME, type CodexSocketRelaunch, codexSeatProfile, codexSeatProfileHolds, codexSocketPathFits, codexSocketSeatCommand, codexSocketWrapperScript,
-  type CodexSeatSocketFiles, type CodexSocketRefusal,
+  codexSocketServerLogFile, type CodexSeatSocketFiles, type CodexSocketRefusal,
 } from "../domain/provider/codex/codex-seat-socket-launch.js";
 import { splitShellWords } from "./hc-runtime-requirements.js";
 import type {
@@ -764,7 +764,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const serverArgs = `${profile.serverArgs.map((w) => ` ${shellQuote(w)}`).join("")}${operational} app-server --listen ${url}`;
     const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
     const script = codexSocketWrapperScript({
-      seatHome: home, sock, log: nodePath.join(home, "run", "app-server.log"), cwd: binding.cwd, serverArgs, tuiArgs,
+      seatHome: home, sock, log: codexSocketServerLogFile(home), cwd: binding.cwd, serverArgs, tuiArgs,
       // workspaces-kox5 review F1: a restart never falls back to paste; the wrapper fails and the restart reports it unproven.
       fallbackArgs: purpose === "restart" ? null : legacy.slice("codex".length),
     });

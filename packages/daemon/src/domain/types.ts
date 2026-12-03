@@ -1,3 +1,4 @@
+import type { SeatLastRestart } from "./seat/seat-restart-result.js";
 import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { StartupBlock, StartupProofSelection } from "./startup-block.js";
 import type { QitemId } from "./qitem-id.js";
@@ -206,7 +207,9 @@ export type RigEvent =
   // a request that waited behind it, or a restart that never recorded a result, is refused rather than repeated.
   | { type: "seat.restart_in_place_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed" | "socket_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
   | { type: "seat.handover_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
-  | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
+  | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string;
+      /** kox5 F1 re-review: why the restart failed, when its socket wrapper recorded it; null otherwise. */
+      cause: "cwd_failed" | "app_server_failed" | null; causeDetail: string | null }
   | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the
@@ -552,6 +555,9 @@ export interface NodeInventoryEntry {
   /** Persisted startup outcome, before current identity projection. */
   storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null;
   restoreOutcome: NodeRestoreOutcome;
+  /** kox5 F1 re-review: the seat's newest in-place restart result, with its cause when one was recorded;
+   *  absent when it has none (or the newest is damaged). `rig ps --nodes` shows a failed one. */
+  lastRestart?: SeatLastRestart;
   // OPR.0.4.3.06 — challenge-verified orientation, surfaced beside (never
   // folded into) startupStatus.
   oriented: NodeOriented;

@@ -101,6 +101,9 @@ function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
   return { seatHome, sock, work, run: run1, records, group: () => group };
 }
 
+/** kox5 F1 re-review: where a restart's wrapper records why it ended (the run folder of the seat home; the restart reads it there). */
+const causeFile = (seatHome: string) => path.join(seatHome, "run", "restart-cause");
+
 describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST_MS }, () => {
   it("server first, then the remote TUI, both on the seat home; the TUI's status is the seat's; server stopped, socket removed", async () => {
     const f = fixture();
@@ -149,6 +152,8 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(out.code).toBe(69);
     expect(f.records().map((r) => r.who)).toEqual(["server"]);
     expect(out.stderr).toContain("did not start; this restart does not fall back to paste");
+    // kox5 F1 re-review: the cause is recorded where the restart reads it.
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("app_server_failed\n");
   });
 
   it("a restart whose working directory is gone: no legacy command, no server, a non-zero status, and why", async () => {
@@ -157,6 +162,23 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(out.code).toBe(70);
     expect(f.records()).toEqual([]);
     expect(out.stderr).toContain("this restart does not fall back to paste");
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("cwd_failed\n");
+  });
+
+  it("kox5 F1 re-review: a restart whose server never makes its socket records app_server_failed", async () => {
+    const f = fixture({ restart: true });
+    const out = await f.run({ FAKE_SERVER: "hang" });
+    expect(out.code).toBe(69);
+    expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("app_server_failed\n");
+  });
+
+  it("kox5 F1 re-review: a restart that comes up records no cause; a fresh launch that falls back records none either", async () => {
+    const ok = fixture({ restart: true });
+    expect((await ok.run({ FAKE_TUI_RC: "0" })).code).toBe(0);
+    expect(existsSync(causeFile(ok.seatHome))).toBe(false);
+    const fresh = fixture();
+    expect((await fresh.run({ FAKE_SERVER: "fail" })).code).toBe(0);
+    expect(existsSync(causeFile(fresh.seatHome))).toBe(false);
   });
 
   it("the terminal closing (SIGHUP to the seat's process group) leaves no server and no socket", async () => {

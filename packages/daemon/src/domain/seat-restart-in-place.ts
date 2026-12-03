@@ -26,7 +26,9 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
-import { CODEX_APP_SERVER_THREAD_SOURCES, CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, type CodexSocketRelaunch } from "./provider/codex/codex-seat-socket-launch.js";
+import { CODEX_APP_SERVER_THREAD_SOURCES, CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
+  parseCodexSocketRestartCause, type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
+import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/seat-restart-result.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
@@ -94,6 +96,11 @@ export interface InPlaceRestartIo {
   readRolloutTail(path: string): string | null;
   /** What is wrong with the folder the relaunch would be handed (null when it is a directory). Never creates it. */
   seatCwdFault(cwd: string): SeatCwdFault | null;
+  /** kox5 F1 re-review: remove the cause a socket seat's wrapper recorded in `seatHome` (codexSocketRestartCauseFile), before a respawn,
+   *  so an earlier restart's record is never read as this one's. Absent is fine; a link is removed, never followed. */
+  clearRestartCause(seatHome: string): void;
+  /** The cause the wrapper recorded in `seatHome`, or null when there is none, it is not a regular file, or it names no known cause. */
+  readRestartCause(seatHome: string): CodexSocketRestartCause | null;
 }
 
 export interface InPlaceRestartDeps {
@@ -185,8 +192,10 @@ export interface InPlaceRestartReport {
   observedAfterStop?: { pane: "present" | "gone" | "unknown"; process: "running" | "exited" | "unknown"; detail: string };
   /** A restart of this seat that started under an earlier daemon run and never recorded a result. */
   staleRestart?: { startedAt: string; oldPid: number | null; pane: string | null; detail: string };
-  /** The seat's latest recorded in-place restart result, if any. */
-  lastRestart?: { outcome: string; finishedAt: string };
+  /** The seat's latest recorded in-place restart result, if any, with its cause when one was recorded (kox5 F1 re-review). */
+  lastRestart?: { outcome: string; finishedAt: string; cause?: { cause: SeatRestartCause; detail: string } };
+  /** kox5 F1 re-review: why a socket seat's restart failed, as its wrapper recorded it. */
+  restartCause?: { cause: SeatRestartCause; detail: string };
   remainingStep?: string;
   recoveryCommand?: string;
   couldNotSee?: string[];
@@ -220,7 +229,7 @@ export type InPlaceVerifyResult =
   | { ok: false; code: "no_restart_recorded" | "restart_not_completed" | "seat_restarted_since" | "process_table_unavailable"; message: string };
 
 const RESTART_STARTED = "seat.restart_in_place_started" as const;
-const RESTART_FINISHED = "seat.restart_in_place_finished" as const;
+const RESTART_FINISHED = SEAT_RESTART_FINISHED_EVENT;
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const NOT_VERIFIED = [
   "Which account the restarted Codex actually uses: only `--verify` with --expect-account and a completed tool turn can confirm it.",
@@ -229,7 +238,7 @@ const NOT_VERIFIED = [
 
 interface Observed {
   ok: true; report: InPlaceRestartReport; codexPid: number; codexStartedAt: string | null; panePid: number;
-  relaunch: { command: string; core: string }; priorRemainOnExit: string | null;
+  relaunch: { command: string; core: string; socket?: CodexSocketRelaunch }; priorRemainOnExit: string | null;
   cwd: string; oldExe: string | null;
   /** A socket seat's app-server, which must be gone (its thread writer lock released) before the relaunch. */
   server: NativeProcessRow | null;
@@ -306,6 +315,7 @@ export class CodexInPlaceRestart {
       type: RESTART_FINISHED, rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId, sessionName,
       outcome: result.outcome!, newPid: result.newProcess?.pid ?? null, newStartedAt: result.newProcess?.startedAt ?? null,
       codexHome: result.codexHome, paneHeld: result.paneHeld ? true : false, accountLinesAtRestart, finishedAt: this.now().toISOString(),
+      cause: result.restartCause?.cause ?? null, causeDetail: result.restartCause?.detail ?? null,
     });
     return result;
   }
@@ -332,6 +342,9 @@ export class CodexInPlaceRestart {
           message: "Signals were sent, but the terminal could not be observed afterwards; no resume was attempted." };
       }
       progress.stage = "respawn";
+      // kox5 F1 re-review: the cause file is this restart's from here on; a record an earlier failed restart left is removed first.
+      const socketHome = report.paneShape === "socket_backed" ? relaunch.socket?.home ?? null : null;
+      if (socketHome !== null) this.io.clearRestartCause(socketHome);
       // `exec`: the respawn runs the command under `/bin/sh -c`, and a sh that does not exec a lone command (dash) would stay the terminal's root with
       // Codex as its child, a pane the next restart cannot tell from a shell (measured on Sparky: the second restart stopped Codex and reported
       // it still running). The resume command is a simple command, so the replacement is the terminal's own process, the direct_native shape.
@@ -346,10 +359,9 @@ export class CodexInPlaceRestart {
       launch = await this.deps.codex.verifyResumeInPane(sessionName, report.conversationId);
       if (!launch.ok) {
         const unproven = this.incomplete(report, launch, recoveryCommand);
-        // kox5 review F1: a socket seat's relaunch has no paste fallback; when its app-server does not start, the wrapper ends instead.
-        return report.paneShape === "socket_backed"
-          ? { ...unproven, remainingStep: `The seat did not fall back to paste: if its app-server did not start, the reason is in run/app-server.log in the seat's Codex home. ${unproven.remainingStep ?? ""}`.trim() }
-          : unproven;
+        // kox5 review F1: a socket seat's relaunch has no paste fallback; when its cd or its app-server fails, the wrapper ends and records
+        // which (the F1 re-review), and the restart names it.
+        return socketHome !== null ? this.socketRestartFailed(unproven, socketHome, cwd) : unproven;
       }
       progress.stage = "identity check";
       return this.verifyReplacement(target, report, oldExe);
@@ -646,8 +658,9 @@ export class CodexInPlaceRestart {
     const latest = rows[0];
     const lastFinished = rows.find((row) => row.type === RESTART_FINISHED);
     // OF-51: a damaged finished record reports no lastRestart.
-    const finishedPayload = lastFinished ? readStoredJsonObject<{ outcome: string; finishedAt: string }>(lastFinished.payload) : null;
-    const lastRestart = finishedPayload ? { lastRestart: { outcome: finishedPayload.outcome, finishedAt: finishedPayload.finishedAt } } : {};
+    const finished = lastFinished ? readSeatLastRestart(lastFinished.payload) : null;
+    const lastRestart = finished ? { lastRestart: { outcome: finished.outcome, finishedAt: finished.finishedAt,
+      ...(finished.cause && finished.causeDetail !== null ? { cause: { cause: finished.cause, detail: finished.causeDetail } } : {}) } } : {};
     if (seenStartedSeq !== null && this.latestStartedSeq(nodeId) > seenStartedSeq) {
       return { ok: false, code: "restart_in_progress", message: "Another in-place restart of this seat ran while this request waited; not restarting again. Inspect its result first (--plan shows it as lastRestart)." };
     }
@@ -798,6 +811,21 @@ export class CodexInPlaceRestart {
     const processState = rows.length === 0 ? "unknown"
       : rows.some((row) => row.pid === pid && (row.startedAt ?? null) === startedAt) ? "running" : "exited";
     return { pane: paneState, process: processState };
+  }
+
+  /** kox5 F1 re-review: a socket seat's unproven resume, with the cause its wrapper recorded (or that it recorded none). */
+  private socketRestartFailed(unproven: InPlaceRestartReport, seatHome: string, cwd: string): InPlaceRestartReport {
+    const rest = unproven.remainingStep ?? "";
+    const cause = this.io.readRestartCause(seatHome);
+    if (cause === null) {
+      return { ...unproven, remainingStep: `The seat did not fall back to paste, and its wrapper recorded no cause (${codexSocketRestartCauseFile(seatHome)}). ${rest}`.trim() };
+    }
+    const detail = cause === "cwd_failed"
+      ? `the seat's working directory ${cwd} could not be entered`
+      : `the seat's Codex app-server did not start (its log: ${codexSocketServerLogFile(seatHome)})`;
+    return { ...unproven, restartCause: { cause, detail },
+      remainingStep: `The seat did not fall back to paste: ${detail}. ${rest}`.trim(),
+      message: `The original Codex exited, but the restart failed: ${detail}.` };
   }
 
   private incomplete(report: InPlaceRestartReport, launch: Extract<HarnessLaunchResult, { ok: false }>, recoveryCommand: string | undefined,
@@ -1194,6 +1222,21 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
       return null;
     },
     seatCwdFault: (cwd) => getSeatCwdFault(cwd),
+    clearRestartCause(seatHome) {
+      // unlink removes a link itself, never what it points at; absent is the usual case.
+      try { fs.unlinkSync(codexSocketRestartCauseFile(seatHome)); } catch { /* absent, or not removable: the read below then finds it */ }
+    },
+    readRestartCause(seatHome) {
+      let fd: number;
+      try {
+        fd = fs.openSync(codexSocketRestartCauseFile(seatHome), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      } catch { return null; }
+      try {
+        if (!fs.fstatSync(fd).isFile()) return null;
+        const buffer = Buffer.alloc(64);
+        return parseCodexSocketRestartCause(buffer.toString("utf8", 0, fs.readSync(fd, buffer, 0, buffer.length, 0)));
+      } catch { return null; } finally { fs.closeSync(fd); }
+    },
     readRolloutTail(path) {
       const maxBytes = 4 * 1024 * 1024;
       try {

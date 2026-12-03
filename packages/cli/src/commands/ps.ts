@@ -98,6 +98,8 @@ interface NodeEntry {
   blockedWorkCount?: number;
   /** OPR.0.3.4.11 — held reason from node.held event. */
   heldReason?: string | null;
+  /** kox5 F1 re-review: the seat's newest in-place restart result, with its cause when one was recorded; absent when it has none. */
+  lastRestart?: { outcome: string; finishedAt: string; cause: string | null; causeDetail: string | null };
   agentActivity?: {
     state: "running" | "needs_input" | "idle" | "unknown";
     reason: string;
@@ -246,6 +248,7 @@ const ALLOWED_NODE_FIELDS = new Set([
   "modelErrorLoop",
   "contextUsage",
   "heldReason",
+  "lastRestart",
 ]);
 
 interface PsCliOptions {
@@ -747,11 +750,18 @@ export function compactNodeProjection(nodes: NodeEntry[]): Array<Record<string, 
     if (n.modelErrorLoop) compact.modelErrorLoop = n.modelErrorLoop;
     // held/attention reason (short) when present.
     if (n.heldReason) compact.heldReason = n.heldReason;
+    // kox5 F1 re-review: only a failed restart (a seat whose last restart worked says nothing new); --full and --fields carry any.
+    if (restartFailed(n)) compact.lastRestart = n.lastRestart;
     if (attention && n.latestError) {
       compact.latestError = n.latestError;
     }
     return compact;
   });
+}
+
+/** kox5 F1 re-review: the seat's last in-place restart when it failed (any outcome but the one a working restart records). */
+function restartFailed(n: NodeEntry): NonNullable<NodeEntry["lastRestart"]> | null {
+  return n.lastRestart && n.lastRestart.outcome !== "restarted_account_unverified" ? n.lastRestart : null;
 }
 
 function summarizeRigs(entries: PsEntry[]): {
@@ -904,7 +914,7 @@ podNamespace, hostSelfId, canonicalSessionName, nodeKind, runtime, runtimeSuppor
 intentionallyStopped, startupStatus, restoreOutcome, lifecycleState, tmuxAttachCommand,
 resumeCommand, latestError, terminalActive, hasAssignedWork,
 assignedWorkCount, pendingWorkCount, inProgressWorkCount, blockedWorkCount,
-agentActivity, contextUsage, heldReason.
+agentActivity, contextUsage, heldReason, lastRestart.
 
 --host runs on a remote host declared in ~/.openrig/hosts.yaml (no current-rig
 default applied; the remote host's rigs are shown).
@@ -1351,6 +1361,10 @@ async function handleNodes(
     if (n.personaRelease && typeof n.personaRelease === "object" && "state" in n.personaRelease) {
       const persona = n.personaRelease as { state: string; reason?: string };
       console.log(`Persona (${n.canonicalSessionName ?? n.logicalId}): ${persona.state}${persona.reason ? `: ${persona.reason}` : ""}`);
+    }
+    const restart = restartFailed(n);
+    if (restart) {
+      console.log(`Last restart (${n.canonicalSessionName ?? n.logicalId}): failed (${restart.outcome}) at ${restart.finishedAt}: ${restart.causeDetail ?? "no cause was recorded"}`);
     }
     if (n.startupStatus === "attention_required" && (n.latestError?.includes("rig seat continue ") || n.latestError?.includes("rig seat launch "))) {
       console.log(`Startup details (${n.canonicalSessionName ?? n.logicalId}): ${n.latestError}`);

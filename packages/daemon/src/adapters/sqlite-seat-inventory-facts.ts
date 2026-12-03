@@ -9,7 +9,7 @@ import { storedTimeOf } from "../domain/time-values.js";
 import type { SessionName } from "../domain/session-name.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "./sqlite-rig-repository-records.js";
 import type {
-  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
+  AssignedWorkCounts, SeatInventoryEdge, SeatHistoryEvent, SeatInventoryFact, InventoryScope, SeatRestartResultEvent, SeatRestoreEvent, SeatInventoryFacts, SeatSavedRecord, SeatStartupContext, GenerationIdentity,
 } from "../domain/seat/seat-inventory-facts.js";
 import type { Snapshot } from "../domain/snapshot-repository.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
@@ -17,6 +17,7 @@ import { seatId, type SeatId, type SeatIdentity } from "../domain/seat/seat.js";
 import { buildOrientedMap } from "../domain/startup-proof.js";
 import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
+import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat/seat-restart-result.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
@@ -258,6 +259,13 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
       WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
     ORDER BY seq ASC
   `).all(...(rig ? [rig, rig] : [])) as SeatRestoreEvent[];
+  }
+
+  // kox5 F1 re-review: one batch per projection, through idx_events_type_created_at; restart results are few (one per restart).
+  restartResults(rig?: RigId): SeatRestartResultEvent[] {
+    const filter = rig ? " AND rig_id = ?" : "";
+    return this.db.prepare(`SELECT node_id AS nodeId, payload, seq FROM events WHERE type = ? AND node_id IS NOT NULL${filter} ORDER BY seq ASC`)
+      .all(SEAT_RESTART_FINISHED_EVENT, ...(rig ? [rig] : [])) as SeatRestartResultEvent[];
   }
 
   orientedSeats(): Map<string, NodeOriented> {

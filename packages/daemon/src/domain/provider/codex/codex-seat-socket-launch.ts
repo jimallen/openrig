@@ -180,6 +180,26 @@ export const CODEX_SOCKET_RESTART_SERVER_FAILED = 69;
 /** A restart's wrapper status when the seat's working directory could not be entered. */
 export const CODEX_SOCKET_RESTART_CWD_FAILED = 70;
 
+/** kox5 F1 re-review: why a restart's wrapper ended without a running TUI, as it records it (one word) for the restart to read. */
+export type CodexSocketRestartCause = "cwd_failed" | "app_server_failed";
+
+/** Where a restart's wrapper records its cause: the seat home's run folder, beside the app-server's log. The restart clears it before the
+ *  respawn and reads it when the resume is not proven, so a record left by an earlier restart is never read as this one's. */
+export function codexSocketRestartCauseFile(seatHome: string): string {
+  return `${seatHome.replace(/\/+$/, "")}/run/restart-cause`;
+}
+
+/** Where a socket seat's app-server writes its output: the seat home's run folder. */
+export function codexSocketServerLogFile(seatHome: string): string {
+  return `${seatHome.replace(/\/+$/, "")}/run/app-server.log`;
+}
+
+/** The cause a record names, or null when its text is not one of the words a wrapper writes. */
+export function parseCodexSocketRestartCause(text: string): CodexSocketRestartCause | null {
+  const word = text.trim();
+  return word === "cwd_failed" || word === "app_server_failed" ? word : null;
+}
+
 /** How long a stopping seat gives its app-server after SIGTERM before SIGKILL, in tenths of a second (3 s). */
 export const CODEX_SERVER_STOP_GRACE_TENTHS = 30;
 
@@ -190,7 +210,8 @@ export const CODEX_SERVER_STOP_GRACE_TENTHS = 30;
  * 2. If the server does not come up, it is stopped and the legacy command runs instead (paste delivery): never a failed launch.
  *    A restart has no legacy command (fallbackArgs null; workspaces-kox5 review F1): its old TUI is already stopped, and a conversation
  *    restarted on paste would be a silent change of transport. The wrapper ends with CODEX_SOCKET_RESTART_SERVER_FAILED (the server)
- *    or CODEX_SOCKET_RESTART_CWD_FAILED (the working directory) and says why, and the restart reports the resume unproven.
+ *    or CODEX_SOCKET_RESTART_CWD_FAILED (the working directory), says why, and records the cause in codexSocketRestartCauseFile, which the
+ *    restart reads when it reports the resume unproven.
  * 3. Runs the remote TUI in the foreground. A watcher ends the process group when the server dies; when the TUI ends, or the
  *    terminal closes, or the seat is interrupted or stopped, the server is stopped and the socket removed.
  * Stopping the server is SIGTERM, a grace of CODEX_SERVER_STOP_GRACE_TENTHS tenths of a second, then SIGKILL, and the wrapper
@@ -210,12 +231,13 @@ export function codexSocketWrapperScript(input: {
   fallbackArgs: string | null;
 }): string {
   const q = shQuote;
-  const noPaste = (status: number, why: string, tail = "") =>
-    `{ echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
+  const noPaste = (status: number, cause: CodexSocketRestartCause, why: string, tail = "") =>
+    `{ printf '%s\\n' ${cause} >"$cause" 2>/dev/null; echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
   return [
     `CODEX_HOME=${q(input.seatHome)}; export CODEX_HOME`,
+    ...(input.fallbackArgs === null ? [`cause=${q(codexSocketRestartCauseFile(input.seatHome))}`] : []),
     input.fallbackArgs === null
-      ? `cd -- ${q(input.cwd)} || ${noPaste(CODEX_SOCKET_RESTART_CWD_FAILED, `the seat's working directory ${input.cwd} could not be entered`)}`
+      ? `cd -- ${q(input.cwd)} || ${noPaste(CODEX_SOCKET_RESTART_CWD_FAILED, "cwd_failed", `the seat's working directory ${input.cwd} could not be entered`)}`
       : `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,
     "umask 077",
     `sock=${q(input.sock)}; log=${q(input.log)}`,
@@ -237,7 +259,7 @@ export function codexSocketWrapperScript(input: {
     '  if ! kill -0 "$srv" 2>/dev/null || [ "$n" -ge 100 ]; then',
     "    stop_server",
     ...(input.fallbackArgs === null
-      ? [`    ${noPaste(CODEX_SOCKET_RESTART_SERVER_FAILED, "this seat's Codex app-server did not start", ` (see ${input.log})`)}`]
+      ? [`    ${noPaste(CODEX_SOCKET_RESTART_SERVER_FAILED, "app_server_failed", "this seat's Codex app-server did not start", ` (see ${input.log})`)}`]
       : [`    echo "openrig: this seat's Codex app-server did not start; launching without it (see $log)" >&2`,
         `    exec "$@"${input.fallbackArgs}`]),
     "  fi",

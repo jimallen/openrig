@@ -1595,8 +1595,11 @@ function printRestartReport(data: Record<string, unknown>): void {
   if (account.startupGate) console.log(`Codex startup gate: ${account.startupGate}`);
   const stale = data["staleRestart"] as { startedAt: string; detail: string } | undefined;
   if (stale) console.log(`Stale restart from ${stale.startedAt}: ${stale.detail}`);
-  const last = data["lastRestart"] as { outcome: string; finishedAt: string } | undefined;
-  if (last) console.log(`Last restart: ${last.outcome} at ${last.finishedAt}.`);
+  const last = data["lastRestart"] as { outcome: string; finishedAt: string; cause?: { detail: string } } | undefined;
+  if (last) console.log(`Last restart: ${last.outcome} at ${last.finishedAt}${last.cause ? `: ${last.cause.detail}` : ""}.`);
+  // kox5 F1 re-review: a failed socket restart names why.
+  const cause = data["restartCause"] as { detail: string } | undefined;
+  if (cause) console.log(`Restart cause: ${cause.detail}.`);
   const held = data["paneHeld"] as { detail: string } | undefined;
   if (held) console.log(`Pane held (remain-on-exit on): ${held.detail}`);
   const seen = data["observedAfterStop"] as { detail: string } | undefined;

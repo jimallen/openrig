@@ -746,6 +746,18 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
     expect(output.logs.join("\n")).toContain("Last restart: native_unknown at 2026-10-12T21:00:00.000Z.");
   });
 
+  // kox5 F1 re-review: a failed socket restart names its cause, now and in the last recorded result.
+  it("prints the cause of a failed restart and of the last recorded one", async () => {
+    const detail = "the seat's Codex app-server did not start (its log: /h/run/app-server.log)";
+    const data = { ...report("incomplete"), restartCause: { cause: "app_server_failed", detail },
+      lastRestart: { outcome: "incomplete", finishedAt: "2026-12-03T06:00:00.000Z", cause: { cause: "cwd_failed", detail: "the seat's working directory /w could not be entered" } } };
+    const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data }, [])).parseAsync([
+      "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--reason", "x"]).then(() => undefined));
+    const text = output.logs.join("\n");
+    expect(text).toContain(`Restart cause: ${detail}.`);
+    expect(text).toContain("Last restart: incomplete at 2026-12-03T06:00:00.000Z: the seat's working directory /w could not be entered.");
+  });
+
   it("prints the pane and process state observed after a failed stop", async () => {
     const data = { ...report(), outcome: "incomplete", observedAfterStop: { pane: "gone", process: "exited", detail: "pane gone, original Codex exited" } };
     const output = await captureLogs(() => makeCommand(makeDeps({ status: 200, data }, [])).parseAsync([

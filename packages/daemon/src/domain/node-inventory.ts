@@ -2,6 +2,7 @@ import type { CaptureObserver, ObservedBinding } from "./capture-observer.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { decodeTime } from "ulid";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
+import { lastRestartBySeat, type SeatLastRestart } from "./seat/seat-restart-result.js";
 import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, NodeRecoveryGuidance, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, SeatActivity } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreResult } from "./restore-result.js";
@@ -462,11 +463,12 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     // for the rig (was a query per node inside the rows.map).
     const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents(rigId));
     const orienteds = d.facts.orientedSeats();
+    const lastRestarts = lastRestartBySeat(d.facts.restartResults(rigId));
 
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord }),
     );
   });
 }
@@ -487,6 +489,8 @@ interface InventoryBuildContext {
   // batched path) and looked up O(1) here instead of a query per node.
   restoreOutcomes: Map<string, RestoreProjection>;
   orienteds: Map<string, NodeOriented>;
+  /** kox5 F1 re-review: each seat's newest in-place restart result, by node id, read once per projection. */
+  lastRestarts: Map<string, SeatLastRestart>;
 }
 
 /**
@@ -505,6 +509,7 @@ function buildInventoryEntry(
   // is referenced by no restore event, matching the prior fall-through).
   const restore = restoreOutcomes.get(restoreKey(row.rigId, row.nodeId));
   const restoreOutcome = restore?.outcome ?? "n-a";
+  const lastRestart = ctx.lastRestarts.get(row.nodeId);
   // OPR.0.4.3.19 rev1-r2 B1 — a durable verdict is keyed only by node_id, so
   // after a rebind/relaunch (same node, NEW session + NEW pane) a stale
   // `verified` verdict for the OLD pane would otherwise be served for the new
@@ -560,6 +565,8 @@ function buildInventoryEntry(
       ? "attention_required"
       : row.startupStatus as NodeInventoryEntry["startupStatus"],
     restoreOutcome,
+    // Only on a seat with a readable result: a seat that never restarted serves the bytes it did before (seat-inventory-0kpl-base).
+    ...(lastRestart ? { lastRestart } : {}),
     // FS-1 W1.3 S2 — O(1) lookup into the fleet-batched oriented map
     // (byte-identical to the prior per-node deriveOriented; "n-a" when a node has
     // no proof events, matching deriveOriented's no-challenge branch).
@@ -622,6 +629,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
   // events, so each node's value equals the single-rig path.
   const restoreOutcomes = buildRestoreOutcomeMap(d.facts.restoreEvents()); // one fleet restore-outcome scan
   const orienteds = d.facts.orientedSeats();                                // one fleet startup-orientation scan
+  const lastRestarts = lastRestartBySeat(d.facts.restartResults());          // one fleet restart-result read
   const out = new Map<string, NodeInventoryEntry[]>();
   for (const row of rows) {
     const entry = buildInventoryEntry(d.facts, row, {
@@ -630,6 +638,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       identityVerdicts: verdictsByRig.get(row.rigId) ?? new Map(),
       restoreOutcomes,
       orienteds,
+      lastRestarts,
       personaRelease: d.personaRelease,
       conversationRecord: d.conversationRecord,
     });

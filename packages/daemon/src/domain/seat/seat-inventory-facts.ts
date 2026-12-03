@@ -77,6 +77,13 @@ export interface SeatHistoryEvent {
 }
 
 /** A restore event the restore-outcome fold reads: the receipts, the reconciliations and the attempt starts (node_id is null for a start). */
+/** kox5 F1 re-review: one in-place restart result event (its payload as stored), for the node inventory's lastRestart. */
+export interface SeatRestartResultEvent {
+  nodeId: NodeId;
+  payload: string;
+  seq: number;
+}
+
 export interface SeatRestoreEvent {
   type: string;
   payload: string;
@@ -132,6 +139,8 @@ export interface SeatInventoryFacts {
   workspaceJsonOfAllRigs(): Map<string, string>;
   /** Every restore receipt, reconciliation and attempt start (of one rig, or of all), oldest first. */
   restoreEvents(rig?: RigId): SeatRestoreEvent[];
+  /** Every in-place restart result event (of one rig, or of all), oldest first. */
+  restartResults(rig?: RigId): SeatRestartResultEvent[];
   /** Whether each seat's startup was proved, by node id (the fleet-wide fold the proof module keeps). */
   orientedSeats(): Map<string, NodeOriented>;
   /** The payload of the seat's newest `node.startup_failed` event, or null. */
