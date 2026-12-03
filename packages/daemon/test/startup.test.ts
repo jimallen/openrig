@@ -32,6 +32,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -333,7 +334,9 @@ describe("createDaemon startup composition", () => {
     const sidecar = path.join(fixtureHome, "state", "pi", name, "runner-state.json");
     const record = path.join(dir, "record.jsonl");
     fs.writeFileSync(record, "12345");
-    const codexDb = createDb(path.join(dir, "state_5.sqlite"));
+    const codexHome = codexSeatHomePath(fixtureHome, "dev-codex@conversation-fixture");
+    fs.mkdirSync(codexHome, { recursive: true });
+    const codexDb = createDb(path.join(codexHome, "state_5.sqlite"));
     codexDb.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT NOT NULL)");
     codexDb.prepare("INSERT INTO threads (id, rollout_path) VALUES (?, ?)").run("private-thread", record);
     codexDb.close();
@@ -344,7 +347,8 @@ describe("createDaemon startup composition", () => {
       daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
       const rig = daemon.deps.rigRepo.createRig("conversation-fixture");
       const node = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.size"), { runtime: "pi" });
-      daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName(name));
+      const piSession = daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName(name));
+      daemon.db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(record, piSession.id);
       const response = await daemon.app.request(`/api/rigs/${rig.id}/nodes`);
       const nodes = await response.json() as Array<{ conversationSize: unknown }>;
       expect(nodes[0]?.conversationSize).toEqual({ state: "known", bytes: 5 });

@@ -198,8 +198,8 @@ export class ContextUsageStore {
   }
 
   /** Resolve an explicitly selected native thread, even before its first token count. */
-  readCodexTranscriptPath(threadId: string): string | null {
-    return this.readCodexThread(threadId)?.rollout_path ?? null;
+  readCodexTranscriptPath(threadId: string, codexHome?: string): string | null {
+    return this.readCodexThread(threadId, codexHome)?.rollout_path ?? null;
   }
 
   /** Normalize raw sidecar data into a ContextUsage record. */
@@ -448,8 +448,9 @@ export class ContextUsageStore {
     }
   }
 
-  private readCodexThread(threadId: string): CodexThreadRow | null {
-    for (const dbPath of this.resolveCodexStateDbPaths()) {
+  private readCodexThread(threadId: string, codexHome?: string): CodexThreadRow | null {
+    const paths = codexHome ? resolveCodexDbPaths("", "state", undefined, codexHome) : this.resolveCodexStateDbPaths();
+    for (const dbPath of paths) {
       try {
         const codexDb = new Database(dbPath, { readonly: true });
         try {

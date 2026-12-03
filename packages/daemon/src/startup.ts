@@ -542,7 +542,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const personaReleasePorts = { launched: new SqliteLaunchedPersona(db, sessionRecords), deployed: new NodeDeployedAgentsRelease(deployedAgentsReleaseRoot()) };
   const seatInventoryFacts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
   const conversationRecord = new NodeSeatConversationRecord({
-    codex: (name, node) => sessionNameLookup.latest(name)?.nodeId === node ? currentSessionCodexRollout(name) : null,
+    codex: (name, node) => {
+      const current = sessionNameLookup.latest(name);
+      if (!current || current.nodeId !== node) return null;
+      const token = sessionRecords.resumeTokenOf(current.id);
+      return token ? contextUsageStore.readCodexTranscriptPath(token, codexSeatHomePath(OPENRIG_HOME, name)) : null;
+    },
     claude: (name, node) => {
       const current = sessionNameLookup.latest(name);
       if (!current || current.nodeId !== node) return null;
@@ -550,7 +555,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const generation = sessionRecords.currentTenureOf(current.nodeId)?.generationUuid;
       return generation && endpoint?.generation === generation && endpoint.session_name === name ? endpoint.transcript_path : null;
     },
-    pi: (name, node) => { if (sessionNameLookup.latest(name)?.nodeId !== node) return null; const result = piAdapter.readSessionFile(sessionName(name)); return result.ok ? result.sessionFile : null; },
+    pi: (name, node) => {
+      const current = sessionNameLookup.latest(name);
+      if (!current || current.nodeId !== node) return null;
+      const result = piAdapter.readSessionFile(sessionName(name));
+      const evidence = sessionRecords.findResumeContextByName(name);
+      // Adoption copies this same name-keyed sidecar, so it cannot independently prove the current conversation.
+      if (!evidence || evidence.sessionId !== current.id || !["scrape", "hook", "operator"].includes(evidence.currentProvenance ?? "")) return null;
+      return result.ok && sessionRecords.resumeTokenOf(current.id) === result.sessionFile ? result.sessionFile : null;
+    },
   });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
     personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord });
