@@ -63,6 +63,15 @@ describe("QueueRepository", () => {
     expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
   });
 
+  it("does not write the source closure again on an absorbed cross-host handoff", async () => {
+    const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
+    const writer = vi.spyOn(repo["items"], "recordHandoff");
+    const request = { qitemId: item.qitemId, fromSession: "bob@rig", toSession: "carol@rig", terminalState: "done" as const, closureTarget: "qitem@remote" };
+    expect(repo.closeCrossHostHandoffSource(request).absorbed).toBe(false);
+    expect(repo.closeCrossHostHandoffSource(request).absorbed).toBe(true);
+    expect(writer).toHaveBeenCalledOnce();
+  });
+
   it("delegates closure clearing only for active states", () => {
     const clear = vi.spyOn(repo["items"], "clearActiveClosure").mockImplementation(() => {});
     const id = mintQitemId("fixture");
