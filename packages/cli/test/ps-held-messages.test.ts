@@ -93,6 +93,12 @@ describe("OF-278: rig ps shows how many messages wait for a seat", () => {
     expect(nodes.find(n => n.canonicalSessionName === "lab-plain@q-rig")?.conversationSize).toEqual({ state: "unknown", reason: "not measured" });
   });
 
+  it("allows explicit selection of conversation size", async () => {
+    const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,conversationSize"]); });
+    const envelope = JSON.parse(lines.join("")) as { entries: Array<{ canonicalSessionName: string; conversationSize?: unknown }> };
+    expect(envelope.entries.find(n => n.canonicalSessionName === "lab-asked@q-rig")?.conversationSize).toEqual({ state: "known", bytes: 42 });
+  });
+
   it("compact text: a seat with waiting messages carries the held line, even when it is not busy; a seat with none does not", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
     expect(line(lines, "lab-asked@q-rig"), lines.join("\n")).toContain(`question_dialog; ${HELD.line}`);   // a seat that needs input: the held count joins its reason

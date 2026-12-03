@@ -128,7 +128,9 @@ describe("config routes (User Settings v0)", () => {
     // + 1 identity.seat_credential.enforce (workspaces-8en0; default label-only).
     // + 1 seat_tasks.command (workspaces-gy8r; default "" = the queue alone represents a seat).
     // + 1 seat_tasks.prompt_minutes (workspaces-gy8r PR-C; default 0 = no unrepresented-seat prompt).
-    expect(Object.keys(body.settings).length).toBe(89);
+    // + 1 health.conversation_size.large_bytes (conversation-record notice threshold).
+    expect(Object.keys(body.settings).length).toBe(90);
+    expect(body.settings["health.conversation_size.large_bytes"]).toMatchObject({ value: 32 * 1024 * 1024, source: "default" });
     expect(body.settings["seat_tasks.prompt_minutes"]).toMatchObject({ value: 0, source: "default" });
     expect(body.settings["seat_tasks.command"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["identity.seat_credential.enforce"]).toMatchObject({ value: "", source: "default" });

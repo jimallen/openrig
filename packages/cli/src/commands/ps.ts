@@ -213,6 +213,7 @@ const ALLOWED_RIG_FIELDS = new Set([
 const ALLOWED_NODE_FIELDS = new Set([
   "nodeId",
   "seatCredentialReady",
+  "conversationSize",
   "rigId",
   "rigName",
   "logicalId",

@@ -380,7 +380,8 @@ describe("createDaemon startup composition", () => {
       expect(codexSeats.find(entry => entry.logicalId === "dev.codex")?.conversationSize).toEqual({ state: "known", bytes: 5 });
     } finally {
       daemon?.db.close();
-      fs.rmSync(path.dirname(sidecar), { recursive: true, force: true });
+      // The suite's private fixture-home cleanup owns the sidecar directory.
+      fs.writeFileSync(sidecar, "{}");
       fs.rmSync(dir, { recursive: true, force: true });
       if (priorThreshold === undefined) delete process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"];
       else process.env["OPENRIG_HEALTH_CONVERSATION_SIZE_LARGE_BYTES"] = priorThreshold;
