@@ -50,6 +50,11 @@ const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
 };
 
+/** A completeness check is useful only if every accounted source reaches the scanner exactly once. */
+function expectScannedFiles(accounted: string[], scanned: string[], section: string): void {
+  expect([...scanned].sort(), `${section}: scanned files differ from accounted source files`).toEqual([...accounted].sort());
+}
+
 /** Reads one tree's sources and returns the unprovable recursive deletes by key, the files read, and the provable keys. */
 function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number>; recursive: number; tampering: Record<string, string[]> } {
   // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has this tree, read without error and
@@ -67,6 +72,7 @@ function census(sub: "src" | "test"): { unprovable: Record<string, number>; file
   }
   const files = perRoot.flatMap((r) => r.files);
   const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8"), f) }));
+  expectScannedFiles(perRoot.flatMap((r) => r.files).map((f) => relative(PACKAGES, f).replace(/\\/g, "/")), scans.map((x) => x.file), `packages/${sub}`);
   const found = scans.flatMap((x) => x.scan.recursive);
   const unprovable: Record<string, number> = {};
   for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
@@ -119,6 +125,7 @@ function censusExtra(): { unprovable: Record<string, number>; provable: string[]
     const file = relative(REPO, f).replace(/\\/g, "/");
     return { file, scan: scanDeletes(file, readFileSync(f, "utf8"), f) };
   });
+  expectScannedFiles(perRoot.flatMap((r) => r.files).map((f) => relative(REPO, f).replace(/\\/g, "/")), scans.map((x) => x.file), "extra roots");
   const found = scans.flatMap((x) => x.scan.recursive);
   const unprovable: Record<string, number> = {};
   for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
@@ -184,6 +191,7 @@ function censusRest(): { unprovable: Record<string, number>; provable: string[];
   expect(unaccounted, "tracked files outside every root that the census neither reads nor accounts for").toEqual([]);
   expect(Object.keys(OTHER_LANGUAGE_REST).filter((f) => !rest.includes(f)), "hand-read pins that name no tracked file").toEqual([]);
   const scans = code.map((file) => ({ file, scan: scanDeletes(file, readFileSync(join(REPO, file), "utf8"), join(REPO, file)) }));
+  expectScannedFiles(code, scans.map((x) => x.file), "rest of repository");
   const found = scans.flatMap((x) => x.scan.recursive);
   const unprovable: Record<string, number> = {};
   for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
@@ -667,10 +675,23 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // Empty or below-floor population fails loudly (prevents vacuous pass from a broken walker).
     expect(() => expectProvableFloor("src", [])).toThrow(/minimum 5/);
     expect(() => expectProvableFloor("test", ["daemon/test/a.test.ts|f|dir"])).toThrow(/minimum 700/);
+    expect(() => expectProvableFloor("rest", [])).toThrow(/minimum 25/);
+    const restBelowDeleteFloor = Array.from({ length: 25 }, (_, i) => `rest/f${i}.ts|fn|dir`);
+    expect(() => expectProvableFloor("rest", restBelowDeleteFloor)).toThrow(/minimum 80/);
+    expect(() => expectProvableFloor("extra", [])).toThrow(/minimum 1/);
+    expect(MIN_PROVABLE_BY_SECTION.extra).toEqual({ minFiles: 1, minDeletes: 1 });
     expect(() => expectProvableFloor("extra", ["malformed-key"])).toThrow(/Malformed provable delete key/);
     // Positive control: a population meeting the section floor passes without any JSON entry.
     const validSrc = Array.from({ length: 10 }, (_, i) => `daemon/src/f${i % 5}.ts|fn|dir${i}`);
     expect(() => expectProvableFloor("src", validSrc)).not.toThrow();
+  });
+
+  it("requires each accounted file to be scanned exactly once", () => {
+    const accounted = ["a.ts", "b.ts"];
+    expect(() => expectScannedFiles(accounted, ["b.ts", "a.ts"], "fixture")).not.toThrow();
+    expect(() => expectScannedFiles(accounted, ["a.ts"], "fixture")).toThrow();
+    expect(() => expectScannedFiles(accounted, ["a.ts", "b.ts", "c.ts"], "fixture")).toThrow();
+    expect(() => expectScannedFiles(accounted, ["a.ts", "a.ts", "b.ts"], "fixture")).toThrow();
   });
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
