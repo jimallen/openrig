@@ -1,5 +1,4 @@
 import type { SessionRecords } from "./session-records.js";
-import type Database from "better-sqlite3";
 import type { RehydrateSnapshotFacts, RehydrateSessionRow, RehydrateActiveSession } from "./rehydrate-snapshot-facts.js";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
