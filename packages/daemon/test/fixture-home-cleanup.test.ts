@@ -36,11 +36,11 @@ function nestedRun(outcome: "pass" | "fail", opts: { skippedFile?: boolean; glob
   try {
     fs.writeFileSync(path.join(root, "vitest.config.mjs"),
       `export default { test: { globals: true, ${opts.globalSetup ? `globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], ` : ""}setupFiles: [${JSON.stringify(opts.setup ?? SETUP)}], include: ["*.test.mjs"] } };\n`);
-    fs.writeFileSync(path.join(root, "probe.test.mjs"), probe(outcome) + (opts.identityProbe ? `test("identity", () => { fs.writeFileSync("identity-seen", JSON.stringify([process.env.OPENRIG_SEAT_CREDENTIAL ?? null, process.env.OPENRIG_IDENTITY_FUTURE ?? null, process.env.RIGGED_IDENTITY_FUTURE ?? null, process.env.UNRELATED_SENTINEL, process.env.OPENRIG_TEST_SENTINEL])); });\n` : ""));
+    fs.writeFileSync(path.join(root, "probe.test.mjs"), probe(outcome) + (opts.identityProbe ? `test("identity", () => { fs.writeFileSync("identity-seen", JSON.stringify([process.env.OPENRIG_SEAT_CREDENTIAL ?? null, process.env.OPENRIG_IDENTITY_FUTURE ?? null, process.env.RIGGED_IDENTITY_FUTURE ?? null, process.env.UNRELATED_SENTINEL, process.env.OPENRIG_TEST_SENTINEL, process.env.OPENRIG_HC_TRIPWIRE_PROBE_BASE])); });\n` : ""));
     if (opts.skippedFile) fs.writeFileSync(path.join(root, "skipped.test.mjs"), `describe.skip("all skipped", () => { test("never runs", () => {}); });\n`);
     const r = spawnSync(process.execPath, [VITEST_BIN, "run", "--root", root, "--config", path.join(root, "vitest.config.mjs")], {
       cwd: root,
-      env: { ...process.env, TMPDIR: nestedTmp, OPENRIG_HOME: "", OPENRIG_TEST_FIXTURE_REGISTRY: opts.outerRegistry ?? "", OPENRIG_TEST_FIXTURE_REGISTRY_OWNER: opts.outerRegistry ? "1" : "", ...(opts.identityProbe ? { OPENRIG_SEAT_CREDENTIAL: "synthetic", OPENRIG_IDENTITY_FUTURE: "synthetic", RIGGED_IDENTITY_FUTURE: "synthetic", UNRELATED_SENTINEL: "kept", OPENRIG_TEST_SENTINEL: "kept" } : {}) },
+      env: { ...process.env, TMPDIR: nestedTmp, OPENRIG_HOME: "", OPENRIG_TEST_FIXTURE_REGISTRY: opts.outerRegistry ?? "", OPENRIG_TEST_FIXTURE_REGISTRY_OWNER: opts.outerRegistry ? "1" : "", ...(opts.identityProbe ? { OPENRIG_SEAT_CREDENTIAL: "synthetic", OPENRIG_IDENTITY_FUTURE: "synthetic", RIGGED_IDENTITY_FUTURE: "synthetic", UNRELATED_SENTINEL: "kept", OPENRIG_TEST_SENTINEL: "kept", OPENRIG_HC_TRIPWIRE_PROBE_BASE: "kept" } : {}) },
       encoding: "utf8",
     });
     const seenPath = path.join(root, "home-seen");
@@ -62,7 +62,7 @@ describe("hermetic setup fixture-home cleanup (OF-80)", { timeout: 180_000 }, ()
   it.each([["shared", SETUP], ["CLI", CLI_SETUP]])("%s setup clears inherited identity before tests", (_name, setup) => {
     const r = nestedRun("pass", { setup, identityProbe: true });
     expect(r.status).toBe(0);
-    expect(JSON.parse(r.identitySeen)).toEqual([null, null, null, "kept", "kept"]);
+    expect(JSON.parse(r.identitySeen)).toEqual([null, null, null, "kept", "kept", "kept"]);
   });
   it("leaves no fixture home behind after a passing run", () => {
     const r = nestedRun("pass");

@@ -41,8 +41,14 @@ const existingHome = process.env["OPENRIG_HOME"];
 // Drop all inherited instance and identity values before product modules load. Test
 // harness controls and the explicit real-Codex opt-in remain available to the setup.
 // Tests may set their own instance overrides after setup.
+const testControls = new Set([
+  "OPENRIG_E2E_REAL_CODEX",
+  "OPENRIG_HC_TRIPWIRE_PROBE_BASE",
+  "OPENRIG_HC_TRIPWIRE_PROBE_BREAK_REGISTRY",
+  "OPENRIG_HC_TRIPWIRE_PROBE_CLEANS",
+]);
 for (const key of Object.keys(process.env)) {
-  if ((key.startsWith("OPENRIG_") && !key.startsWith("OPENRIG_TEST_") && key !== "OPENRIG_E2E_REAL_CODEX") || key.startsWith("RIGGED_")) {
+  if ((key.startsWith("OPENRIG_") && !key.startsWith("OPENRIG_TEST_") && !testControls.has(key)) || key.startsWith("RIGGED_")) {
     delete process.env[key];
   }
 }
