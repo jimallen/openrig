@@ -4,6 +4,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const roots: string[] = [];
@@ -25,6 +26,7 @@ function fixture() {
       logs.close(); state.close();
       return new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => home, ...(threadSources ? { threadSources } : {}) });
     },
+    close: () => { logs.close(); state.close(); },
     /** workspaces-kox5: a resolver over an explicit Codex home (the in-place restart's form), optionally with other thread sources. */
     finishHome: (threadSources?: readonly string[]) => {
       logs.close(); state.close();
@@ -64,6 +66,14 @@ describe("workspaces-kox5: a socket seat's app-server records its remote TUI's t
   it("threadSources ['vscode'] does not take a cli thread", async () => {
     const f = fixture(); f.thread("conversation", "cli"); f.log("conversation");
     expect(await f.finishHome(["vscode"]).resolve(60422, identity)).toBeUndefined();
+  });
+
+  it("the restart's own io reads a socket seat's app-server thread, and only for app_server", async () => {
+    const f = fixture(); f.thread("conversation", "vscode"); f.log("conversation"); f.close();
+    const io = defaultInPlaceRestartIo(fixedHostEnvironment(), () => f.home);
+    const codexHome = path.join(f.home, ".codex");
+    expect(await io.readThreadId(60422, identity, codexHome, "app_server")).toBe("conversation");
+    expect(await io.readThreadId(60422, identity, codexHome)).toBeUndefined();
   });
 
   it("threadSources reaches the default-home search too", async () => {

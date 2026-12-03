@@ -191,6 +191,13 @@ describe("workspaces-kox5: codexSeatProfileHolds, the seat profile a running TUI
   });
 });
 
+describe("workspaces-kox5: codexSeatProfileHolds, a nested key OpenRig wrote from a named profile", () => {
+  const written = `sandbox_mode = "workspace-write"\n\n[mcp_servers.x]\ncommand = "a"\n`;
+  it("holds when the nested key is unchanged", () => { expect(codexSeatProfileHolds(written, written)).toBe(true); });
+  it("refuses when the nested key changed", () => { expect(codexSeatProfileHolds(written, written.replace(`"a"`, `"b"`))).toBe(false); });
+  it("refuses when the nested table is gone", () => { expect(codexSeatProfileHolds(written, `sandbox_mode = "workspace-write"\n`)).toBe(false); });
+});
+
 describe("workspaces-kox5: codexServerWritableRoots reads the server's table back", () => {
   it.each<[string, string[], string[] | null]>([
     ["the -c word", ["-c", 'sandbox_workspace_write.writable_roots=["/q","/repo/.git"]', "app-server"], ["/q", "/repo/.git"]],

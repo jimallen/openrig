@@ -96,7 +96,7 @@ function fixture(opts: { longHome?: boolean } = {}) {
     await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env, timeout: 15000 });
     return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string });
   };
-  return { root, instance, seatHome, cwd, docs, launch, relaunch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
+  return { root, instance, seatHome, cwd, docs, ids, launch, relaunch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
 }
 
 function binding(cwd: string, extra: Partial<NodeBinding> = {}): NodeBinding {
@@ -199,6 +199,14 @@ describe("workspaces-kox5: an in-place restart's relaunch of a running socket se
     const f = fixture();
     expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false, error: "the seat's socket relaunch is unavailable (seat_profile_changed)" });
     expect(fs.existsSync(f.profileFile)).toBe(false);
+  });
+
+  it("refuses when the launch environment could not run the wrapper (no seat identity on the pane), never falling back to paste", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    delete f.ids.OPENRIG_NODE_ID;
+    expect(await f.relaunch({ on: true }, running(f))).toEqual({ ok: false,
+      error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" });
   });
 
   it("a paste running launch stays paste, with the setting on", async () => {

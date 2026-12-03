@@ -65,6 +65,8 @@ interface WorldOptions {
   threadId?: string;
   /** workspaces-kox5: the conversation a socket seat's app-server (pid 151) logs; its remote TUI logs none (measured, kox5/probe). */
   serverThreadId?: string;
+  /** workspaces-kox5: the socket seat's app-server (pid 151) is still there after its terminal ended (a server holding the thread). */
+  serverLingers?: boolean;
   facts?: Partial<Record<number, ProcessFacts | null>>;
   identityFails?: boolean;
   rollout?: string | null;
@@ -118,14 +120,15 @@ const SERVER_ARGS = `-c sandbox_mode="workspace-write" -c approval_policy="on-re
 const SOCKET_TUI_ARGS = `-p openrig-seat -c tui.terminal_title=[] -m gpt-5.5 --remote unix://${SOCK} resume ${TOKEN}`;
 /** A seat's first launch: its remote TUI carries no resume word (measured, kox5/up.out). */
 const FRESH_SOCKET_TUI_ARGS = `-p openrig-seat -c tui.terminal_title=[] -m gpt-5.5 --remote unix://${SOCK}`;
-function socketRows(root: number, wrapper: number, server: number, tui: number, startedAt = LSTART, staged = true, tuiArgs = SOCKET_TUI_ARGS): NativeProcessRow[] {
+function socketRows(root: number, wrapper: number, server: number, tui: number, startedAt = LSTART, staged = true, tuiArgs = SOCKET_TUI_ARGS,
+  wrapperCommand = WRAPPER): NativeProcessRow[] {
   const pgid = staged ? root : wrapper;
   const sh = (pid: number, ppid: number, command: string): NativeProcessRow => ({ pid, ppid, pgid, tpgid: pgid, executableName: "sh", command, startedAt });
   return [
     ...(staged ? [scriptRow(root)] : []),
-    sh(wrapper, staged ? root : 1, WRAPPER),
+    sh(wrapper, staged ? root : 1, wrapperCommand),
     codexRow(server, wrapper, SERVER_ARGS, startedAt, pgid),
-    sh(wrapper + 2, wrapper, WRAPPER),
+    sh(wrapper + 2, wrapper, wrapperCommand),
     codexRow(tui, wrapper, tuiArgs, startedAt, pgid),
   ];
 }
@@ -223,11 +226,14 @@ function world(options: WorldOptions = {}) {
       maybeThrow("signalPid");
       // The launch script ends with Codex, so its sh exits too.
       if (!options.codexIgnoresSignals) {
+        const server = options.serverLingers ? rows.filter((row) => row.pid === 151) : [];
         rows = rows.filter((row) => row.executableName !== "codex" && row.pid !== 150 && !(shape === "script_backed" && row.pid === 100));
         paneCommand = "bash";
         // The launch script is the terminal's program: it ends with Codex and the terminal with it, so there is no shell to come back to.
         // Other processes keep running: an empty table would mean the process list couldn't be read.
-        if (terminalProgram) { dead = true; rows = [{ ...shellRow(900, 900), command: "sshd" }]; }
+        if (terminalProgram) {
+          dead = true; rows = [{ ...shellRow(900, 900), command: "sshd" }, ...server];
+        }
       }
       return { ok: true };
     },
@@ -842,6 +848,27 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     w.setRows(socketRows(100, 150, 151, 200, LSTART, true, FRESH_SOCKET_TUI_ARGS));
     expect(await w.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: false, code: "resume_binding_unverified" });
     expect(w.calls).toEqual([]);
+  });
+
+  it("a wrapper under a pane root that is not the staged launch script is refused, before anything is stopped", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    w.setRows(socketRows(100, 150, 151, 200).map((row) => (row.pid === 100 ? { ...row, executableName: "zsh", command: "-zsh" } : row)));
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: false, code: "socket_seat" });
+    expect(w.calls).toEqual([]);
+  });
+
+  it("does not respawn while the seat's app-server outlives its terminal (it holds the thread's writer lock)", async () => {
+    const w = world({ shape: "socket_backed", hc: {}, serverLingers: true });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).not.toMatchObject({ outcome: "restarted_account_unverified" });
+    expect(w.calls.filter((call) => call.startsWith("respawn"))).toEqual([]);
+  });
+
+  it("reads --no-daemon from the wrapper: a wrapper without it relaunches without it", async () => {
+    const w = world({ shape: "socket_backed", hc: {} });
+    w.setRows(socketRows(100, 150, 151, 200, LSTART, true, SOCKET_TUI_ARGS, WRAPPER.replace(" --no-daemon", "")));
+    await w.service.restartInPlace({ seatRef: SEAT, plan: true });
+    expect(w.builds).toEqual([{ running: { transport: "socket", networkOverride: true, daemonOptOut: false, addDirs: ["/q", "/repo/.git"] } }]);
   });
 
   it("restarts the wrapper-root seat a respawn leaves behind, too", async () => {
