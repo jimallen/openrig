@@ -1,7 +1,8 @@
 import { it, expect } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { sqliteStartupReadPorts } from "../src/adapters/sqlite-startup-read-ports.js";
-import { assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
+import { assessRehydrateState } from "../src/domain/rehydrate-eligibility.js";
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 
@@ -13,8 +14,8 @@ it("measures a deliberately split startup reader", () => {
     const session = app.sessionRegistry.registerSession(node.id, sessionName("seat@split-reader"));
     dbA.prepare("UPDATE sessions SET resume_token = 'native-token' WHERE id = ?").run(session.id);
     const current = app.rigRepo.getRig(rig.id)!; const events = app.eventBus.eventLog; const occupants = app.sessionRegistry.sessionRecords;
-    const old = assessCurrentStateRehydrateEligibility(dbA, events, current, occupants);
-    const split = sqliteStartupReadPorts(dbB).rehydrateSnapshotFacts.assessCurrentState(events, current, occupants);
+    const old = assessRehydrateState(new SqliteRehydrateSnapshotFacts(dbA), events, current, occupants);
+    const split = assessRehydrateState(sqliteStartupReadPorts(dbB).rehydrateSnapshotFacts, events, current, occupants);
     expect(old.ok).toBe(true); expect(split.ok).toBe(false);
   } finally { dbA.close(); dbB.close(); }
 });

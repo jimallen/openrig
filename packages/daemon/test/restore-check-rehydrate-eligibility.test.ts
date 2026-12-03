@@ -8,6 +8,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapterProbing } from "./helpe
 import { createApp } from "../src/server.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import * as eligibility from "../src/domain/rehydrate-eligibility.js";
+import { assessCurrentStateRehydrateEligibility as legacyEligibility, snapshotMatchesCurrentOccupants as legacyMatch, captureCurrentStateForSeat as legacyCapture } from "./helpers/legacy-rehydrate-eligibility.js";
 import * as preconditions from "../src/domain/restore-preconditions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -67,8 +68,8 @@ describe("restore-check current-state eligibility correction", () => {
     const events = setup.eventBus.eventLog;
     const occupants = setup.sessionRegistry.sessionRecords;
     const facts = setup.restoreOrchestrator.startupStore.rehydrateSnapshotFacts;
-    expect(facts.assessCurrentState(events, current, occupants)).toEqual(eligibility.assessCurrentStateRehydrateEligibility(setup.db, events, current, occupants));
-    expect(facts.matchesCurrentOccupants(events, current, saved, occupants)).toBe(eligibility.snapshotMatchesCurrentOccupants(setup.db, events, current, saved, occupants));
+    expect(eligibility.assessRehydrateState(facts, events, current, occupants)).toEqual(legacyEligibility(setup.db, events, current, occupants));
+    expect(eligibility.matchesSnapshotOccupants(facts, events, current, saved, occupants)).toBe(legacyMatch(setup.db, events, current, saved, occupants));
   });
 
   it("seat capture command preserves the legacy snapshot contents and warnings", () => {
@@ -78,7 +79,7 @@ describe("restore-check current-state eligibility correction", () => {
     const events = setup.eventBus.eventLog;
     const history = setup.sessionRecords;
     const occupants = setup.sessionRegistry.sessionRecords;
-    const old = eligibility.captureCurrentStateForSeat(setup.db, events, history, setup.snapshotCapture, current, node, occupants);
+    const old = legacyCapture(setup.db, events, history, setup.snapshotCapture, current, node, occupants);
     const result = setup.snapshotCapture.captureCurrentStateForSeat(events, history, current, node, occupants);
     expect(old.ok).toBe(true);
     expect(result.ok).toBe(true);
@@ -115,14 +116,14 @@ describe("restore-check current-state eligibility correction", () => {
 
   it.each([false, true])("preserves eligible no-snapshot lifecycle (partial=%s), with one eligibility read per rig", async (partial) => {
     const rig = seed("no-snapshot", partial);
-    const decide = vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility");
+    const decide = vi.spyOn(eligibility, "assessRehydrateState");
     const validate = vi.spyOn(preconditions, "validatePreRestore");
     const prepare = vi.spyOn(setup.db, "prepare");
     const before = changes();
     const result = await check(rig.name);
     expect(decide).toHaveBeenCalledTimes(1);
     expect(validate).not.toHaveBeenCalled();
-    expect(prepare.mock.calls.filter(([sql]) => /SELECT node_id, resume_token/.test(sql))).toHaveLength(1);
+    expect(prepare.mock.calls.filter(([sql]) => /SELECT node_id AS nodeId, resume_token AS resumeToken/.test(sql))).toHaveLength(1);
     expect(prepare.mock.calls.filter(([sql]) => /SELECT 1 FROM node_startup_context/.test(sql))).toHaveLength(partial ? 2 : 1);
     expect(result.recovery.actions[0].command).toBe("rig up --existing no-snapshot");
     expect(result.checks.find((c: { check: string }) => c.check.endsWith(".restore-preconditions")).status).toBe("yellow");
@@ -152,7 +153,7 @@ describe("restore-check current-state eligibility correction", () => {
   it.each(["missing-rig", "eligibility-read", "snapshot-read"])("retains named unknown input: %s", (failure) => {
     const rig = seed("unavailable");
     if (failure === "missing-rig") vi.spyOn(setup.rigRepo, "getRig").mockReturnValue(null);
-    if (failure === "eligibility-read") vi.spyOn(eligibility, "assessCurrentStateRehydrateEligibility").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
+    if (failure === "eligibility-read") vi.spyOn(eligibility, "assessRehydrateState").mockImplementation(() => { throw new Error("fixture eligibility read failed"); });
     if (failure === "snapshot-read") vi.spyOn(setup.snapshotRepo, "selectRestoreUsable").mockImplementation(() => { throw new Error("fixture snapshot read failed"); });
     const before = changes();
     const result = createRestoreCheckService(setup.rigRepo, new SqliteSessionRecords(setup.db), inventoryOver(setup.db), setup.snapshotRepo, new SqliteRigEventLog(setup.db), undefined, testSeatStartupPorts(setup.db)).check({ noQueue: true, noHooks: true });

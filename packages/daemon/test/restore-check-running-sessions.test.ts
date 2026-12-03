@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-40 review (N2, N3, F4, Q8): whether restore would run at all is restore's OWN reading of the rig's DB-running
 // session rows against tmux (restore-running-sessions.ts classifyRunningSessions): EVERY row with raw status `running`,
@@ -16,7 +17,7 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
-import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -265,7 +266,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       // names the current occupants, else a capture of the current state (routes/up.ts).
       const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const pre = h.snapshotRepo.getSnapshot(snapshotId)!;
-      const restoreFrom = snapshotMatchesCurrentOccupants(h.db, new SqliteRigEventLog(h.db), rig, pre, new SqliteSessionRecords(h.db)) ? snapshotId : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
+      const restoreFrom = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, pre, new SqliteSessionRecords(h.db)) ? snapshotId : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const out: any = await h.restore.restore(restoreFrom, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
       expect(out.ok ? "ran" : out.code, JSON.stringify(out.ok ? "" : out.message)).not.toBe("rig_not_stopped");
       const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
@@ -302,7 +303,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       // shapes reach the seat's own no-token gate, which asks for a decision (rig seat launch --fresh).
       const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-      const from = snapshotMatchesCurrentOccupants(h.db, new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
+      const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
       const upNode = up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
       expect(upNode.status, JSON.stringify(upNode)).toBe("awaiting-decision");

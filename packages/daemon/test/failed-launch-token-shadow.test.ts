@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -7,7 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { resolveActiveOccupantRow, resolveActiveSnapshotSession } from "../src/domain/active-occupant.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
@@ -103,7 +104,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     expect(resolved).toMatchObject({ kind: "resolved", session: { id: failed.id, resumeType: "codex_id", resumeToken: CODEX_ID } });
     const current = rigRepo.getRig(rig.id)!;
     expect(buildRestorePlanPreview(current, snapshot, previewSessionRows(new SqliteSessionRecords(db), current, snapshot)).nodes[0]!.intendedAction).toBe("resume-original");
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("walks past several stacked failed launches to the newest usable token", () => {
@@ -169,7 +170,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     // The snapshot/current comparison reads every row of the rig at once; it must not borrow across seats either.
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(resolveActiveSnapshotSession(snapshot.data, node.id)).toMatchObject({ kind: "resolved", session: { resumeToken: null } });
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("rig set-resume-token and the eligibility rule agree: the operator's token on the failed row wins over the predecessor's", () => {
@@ -265,7 +266,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     it("the snapshot-versus-current comparison applies the same bound: a fresh start in the history keeps the two in step", () => {
       const { rig } = freshFailedThenOrdinaryFailure("launch-fresh");
       const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
+      expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
     });
 
     it.each(["launch-fresh", "restore-fresh"] as const)("a failed %s that is itself the occupant does not inherit the earlier token", (writer) => {

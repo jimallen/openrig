@@ -8,7 +8,11 @@ import { sqliteConsentStateReader } from "./sqlite-seat-consent-reader.js";
 import { StartupOperations } from "../domain/startup-operations.js";
 
 /** The startup readers are bound to the instance's one database at composition; the startup operations are this instance's own. */
+export function sqliteRehydrateSnapshotFacts(db: Database.Database): SqliteRehydrateSnapshotFacts {
+  return new SqliteRehydrateSnapshotFacts(db);
+}
+
 export function sqliteStartupReadPorts(db: Database.Database): StartupReadPorts {
-  return { rehydrateSnapshotFacts: new SqliteRehydrateSnapshotFacts(db), startupRecords: new SqliteSeatStartupRecords(db), rigNames: new SqliteStartupRigNames(db), ceremonyEvidence: new SqliteCeremonyEvidence(db),
+  return { rehydrateSnapshotFacts: sqliteRehydrateSnapshotFacts(db), startupRecords: new SqliteSeatStartupRecords(db), rigNames: new SqliteStartupRigNames(db), ceremonyEvidence: new SqliteCeremonyEvidence(db),
     consentState: sqliteConsentStateReader(db), operations: new StartupOperations() };
 }

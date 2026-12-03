@@ -1,5 +1,6 @@
 import type { SessionRecords } from "./session-records.js";
 import type Database from "better-sqlite3";
+import type { RehydrateSnapshotFacts, RehydrateSessionRow, RehydrateActiveSession } from "./rehydrate-snapshot-facts.js";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import type { RigWithRelations } from "./types.js";
@@ -22,35 +23,18 @@ export interface CurrentStateRehydrateEligibility {
  * not permission to revive a historical occupant; current-state capture
  * preserves the ambiguity and restore refuses it explicitly.
  */
-export function snapshotMatchesCurrentOccupants(
-  db: Database.Database,
-  events: RigEventLog,
-  rig: RigWithRelations,
-  snapshot: Snapshot,
+export function matchesSnapshotOccupants(
+  facts: RehydrateSnapshotFacts, events: RigEventLog, rig: RigWithRelations, snapshot: Snapshot,
   occupants: Pick<SessionRecords, "currentGenerationsOfRig">,
 ): boolean {
   if (rig.nodes.length === 0) return true;
-  const rows = db.prepare(
-    `SELECT s.id, s.node_id AS nodeId, s.status,
-            s.resume_type AS resumeType, s.resume_token AS resumeToken,
-            s.startup_status AS startupStatus, s.startup_completed_at AS startupCompletedAt, s.fresh_start AS freshStart,
-            s.intentionally_stopped AS stopMark
-       FROM sessions s
-       JOIN nodes n ON n.id = s.node_id
-       WHERE n.rig_id = ?`
-  ).all(rig.rig.id) as Array<{
-    id: string;
-    nodeId: NodeId;
-    status: string;
-    resumeType: string | null;
-    resumeToken: string | null;
-    startupStatus: string | null;
-    startupCompletedAt: string | null;
-    freshStart: number | null;
-    stopMark: number | null;
-  }>;
+  return decideSnapshotOccupants(rig, snapshot, facts.sessionsOfRig(rig.rig.id), readFreshOccupantRelations(occupants, events, rig.rig.id));
+}
 
-  const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
+/** Pure snapshot decision over the complete stored rows and occupant relation. */
+export function decideSnapshotOccupants(
+  rig: RigWithRelations, snapshot: Snapshot, rows: RehydrateSessionRow[], recorded: ReturnType<typeof readFreshOccupantRelations>,
+): boolean {
   // A clean down exits the fresh occupant without revoking its relation.
   // Keep that row for snapshot comparison, but exclude unrelated exited history.
   // OF-255: a row a LATER deliberate stop of the same seat ended behind is not the seat's occupant (the capture drops it too).
@@ -103,47 +87,47 @@ export const NO_PERSISTED_SESSIONS = "rig has no persisted sessions to rehydrate
  * itself; it only says the existing restore orchestrator has enough persisted
  * input to attempt a normal restore from an on-demand snapshot.
  */
-export function assessCurrentStateRehydrateEligibility(
-  db: Database.Database,
-  events: RigEventLog,
-  rig: RigWithRelations,
-  occupants: Pick<SessionRecords, "currentGenerationsOfRig">): CurrentStateRehydrateEligibility {
+export interface RehydrateEligibilityFacts {
+  sessions: RehydrateSessionRow[];
+  activeSessions: RehydrateActiveSession[];
+  startupContexts: ReadonlySet<NodeId>;
+}
+
+export function assessRehydrateState(
+  facts: RehydrateSnapshotFacts, events: RigEventLog, rig: RigWithRelations,
+  occupants: Pick<SessionRecords, "currentGenerationsOfRig">,
+): CurrentStateRehydrateEligibility {
+  const activeSessions = facts.activeSessionsOfNodes(rig.nodes.map((node) => node.id));
+  const sessions = facts.sessionsOfRig(rig.rig.id);
+  const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
+  const startupContexts = new Set(rig.nodes.filter((node) => facts.hasStartupContext(node.id)).map((node) => node.id));
+  return decideRehydrateEligibility(rig, { sessions, activeSessions, startupContexts }, recorded);
+}
+
+/** Pure rehydrate decision: all persistence reads happen before this function. */
+export function decideRehydrateEligibility(
+  rig: RigWithRelations, facts: RehydrateEligibilityFacts, recorded: ReturnType<typeof readFreshOccupantRelations>,
+): CurrentStateRehydrateEligibility {
   const blockers: string[] = [];
-
-  if (rig.nodes.length === 0) {
-    blockers.push("rig has no nodes to rehydrate");
-  }
-
-  const sessions = db.prepare(
-    `SELECT node_id, resume_token
-       FROM sessions
-       WHERE node_id IN (${rig.nodes.map(() => "?").join(",") || "NULL"})
-         AND status NOT IN ('superseded', 'exited')
-       ORDER BY id DESC`
-  ).all(...rig.nodes.map((node) => node.id)) as Array<{ node_id: NodeId; resume_token: string | null }>;
-
+  if (rig.nodes.length === 0) blockers.push("rig has no nodes to rehydrate");
+  const sessions = facts.activeSessions;
   if (rig.nodes.length > 0 && sessions.length === 0) {
     blockers.push(NO_PERSISTED_SESSIONS);
   }
 
-  const sessionByNode = new Map<string, Array<{ resume_token: string | null }>>();
+  const sessionByNode = new Map<string, Array<{ resumeToken: string | null }>>();
   for (const session of sessions) {
-    const rows = sessionByNode.get(session.node_id) ?? [];
+    const rows = sessionByNode.get(session.nodeId) ?? [];
     rows.push(session);
-    sessionByNode.set(session.node_id, rows);
+    sessionByNode.set(session.nodeId, rows);
   }
 
   // OF-260: the seat the capture records as having NO occupant (its fresh successor was stopped, or a deliberate stop came after
   // its last live row) and whose history holds a resume token is stopped for a decision by restore, which starts nothing in
   // it. It needs no startup context or live token, so it cannot make the rig ineligible. The rule is the capture's own.
-  const allRows = db.prepare(
-    `SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
-            s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
-       FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`,
-  ).all(rig.rig.id) as Array<{ id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
+  const allRows = facts.sessions;
   const stoppedIds = new Set(allRows.filter((row) => row.status === "exited" && row.stopMark === 1).map((row) => row.id));
   const occupantRows = markDeliberateStops(allRows, stoppedIds);
-  const recorded = readFreshOccupantRelations(occupants, events, rig.rig.id);
   // OF-263: likewise a seat whose occupant is ambiguous: restore fails that seat before starting anything in it.
   const startsNothing = (nodeId: NodeId): boolean => {
     const occupant = resolveRehydrateOccupant(occupantRows, nodeId, recorded);
@@ -153,11 +137,9 @@ export function assessCurrentStateRehydrateEligibility(
   for (const node of rig.nodes) {
     const runtime = node.runtime ?? "";
     const isAgentRuntime = runtime.length > 0 && runtime !== "terminal";
-    const hasStartupContext = !!db.prepare(
-      "SELECT 1 FROM node_startup_context WHERE node_id = ? LIMIT 1"
-    ).get(node.id);
+    const hasStartupContext = facts.startupContexts.has(node.id);
     const hasResumeToken = (sessionByNode.get(node.id) ?? []).some((session) =>
-      typeof session.resume_token === "string" && session.resume_token.length > 0
+      typeof session.resumeToken === "string" && session.resumeToken.length > 0
     );
 
     if (node.podId && !hasStartupContext) {
@@ -185,15 +167,15 @@ export interface SeatSessionHistory {
   hasSessionHistory(nodeId: NodeId): boolean;
 }
 
-export function captureCurrentStateForSeat(
-  db: Database.Database,
+export function captureSeatFromCurrentState(
+  facts: RehydrateSnapshotFacts,
   events: RigEventLog,
   history: SeatSessionHistory,
   capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
   rig: RigWithRelations,
   node: RigWithRelations["nodes"][number],
   occupants: Pick<SessionRecords, "currentGenerationsOfRig">): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
-  const eligibility = assessCurrentStateRehydrateEligibility(db, events, { ...rig, nodes: [node] }, occupants);
+  const eligibility = assessRehydrateState(facts, events, { ...rig, nodes: [node] }, occupants);
   // A seat whose sessions have all ended (rig seat stop, a runner that exited) has nothing live to rehydrate, yet it is exactly the
   // seat a relaunch is for: its history is captured, and restore decides from it (resume, or ask for --fresh), starting nothing
   // otherwise. Only a seat with no session history at all is refused for having none.

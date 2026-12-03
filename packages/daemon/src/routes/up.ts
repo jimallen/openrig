@@ -1,3 +1,4 @@
+import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
@@ -134,7 +135,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !deps.rehydrateSnapshotFacts.matchesCurrentOccupants(deps.eventBus.eventLog, rig, snapshot, deps.sessionRegistry.sessionRecords)) {
+  if (snapshot && !matchesSnapshotOccupants(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, snapshot, deps.sessionRegistry.sessionRecords)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -143,7 +144,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = deps.rehydrateSnapshotFacts.assessCurrentState(deps.eventBus.eventLog, rig, deps.sessionRegistry.sessionRecords);
+    const eligibility = assessRehydrateState(deps.rehydrateSnapshotFacts, deps.eventBus.eventLog, rig, deps.sessionRegistry.sessionRecords);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,

@@ -1,13 +1,22 @@
+import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { RigWithRelations } from "./types.js";
-import type { CurrentStateRehydrateEligibility, SeatSessionHistory } from "./rehydrate-eligibility.js";
+import type { SeatSessionHistory } from "./rehydrate-eligibility.js";
 
-/** Transitional until workspaces-ij3o separates stored facts from domain decisions. */
+/** Complete stored session facts used by snapshot matching and current-state eligibility. */
+export interface RehydrateSessionRow {
+  id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null;
+  startupStatus: string | null; startupCompletedAt: string | null; freshStart: number | null;
+  restorePolicy: string; stopMark: number | null;
+}
+export interface RehydrateActiveSession { nodeId: NodeId; resumeToken: string | null }
 export interface RehydrateSnapshotFacts {
-  matchesCurrentOccupants(events: RigEventLog, rig: RigWithRelations, snapshot: Snapshot, occupants: Pick<SessionRecords, "currentGenerationsOfRig">): boolean;
-  assessCurrentState(events: RigEventLog, rig: RigWithRelations, occupants: Pick<SessionRecords, "currentGenerationsOfRig">): CurrentStateRehydrateEligibility;
+  sessionsOfRig(rigId: RigId): RehydrateSessionRow[];
+  activeSessionsOfNodes(nodeIds: readonly NodeId[]): RehydrateActiveSession[];
+  hasStartupContext(nodeId: NodeId): boolean;
 }
 
 /** Captures a snapshot for a single seat; this command persists a snapshot and an event. */

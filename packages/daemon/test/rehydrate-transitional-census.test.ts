@@ -5,14 +5,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 // workspaces-ij3o removes these mixed SQL/policy delegates after pocg.9.22. Counts may only fall.
-const legacy: Record<string, number> = {
-  "adapters/sqlite-rehydrate-snapshot-facts.ts:assessCurrentStateRehydrateEligibility": 1,
-  "adapters/sqlite-rehydrate-snapshot-facts.ts:snapshotMatchesCurrentOccupants": 1,
-  "adapters/sqlite-seat-rehydrate-capture.ts:captureCurrentStateForSeat": 1,
-  "domain/rehydrate-eligibility.ts:assessCurrentStateRehydrateEligibility": 1,
-  "routes/startup.ts:captureCurrentStateForSeat": 1,
-  "routes/startup.ts:snapshotMatchesCurrentOccupants": 1,
-};
+const legacy: Record<string, number> = {};
 const names = new Set(["assessCurrentStateRehydrateEligibility", "snapshotMatchesCurrentOccupants", "captureCurrentStateForSeat"]);
 function calls(text: string): string[] {
   const source = ts.createSourceFile("source.ts", text, ts.ScriptTarget.Latest, true);
@@ -52,6 +45,5 @@ it("legacy rehydrate helper calls can only fall, with a live population and synt
     const key = `${file.slice("src/".length)}:${name}`;
     actual[key] = (actual[key] ?? 0) + 1;
   }
-  expect(Object.keys(actual).length).toBeGreaterThan(0);
   expect(Object.entries(actual).filter(([key, count]) => count > (legacy[key] ?? 0))).toEqual([]);
 });

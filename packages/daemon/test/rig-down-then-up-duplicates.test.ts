@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -18,7 +19,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
-import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -72,7 +73,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-    const from = snapshotMatchesCurrentOccupants(h.db, new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
+    const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
     const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
     return { down, up, afterDown, node: up.result?.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT) };
   }

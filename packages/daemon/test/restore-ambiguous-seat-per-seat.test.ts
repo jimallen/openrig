@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 // OF-263. One seat whose occupant cannot be settled used to refuse the WHOLE rig. Two things made it so, both measured at
 // fork/main 659b989b7: a snapshot that records a seat as ambiguous over fewer than two rows (a fresh-launch record that names a
@@ -8,7 +9,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { snapshotMatchesCurrentOccupants, assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants, assessRehydrateState } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -121,22 +122,22 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       const { rig, node } = seed("match", ["detached", "detached"], "none");
       const rigFull = () => setup.rigRepo.getRig(rig.id)!;
       const ambiguousSnapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigFull(), ambiguousSnapshot, new SqliteSessionRecords(db))).toBe(true);
+      expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), ambiguousSnapshot, new SqliteSessionRecords(db))).toBe(true);
       const naming = JSON.parse(JSON.stringify(ambiguousSnapshot.data));
       naming.activeOccupantsByNode[node.id] = { kind: "resolved", sessionId: ambiguousSnapshot.data.sessions.find((s) => s.nodeId === node.id)!.id };
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: naming }, new SqliteSessionRecords(db))).toBe(false);
+      expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: naming }, new SqliteSessionRecords(db))).toBe(false);
       const absent = JSON.parse(JSON.stringify(ambiguousSnapshot.data));
       absent.activeOccupantsByNode[node.id] = { kind: "absent" };
-      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: absent }, new SqliteSessionRecords(db))).toBe(false);
+      expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: absent }, new SqliteSessionRecords(db))).toBe(false);
     });
 
     it("the eligibility gate lets an ambiguous seat go (restore fails it alone) but still refuses the rig for another seat that cannot start", () => {
       const { rig } = seed("elig", ["superseded", "exited"], "dangling");
-      expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
       // arch loses every token: it would start fresh with neither startup context nor token, which restore cannot do.
       const arch = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "arch")!;
       db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE node_id = ?").run(arch.id);
-      expect(assessCurrentStateRehydrateEligibility(db, new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node arch has runtime claude-code but no startup context or resume token"]);
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node arch has runtime claude-code but no startup context or resume token"]);
     });
 
     it("the plan forecasts the same failure for the seat, in restore's own words", () => {

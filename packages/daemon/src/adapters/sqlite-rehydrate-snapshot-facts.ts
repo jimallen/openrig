@@ -1,14 +1,23 @@
 import type Database from "better-sqlite3";
-import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
-import type { RehydrateSnapshotFacts } from "../domain/rehydrate-snapshot-facts.js";
+import type { NodeId } from "../domain/node-id.js";
+import type { RigId } from "../domain/rig-id.js";
+import type { RehydrateActiveSession, RehydrateSessionRow, RehydrateSnapshotFacts } from "../domain/rehydrate-snapshot-facts.js";
 
-/** Transitional mixed SQL/policy delegation; workspaces-ij3o moves decisions to the domain. */
+/** SQLite reads only stored facts; the domain decides whether those facts permit rehydrate. */
 export class SqliteRehydrateSnapshotFacts implements RehydrateSnapshotFacts {
   constructor(private readonly db: Database.Database) {}
-  matchesCurrentOccupants(...args: Parameters<RehydrateSnapshotFacts["matchesCurrentOccupants"]>): boolean {
-    return snapshotMatchesCurrentOccupants(this.db, ...args);
+  sessionsOfRig(rigId: RigId): RehydrateSessionRow[] {
+    return this.db.prepare(`SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
+      s.startup_status AS startupStatus, s.startup_completed_at AS startupCompletedAt, s.fresh_start AS freshStart,
+      s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
+      FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`).all(rigId) as RehydrateSessionRow[];
   }
-  assessCurrentState(...args: Parameters<RehydrateSnapshotFacts["assessCurrentState"]>) {
-    return assessCurrentStateRehydrateEligibility(this.db, ...args);
+  activeSessionsOfNodes(nodeIds: readonly NodeId[]): RehydrateActiveSession[] {
+    return this.db.prepare(`SELECT node_id AS nodeId, resume_token AS resumeToken FROM sessions
+      WHERE node_id IN (${nodeIds.map(() => "?").join(",") || "NULL"})
+      AND status NOT IN ('superseded', 'exited') ORDER BY id DESC`).all(...nodeIds) as RehydrateActiveSession[];
+  }
+  hasStartupContext(nodeId: NodeId): boolean {
+    return !!this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ? LIMIT 1").get(nodeId);
   }
 }

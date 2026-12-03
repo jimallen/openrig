@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { SqliteSeatRehydrateCapture } from "../src/adapters/sqlite-seat-rehydrate-capture.js";
@@ -22,7 +23,7 @@ import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
+import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
@@ -128,12 +129,12 @@ describe("SnapshotCapture", () => {
     const current = rigRepo.getRig(rig.id)!;
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(snapshot.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "resolved", sessionId: successor.id });
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
     const preview = buildRestorePlanPreview(current, null, previewSessionRows(new SqliteSessionRecords(db), current, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id));
     expect(preview.nodes.find((node) => node.logicalId === n1.logicalId)).toMatchObject({ occupantSessionId: successor.id, intendedAction: "resume-original" });
     // Conflicting effects under the same generation cannot select either history.
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({ ...event, sessionId: old.id }));
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(false);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(false);
     expect(capture.captureSnapshot(rig.id, "auto-rehydrate").data.activeOccupantsByNode?.[n1.id]?.kind).toBe("ambiguous");
   });
 
@@ -156,7 +157,7 @@ describe("SnapshotCapture", () => {
     if (state === "dangling") db.prepare("UPDATE events SET payload = ? WHERE type = 'seat.fresh_launched'").run(JSON.stringify({ ...event, sessionId: "missing" }));
     if (state === "conflicting") db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({ ...event, sessionId: old.id }));
 
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, state === "older session" ? oldSnapshot : snapshot, new SqliteSessionRecords(db))).toBe(state === "matching");
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, state === "older session" ? oldSnapshot : snapshot, new SqliteSessionRecords(db))).toBe(state === "matching");
   });
 
   it("does not let exited history make a legacy detached occupant ambiguous", () => {
@@ -167,7 +168,7 @@ describe("SnapshotCapture", () => {
     sessionRegistry.markDetached(current.id);
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
 
-    expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("stores rig, edge and binding time text verbatim in snapshot JSON", () => {

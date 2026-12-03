@@ -1,3 +1,4 @@
+import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -7,7 +8,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
+import { assessRehydrateState, matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -51,8 +52,8 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       expect(next.data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "resolved", sessionId: current.id });
       const live = setup.rigRepo.getRig(rig.id)!;
       const events = new SqliteRigEventLog(db);
-      expect(snapshotMatchesCurrentOccupants(db, events, live, prior, port)).toBe(snapshotMatchesCurrentOccupants(db, events, live, prior, legacy));
-      expect(assessCurrentStateRehydrateEligibility(db, events, live, port)).toEqual(assessCurrentStateRehydrateEligibility(db, events, live, legacy));
+      expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), events, live, prior, port)).toBe(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), events, live, prior, legacy));
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), events, live, port)).toEqual(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), events, live, legacy));
       db.prepare("DELETE FROM snapshots WHERE rig_id = ?").run(rig.id);
       const check = (records: SqliteSessionRecords) => createRestoreCheckService(setup.rigRepo, records, inventoryOver(db), setup.snapshotRepo, events, undefined, { ...testSeatStartupPorts(db), sessionRecords: records })
         .check({ rig: rig.name, noQueue: true, noHooks: true }).checks.filter((entry) => entry.check.includes("restore"));

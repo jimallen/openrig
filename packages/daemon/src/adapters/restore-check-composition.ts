@@ -1,3 +1,4 @@
+import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { StartupReadPorts } from "../domain/seat-startup-records.js";
@@ -121,9 +122,9 @@ export function createRestoreCheckService(
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);
-      if (!selected.ok || !rehydrate.matchesCurrentOccupants(eventLog, rig, selected.snapshot, occupantRecords)) {
+      if (!selected.ok || !matchesSnapshotOccupants(rehydrate, eventLog, rig, selected.snapshot, occupantRecords)) {
         return {
-          currentStateRehydrate: withOccupantStops(opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, rehydrate.assessCurrentState(eventLog, rig, occupantRecords), occupantRecords),
+          currentStateRehydrate: withOccupantStops(opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, eventLog, rig, assessRehydrateState(rehydrate, eventLog, rig, occupantRecords), occupantRecords),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }
