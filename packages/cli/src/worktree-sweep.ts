@@ -15,7 +15,7 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
-  OPERATION_MARKERS, OWNER_MARKER_FILE, assessWorktreeRemoval, seatOwnsTree, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, surelyWithin,
+  OPERATION_MARKERS, OWNER_MARKER_FILE, assessWorktreeRemoval, ownerScopeOf, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, surelyWithin,
   type KeepReason, type PresentTreeFacts, type Read, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
 } from "@openrig/daemon/worktree-removal";
 import { formatWorktreeProcess, hostProcessCwds, type WorktreeProcess } from "@openrig/daemon/worktree-processes";
@@ -476,13 +476,12 @@ async function sweepRepo(
   for (let i = 0; i < linked.length; i++) {
     const wt = linked[i]!;
     if (opts.owner !== undefined && markers !== null) {
-      const ownership = seatOwnsTree(ownerMarkerOf(markers, wt.path), opts.owner);
-      if ("unreadable" in ownership) {
-        report.worktrees.push({ path: wt.path, branch: wt.branch, head: wt.head, outcome: "kept", sizeKiB: null,
-          reasons: [{ code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${opts.owner} owns it is unknown: ${ownership.unreadable}` }] });
+      const owner = ownerScopeOf(ownerMarkerOf(markers, wt.path), opts.owner);
+      if (owner.scope === "out") continue;
+      if (owner.scope === "kept") {
+        report.worktrees.push({ path: wt.path, branch: wt.branch, head: wt.head, outcome: "kept", sizeKiB: null, reasons: [owner.reason] });
         continue;
       }
-      if (!ownership.owned) continue;
     }
     const reasons: KeepReason[] = await assessWorktreeRemoval(reader, wt.path, policy);
     const dirExists = wt.prunable === null;

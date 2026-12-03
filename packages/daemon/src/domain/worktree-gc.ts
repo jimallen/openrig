@@ -15,7 +15,7 @@
 //  - The race: with apply, each tree judged removable is read and judged again just before the remove; any reason then keeps it.
 // Every fact that could not be read keeps the tree, with its reason.
 
-import { removalKeepReasons, surelyWithin, type KeepCode, type Read, type RemovalPolicy, type WorktreeRemovalFacts } from "./worktree-removal.js";
+import { removalKeepReasons, surelyWithin, type KeepCode, type KeepReason, type Read, type RemovalPolicy, type WorktreeRemovalFacts } from "./worktree-removal.js";
 import { parseOwnerMarker } from "./worktree-sweep.js";
 
 export type GcKeepCode =
@@ -80,6 +80,18 @@ export function seatOwnsTree(marker: Read<string | null>, seat: string): TreeOwn
   if (!marker.ok) return { unreadable: marker.error };
   const owner = marker.value === null ? null : parseOwnerMarker(marker.value);
   return { owned: owner !== null && (owner.session === seat || owner.node === seat) };
+}
+
+/** What the owner filter does with one listed tree, for gc and sweep alike (workspaces-2kk9 U3): judge it, leave it out of the report, or
+ *  keep it unjudged with the reason. A marker the inventory did not read at all is unreadable too. */
+export type OwnerScope = { scope: "judge" } | { scope: "out" } | { scope: "kept"; reason: KeepReason };
+
+export function ownerScopeOf(marker: Read<string | null> | undefined, seat: string): OwnerScope {
+  const ownership = seatOwnsTree(marker ?? { ok: false, error: "the inventory read no owner marker" }, seat);
+  if ("unreadable" in ownership) {
+    return { scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${seat} owns it is unknown: ${ownership.unreadable}` } };
+  }
+  return ownership.owned ? { scope: "judge" } : { scope: "out" };
 }
 
 /** The outbound ports. */
@@ -148,13 +160,12 @@ export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcP
   const report: GcReport = { error: null, worktrees: [] };
   for (const tree of listed.value.trees) {
     if (policy.owner !== undefined) {
-      const ownership = seatOwnsTree(tree.ownerMarker ?? { ok: false, error: "the inventory read no owner marker" }, policy.owner);
-      if ("unreadable" in ownership) {
-        report.worktrees.push({ path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept",
-          reasons: [{ code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${policy.owner} owns it is unknown: ${ownership.unreadable}` }] });
+      const owner = ownerScopeOf(tree.ownerMarker, policy.owner);
+      if (owner.scope === "out") continue;
+      if (owner.scope === "kept") {
+        report.worktrees.push({ path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept", reasons: [owner.reason] });
         continue;
       }
-      if (!ownership.owned) continue;
     }
     const verdict: GcVerdict = { path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept", reasons: scopeKeepReasons(tree, listed.value) };
     report.worktrees.push(verdict);

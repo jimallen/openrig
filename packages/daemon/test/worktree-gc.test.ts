@@ -5,7 +5,7 @@
 // and judged again just before the remove; a tree that changed is kept. Without apply the remover is never asked.
 import { describe, expect, it } from "vitest";
 import {
-  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, seatOwnsTree,
+  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, ownerScopeOf, seatOwnsTree,
   type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type WorktreeGcPorts,
 } from "../src/domain/worktree-gc.js";
 import type { WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
@@ -176,6 +176,14 @@ describe("workspaces-2kk9 U3: the owner filter", () => {
     expect(seatOwnsTree(marker("build-arch@openrig2", "01OTHER"), SEAT)).toEqual({ owned: false });
     expect(seatOwnsTree(marker(SEAT, "01OTHER"), "build-arch")).toEqual({ owned: false });
     expect(seatOwnsTree({ ok: false, error: "EACCES" }, SEAT)).toEqual({ unreadable: "EACCES" });
+  });
+
+  it("ownerScopeOf is the one rule gc and sweep apply: judge the seat's tree, leave out the rest, keep an unreadable or unread one with the reason", () => {
+    expect(ownerScopeOf(marker(SEAT, "01OTHER"), SEAT)).toEqual({ scope: "judge" });
+    expect(ownerScopeOf(marker("build-impl@openrig", "01IMPL"), SEAT)).toEqual({ scope: "out" });
+    expect(ownerScopeOf({ ok: true, value: null }, SEAT)).toEqual({ scope: "out" });
+    expect(ownerScopeOf({ ok: false, error: "EACCES" }, SEAT)).toEqual({ scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${SEAT} owns it is unknown: EACCES` } });
+    expect(ownerScopeOf(undefined, SEAT)).toEqual({ scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${SEAT} owns it is unknown: the inventory read no owner marker` } });
   });
 
   it("with apply, judges and removes only the seat's trees; another seat's and an unmarked tree are neither reported, read nor removed", async () => {

@@ -937,6 +937,24 @@ describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
     expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: APPLY, only trees whose owner marker names 01ARCH");
   });
 
+  it.skipIf(process.getuid?.() === 0)("a marker that cannot be read keeps its tree unjudged, with the reason (skipped as root, which reads any mode)", async () => {
+    const f = makeFixture();
+    const mine = f.addWorktree("mine");
+    f.commitAndMerge("mine");
+    mark(mine, "session=build-arch@openrig\n");
+    const file = path.join(git(mine, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    fs.chmodSync(file, 0o000);
+    try {
+      const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "build-arch@openrig", cwdProbe: noProbe, now: TEN_DAYS_LATER });
+      const v = report.repos[0]!.worktrees;
+      expect(v.map((w) => [w.path, w.outcome, w.reasons.map((r) => r.code)])).toEqual([[mine, "kept", ["owner-unreadable"]]]);
+      expect(v[0]!.reasons[0]!.detail).toContain("EACCES");
+      expect(fs.existsSync(mine)).toBe(true);
+    } finally {
+      fs.chmodSync(file, 0o600);
+    }
+  });
+
   it("control: without --owner every tree is judged, and the header names no scope", async () => {
     const f = makeFixture();
     const mine = f.addWorktree("mine");
