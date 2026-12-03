@@ -788,6 +788,13 @@ describe("ack: only the matching native row, at the hooking seat (R2); late dupl
     f.outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" });
     expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] }).block).toBe(true);
   });
+  it("rearming a refused fallback does not overwrite a concurrently settled row", async () => {
+    const f = make(); const { id } = await pending(f);
+    expect(f.outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
+    expect(f.outbox.settleFallback(id, "delivered", { path: "tmux", evidence: "render_verified" })).toBe(true);
+    expect(f.outbox.settleFallback(id, "sending", { path: "native", evidence: "native_written" })).toBe(false);
+    expect(row(f.db, id)?.state).toBe("delivered");
+  });
 
   it("a copy arriving after the tmux fallback FAILED is the delivery: acked, not blocked", async () => {
     const f = make(); const { id, nonce } = await pending(f);

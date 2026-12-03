@@ -552,7 +552,8 @@ export class ClaudeNativeInbox {
         }
         continue;
       }
-      const seat = this.seatOf(row.destinationSession);
+      if (row.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== row.targetNode.nodeId)) continue;
+      const seat = fate.kind === "live" && fate.nodeId !== undefined ? { nodeId: fate.nodeId } : this.seatOf(row.destinationSession);
       const endpoint = seat ? this.endpointFor(seat.nodeId) : null;
       // S2: the seat's own record, which needs no daemon, so it outlives an ack and a boundary event the daemon was down for. A record
       // made by a process that has since died proves nothing until reconcile has looked for the prompt.

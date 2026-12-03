@@ -1865,6 +1865,7 @@ export class SessionTransport {
     const ids = opts?.committedOutboxIds ?? [opts?.deliveryId ?? mintMessageId()];
     const retainedResult = (): SendResult => ({ ok: true, sessionName, outcome: "retained", sent: false, verified: false,
       outboxIds: ids, reason: "typing_guard_enabled", warning: `Retained, not delivered. Inspect with ${setOff(`rig seat held-messages ${shellWord(sessionName)}`)}. Disabling does not replay held messages.` });
+    let deliveryStarted = false;
     try {
       if (opts?.committedOutboxIds) {
         const target = guard.target(sessionName);
@@ -1935,9 +1936,17 @@ export class SessionTransport {
           return fate.kind === "removed" || fate.kind === "unknown" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
         });
       };
-      return await guard.operation(sessionName, () => targetChanged()
-        ? Promise.resolve({ ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." })
-        : this.sendUnguarded(sessionName, text, sendOpts), async target => {
+      if (opts?.expectedNodeId !== undefined) {
+        const byName = guard.maybeTarget(sessionName);
+        if (byName && byName.nodeId !== opts.expectedNodeId) {
+          return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." };
+        }
+      }
+      return await guard.operation(sessionName, () => {
+        if (targetChanged()) return Promise.resolve({ ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was sent." });
+        deliveryStarted = true;
+        return this.sendUnguarded(sessionName, text, sendOpts);
+      }, async target => {
         if (targetChanged()) return { ok: false, sessionName, sent: false, reason: "guard_target_changed", error: "The replay's destination node changed; nothing was retained." };
         if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
         outbox.atomically(() => {
@@ -1965,8 +1974,11 @@ export class SessionTransport {
           });
         }
         return retainedResult();
-      });
+      }, opts?.expectedNodeId);
     } catch (error) {
+      if (opts?.expectedNodeId && deliveryStarted) {
+        return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The delivery target became unavailable after the attempt began; input may have landed." };
+      }
       return { ok: false, sessionName, sent: false, reason: (error as { code?: string }).code ?? "guard_unavailable", error: (error as Error).message };
     }
   }

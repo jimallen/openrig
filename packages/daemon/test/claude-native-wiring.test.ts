@@ -801,6 +801,24 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     expect(x.settled).toEqual([["wake-intent-a", "delivered"], ["wake-intent-b", "delivered"]]);
     expect(x.recorded).toEqual([["qitem-a", "verified"], ["qitem-b", "verified"]]);
   });
+  it.each(["unknown", "vacant", "wrong-node", "unreadable"])("rearms a recorded-node row when its target is %s", async (kind) => {
+    const x = io({ ok: true, verified: true });
+    const row = { ...entry("wake-intent-a", "qitem-a"), targetNode: targetNode.node(mintNodeId("node-a")) };
+    const seatDirectory = { fate: () => { if (kind === "unreadable") throw new Error("unreadable"); return kind === "unknown" ? { kind: "unknown" as const } : kind === "vacant" ? { kind: "vacant" as const, rig: "rig" } : { kind: "live" as const, nodeId: mintNodeId("node-b"), occupantGeneration: null }; } };
+    await failOverToTmux(x.deps, { ...x.io, seatDirectory, getById: () => row }, [{ outboxId: row.outboxId, outboxIds: [row.outboxId], sessionName: SEAT, senderSession: row.senderSession, body: row.body, auditPointer: row.auditPointer, wake: true }]);
+    expect(x.sent).toEqual([]);
+    expect(x.settled).toEqual([[row.outboxId, "sending"]]);
+    expect(x.recorded).toEqual([]);
+  });
+  it("rearms every member instead of sending a group whose targets disagree", async () => {
+    const x = io({ ok: true, verified: true });
+    const rows = new Map(["a", "b"].map((suffix) => { const id = `wake-intent-${suffix}`; return [id, { ...entry(id, `qitem-${suffix}`), targetNode: targetNode.node(mintNodeId(`node-${suffix}`)) }] as const; }));
+    let checked = 0;
+    const seatDirectory = { fate: () => ({ kind: "live" as const, nodeId: mintNodeId(++checked === 1 ? "node-a" : "node-b"), occupantGeneration: null }) };
+    await failOverToTmux(x.deps, { ...x.io, seatDirectory, getById: (id) => rows.get(id) }, [{ outboxId: "wake-intent-a", outboxIds: ["wake-intent-a", "wake-intent-b"], sessionName: SEAT, senderSession: "queue@system", body: "a\nb", auditPointer: "qitem-a", wake: true }]);
+    expect(x.sent).toEqual([]);
+    expect(x.settled).toEqual([["wake-intent-a", "sending"], ["wake-intent-b", "sending"]]);
+  });
   it("rechecks each fallback row and excludes a peer whose node was replaced after the sweep", async () => {
     const x = io({ ok: true, verified: true });
     let checked = 0;

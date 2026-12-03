@@ -429,8 +429,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */
-  settleFallback(outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean {
+  settleFallback(outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean {
     if (!this.hasNativeColumns()) return false;
+    if (state === "sending" && (label.path !== "native" || label.evidence !== "native_written")) return false;
     return this.db.prepare(`UPDATE outbox_entries SET delivery_state = ?, delivered_at = ?, delivery_path = ?, ack_evidence = ?, ack_detail = ?
       WHERE outbox_id = ? AND delivery_state = 'failed' AND ack_evidence = 'native_unconfirmed'`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;

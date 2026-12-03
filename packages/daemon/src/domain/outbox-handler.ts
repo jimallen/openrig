@@ -321,8 +321,8 @@ export interface OutboxCustody {
   ackNative(outboxId: string, nonce: string, destinationSession: string, promptId?: string | null): "acked" | "already_delivered" | "no_match";
   /** Settles a native row the sweeper or a partial write decided; only a row still awaiting its ack moves. */
   settleNative(outboxId: string, state: "delivered" | "failed" | "indeterminate", label: OutboxOutcomeLabel): boolean;
-  /** Records the tmux fallback's own outcome on a native row the sweeper failed over (native / native_unconfirmed). */
-  settleFallback(outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean;
+  /** Records the fallback outcome, or restores a no-write refusal to native sending (native / native_written). */
+  settleFallback(outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel): boolean;
   /** Native rows still awaiting their ack, oldest first. Within one write time the order is staging order (OF-190): a
    *  coalesced wake group is written in that order, so a tmux resend rebuilt from these rows reads the same. The outbox id
    *  is no order ("blocker-10" sorts before "blocker-9"). */

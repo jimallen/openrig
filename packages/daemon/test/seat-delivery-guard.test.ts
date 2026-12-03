@@ -171,6 +171,14 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     expect(f.files).toEqual([]);
     f.db.close();
   });
+  it.each(["guard_target_unknown", "unexpected_failure"])("keeps %s after delivery starts indeterminate instead of retrying it", async (code) => {
+    const f = transportFixture();
+    const error = Object.assign(new Error("guard lost"), { code });
+    vi.spyOn(f.transport as unknown as { sendUnguarded: () => Promise<never> }, "sendUnguarded").mockRejectedValue(error);
+    const result = await f.transport.send("a", "text", { ownsOutboxRow: true, forceTmux: true, expectedNodeId: mintNodeId("a") });
+    expect(result).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+    f.db.close();
+  });
   it("workspaces-qat8 N1: the native fail-over sends with the node it checked, so a node replaced after that check is never typed into", async () => {
     // The fail-over's fate check sees node b behind seat "a"; by the send, the seat's guard target is node a (a replacement). The send
     // is wired exactly as startup.ts wires it, so the transport refuses at the guard for that reason. Q13 (never passing expectedNodeId)

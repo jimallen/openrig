@@ -84,7 +84,7 @@ export interface NativeFailoverIo {
   seatDirectory: SeatDirectory;
   send: (fallback: NativeFallback) => Promise<{ ok: boolean; verified?: boolean; outcome?: string; reason?: string; error?: string; outboxIds?: string[] }>;
   labelFor: (res: { ok: boolean; verified?: boolean; outcome?: string; reason?: string }) => OutboxOutcomeLabel;
-  settleFallback: (outboxId: string, state: "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => boolean;
+  settleFallback: (outboxId: string, state: "sending" | "delivered" | "failed" | "indeterminate" | "retained", label: OutboxOutcomeLabel) => boolean;
   getById: (outboxId: string) => OutboxEntry | null | undefined;
 }
 
@@ -94,24 +94,45 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
   for (const f of fallbacks) {
     const safe: OutboxEntry[] = [];
     let expectedNodeId: import("./node-id.js").NodeId | undefined;
+    const retry = (id: string) => io.settleFallback(id, "sending", { path: "native", evidence: "native_written", detail: null });
     for (const id of f.outboxIds) {
       const entry = io.getById(id);
       if (!entry) continue;
-      const fate = io.seatDirectory.fate(entry.destinationSession, { generation: entry.occupantGeneration ?? null,
-        acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
-        guardNodeId: entry.guardBinding?.nodeId ?? null });
+      let fate: ReturnType<SeatDirectory["fate"]>;
+      try {
+        fate = io.seatDirectory.fate(entry.destinationSession, { generation: entry.occupantGeneration ?? null,
+          acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
+          guardNodeId: entry.guardBinding?.nodeId ?? null });
+      } catch {
+        if (entry.targetNode.kind === "node") retry(id);
+        continue;
+      }
       if (fate.kind === "removed") {
         if (io.settleFallback(id, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
           createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
         }
-      } else if (fate.kind !== "unknown" && fate.kind !== "vacant") {
-        if (fate.kind === "live" && fate.nodeId !== undefined) expectedNodeId = fate.nodeId;
+      } else if (fate.kind === "unknown" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
+        if (entry.targetNode.kind === "node") retry(id);
+      } else {
+        if (fate.kind === "live" && fate.nodeId !== undefined) {
+          if (expectedNodeId !== undefined && expectedNodeId !== fate.nodeId) {
+            for (const member of f.outboxIds) retry(member);
+            safe.length = 0;
+            expectedNodeId = undefined;
+            break;
+          }
+          expectedNodeId = fate.nodeId;
+        }
         safe.push(entry);
       }
     }
     if (safe.length === 0) continue;
     const first = safe[0]!;
     const res = await io.send({ ...f, outboxId: first.outboxId, outboxIds: safe.map((entry) => entry.outboxId), body: safe.map((entry) => entry.body).join("\n"), auditPointer: first.auditPointer, ...(expectedNodeId ? { expectedNodeId } : {}) });
+    if (!res.ok && (res.reason === "guard_target_unknown" || res.reason === "guard_unavailable")) {
+      for (const entry of safe) retry(entry.outboxId);
+      continue;
+    }
     if (!res.ok && (res.reason === "guard_target_changed" || res.reason === "target_replaced")) {
       for (const entry of safe) {
         if (io.settleFallback(entry.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: res.reason })) {
