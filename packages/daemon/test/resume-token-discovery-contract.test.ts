@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { createDb } from "../src/db/connection.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -86,18 +87,27 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
  function harness() {
   const name = "dev-one@parity";
   if (kind === "fake") {
-   let closed = false, failedQuery = false, failedOptional = false, tied = false, mismatched = false;
+   let closed = false, failedQuery = false, failedOptional = false, tied = false, mismatched = false, legacy = false, external = false, missingSelectedRow = false;
    const own = {};
-   const sessions = [{ id: "aaaa-resume", token: "fallback" }];
+   const sessions = [{ id: "aaaa-resume", name, token: "fallback", archived: false, node: nodeId("fake") }];
    const check = () => { if (closed || failedQuery) throw new Error("backend unavailable"); };
    const facts: ResumeTokenFacts = {
-    session: () => { if (mismatched) throw new Error("resume-token discovery: session names must share the same database connection"); check(); const latest = sessions.reduce((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)) > 0 ? a : b); return { nodeId: nodeId("fake"), resumeToken: latest.token }; },
-    node: () => { check(); return { runtime: tied ? "codex" : "claude-code", cwd: "/work" }; },
-    claudeContext: () => { check(); if (failedOptional) throw new Error("optional read unavailable"); return { sessionId: "live", sessionName: name }; },
-    binding: () => { check(); return null; },
+    session: (source) => {
+     if (mismatched) throw new Error("resume-token discovery: session names must share the same database connection");
+     check();
+     const matches = sessions.filter((row) => row.name === source);
+     const live = matches.filter((row) => !row.archived);
+     const candidates = legacy ? matches : live.length ? live : matches;
+     if (!candidates.length || missingSelectedRow) return null;
+     const latest = candidates.reduce((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id)) > 0 ? a : b);
+     return { nodeId: latest.node, resumeToken: latest.token };
+    },
+    node: (id) => { check(); return id === nodeId("fake") ? { runtime: tied ? "codex" : "claude-code", cwd: "/work" } : id === nodeId("old") ? { runtime: "codex", cwd: "/old" } : null; },
+    claudeContext: (id) => { check(); if (failedOptional) throw new Error("optional read unavailable"); return id === nodeId("fake") ? { sessionId: "live", sessionName: name } : null; },
+    binding: (id) => { check(); return external && id === nodeId("fake") ? { externalSessionName: "external", attachmentType: "external_cli" } : null; },
     sharesConnectionWith: (handle) => handle === own && !mismatched,
    };
-   return { facts, name, own, close: () => { closed = true; }, failQuery: () => { failedQuery = true; }, failOptional: () => { failedOptional = true; }, mismatch: () => { mismatched = true; }, addTie: () => { tied = true; sessions.push({ id: "zzzz-resume-tie", token: "highest" }); } };
+   return { facts, name, own, node: nodeId("fake"), close: () => { closed = true; }, failQuery: () => { failedQuery = true; }, failOptional: () => { failedOptional = true; }, mismatch: () => { mismatched = true; }, loseSelectedRow: () => { missingSelectedRow = true; }, useLegacy: () => { legacy = true; }, useNoArchiveColumn: () => { legacy = true; }, archiveLive: () => { for (const row of sessions) row.archived = true; }, setExternal: () => { external = true; }, addTie: () => { tied = true; sessions.push({ id: "zzzz-resume-tie", name, token: "highest", archived: false, node: nodeId("fake") }); }, addLiveAndArchived: () => { tied = true; sessions.push({ id: "yyyy-live-tie", name, token: "highest-live", archived: false, node: nodeId("fake") }, { id: "zzzz-archived", name, token: "archived", archived: true, node: nodeId("old") }); } };
   }
   const db = createFullTestDb();
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
@@ -106,13 +116,77 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
   const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
   db.prepare("UPDATE sessions SET resume_token = 'fallback' WHERE id = ?").run(session.id);
   db.prepare("INSERT INTO context_usage(node_id,session_id,session_name) VALUES(?,?,?)").run(node.id, "live", name);
-  let facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db));
+  const lookup = new SqliteSessionNameLookup(db);
+  let facts = new SqliteResumeTokenFacts(db, lookup);
   let other: ReturnType<typeof createFullTestDb> | undefined;
-  return { get facts() { return facts; }, name, own: db, close: () => { if (db.open) db.close(); if (other?.open) other.close(); }, failQuery: () => { db.exec("ALTER TABLE sessions RENAME TO sessions_unavailable"); }, failOptional: () => { db.exec("DROP TABLE context_usage"); }, mismatch: () => { other = createFullTestDb(); facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)); }, addTie: () => {
+  let legacyDb: ReturnType<typeof createDb> | undefined;
+  return { get facts() { return facts; }, name, own: db, node: node.id, close: () => { if (db.open) db.close(); if (other?.open) other.close(); if (legacyDb?.open) legacyDb.close(); }, failQuery: () => { db.exec("ALTER TABLE sessions RENAME TO sessions_unavailable"); }, failOptional: () => { db.exec("DROP TABLE context_usage"); }, mismatch: () => { other = createFullTestDb(); facts = new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)); }, loseSelectedRow: () => { const selected = lookup.latest(name); if (!selected) throw new Error("fixture has no session"); vi.spyOn(lookup, "latest").mockReturnValue({ ...selected, id: "missing-selected-row" }); }, setExternal: () => { db.prepare("INSERT INTO bindings(id,node_id,attachment_type,external_session_name) VALUES ('binding',?,'external_cli','external')").run(node.id); }, useLegacy: () => {
+   legacyDb = createDb();
+   legacyDb.exec("CREATE TABLE sessions (id TEXT, node_id TEXT, session_name TEXT, resume_token TEXT)");
+   legacyDb.prepare("INSERT INTO sessions VALUES (?,?,?,?)").run("yyyy-live-tie", "fake", name, "highest-live");
+   legacyDb.prepare("INSERT INTO sessions VALUES (?,?,?,?)").run("zzzz-archived", "old", name, "archived");
+   facts = new SqliteResumeTokenFacts(legacyDb, new SqliteSessionNameLookup(legacyDb));
+  }, useNoArchiveColumn: () => {
+   legacyDb = createDb();
+   legacyDb.exec("CREATE TABLE rigs (id TEXT); CREATE TABLE nodes (id TEXT, rig_id TEXT); CREATE TABLE sessions (id TEXT, node_id TEXT, session_name TEXT, resume_token TEXT)");
+   legacyDb.exec("INSERT INTO rigs VALUES ('r'); INSERT INTO nodes VALUES ('fake','r'),('old','r')");
+   legacyDb.prepare("INSERT INTO sessions VALUES (?,?,?,?)").run("yyyy-live-tie", "fake", name, "highest-live");
+   legacyDb.prepare("INSERT INTO sessions VALUES (?,?,?,?)").run("zzzz-archived", "old", name, "archived");
+   facts = new SqliteResumeTokenFacts(legacyDb, new SqliteSessionNameLookup(legacyDb));
+  }, archiveLive: () => { rigs.archiveRig(rig.id); }, addTie: () => {
    db.prepare("UPDATE nodes SET runtime = 'codex' WHERE id = ?").run(node.id);
    db.prepare("INSERT INTO sessions(id,node_id,session_name,status,resume_token,created_at) SELECT 'zzzz-resume-tie',node_id,session_name,status,'highest',created_at FROM sessions WHERE id = ?").run(session.id);
+  }, addLiveAndArchived: () => {
+   db.prepare("UPDATE nodes SET runtime = 'codex' WHERE id = ?").run(node.id);
+   db.prepare("INSERT INTO sessions(id,node_id,session_name,status,resume_token,created_at) SELECT 'yyyy-live-tie',node_id,session_name,status,'highest-live',created_at FROM sessions WHERE id = ?").run(session.id);
+   const oldRig = rigs.createRig("old");
+   const oldNode = rigs.addNode(oldRig.id, logicalId("dev.one"), { runtime: "codex", cwd: "/old" });
+   db.prepare("INSERT INTO sessions(id,node_id,session_name,status,resume_token,created_at) SELECT 'zzzz-archived',?,session_name,status,'archived',created_at FROM sessions WHERE id = ?").run(oldNode.id, session.id);
+   rigs.archiveRig(oldRig.id);
   } };
  }
+ it("returns nothing for a different source name", () => {
+  const h = harness(); try { expect(h.facts.session("different@parity")).toBeNull(); } finally { h.close(); }
+ });
+ it("returns nothing if the selected session row is no longer readable", () => {
+  const h = harness(); try { h.loseSelectedRow(); expect(h.facts.session(h.name)).toBeNull(); } finally { h.close(); }
+ });
+ it("returns nothing for missing node, context and binding facts", () => {
+  const h = harness();
+  try {
+   expect(h.facts.node(nodeId("missing"))).toBeNull();
+   expect(h.facts.claudeContext(nodeId("missing"))).toBeNull();
+   expect(h.facts.binding(nodeId("missing"))).toBeNull();
+  } finally { h.close(); }
+ });
+ it("reads only the selected node's runtime, context and binding", () => {
+  const h = harness();
+  try {
+   expect(h.facts.node(h.node)).toEqual({ runtime: "claude-code", cwd: "/work" });
+   expect(h.facts.claudeContext(h.node)).toEqual({ sessionId: "live", sessionName: h.name });
+   expect(h.facts.binding(h.node)).toBeNull();
+   h.setExternal();
+   expect(h.facts.binding(h.node)).toEqual({ externalSessionName: "external", attachmentType: "external_cli" });
+  } finally { h.close(); }
+ });
+ it("falls back to an archived rig when no live rig matches", () => {
+  const h = harness(); try { h.archiveLive(); expect(h.facts.session(h.name)?.resumeToken).toBe("fallback"); } finally { h.close(); }
+ });
+ it("uses highest id without archive filtering in a legacy topology-free store", () => {
+  const h = harness();
+  try { h.addLiveAndArchived(); h.useLegacy(); expect(h.facts.session(h.name)?.resumeToken).toBe("archived"); } finally { h.close(); }
+ });
+ it("uses highest id when topology exists without an archive column", () => {
+  const h = harness();
+  try { h.addLiveAndArchived(); h.useNoArchiveColumn(); expect(h.facts.session(h.name)?.resumeToken).toBe("archived"); } finally { h.close(); }
+ });
+ it("prefers live rigs and then the highest live session id", () => {
+  const h = harness();
+  try {
+   h.addLiveAndArchived();
+   expect(after(h.facts, h.name)).toEqual({ ok: true, result: { runtime: "codex", nativeId: "highest-live", nodeCwd: "/work" } });
+  } finally { h.close(); }
+ });
  it("propagates a closed backend", () => {
   const h = harness(); h.close(); expect(() => after(h.facts, h.name)).toThrow();
  });
