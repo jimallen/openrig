@@ -258,7 +258,7 @@ export interface RuntimeAdapter {
   /** Deliver startup files. Claude's post-launch path can reuse the orchestrator's checked send.
    * The adapter still owns file reads, ordering, provisioning and required/optional errors. */
   /** `sendInteractiveText` is the one way startup text reaches a seat. Absent before launch, when nothing here may be typed. */
-  deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string) => Promise<void>): Promise<StartupDeliveryResult>;
+  deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult>;
 
   /**
    * Launch the harness (claude/codex/terminal) inside the tmux session.

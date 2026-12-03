@@ -1,3 +1,7 @@
+import { readStoredStartupContext } from "./seat-startup-source.js";
+import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitionStartupFiles, type DeliveredRoleEvidence } from "./startup-role-delivery.js";
+import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
+import type { SeatStartupRecords } from "./seat-startup-records.js";
 import { instantOf } from "./time-values.js";
 import { decideHandoverCommit, handoverResultOf, type HandoverSeat, type HandoverSourceOutcome, type SeatHandoverFacts, type SeatHandoverTransitions, type SeatHandoverPersistenceFactory } from "./seat-handover-persistence.js";
 import type { CredentialFileReader } from "./credential-file.js";
@@ -29,7 +33,7 @@ import type { SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { getSeatCwdFault, handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
-import { handoverTextId } from "./seat-messaging/long-message.js";
+import { handoverStartupKind, handoverTextId } from "./seat-messaging/long-message.js";
 import { PUMP_PAUSE_RECHECK_MS } from "./seat-messaging/message-pump.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
@@ -48,7 +52,7 @@ import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 export const HANDOVER_PACKET_WAIT_MS = PUMP_PAUSE_RECHECK_MS - 3_000;
 const HANDOVER_PACKET_SENDER = "handover@system";
 
-type PacketKind = "restore" | "rebuild";
+type PacketKind = "restore" | "rebuild" | `startup-${string}`;
 /** `successor` names the message; `current` is what the pump may check it against. See `deliverThroughPump`. */
 interface PacketOccupants { successor: string | null; current: string | null }
 
@@ -186,6 +190,9 @@ interface SeatHandoverServiceDeps {
   /** Runtime adapters keyed by runtime — used to launch a fresh successor into
    *  a LIVE agent (B1) before commit. Absent → fresh handover cannot launch. */
   runtimeAdapters?: Record<string, RuntimeAdapter>;
+  startupRecords?: SeatStartupRecords;
+  readStartupFile?: (file: ResolvedStartupFile) => string;
+  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   /** Claude sidecar reader for discovered-mode resume-token capture (B2). */
   contextUsageStore?: ResumeTokenCaptureDeps["contextUsageStore"];
   /** #421 — start time of the pane's current Claude process; a sidecar sampled earlier is skipped. */
@@ -287,6 +294,8 @@ export class SeatHandoverService {
   private packetWaitMs: number;
   private now: () => Date;
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
+  private readonly startupRecords: SeatStartupRecords | undefined;
+  private readonly readStartupFile: ((file: ResolvedStartupFile) => string) | undefined;
 
   constructor(deps: SeatHandoverServiceDeps) {
     if (!deps.rigRepo.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatHandoverService: nativePermissions must share the same db handle");
@@ -309,6 +318,8 @@ export class SeatHandoverService {
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
+    this.startupRecords = deps.startupRecords;
+    this.readStartupFile = deps.readStartupFile;
     this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
     this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog, inventory: deps.inventory, nativePermissions: deps.nativePermissions, launchObservations: deps.launchObservations });
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
@@ -525,6 +536,48 @@ export class SeatHandoverService {
       if (seatCredential && this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration) this.seatCredentials?.abandon(seatCredential);
     };
     try {
+      let startup: ReturnType<typeof readStoredStartupContext> | null = null;
+      if (parsed.source.mode === "fresh" && this.startupRecords) {
+        try { startup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? "."); }
+        catch (error) { console.error(`[openrig] successor startup context unavailable: ${String(error)}`); }
+      }
+      const startupContext = startup?.ok && startup.context.runtime === node.runtime ? startup.context : null;
+      const files = startupContext ? startupContext.resolvedStartupFiles.filter((file) => file.appliesOn.includes("fresh_start")) : [];
+      const phases = partitionStartupFiles(files, (file) => {
+        try { return this.readStartupFile?.(file) ?? ""; } catch { return ""; }
+      });
+      const declaredPaths = phases.postLaunch.map((file) => file.path);
+      if (files.filter((file) => file.orientation === "role").length > 1) {
+        return { ok: false, code: "successor_create_failed", message: "Handover startup declares multiple roles; nothing was sent.", guidance: "Select one role and retry." };
+      }
+      if (new Set(declaredPaths).size !== declaredPaths.length) {
+        return { ok: false, code: "successor_create_failed", message: "Handover startup has duplicate send_text paths; nothing was sent.", guidance: "Remove the duplicate startup declaration and retry." };
+      }
+      const deliveries: StartupDeliveryResult[] = [];
+      let roleEvidence: DeliveredRoleEvidence = { kind: "none" };
+      const startupDelivery = startupContext ? {
+        beforeLaunch: async (adapter: RuntimeAdapter, binding: import("./runtime-adapter.js").NodeBinding) => {
+          if (adapterStartupContent(adapter) === "withhold") return;
+          const { result } = await deliverStartupWithRoleEvidence(adapter, phases.preLaunch, binding);
+          deliveries.push(result); replacementWarnings.push(...(result.warnings ?? []));
+          if (result.failed.length) throw new Error(result.failed.map((failure) => `${failure.path}: ${failure.error}`).join("; "));
+        },
+        afterReady: async (adapter: RuntimeAdapter, binding: import("./runtime-adapter.js").NodeBinding) => {
+          if (adapterStartupContent(adapter) === "withhold") return;
+          if (phases.postLaunch.length) {
+            const send = async (text: string, file: ResolvedStartupFile) => {
+              if (!occupantGeneration || !binding.tmuxSession || !this.tmuxAdapter.messageHandOff?.takes(binding.tmuxSession)) throw new Error("successor startup receipt unavailable");
+              const delivered = await this.deliverThroughPump(binding.tmuxSession, text, handoverStartupKind(file.path), occupantGeneration, predecessorGeneration ?? null);
+              if (!delivered.ok) throw new Error(delivered.message);
+            };
+            const { result } = await deliverStartupWithRoleEvidence(adapter, phases.postLaunch, binding, send);
+            deliveries.push(result); replacementWarnings.push(...(result.warnings ?? []));
+            if (result.failed.length) throw new Error(result.failed.map((failure) => `${failure.path}: ${failure.error}`).join("; "));
+          }
+          roleEvidence = classifyDeliveredRoleEvidence(deliveries);
+          if (roleEvidence.kind === "ambiguous") throw new Error("successor role delivery is ambiguous");
+        },
+      } : undefined;
       // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
       // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
       const successorCodeMode = forkSource ? this.sessionRecords.conversationCodeModeOf(forkSource.value) : node.codeMode;
@@ -539,6 +592,7 @@ export class SeatHandoverService {
         ...(beforeTermination ? { beforeTermination } : {}),
         beforeReplacement: () => { this.eventBus.emit({ type: "seat.handover_started", rigId: statusResult.status.rig_id, nodeId: node.id, logicalId: statusResult.status.logical_id, sessionName: latestSession.session_name }); },
         occupantGeneration,
+        ...(startupDelivery ? { startupDelivery } : {}),
         ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
         // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
         // resolved id — it carries the incumbent context from its first byte.
@@ -695,6 +749,7 @@ export class SeatHandoverService {
         launchToken,
         occupantGeneration,
         appliedLaunch: launch.appliedLaunch ?? null,
+        roleEvidence,
         sourceOutcome,
         codeMode: successorCodeMode,
         cleanup: () => this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId),
@@ -756,6 +811,7 @@ export class SeatHandoverService {
     occupantGeneration: string | null;
     /** Exact enforcing value returned by the launch adapter; absent for adopted/discovered successors. */
     appliedLaunch: AppliedLaunchObservation | null;
+    roleEvidence?: DeliveredRoleEvidence;
     /** OPR.0.5.5.5 — per-source execution outcome, threaded onto the result. */
     sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"];
     /** workspaces-o9o.123: the Code Mode the launched successor runs in, recorded on its session row; absent for a discovered one. */
@@ -859,6 +915,7 @@ export class SeatHandoverService {
       launchToken: input.launchToken,
       occupantGeneration: input.occupantGeneration,
       appliedLaunch: input.appliedLaunch,
+      roleEvidence: input.roleEvidence,
       sourceOutcome: input.sourceOutcome,
       ...(input.codeMode !== undefined ? { codeMode: input.codeMode } : {}),
     });
@@ -1220,6 +1277,7 @@ export class SeatHandoverService {
     launchToken: { token: string; resumeType?: string } | null;
     occupantGeneration: string | null;
     appliedLaunch: AppliedLaunchObservation | null;
+    roleEvidence?: DeliveredRoleEvidence;
       sourceOutcome?: SeatHandoverMutationResult["sourceOutcome"];
     codeMode?: boolean;
   }): SeatHandoverResult {

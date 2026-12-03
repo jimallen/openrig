@@ -816,7 +816,7 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
     const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never, send);
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(result.deliveredFiles).toContainEqual({ absolutePath: "/work/startup/pack.md", realPath: "/work/startup/pack.md", digest: "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1" });
-    expect(send).toHaveBeenCalledWith("text");
+    expect(send).toHaveBeenCalledWith("text", expect.objectContaining({ path: "startup/pack.md" }));
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
   });
@@ -854,7 +854,7 @@ describe("Pi persona raw delivery evidence", () => {
     const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/work" };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], binding, send);
-    expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
+    expect(send).toHaveBeenCalledWith(raw.toString("utf8"), expect.objectContaining({ path: "bytes.md" }));
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", realPath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

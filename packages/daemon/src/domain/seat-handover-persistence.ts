@@ -2,7 +2,7 @@ import type { Instant } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { SeatHandoverSource } from "./seat-handover-planner.js";
+import type { SeatHandoverSource, SeatHandoverSourceMode } from "./seat-handover-planner.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -88,6 +88,11 @@ export function handoverResultOf(successorTokenRefusal: string | null): "partial
   return successorTokenRefusal ? "partial" : "complete";
 }
 
+/** Only evidence delivered for the generation just committed may become its persona. */
+export function committedHandoverRole(source: SeatHandoverSourceMode, reserved: string | null, current: string | null | undefined, evidence: import("./startup-role-delivery.js").DeliveredRoleEvidence | undefined): { absolutePath: string; realPath: string; digest: string } | null {
+  return source === "fresh" && reserved !== null && current === reserved && evidence?.kind === "single" ? evidence.delivered : null;
+}
+
 export interface HandoverCommitInput {
   rigId: RigId; logicalId: LogicalId; node: HandoverSeat;
   previousSessionName: SessionName;
@@ -95,6 +100,7 @@ export interface HandoverCommitInput {
   discovered: NonNullable<ReturnType<DiscoveryRepository["getDiscoveredSession"]>>;
   decision: HandoverCommitDecision;
   occupantGeneration: string | null; appliedLaunch: AppliedLaunchObservation | null;
+  roleEvidence?: import("./startup-role-delivery.js").DeliveredRoleEvidence;
   sourceOutcome?: HandoverSourceOutcome; codeMode?: boolean;
   handoverAt: Instant;
 }
@@ -105,5 +111,6 @@ export interface HandoverPersistenceDependencies {
   rigRepo: RigRepository; sessionRegistry: SessionRegistry; sessionRecords: SessionRecords;
   discoveryRepo: DiscoveryRepository; eventBus: EventBus; launchGenerations: LaunchGenerations;
   occupantInvalidator?: OccupantInvalidator;
+  personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
 }
 export type SeatHandoverPersistenceFactory = (deps: HandoverPersistenceDependencies) => { facts: SeatHandoverFacts; transitions: SeatHandoverTransitions };

@@ -251,7 +251,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
   }
 
-  async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string) => Promise<void>): Promise<StartupDeliveryResult> {
+  async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
     // workspaces-o9o.176 (verify-sec2 round 2): a bootstrap GUARD REFUSAL — a DETECTED symbolic link or wrong-typed path at the trust
     // state file or a seat's own home — becomes a delivery FAILURE naming the file, so the orchestrator aborts before launchHarness and
     // the seat never starts with its trust state written through a link. Every other bootstrap problem, a file system that cannot guard
@@ -304,7 +304,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
             if (binding.tmuxSession) {
               // One send for every runtime: the orchestrator's, which strips the paste-end marker and picks the pump or the paste.
               if (!sendInteractiveText) throw new Error(NO_STARTUP_SEND);
-              await sendInteractiveText(content);
+              await sendInteractiveText(content, file);
             }
             break;
           }

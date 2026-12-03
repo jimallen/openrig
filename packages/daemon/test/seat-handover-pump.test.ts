@@ -1,3 +1,4 @@
+import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -94,7 +95,7 @@ describe("handover packets through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  function service(waitMs = 400, source = "fresh", backoffMs = 60_000): { run: () => ReturnType<SeatHandoverService["handover"]> } {
+  function service(waitMs = 400, source = "fresh", backoffMs = 60_000, withRole = false): { run: () => ReturnType<SeatHandoverService["handover"]> } {
     startPump(backoffMs);
     const adapter = Object.assign(new TmuxAdapter(async () => ""), {
       probeSession: probeSessionFromHasSession, hasSession: async () => true, createSession: async () => ({ ok: true }),
@@ -108,7 +109,16 @@ describe("handover packets through the pump", () => {
     const runtime = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: adapter, runtime: "codex" }), {
       launchHarness: async () => { launching(); return { ok: true as const, resumeToken: "tok", resumeType: "codex_id" }; }, checkReady: async () => ({ ready: true }),
     });
-    const handovers = new SeatHandoverService({ launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    if (withRole) {
+      runtime.deliverStartup = async (files, _binding, send) => {
+        for (const file of files) {
+          if (!send) throw new Error("startup text requires a sender");
+          await send("private role", file);
+        }
+        return { delivered: files.length, failed: [], deliveredRoleFiles: files.map((file) => file.absolutePath), deliveredFiles: files.map((file) => ({ absolutePath: file.absolutePath, realPath: file.absolutePath, digest: "a".repeat(64) })) };
+      };
+    }
+    const handovers = new SeatHandoverService({ ...(withRole ? { startupRecords: testSeatStartupPorts(db).startupRecords } : {}), launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new AppliedLaunchObservationStore(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
       now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => {},
       contextUsageStore: { readSidecar: () => null } as never, resumeTokenCapturer: { captureCodexThreadId: async () => null } as never, packetWaitMs: waitMs,
@@ -135,11 +145,34 @@ describe("handover packets through the pump", () => {
     expect(packetRow()).toMatchObject({ outbox_id: `seat-msg-handover-${successor}-restore`, message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure });
   });
 
+  it("refuses a role send that has not been recorded by the successor gate", async () => {
+    const file = { orientation: "role", path: "role.md", absolutePath: "/release/a/role.md", ownerRoot: "/release/a", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'codex')").run(nodeId, JSON.stringify([file]));
+    onAttempt = () => ({ kind: "sent" });
+    const result = await service(40, "fresh", 60_000, true).run();
+    expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]!.ids[0]).toContain("-startup-");
+    expect(attempts[0]!.body).toBe("private role");
+    expect(latestTenure()).toBe(tenure);
+    expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'seat.handover_completed'").get()).toEqual({ n: 0 });
+  });
+
   it("a rebuild's priming packet goes the same way", async () => {
     const result = await service(400, "rebuild").run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(sendText).not.toHaveBeenCalled();
     expect(packetRow()).toMatchObject({ outbox_id: `seat-msg-handover-${latestTenure()}-rebuild`, message_state: "received" });
+  });
+
+  it("does not run fresh startup delivery for a rebuild", async () => {
+    const file = { orientation: "role", path: "role.md", absolutePath: "/release/a/role.md", ownerRoot: "/release/a", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'codex')").run(nodeId, JSON.stringify([file]));
+    const result = await service(400, "rebuild", 60_000, true).run();
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(attempts).toHaveLength(1);
+    expect(attempts[0]!.ids[0]).toContain("-rebuild");
+    expect(attempts[0]!.body).not.toContain("private role");
   });
 
   it("a seat with no gate keeps the paste, and writes no row", async () => {

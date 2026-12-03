@@ -1,3 +1,4 @@
+import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
 import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import { withCodeMode } from "./provider/claude/claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
@@ -19,7 +20,7 @@ import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   ProjectionResult, StartupDeliveryResult, ForkSource,
 } from "./runtime-adapter.js";
-import { adapterStartupContent, isAttentionRequiredReadinessCode, resolveConcreteHint } from "./runtime-adapter.js";
+import { adapterStartupContent, isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 import { issueStartupChallenge, STARTUP_PROOF_INSTRUCTION_LINE } from "./startup-proof.js";
 import { resolveStartupProof } from "./startup-resolver.js";
@@ -465,23 +466,14 @@ export class StartupOrchestrator {
       ? [...input.rebuildArtifacts, ...input.resolvedStartupFiles]
       : input.resolvedStartupFiles;
     const applicableFiles = sourceFiles.filter((f) => f.appliesOn.includes(context));
-    const preLaunchFiles: ResolvedStartupFile[] = [];
-    let postLaunchFiles: ResolvedStartupFile[] = [];
-    for (const f of applicableFiles) {
-      const hint = f.deliveryHint === "auto"
-        ? resolveConcreteHint(f.path, this.safeReadStartupFile(f))
-        : f.deliveryHint;
-      if (hint === "send_text") {
-        postLaunchFiles.push(f);
-      } else {
-        preLaunchFiles.push(f);
-      }
-    }
+    const partition = partitionStartupFiles(applicableFiles, (file) => this.safeReadStartupFile(file));
+    const preLaunchFiles = partition.preLaunch;
+    let postLaunchFiles = partition.postLaunch;
 
     // 4. Deliver pre-launch files (filesystem: guidance_merge, skill_install)
     // Always call even with empty list so adapters can provision runtime-specific config (e.g. context collectors)
     try {
-      const deliveryResult = await input.adapter.deliverStartup(preLaunchFiles, input.binding);
+      const { result: deliveryResult } = await deliverStartupWithRoleEvidence(input.adapter, preLaunchFiles, input.binding);
       deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
       deliveredRoles.push(...(deliveryResult.deliveredRoleFiles ?? []));
       roleEvidenceComplete &&= deliveryResult.deliveredRoleFiles !== undefined;
@@ -810,7 +802,7 @@ export class StartupOrchestrator {
           const failure = await this.sendInteractiveText(deliveryInput, content, "post_launch_file");
           if (failure) throw new Error(failure.error);
         };
-        const deliveryResult = await input.adapter.deliverStartup(postLaunchFiles, input.binding, checkedSend);
+        const { result: deliveryResult } = await deliverStartupWithRoleEvidence(input.adapter, postLaunchFiles, input.binding, checkedSend);
         deliveredPersonas.push(...(deliveryResult.deliveredFiles ?? []));
         deliveredRoles.push(...(deliveryResult.deliveredRoleFiles ?? []));
         roleEvidenceComplete &&= deliveryResult.deliveredRoleFiles !== undefined;

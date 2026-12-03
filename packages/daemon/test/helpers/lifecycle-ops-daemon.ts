@@ -1,4 +1,4 @@
-import { homedir } from "node:os";
+import { readPersonaRoleBytes } from "../../src/adapters/node-guarded-file-reader.js";
 // OF-241: one lifecycle operation, end to end, on a real daemon and a private hc core, observed for the identity reconciler (OF-235).
 // The real createDaemon, its real routes, the real services and the real delivery guard; stubbed through DaemonOptions and the runtime registry and nothing else
 // (the seat's runtime adapter, which types a stub program into the shell the real launcher made; the gate and hop of the handover). The child records, at the
@@ -6,8 +6,10 @@ import { homedir } from "node:os";
 // again when the call has returned, i.e. when the new terminal is labelled; and polls the daemon's own SeatIdentityReconciler (four times, from a context outside
 // every lease, as the 5 s timer runs) inside each of those gaps. It writes one JSON report; lifecycle-ops.real.test.ts asserts on it.
 // Env: LOD_OP (handover | fresh), LOD_DB, LOD_DIR, plus the private core's env (HC_SESSION, HOME, XDG_*) from the parent.
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { appendFileSync, existsSync, mkdirSync, statSync, writeFileSync, symlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
@@ -55,6 +57,7 @@ const gate: SeatGate = {
 let tmux!: TmuxAdapter;
 const hop: LastHop = {
   attempt(message) {
+    if (op === "persona") note({ kind: "persona-packet-observation", id: message.ids[0], containsRole: message.body.includes("private test persona") });
     return tmux.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
       const id = message.ids[0];
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
@@ -137,11 +140,12 @@ Object.defineProperty(tmux, "respawnPane", {
 let failLaunch = false;   // the instantiate op: every member's harness fails to start, so the launch of the whole rig fails and its cleanup runs
 const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux }), {
   async launchHarness(binding: NodeBinding) {
+    if (op === "persona") note({ kind: "persona-harness-launch" });
     if (failLaunch) return { ok: false as const, error: "OF-241: the stub harness refuses to start" };
     const typed = await tmux.sendShellCommand(binding.tmuxSession!, SEAT_COMMAND);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
-  async checkReady() { return { ready: true }; },
+  async checkReady() { if (op === "persona") note({ kind: "persona-harness-ready" }); return { ready: true }; },
 });
 daemon.deps.runtimeAdapters!.stub = adapter;
 
@@ -235,6 +239,63 @@ try {
     const afterAgain = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
     note({ kind: "renewal-after", replaced: before.address !== after.address, once: after.address === afterAgain.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
     result = request;
+  } else if (op === "persona") {
+    seatName = "dev-impl@dw2z-private";
+    const seeded = await seedSeat("dw2z-private", "dev.impl", seatName);
+    controlNode = seeded.node.id;
+    const root = join(homedir(), ".agents-release");
+    const release = join(root, "release-a");
+    const role = join(release, "role.md");
+    mkdirSync(release, { recursive: true });
+    writeFileSync(role, "private test persona");
+    symlinkSync(release, join(root, "current"));
+    const file = { orientation: "role", path: "role.md", absolutePath: join(root, "current", "role.md"), ownerRoot: join(root, "current"), deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"] };
+    db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([file]), seeded.node.id);
+    const personaMode = process.env["DW2Z_MODE"] ?? "normal";
+    let successorPhase = false;
+    Object.defineProperty(adapter, "deliverStartup", { configurable: true, value: async (files: Array<typeof file>, _binding: unknown, sendText?: (text: string, startupFile: typeof file) => Promise<void>) => {
+      if (successorPhase && files.length) note({ kind: "persona-successor-delivery-attempt", paths: files.map((entry) => entry.path) });
+      if (successorPhase && personaMode === "failed" && files.length) return { delivered: 0, failed: [{ path: files[0]!.path, error: "private fixture failure" }], deliveredRoleFiles: [] };
+      const deliveredFiles = [];
+      for (const entry of files) {
+        const { raw: bytes, realPath } = readPersonaRoleBytes(entry.absolutePath);
+        if (entry.deliveryHint === "send_text") {
+          if (!sendText) throw new Error("private proof requires a real startup send callback");
+          await sendText(bytes.toString("utf8"), entry);
+          if (successorPhase && personaMode === "retry") await sendText(bytes.toString("utf8"), entry);
+        } else {
+          writeFileSync(join(dir, "AGENTS.md"), bytes);
+        }
+        note({ kind: "persona-startup-delivered", path: entry.path });
+        if (entry.orientation === "role") {
+          note({ kind: "persona-role-delivered", absolutePath: entry.absolutePath });
+          deliveredFiles.push({ absolutePath: entry.absolutePath, realPath, digest: createHash("sha256").update(bytes).digest("hex") });
+        }
+      }
+      return { delivered: files.length, failed: [], deliveredFiles, deliveredRoleFiles: files.filter((entry) => entry.orientation === "role").map((entry) => entry.absolutePath) };
+    } });
+    const fresh = await post(`/api/seat/launch/${encodeURIComponent(seatName)}`, { fresh: true, stop: true, reason: "private provenance proof", operator: "lead@system", startupFrom: "stored" });
+    const readPersona = async () => {
+      const response = await daemon.app.request(`/api/rigs/${seeded.rig.id}/nodes`);
+      const body: unknown = await response.json();
+      return body;
+    };
+    note({ kind: "persona-fresh", fresh, nodes: await readPersona() });
+    successorPhase = true;
+    if (personaMode === "pre") db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([{ ...file, deliveryHint: "guidance_merge" }]), seeded.node.id);
+    if (personaMode === "unmarked") db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([{ path: file.path, absolutePath: file.absolutePath, ownerRoot: file.ownerRoot, deliveryHint: file.deliveryHint, required: file.required, appliesOn: file.appliesOn }]), seeded.node.id);
+    if (personaMode === "missing") db.prepare("UPDATE node_startup_context SET resolved_files_json = '[]' WHERE node_id = ?").run(seeded.node.id);
+    if (personaMode === "multi" || personaMode === "duplicate" || personaMode === "ambiguous") {
+      const extraPath = join(dir, "extra.md"); writeFileSync(extraPath, "private extra startup");
+      const extra = { path: personaMode === "duplicate" ? file.path : "extra.md", absolutePath: extraPath, ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"], ...(personaMode === "ambiguous" ? { orientation: "role" } : {}) };
+      db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([file, extra]), seeded.node.id);
+    }
+    if (personaMode === "unmapped") {
+      const other = join(dir, "external-role.md"); writeFileSync(other, "external role");
+      db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(JSON.stringify([{ ...file, absolutePath: other, ownerRoot: dir }]), seeded.node.id);
+    }
+    result = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private provenance proof", source: "fresh", operator: "lead@system" });
+    note({ kind: "persona-handover", handover: result, nodes: await readPersona(), provenanceRows: db.prepare("SELECT count(*) AS n FROM persona_launch_provenance WHERE node_id = ?").get(seeded.node.id), managedFiles: [join(dir, "CLAUDE.md"), join(dir, "AGENTS.md"), join(homedir(), "CLAUDE.md"), join(homedir(), "AGENTS.md")].map((path) => ({ path, exists: existsSync(path), containsRole: existsSync(path) && readFileSync(path, "utf8").includes("private test persona") })) });
   } else if (op === "handover") {
     seatName = "dev@lod-handover";
     controlNode = (await seedSeat("lod-handover", "dev", seatName)).node.id;

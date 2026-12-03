@@ -1,3 +1,6 @@
+import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-evidence.js";
+import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
+import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
 import type { PendingRenewalStore } from "../domain/seat-pending-renewal.js";
 import { parseHandoverSource } from "../domain/seat-handover-planner.js";
@@ -231,6 +234,9 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
     runtimeSessionEnv: (c.get("runtimeSessionEnv" as never) as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
     // B1 — launch a fresh successor into a live agent via the runtime adapters.
     runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
+    startupRecords: (c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts | undefined)?.startupRecords,
+    readStartupFile: (file) => file.guardedRead ? readGuardedStartupFile(file) : readFileSync(file.absolutePath, "utf8"),
+    personaDeliveryEvidence: new NodePersonaDeliveryEvidence(deployedAgentsReleaseRoot()),
     // OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, so a FRESH
     // handover successor gets the same mouse/status/clipboard defaults as a
     // launched seat (orch C1 scope ruling).

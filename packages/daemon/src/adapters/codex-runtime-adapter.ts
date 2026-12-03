@@ -437,7 +437,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
   }
 
-  async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string) => Promise<void>): Promise<StartupDeliveryResult> {
+  async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
     try { this.ensureManagedBootstrap(binding); } catch (err) {
       console.error(`[openrig] codex bootstrap warning: ${(err as Error).message}`);
     }
@@ -470,7 +470,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
             if (binding.tmuxSession) {
               // One send for every runtime: the orchestrator's, which strips the paste-end marker and picks the pump or the paste.
               if (!sendInteractiveText) throw new Error(NO_STARTUP_SEND);
-              await sendInteractiveText(content);
+              await sendInteractiveText(content, file);
             }
             break;
           }

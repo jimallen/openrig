@@ -121,7 +121,7 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(source).toMatch(/if \(input\.occupantGeneration && this\.tmuxAdapter\.messageHandOff\?\.takes\(tmuxSession\)\) return this\.sendThroughPump\(/);
     for (const file of ["claude-code-adapter", "codex-runtime-adapter", "pi-runtime-adapter", "stub-runtime-adapter"]) {
       const adapter = readFileSync(join(SRC, `adapters/${file}.ts`), "utf8");
-      expect(adapter, file).toContain("await sendInteractiveText(content);");
+      expect(adapter, file).toContain("await sendInteractiveText(content, file);");
       expect(adapter, file).not.toContain("inertStartupText");
     }
   });

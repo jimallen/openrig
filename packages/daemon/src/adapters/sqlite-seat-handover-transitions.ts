@@ -1,3 +1,4 @@
+import { committedHandoverRole } from "../domain/seat-handover-persistence.js";
 import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "../domain/session-registry.js";
 import { AppliedLaunchObservationStore } from "../domain/applied-launch-observation-store.js";
@@ -28,8 +29,16 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
         reservedGeneration: input.occupantGeneration,
         origin: input.decision.origin,
       });
-      try { new SqlitePersonaLaunchWriter(this.db).beginOccupant(input.node.id, newSession.id); }
-      catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
+      try {
+        const writer = new SqlitePersonaLaunchWriter(this.db);
+        const nonce = writer.beginOccupant(input.node.id, newSession.id);
+        const generation = this.deps.sessionRecords.currentTenureOf(input.node.id)?.generationUuid;
+        const delivered = committedHandoverRole(input.reportedSource.mode, input.occupantGeneration, generation, input.roleEvidence);
+        if (delivered && generation) {
+          const evidence = this.deps.personaDeliveryEvidence?.fromDelivered(delivered);
+          if (evidence) writer.recordDelivered(input.node.id, nonce, { ...evidence, occupantGeneration: generation });
+        }
+      } catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
       // workspaces-o9o.123: the mode the successor's conversation was launched in (a fork: the forked conversation's).
       if (input.codeMode !== undefined) this.deps.sessionRecords.recordCodeMode(newSession.id, input.codeMode);
       // W3: registerClaimedSession mints the successor generation. Only now may

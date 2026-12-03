@@ -362,7 +362,7 @@ describe("Claude Code runtime adapter", () => {
     };
     const send = vi.fn(async () => undefined);
     await adapter.deliverStartup([file], makeBinding(), send);
-    expect(send).toHaveBeenCalledWith("echo hello");
+    expect(send).toHaveBeenCalledWith("echo hello", expect.any(Object));
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
   });
@@ -399,7 +399,7 @@ describe("Claude Code runtime adapter", () => {
 
     expect(result.delivered).toBe(1);
     expect(result.failed).toEqual([]);
-    expect(send).toHaveBeenCalledWith(big);
+    expect(send).toHaveBeenCalledWith(big, expect.any(Object));
   });
 
   // T6: duplicate delivery is idempotent
@@ -1033,7 +1033,7 @@ describe("persona raw delivery evidence", () => {
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/rig/bytes.md", ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], makeBinding(), send);
-    expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
+    expect(send).toHaveBeenCalledWith(raw.toString("utf8"), expect.objectContaining({ path: "bytes.md" }));
     expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", realPath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

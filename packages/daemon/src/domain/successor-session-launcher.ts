@@ -213,6 +213,11 @@ export class SuccessorSessionLauncher {
     occupantGeneration?: string | null;
     /** workspaces-8en0: the successor's seat credential (OPENRIG_SEAT_CREDENTIAL), carried as a secret through the respawn's 0600 env file. */
     seatCredential?: string;
+    /** Reuse startup delivery around the successor harness without launching it twice. */
+    startupDelivery?: {
+      beforeLaunch(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void>;
+      afterReady(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void>;
+    };
     /** Synchronous physical-cutover observer; runs after the retiree is proven gone and before respawn. */
     onReplacementStarted?: () => void;
     /** Internal deferred-renewal check, called under the handover lease immediately before termination. */
@@ -437,7 +442,7 @@ export class SuccessorSessionLauncher {
     //    on ANY launch/readiness failure we do NOT killSession the preserved seat — that would destroy
     //    the retiree's recoverable state. We return the structured failure and leave the re-wakeable
     //    shell in the pane; commit never runs, so the binding is not repointed.
-    const started = await this.startAgent(input.node, departingSession, livePane.id, cwd, input.forkSource, input.occupantGeneration);
+    const started = await this.startAgent(input.node, departingSession, livePane.id, cwd, input.forkSource, input.occupantGeneration, input.startupDelivery);
     if (!started.ok) {
       return { ok: false, code: started.code, step: "start_agent", message: started.message, replacementStarted: true };
     }
@@ -479,6 +484,7 @@ export class SuccessorSessionLauncher {
     cwd: string | undefined,
     forkSource?: ForkSource,
     launchGeneration?: string | null,
+    startupDelivery?: { beforeLaunch(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void>; afterReady(adapter: RuntimeAdapter, binding: NodeBinding): Promise<void> },
   ): Promise<{ ok: true; resumeToken?: string; resumeType?: string; appliedLaunch?: AppliedLaunchObservation; warnings?: string[] } | { ok: false; code: string; message: string }> {
     const adapter = node.runtime ? this.runtimeAdapters[node.runtime] : undefined;
     if (!adapter) {
@@ -522,6 +528,9 @@ export class SuccessorSessionLauncher {
       // 0.5.2-07 A4-profile: the successor reads the seat's SPEC-pinned codex config profile (adapter emits -p).
       codexConfigProfile: node.codexConfigProfile ?? undefined,
     };
+
+    try { await startupDelivery?.beforeLaunch(adapter, binding); }
+    catch (error) { return { ok: false, code: "successor_startup_delivery_failed", message: `Successor startup delivery failed before launch: ${String(error)}` }; }
 
     let launch: Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
     try {
@@ -571,6 +580,9 @@ export class SuccessorSessionLauncher {
         message: `Successor did not become a ready agent: ${readiness.reason ?? "readiness timeout"}${shown}`,
       };
     }
+
+    try { await startupDelivery?.afterReady(adapter, binding); }
+    catch (error) { return { ok: false, code: "successor_startup_delivery_failed", message: `Successor startup delivery failed after readiness: ${String(error)}` }; }
 
     return { ok: true, resumeToken, resumeType, appliedLaunch: launch.appliedLaunch, ...(launch.warnings?.length ? { warnings: launch.warnings } : {}) };
   }
