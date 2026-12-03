@@ -216,7 +216,7 @@ describe("StartupOrchestrator", () => {
     const recordDelivered = vi.fn();
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const mapped = { roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) };
-    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: ["/release-a/role"], deliveredFiles: [{ absolutePath: "/release-a/role", digest: mapped.digest }] })) });
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: ["/release-a/role"], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: mapped.digest }] })) });
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => mapped } }).startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
     expect(recordDelivered).toHaveBeenCalledOnce();
@@ -227,7 +227,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
-    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: "a".repeat(64) }] })) });
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: "a".repeat(64) }] })) });
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: mapper }).startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "native-original" }));
     expect(result.ok).toBe(true);
     expect(recordDelivered).not.toHaveBeenCalled();
@@ -237,7 +237,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
-    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", digest: "a".repeat(64) }] })) });
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: "a".repeat(64) }] })) });
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: mapper }).startNode(makeInput(seed, { adapter, skipHarnessLaunch: true }));
     expect(result.ok).toBe(true);
     expect(recordDelivered).not.toHaveBeenCalled();
@@ -248,7 +248,7 @@ describe("StartupOrchestrator", () => {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const writer = { sharesConnectionWith: (handle: unknown) => handle === db, beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
     const known = "/release-a/known";
-    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
+    const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [known], deliveredFiles: [{ absolutePath: known, realPath: known, digest: "a".repeat(64) }] })) });
     const role: ResolvedStartupFile = { path: "bundled.md", absolutePath: "/release-a/bundled.md", ownerRoot: "/release-a", orientation: "role", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const result = await createOrchestrator({ tmux: mockTmux({ sendText }), personaLaunchWriter: writer, readFile: () => "bundled role", personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
       .startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role], startupActions: [makeIdentityAction()] }));
@@ -263,7 +263,7 @@ describe("StartupOrchestrator", () => {
     const known = "/release-a/known";
     const adapter = mockAdapter({ deliverStartup: vi.fn((files: ResolvedStartupFile[]) => Promise.resolve(files.some((file) => file.deliveryHint === "send_text")
       ? { delivered: 1, failed: [], ...(scenario === "explicit empty post-launch report" ? { deliveredRoleFiles: [] } : {}) }
-      : { delivered: 1, failed: [], deliveredRoleFiles: [scenario === "mismatched paths" ? "/release-a/other" : known], deliveredFiles: [{ absolutePath: known, digest: "a".repeat(64) }] })) });
+      : { delivered: 1, failed: [], deliveredRoleFiles: [scenario === "mismatched paths" ? "/release-a/other" : known], deliveredFiles: [{ absolutePath: known, realPath: known, digest: "a".repeat(64) }] })) });
     const post: ResolvedStartupFile = { path: "extra.md", absolutePath: "/release-a/extra.md", ownerRoot: "/release-a", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: { fromDelivered: () => ({ roleRealpath: known, releaseId: "release-a", relativePath: "known", digest: "a".repeat(64) }) } })
       .startNode(makeInput(seed, { adapter, resolvedStartupFiles: scenario === "mismatched paths" ? [] : [post] }));
@@ -313,7 +313,7 @@ describe("StartupOrchestrator", () => {
       db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
       const role: ResolvedStartupFile = { path: "role.md", absolutePath: join(a, "role.md"), ownerRoot: a, orientation: "role", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] };
       const digest = createHash("sha256").update("old role").digest("hex");
-      const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [role.absolutePath], deliveredFiles: [{ absolutePath: role.absolutePath, digest }] })) });
+      const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [role.absolutePath], deliveredFiles: [{ absolutePath: role.absolutePath, realPath: role.absolutePath, digest }] })) });
       const result = await createOrchestrator({ personaLaunchWriter: writer, personaDeliveryEvidence: new NodePersonaDeliveryEvidence(current) }).startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role] }));
       expect(result.ok).toBe(true);
       const ports = { launched: new SqliteLaunchedPersona(db, new SqliteSessionRecords(db)), deployed: new NodeDeployedAgentsRelease(current) };

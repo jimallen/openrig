@@ -42,6 +42,7 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 export interface PiAdapterFsOps {
   readFile(path: string): string;
   readFileBytes?(path: string): Uint8Array;
+  readPersonaRole?(path: string): { content: string; raw: Uint8Array; realPath: string };
   writeFile(path: string, content: string): void;
   exists(path: string): boolean;
   mkdirp(path: string): void;
@@ -199,7 +200,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
     for (const file of files) {
       try {
-        const { content, raw } = readPersonaStartupFile(file, this.fs);
+        const { content, raw, realPath } = readPersonaStartupFile(file, this.fs);
         const hint = file.deliveryHint === "auto" ? resolveConcreteHint(file.path, content) : file.deliveryHint;
 
         switch (hint) {
@@ -232,7 +233,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         delivered++;
         if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
           deliveredRoleFiles.push(file.absolutePath);
-          try { if (raw) deliveredFiles.push({ absolutePath: file.absolutePath, digest: createHash("sha256").update(raw).digest("hex") }); }
+          try { if (raw && realPath) deliveredFiles.push({ absolutePath: file.absolutePath, realPath, digest: createHash("sha256").update(raw).digest("hex") }); }
           catch (error) { console.error(`[openrig] persona digest unavailable: ${error instanceof Error ? error.message : String(error)}`); }
         }
       } catch (err) {

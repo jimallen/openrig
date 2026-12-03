@@ -35,7 +35,7 @@ export interface PersonaLaunchWriter {
 }
 
 export interface PersonaDeliveryEvidence {
-  fromDelivered(delivered: { absolutePath: string; digest: string }): { roleRealpath: string; releaseId: string; relativePath: string; digest: string } | null;
+  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }): { roleRealpath: string; releaseId: string; relativePath: string; digest: string } | null;
 }
 
 /** One consistent snapshot of agents deployment, or a named reason it cannot be read. */

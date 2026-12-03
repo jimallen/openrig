@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Slice 51-01 stub-runtime — TEST-ONLY RED for the undisputed mechanical FACT 5 (readiness honesty).
 //
 // Production is HELD (pre-edit gate). The stub adapter class does not exist yet, so each test
@@ -98,6 +99,21 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
     expect(sent).toEqual(["text"]);
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
+  });
+
+  it("reports the real guarded role bytes and path after delivery", async () => {
+    const mod = await import(STUB_ADAPTER_MODULE) as { StubRuntimeAdapter: new (deps: unknown) => {
+      deliverStartup(files: unknown[], b: unknown, send?: (text: string, startupFile: { path: string }) => Promise<void>): Promise<{ deliveredFiles?: Array<{ absolutePath: string; realPath: string; digest: string }>; deliveredRoleFiles?: string[] }> } };
+    const raw = Buffer.from([0x61, 0xff, 0x62]);
+    const fs = { ...memFs({ "/work/startup/pack.md": raw.toString("utf8") }), readPersonaRole: () => ({ content: raw.toString("utf8"), raw, realPath: "/release/a/role.md" }) };
+    const adapter = new mod.StubRuntimeAdapter({ tmux: tmuxWith({ hasSession: true }), fsOps: fs, sleep: async () => {} });
+    const sent: string[] = [];
+    const paths: string[] = [];
+    const result = await adapter.deliverStartup([{ ...file, orientation: "role" }], { tmuxSession: "dev-impl@test-rig", cwd: "/work" }, (text, startupFile) => { sent.push(text); paths.push(startupFile.path); return Promise.resolve(); });
+    expect(sent).toEqual([raw.toString("utf8")]);
+    expect(paths).toEqual([file.path]);
+    expect(result.deliveredRoleFiles).toEqual([file.absolutePath]);
+    expect(result.deliveredFiles).toEqual([{ absolutePath: file.absolutePath, realPath: "/release/a/role.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 
   it("with no send, a required file fails and nothing is typed", async () => {

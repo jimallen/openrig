@@ -11,7 +11,7 @@ import {
 import type { CulturePathIo } from "../domain/culture-file-ref.js";
 import { runningShippedSpecsRoot } from "../domain/builtin-startup-files.js";
 import { checkVendoredFileWith, type VendoredDirEntry, type VendoredTreeDeps } from "../domain/vendored-file-guard.js";
-import { readPersonaFileWith } from "../domain/agent-ref-guard.js";
+import { PERSONA_FILE_KIND, readPersonaFileWith } from "../domain/agent-ref-guard.js";
 import { specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
@@ -45,7 +45,7 @@ export function readGuardedStartupFile(file: { path: string; absolutePath: strin
 }
 
 /** The same checked descriptor read, retaining its original bytes for provenance. */
-export function readGuardedStartupFileBytes(file: { path: string; absolutePath: string }): { content: string; raw: Buffer } {
+export function readGuardedStartupFileBytes(file: { path: string; absolutePath: string }): { content: string; raw: Buffer; realPath: string } {
   return readGuardedStartupFileBytesWith(nodeGuardedReadOps, file);
 }
 
@@ -103,3 +103,10 @@ export const nodeSpecSourceFiles: SpecSourceFiles = {
     throw specSourceRefused(checked.message);
   },
 };
+
+/** Capture the role bytes and their immutable path from the same guarded read. */
+export function readPersonaRoleBytes(path: string): { content: string; raw: Buffer; realPath: string } {
+  const checked = checkGuardedFileWith(nodeGuardedReadOps, PERSONA_FILE_KIND, path, path);
+  if (!checked.ok) throw new Error(checked.message);
+  return { content: checked.content, raw: checked.raw, realPath: checked.realPath };
+}

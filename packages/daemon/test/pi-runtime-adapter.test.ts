@@ -70,6 +70,7 @@ function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Re
       return files[p]!;
     },
     readFileBytes: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return Buffer.from(files[p]!); },
+    readPersonaRole: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); const raw = Buffer.from(files[p]!); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p, c) => { files[p] = c; },
     exists: (p) => p in files || dirs.has(p),
     mkdirp: (p) => { dirs.add(p); },
@@ -814,7 +815,7 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
     const send = vi.fn(async () => undefined);
     const result = await adapter.deliverStartup([file as never], { tmuxSession: SESSION, cwd: "/work" } as never, send);
     expect(result).toMatchObject({ delivered: 1, failed: [] });
-    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/work/startup/pack.md", digest: "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1" });
+    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/work/startup/pack.md", realPath: "/work/startup/pack.md", digest: "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1" });
     expect(send).toHaveBeenCalledWith("text");
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
@@ -833,8 +834,8 @@ describe("S4g: Pi send_text startup files go by the one send", () => {
 
 describe("Pi persona raw delivery evidence", () => {
   it("reports both delivered roles when one byte read fails", async () => {
-    const fs = { ...memFs({ "/work/a.md": "a", "/work/b.md": "b" }), readFileBytes: (path: string) => {
-      if (path.endsWith("a.md")) throw new Error("transient"); return Buffer.from("b");
+    const fs = { ...memFs({ "/work/a.md": "a", "/work/b.md": "b" }), readPersonaRole: (path: string) => {
+      if (path.endsWith("a.md")) throw new Error("transient"); const raw = Buffer.from("b"); return { content: raw.toString("utf8"), raw, realPath: path };
     } };
     const adapter = adapterWith(fs, mockTmux());
     const files: ResolvedStartupFile[] = ["a", "b"].map((name) => ({ orientation: "role", path: `${name}.md`, absolutePath: `/work/${name}.md`, ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }));
@@ -847,13 +848,13 @@ describe("Pi persona raw delivery evidence", () => {
   });
   it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
     const raw = Buffer.from([0x61, byte, 0x62]);
-    const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
+    const fs = { ...memFs({ "/work/bytes.md": raw.toString("utf8") }), readPersonaRole: (path: string) => ({ content: raw.toString("utf8"), raw, realPath: path }) };
     const adapter = adapterWith(fs, mockTmux());
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/work/bytes.md", ownerRoot: "/work", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/work" };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], binding, send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
-    expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
+    expect(result.deliveredFiles).toEqual([{ absolutePath: "/work/bytes.md", realPath: "/work/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

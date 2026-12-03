@@ -29,9 +29,9 @@ describe("seat persona release drift", () => {
       const role = join(release, "agents", "role.md"); writeFileSync(role, "delivered bytes"); symlinkSync(release, current);
       const mapper = new NodePersonaDeliveryEvidence(current);
       const digest = createHash("sha256").update("delivered bytes").digest("hex");
-      expect(mapper.fromDelivered({ absolutePath: role, digest })).toEqual({ roleRealpath: role, releaseId: "release-a", relativePath: "agents/role.md", digest });
-      expect(mapper.fromDelivered({ absolutePath: join(current, "agents", "role.md"), digest })).toBeNull();
-      expect(mapper.fromDelivered({ absolutePath: join(root, "outside.md"), digest })).toBeNull();
+      expect(mapper.fromDelivered({ absolutePath: role, realPath: role, digest })).toEqual({ roleRealpath: role, releaseId: "release-a", relativePath: "agents/role.md", digest });
+      expect(mapper.fromDelivered({ absolutePath: join(current, "agents", "role.md"), realPath: join(current, "agents", "role.md"), digest })).toBeNull();
+      expect(mapper.fromDelivered({ absolutePath: join(root, "outside.md"), realPath: join(root, "outside.md"), digest })).toBeNull();
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it("reports drifted only when the delivered and current persona bytes differ", async () => {
@@ -103,7 +103,7 @@ describe("seat persona release drift", () => {
     try {
       const current = join(root, "current"); mkdirSync(current); const role = join(current, "role.md"); writeFileSync(role, "role");
       expect(new NodeDeployedAgentsRelease(current).readCurrentPersona("role.md")).toMatchObject({ kind: "unknown" });
-      expect(new NodePersonaDeliveryEvidence(current).fromDelivered({ absolutePath: role, digest: createHash("sha256").update("role").digest("hex") })).toBeNull();
+      expect(new NodePersonaDeliveryEvidence(current).fromDelivered({ absolutePath: role, realPath: role, digest: createHash("sha256").update("role").digest("hex") })).toBeNull();
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });

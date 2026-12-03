@@ -37,6 +37,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
   return {
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
     readFileBytes: (p: string) => { if (p in store) return Buffer.from(store[p]!); throw new Error(`Not found: ${p}`); },
+    readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(store[p]!); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -304,7 +305,7 @@ describe("Claude Code runtime adapter", () => {
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.delivered).toBe(1);
-    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/startup/guide.md", digest: "95a6b36ffcfe3aa62c251a73bc158e7c7c998083232ab5510a052cd6c329ae00" });
+    expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/startup/guide.md", realPath: "/rig/startup/guide.md", digest: "95a6b36ffcfe3aa62c251a73bc158e7c7c998083232ab5510a052cd6c329ae00" });
     const store = (fs as unknown as { _store: Record<string, string> })._store;
     expect(store["/project/CLAUDE.md"]).toContain("Guide content");
   });
@@ -1014,8 +1015,8 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
 
 describe("persona raw delivery evidence", () => {
   it("reports both delivered roles when one byte read fails", async () => {
-    const fs = { ...mockFs({ "/rig/a.md": "a", "/rig/b.md": "b" }), readFileBytes: (path: string) => {
-      if (path.endsWith("a.md")) throw new Error("transient"); return Buffer.from("b");
+    const fs = { ...mockFs({ "/rig/a.md": "a", "/rig/b.md": "b" }), readPersonaRole: (path: string) => {
+      if (path.endsWith("a.md")) throw new Error("transient"); const raw = Buffer.from("b"); return { content: raw.toString("utf8"), raw, realPath: path };
     } };
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const files: ResolvedStartupFile[] = ["a", "b"].map((name) => ({ orientation: "role", path: `${name}.md`, absolutePath: `/rig/${name}.md`, ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }));
@@ -1027,12 +1028,12 @@ describe("persona raw delivery evidence", () => {
   });
   it.each([0xff, 0xfe])("hashes the bytes it decoded for delivery (%s)", async (byte) => {
     const raw = Buffer.from([0x61, byte, 0x62]);
-    const fs = { ...mockFs({ "/rig/bytes.md": raw.toString("utf8") }), readFileBytes: () => raw };
+    const fs = { ...mockFs({ "/rig/bytes.md": raw.toString("utf8") }), readPersonaRole: (path: string) => ({ content: raw.toString("utf8"), raw, realPath: path }) };
     const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs });
     const file: ResolvedStartupFile = { orientation: "role", path: "bytes.md", absolutePath: "/rig/bytes.md", ownerRoot: "/rig", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const send = vi.fn(() => Promise.resolve());
     const result = await adapter.deliverStartup([file], makeBinding(), send);
     expect(send).toHaveBeenCalledWith(raw.toString("utf8"));
-    expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
+    expect(result.deliveredFiles).toEqual([{ absolutePath: "/rig/bytes.md", realPath: "/rig/bytes.md", digest: createHash("sha256").update(raw).digest("hex") }]);
   });
 });

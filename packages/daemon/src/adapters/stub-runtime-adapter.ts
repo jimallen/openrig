@@ -13,7 +13,8 @@
 // (ctx% via ContextUsageStore) and the four seeded behaviors are later RED-first
 // increments (A5 items 5-8) — deliberately NOT here.
 
-import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
+import { createHash } from "node:crypto";
+import { readPersonaStartupFile } from "./persona-startup-read.js";
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
@@ -41,6 +42,7 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
 export interface StubAdapterFsOps {
   readFile(path: string): string;
+  readPersonaRole?(path: string): { content: string; raw: Uint8Array; realPath: string };
   writeFile(path: string, content: string): void;
   exists(path: string): boolean;
   mkdirp(path: string): void;
@@ -135,11 +137,13 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     const warnings: string[] = [];
     let delivered = 0;
     const failed: Array<{ path: string; error: string }> = [];
+    const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
+    const deliveredRoleFiles: string[] = [];
 
     for (const file of files) {
       try {
         if (!this.fsOps) throw new Error("no fsOps configured — cannot read startup file content");
-        const content = file.guardedRead ? readGuardedStartupFile(file) : this.fsOps.readFile(file.absolutePath);
+        const { content, raw, realPath } = readPersonaStartupFile(file, this.fsOps);
         const hint = file.deliveryHint === "auto" ? resolveConcreteHint(file.path, content) : file.deliveryHint;
 
         switch (hint) {
@@ -164,12 +168,16 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
           }
         }
         delivered++;
+        if (file.orientation === "role" && (hint !== "send_text" || binding.tmuxSession)) {
+          deliveredRoleFiles.push(file.absolutePath);
+          if (raw && realPath) deliveredFiles.push({ absolutePath: file.absolutePath, realPath, digest: createHash("sha256").update(raw).digest("hex") });
+        }
       } catch (err) {
         if (file.required) failed.push({ path: file.path, error: (err as Error).message });
       }
     }
 
-    return { delivered, failed, ...(warnings.length ? { warnings } : {}) };
+    return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
   }
 
   async launchHarness(

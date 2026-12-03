@@ -204,7 +204,7 @@ export function resolveCultureFileWith(io: CulturePathIo, cultureFile: string, r
  * which each adapter already records as a failed startup file (a required file then fails the delivery). `io` resolves the shipped:
  * confinement check; it is `ops` unless a test separates them.
  */
-export function readGuardedStartupFileBytesWith(ops: GuardedReadOps, file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = ops): { content: string; raw: Buffer } {
+export function readGuardedStartupFileBytesWith(ops: GuardedReadOps, file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = ops): { content: string; raw: Buffer; realPath: string } {
   const checked = checkCultureFileWith(ops, file.path, file.absolutePath);
   if (!checked.ok) throw new Error(checked.message);
   // workspaces-o9o.52 (verify-sec review): a shipped: culture is confined again at EVERY delivery, on the real path of the file this read
@@ -213,7 +213,7 @@ export function readGuardedStartupFileBytesWith(ops: GuardedReadOps, file: { pat
     const problem = shippedCultureReadProblem(file.path, checked.realPath, specsRoot, io);
     if (problem) throw new Error(problem);
   }
-  return { content: checked.content, raw: checked.raw };
+  return { content: checked.content, raw: checked.raw, realPath: checked.realPath };
 }
 
 export function readGuardedStartupFileWith(ops: GuardedReadOps, file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = ops): string {

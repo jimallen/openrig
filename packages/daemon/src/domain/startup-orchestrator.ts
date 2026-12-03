@@ -416,7 +416,7 @@ export class StartupOrchestrator {
     let appliedLaunch: AppliedLaunchObservation | undefined;
     const launchGeneration = this.sessionRecords.currentTenureOf(input.nodeId)?.generationUuid;
     deliveryInput.occupantGeneration = launchGeneration ?? null;
-    const deliveredPersonas: Array<{ absolutePath: string; digest: string }> = [];
+    const deliveredPersonas: Array<{ absolutePath: string; realPath: string; digest: string }> = [];
     const deliveredRoles: string[] = [];
     let roleEvidenceComplete = true;
     let personaNonce: string | null = null;

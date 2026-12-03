@@ -5,13 +5,13 @@ import { agentsReleaseIdOf, personaDigestOf, type PersonaDeliveryEvidence } from
 /** Classifies the already-delivered digest without reading the role bytes a second time. */
 export class NodePersonaDeliveryEvidence implements PersonaDeliveryEvidence {
   constructor(private readonly currentPath: string) {}
-  fromDelivered(delivered: { absolutePath: string; digest: string }) {
+  fromDelivered(delivered: { absolutePath: string; realPath: string; digest: string }) {
     try {
       const root = realpathSync(nodePath.dirname(this.currentPath));
-      const supplied = nodePath.resolve(delivered.absolutePath);
-      const real = realpathSync(supplied);
-      // Following `current` here could associate old delivered bytes with a new release.
-      if (supplied !== real) return null;
+      // The adapter's guarded read bound this path to the exact delivered bytes.
+      // Never resolve the typed file path after delivery: current may have moved.
+      const real = delivered.realPath;
+      if (!nodePath.isAbsolute(real) || nodePath.resolve(real) !== real) return null;
       const parts = nodePath.relative(root, real).split(nodePath.sep);
       if (parts[0] === nodePath.basename(this.currentPath)) return null;
       const releaseId = agentsReleaseIdOf(parts[0] ?? "");

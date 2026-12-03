@@ -8,13 +8,13 @@ describe("persona startup byte evidence", () => {
   it("decodes and retains the same byte read for a role", () => {
     const raw = Buffer.from([0x61, 0xff, 0x62]);
     const file = { path: "role.md", absolutePath: "/role", orientation: "role" };
-    const result = readPersonaStartupFile(file, { readFile: () => { throw new Error("must not reread"); }, readFileBytes: () => raw });
+    const result = readPersonaStartupFile(file, { readFile: () => { throw new Error("must not reread"); }, readPersonaRole: () => ({ content: raw.toString("utf8"), raw, realPath: "/role" }) });
     expect(result.content).toBe(raw.toString("utf8"));
     expect(result.raw).toEqual(raw);
   });
   it("still delivers text when byte evidence is unavailable", () => {
     const file = { path: "role.md", absolutePath: "/role", orientation: "role" };
-    const result = readPersonaStartupFile(file, { readFile: () => "fallback", readFileBytes: () => { throw new Error("unavailable"); } });
+    const result = readPersonaStartupFile(file, { readFile: () => "fallback", readPersonaRole: () => { throw new Error("unavailable"); } });
     expect(result).toEqual({ content: "fallback" });
   });
   it("retains the guarded descriptor's raw bytes", () => {

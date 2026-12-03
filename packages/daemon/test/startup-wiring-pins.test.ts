@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { timeTextOf } from "../src/domain/time-values.js";
+import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 // P16 — STARTUP-WIRING PIN GRADUATION (the UNINJECTED-SERVICE class, twice
 // recurred: validateRig-uninjected + the dead occupant-invalidator). A service
 // with an optional safety dep passes every unit test while production startup
@@ -76,6 +79,27 @@ function priv<T>(obj: unknown, key: string): T {
 }
 
 describe("P16 — AppDeps members with safety semantics are composed (definedness pins)", () => {
+  it("wires guarded role-byte evidence into every production runtime adapter", async () => {
+    const release = path.join(scratch, "guarded-wiring-release");
+    const current = path.join(scratch, "guarded-wiring-current");
+    fs.mkdirSync(release, { recursive: true });
+    fs.symlinkSync(release, current);
+    const role = path.join(current, "role.md");
+    const content = "wiring role bytes";
+    fs.writeFileSync(role, content);
+    const file: ResolvedStartupFile = { orientation: "role", path: "role.md", absolutePath: role, ownerRoot: scratch, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
+    const binding: NodeBinding = { id: "private-binding", nodeId: mintNodeId("private-node"), tmuxSession: mintSessionName("wiring@private"), tmuxWindow: null, tmuxPane: null, cwd: scratch, updatedAt: timeTextOf("") };
+    for (const runtime of ["claude-code", "codex", "pi", "omp", "stub"]) {
+      const adapter = deps.runtimeAdapters?.[runtime];
+      if (!adapter) throw new Error(`missing ${runtime} runtime adapter`);
+      const sent: string[] = [];
+      const result = await adapter.deliverStartup([file], binding, (text) => { sent.push(text); return Promise.resolve(); });
+      expect(result.failed, runtime).toEqual([]);
+      expect(sent, runtime).toEqual([content]);
+      expect(result.deliveredFiles, runtime).toEqual([{ absolutePath: role, realPath: fs.realpathSync(role), digest: createHash("sha256").update(content).digest("hex") }]);
+    }
+  });
+
   const MEMBERS: Array<keyof AppDeps> = [
     "queueRepo", "inboxHandler", "outboxHandler", "sessionTransport",
     "transcriptStore", "providerService", "seatIdentityReconciler",
