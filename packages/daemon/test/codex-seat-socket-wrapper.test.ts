@@ -66,7 +66,7 @@ afterEach(() => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
 });
 
-function fixture(opts: { cwdMissing?: boolean } = {}) {
+function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
   // A short root: the socket path must fit sun_path.
   const root = mkdtempSync(path.join(os.tmpdir(), "csw-"));
   roots.push(root);
@@ -81,7 +81,7 @@ function fixture(opts: { cwdMissing?: boolean } = {}) {
     seatHome, sock, log, cwd: work,
     serverArgs: ` -c ${shellQuote('sandbox_mode="workspace-write"')} app-server --listen ${shellQuote(`unix://${sock}`)}`,
     tuiArgs: ` -p openrig-seat --remote ${shellQuote(`unix://${sock}`)} resume T1`,
-    fallbackArgs: " --no-daemon -s workspace-write resume T1",
+    fallbackArgs: opts.restart ? null : " --no-daemon -s workspace-write resume T1",
   });
   const command = codexSocketSeatCommand(`${shellQuote(process.execPath)} ${shellQuote(fake)}`, script);
   let group = 0;
@@ -139,6 +139,24 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     const rows = f.records();
     expect(rows.map((r) => r.who)).toEqual(["tui"]);
     expect(rows[0]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+  });
+
+  // workspaces-kox5 review F1 (verify-qa2; CoS ruling: a restarted conversation never lands on paste silently): a restart's wrapper has
+  // no fallback. The old TUI is already stopped, so the wrapper ends with a status and a reason, and the restart reports it unproven.
+  it("a restart whose server exits before its socket: no legacy command, a non-zero status, and why", async () => {
+    const f = fixture({ restart: true });
+    const out = await f.run({ FAKE_SERVER: "fail", FAKE_TUI_RC: "5" });
+    expect(out.code).toBe(69);
+    expect(f.records().map((r) => r.who)).toEqual(["server"]);
+    expect(out.stderr).toContain("did not start; this restart does not fall back to paste");
+  });
+
+  it("a restart whose working directory is gone: no legacy command, no server, a non-zero status, and why", async () => {
+    const f = fixture({ cwdMissing: true, restart: true });
+    const out = await f.run({ FAKE_TUI_RC: "4" });
+    expect(out.code).toBe(70);
+    expect(f.records()).toEqual([]);
+    expect(out.stderr).toContain("this restart does not fall back to paste");
   });
 
   it("the terminal closing (SIGHUP to the seat's process group) leaves no server and no socket", async () => {

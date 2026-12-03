@@ -344,7 +344,13 @@ export class CodexInPlaceRestart {
       if (respawned.warnings) report.warnings.push(...respawned.warnings);
       progress.stage = "resume";
       launch = await this.deps.codex.verifyResumeInPane(sessionName, report.conversationId);
-      if (!launch.ok) return this.incomplete(report, launch, recoveryCommand);
+      if (!launch.ok) {
+        const unproven = this.incomplete(report, launch, recoveryCommand);
+        // kox5 review F1: a socket seat's relaunch has no paste fallback; when its app-server does not start, the wrapper ends instead.
+        return report.paneShape === "socket_backed"
+          ? { ...unproven, remainingStep: `The seat did not fall back to paste: if its app-server did not start, the reason is in run/app-server.log in the seat's Codex home. ${unproven.remainingStep ?? ""}`.trim() }
+          : unproven;
+      }
       progress.stage = "identity check";
       return this.verifyReplacement(target, report, oldExe);
     }

@@ -833,6 +833,21 @@ describe("workspaces-kox5: a socket seat restarts in place on its own app-server
     expect(w.launches).toEqual([]);
   });
 
+  // kox5 review F1: the relaunched wrapper has no paste fallback, so a server that does not start ends the terminal and the resume is
+  // not proven. The restart says so, and that the seat is not on paste.
+  it("a relaunch whose app-server does not start is incomplete, and says the seat did not fall back to paste", async () => {
+    const w = world({ shape: "socket_backed", hc: {}, launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, outcome: "incomplete", paneShape: "socket_backed",
+      remainingStep: expect.stringContaining("did not fall back to paste") });
+    expect(result).toMatchObject({ remainingStep: expect.stringContaining("run/app-server.log") });
+    // Control: the paste-shaped script seat's incomplete step carries no socket wording.
+    const paste = await world({ shape: "script_backed", hc: {}, launch: { ok: false, error: "the pane ended before Codex was ready", recovery: "attention_required" } })
+      .service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(paste).toMatchObject({ outcome: "incomplete" });
+    expect((paste as { remainingStep?: string }).remainingStep).not.toContain("paste");
+  });
+
   // Measured on a real first launch (kox5/probe, Codex 0.166.0): the thread is logged by the seat's app-server, under the source
   // `vscode`; the remote TUI logs no thread at all. So a fresh socket seat is proven by its server's logs, and never by its TUI's.
   it("a freshly launched socket seat is proven on its conversation by its app-server's logs", async () => {

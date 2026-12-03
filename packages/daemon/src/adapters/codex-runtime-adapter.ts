@@ -765,7 +765,8 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     const tuiArgs = ` -p ${CODEX_SEAT_PROFILE_NAME}${operational}${CODEX_HC_TITLE_ARG}${prepared.mcpArg}${prepared.modelArg}${prepared.effortArg} --remote ${url}${subcommand}`;
     const script = codexSocketWrapperScript({
       seatHome: home, sock, log: nodePath.join(home, "run", "app-server.log"), cwd: binding.cwd, serverArgs, tuiArgs,
-      fallbackArgs: legacy.slice("codex".length),
+      // workspaces-kox5 review F1: a restart never falls back to paste; the wrapper fails and the restart reports it unproven.
+      fallbackArgs: purpose === "restart" ? null : legacy.slice("codex".length),
     });
     return { ok: true, wrap: (entry) => codexSocketSeatCommand(entry, script), tui: `codex${tuiArgs}`, server: `codex${serverArgs}`, home };
   }

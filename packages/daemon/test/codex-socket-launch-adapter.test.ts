@@ -29,6 +29,7 @@ const fs = require("node:fs"), net = require("node:net");
 const argv = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, home: process.env.CODEX_HOME, cwd: process.cwd() }) + "\\n");
 if (argv.includes("app-server")) {
+  if (process.env.FAKE_SERVER_FAILS) process.exit(3);
   process.on("SIGTERM", () => process.exit(0));
   net.createServer().listen(argv[argv.indexOf("--listen") + 1].replace(/^unix:\\/\\//, ""));
 }
@@ -91,9 +92,9 @@ function fixture(opts: { longHome?: boolean } = {}) {
     });
     return adapter.buildResumeCommand(binding(cwd), { name: mintSessionName(SEAT), resumeToken: "old", running });
   }
-  const run = async (command: string) => {
+  const run = async (command: string, extraEnv: Record<string, string> = {}) => {
     if (fs.existsSync(record)) fs.unlinkSync(record);
-    await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env, timeout: 15000 });
+    await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: home, env: { ...env, ...extraEnv }, timeout: 15000 });
     return fs.readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[]; home: string; cwd: string });
   };
   return { root, instance, seatHome, cwd, docs, ids, launch, relaunch, run, socket: path.join(seatHome, "run", "app.sock"), profileFile: path.join(seatHome, "openrig-seat.config.toml") };
@@ -168,6 +169,21 @@ describe("workspaces-kox5: an in-place restart's relaunch of a running socket se
     expect(server.argv).toContain(`sandbox_workspace_write.writable_roots=${JSON.stringify(running(f).addDirs)}`);
     expect(tui.argv.slice(tui.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
     for (const row of rows) expect(row).toMatchObject({ home: f.seatHome, cwd: f.cwd });
+  });
+
+  it("kox5 review F1: a relaunch whose app-server fails runs no paste resume; the fresh launch keeps its fallback", async () => {
+    const f = fixture();
+    await f.launch("resume", { on: true });
+    const built = await f.relaunch({ on: true }, running(f));
+    if (!built.ok) throw new Error(built.error);
+    const failed = await f.run(built.command, { FAKE_SERVER_FAILS: "1" }).then(() => null, (e: unknown) => e as { code?: number; stderr?: string });
+    expect(failed?.code).toBe(69);
+    expect(failed?.stderr).toContain("this restart does not fall back to paste");
+    const rows = fs.readFileSync(path.join(f.root, "record.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { argv: string[] });
+    expect(rows.map((r) => r.argv.includes("app-server") ? "server" : "other")).toEqual(["server"]);
+    // Control: the fresh launch's wrapper, the same failing server, still resumes on paste (hfdb.3's launch contract).
+    const pasted = await f.run(await f.launch("resume", { on: true }), { FAKE_SERVER_FAILS: "1" });
+    expect(pasted.map((r) => r.argv.includes("app-server") ? "server" : r.argv.includes("--remote") ? "remote" : "paste")).toEqual(["server", "paste"]);
   });
 
   it("relaunches when the running Codex added its own keys to the seat profile (measured: [tui] state on a first launch)", async () => {

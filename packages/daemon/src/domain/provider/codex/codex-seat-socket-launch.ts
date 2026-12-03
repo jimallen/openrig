@@ -175,6 +175,11 @@ export function codexSocketPathFits(socketPath: string, platform: NodeJS.Platfor
   return Buffer.byteLength(socketPath, "utf8") <= (platform === "darwin" ? 103 : 107);
 }
 
+/** A restart's wrapper status when the seat's app-server did not make its socket (EX_UNAVAILABLE). */
+export const CODEX_SOCKET_RESTART_SERVER_FAILED = 69;
+/** A restart's wrapper status when the seat's working directory could not be entered. */
+export const CODEX_SOCKET_RESTART_CWD_FAILED = 70;
+
 /** How long a stopping seat gives its app-server after SIGTERM before SIGKILL, in tenths of a second (3 s). */
 export const CODEX_SERVER_STOP_GRACE_TENTHS = 30;
 
@@ -183,6 +188,9 @@ export const CODEX_SERVER_STOP_GRACE_TENTHS = 30;
  * Every other word is already shell-quoted by the caller, so nothing here interprets a value.
  * 1. Starts the seat's app-server in the background, its output to the run folder's log, and waits up to 10 s for its socket.
  * 2. If the server does not come up, it is stopped and the legacy command runs instead (paste delivery): never a failed launch.
+ *    A restart has no legacy command (fallbackArgs null; workspaces-kox5 review F1): its old TUI is already stopped, and a conversation
+ *    restarted on paste would be a silent change of transport. The wrapper ends with CODEX_SOCKET_RESTART_SERVER_FAILED (the server)
+ *    or CODEX_SOCKET_RESTART_CWD_FAILED (the working directory) and says why, and the restart reports the resume unproven.
  * 3. Runs the remote TUI in the foreground. A watcher ends the process group when the server dies; when the TUI ends, or the
  *    terminal closes, or the seat is interrupted or stopped, the server is stopped and the socket removed.
  * Stopping the server is SIGTERM, a grace of CODEX_SERVER_STOP_GRACE_TENTHS tenths of a second, then SIGKILL, and the wrapper
@@ -197,13 +205,18 @@ export function codexSocketWrapperScript(input: {
   serverArgs: string;
   /** Leading-space, shell-quoted words after the entry: the remote TUI's flags and its subcommand. */
   tuiArgs: string;
-  /** Leading-space, shell-quoted words after the entry: today's command, used when the server does not start. */
-  fallbackArgs: string;
+  /** Leading-space, shell-quoted words after the entry: today's command, used when the server does not start. Null for a restart:
+   *  no fallback, the wrapper fails instead. */
+  fallbackArgs: string | null;
 }): string {
   const q = shQuote;
+  const noPaste = (status: number, why: string, tail = "") =>
+    `{ echo ${q(`openrig: ${why}; this restart does not fall back to paste${tail}`)} >&2; exit ${status}; }`;
   return [
     `CODEX_HOME=${q(input.seatHome)}; export CODEX_HOME`,
-    `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,
+    input.fallbackArgs === null
+      ? `cd -- ${q(input.cwd)} || ${noPaste(CODEX_SOCKET_RESTART_CWD_FAILED, `the seat's working directory ${input.cwd} could not be entered`)}`
+      : `cd -- ${q(input.cwd)} || exec "$@"${input.fallbackArgs}`,
     "umask 077",
     `sock=${q(input.sock)}; log=${q(input.log)}`,
     'rm -f -- "$sock"',
@@ -223,8 +236,10 @@ export function codexSocketWrapperScript(input: {
     'while [ ! -S "$sock" ]; do',
     '  if ! kill -0 "$srv" 2>/dev/null || [ "$n" -ge 100 ]; then',
     "    stop_server",
-    `    echo "openrig: this seat's Codex app-server did not start; launching without it (see $log)" >&2`,
-    `    exec "$@"${input.fallbackArgs}`,
+    ...(input.fallbackArgs === null
+      ? [`    ${noPaste(CODEX_SOCKET_RESTART_SERVER_FAILED, "this seat's Codex app-server did not start", ` (see ${input.log})`)}`]
+      : [`    echo "openrig: this seat's Codex app-server did not start; launching without it (see $log)" >&2`,
+        `    exec "$@"${input.fallbackArgs}`]),
     "  fi",
     "  n=$((n + 1)); sleep 0.1",
     "done",
